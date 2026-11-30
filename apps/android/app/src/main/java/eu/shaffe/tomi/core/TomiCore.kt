@@ -56,11 +56,22 @@ interface TomiCore {
     suspend fun getItem(id: String): TomiItem?
 
     /**
-     * Fetches what is waiting on the relay. Called when an FCM data message wakes the app, and at start-up.
-     * [pushToken] is the current FCM registration token when it is new or changed: the core registers it with
-     * the relay. Safe to call often; does nothing when the device is not paired.
+     * Fetches what is waiting on the relay. Called when a push wake-up reaches the app, and at start-up.
+     * [pushToken] is accepted for the contract and ignored by the core: the push address of this device is given with [registerPush].
+     * Safe to call often; does nothing when the device is not paired.
      */
     suspend fun sync(pushToken: String? = null)
+
+    /**
+     * Gives the relay the push address of this device so that it is woken when an item arrives while the app is closed: [provider] is
+     * `"unifiedpush"` (then [token] is the endpoint URL) or `"fcm"` (then [token] is the registration token). It replaces any earlier
+     * registration (one per device). Needs the network. Does nothing for a core that is not in a real space (demo, tests), which is why it
+     * has a default. The wake-up carries no content: the app syncs, then shows its own notifications.
+     */
+    suspend fun registerPush(provider: String, token: String) {}
+
+    /** Takes the push registration of this device back: it is no longer woken. Does nothing outside a real space. */
+    suspend fun unregisterPush() {}
 
     /**
      * Opens the real-time channel to the relay (the "doorbell"): every item sent by another device is fetched as soon as the relay

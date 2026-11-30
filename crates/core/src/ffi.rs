@@ -1951,8 +1951,9 @@ impl RustTomiCore {
     }
 
     /// `registerPush`: gives the relay the push token of this device, for the push service
-    /// `provider` (`"fcm"`, `"apns"`, `"apns-sandbox"`). The app calls it when the system gives
-    /// or renews the token and after each start, once in a space. Needs the network.
+    /// `provider` (`"fcm"`, `"unifiedpush"` with the endpoint URL as the token, `"apns"`,
+    /// `"apns-sandbox"`). The app calls it when the system gives or renews the token and after
+    /// each start, once in a space. Needs the network.
     pub fn register_push(&self, provider: String, token: String) -> FfiResult<()> {
         Ok(self.engine().register_push(&provider, &token)?)
     }

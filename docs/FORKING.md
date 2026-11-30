@@ -22,8 +22,15 @@ The application id is a Gradle property. The Kotlin package (`namespace`) can st
 
 ```sh
 cd apps/android
-./gradlew assembleRelease -PtomiApplicationId=com.example.myfork -PtomiRelayUrl=https://relay.example.org
+./gradlew assembleFossRelease -PtomiApplicationId=com.example.myfork -PtomiRelayUrl=https://relay.example.org
 ```
+
+There are two flavors: `foss` (push through UnifiedPush, no Google services) and `play` (UnifiedPush and Firebase Cloud
+Messaging). The commands above use `foss`, which is what CI publishes. A `play` build needs **your own Firebase project**: the
+official one belongs to the official application id and cannot be reused. Give its four values as Gradle properties or
+environment variables (never in the repository, never `google-services.json`): `TOMI_FCM_PROJECT_ID`, `TOMI_FCM_APP_ID`,
+`TOMI_FCM_API_KEY`, `TOMI_FCM_SENDER_ID`, and put its service account on **your** relay. Without them the `play` build still
+compiles and runs, with FCM switched off (UnifiedPush works). See [push-android.md](push-android.md).
 
 Set the property in `gradle.properties` (or in the CI invocation) to make it permanent. The file provider authority
 (`<applicationId>.attachments`) follows it. Also change `app_name` in `strings.xml`, the launcher icon, and sign with your

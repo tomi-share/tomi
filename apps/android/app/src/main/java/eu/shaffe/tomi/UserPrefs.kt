@@ -34,9 +34,24 @@ class UserPrefs(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_CLIPBOARD_CLEAR_PENDING, false)
         set(value) = prefs.edit { putBoolean(KEY_CLIPBOARD_CLEAR_PENDING, value) }
 
+    /** The switch of the wake-up by push (Notifications screen). On by default: a phone that can be woken is, and nothing is asked. */
+    var pushEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PUSH_ENABLED, true)
+        set(value) = prefs.edit { putBoolean(KEY_PUSH_ENABLED, value) }
+
+    /**
+     * The relay was given a push address of this phone and was not told to forget it since: what lets "off" reach the relay after a restart
+     * or an offline moment. The address itself is never stored here (the service gives it again at each start).
+     */
+    var pushRelayMayHoldAddress: Boolean
+        get() = prefs.getBoolean(KEY_PUSH_RELAY_HOLDS, false)
+        set(value) = prefs.edit { putBoolean(KEY_PUSH_RELAY_HOLDS, value) }
+
     companion object {
         const val DEFAULT_CODE_WRAP = false
         const val KEY_CODE_WRAP = "code_wrap"
+        private const val KEY_PUSH_ENABLED = "push_enabled"
+        private const val KEY_PUSH_RELAY_HOLDS = "push_relay_holds_address"
         private const val KEY_RENDER_MODE = "render_mode"
         private const val KEY_ONBOARDING_DONE = "onboarding_done"
         private const val KEY_CLIPBOARD_CLEAR_PENDING = "clipboard_clear_pending"

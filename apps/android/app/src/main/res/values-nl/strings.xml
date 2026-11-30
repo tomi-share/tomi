@@ -583,4 +583,25 @@
     <string name="onboarding_scene_browser">Browser</string>
     <string name="onboarding_scene_files">Bestanden</string>
     <string name="onboarding_sample_text">Deeltest van Tomi</string>
+
+    <!-- Notifications: the wake-up by push (UnifiedPush, Firebase Cloud Messaging) -->
+    <string name="menu_push">Meldingen</string>
+    <string name="push_title">Meldingen</string>
+    <string name="push_switch">Wek me als Tomi gesloten is</string>
+    <string name="push_switch_desc">Als er iets binnenkomt, krijgt je telefoon een signaal zonder inhoud. Tomi haalt het item dan op en toont een eigen melding.</string>
+    <string name="push_status_off">Uit. Nieuwe items verschijnen als je Tomi opent.</string>
+    <string name="push_status_unifiedpush">Aan, via %1$s (UnifiedPush).</string>
+    <string name="push_status_fcm">Aan, via Firebase Cloud Messaging.</string>
+    <string name="push_status_connecting">Verbinden…</string>
+    <string name="push_status_relay_failed">Je relay is niet bereikbaar. Tomi probeert het opnieuw.</string>
+    <string name="push_status_none">Op deze telefoon is geen pushdienst beschikbaar.</string>
+    <string name="push_status_choose">Er zijn meerdere UnifiedPush-distributeurs geïnstalleerd. Kies degene die Tomi gebruikt.</string>
+    <string name="push_distributor_unknown">je distributeur</string>
+    <string name="push_choose_distributor">Kies een distributeur</string>
+    <string name="push_learns_unifiedpush">Je distributeur ziet het adres dat hij aan Tomi gaf en het tijdstip van elk signaal. Hij ziet nooit wat je ontvangt.</string>
+    <string name="push_learns_fcm">Google ziet het token van deze telefoon, het tijdstip van elk signaal en dat het voor Tomi is. Het ziet nooit wat je ontvangt.</string>
+    <string name="push_none_hint">Installeer een UnifiedPush-distributeur zoals ntfy om gewekt te worden terwijl Tomi gesloten is, en kom dan hier terug.</string>
+    <string name="push_battery_title">Batterijoptimalisatie</string>
+    <string name="push_battery_desc">Batterijbesparing kan deze signalen vertragen. Komen items te laat binnen, sluit Tomi dan uit van batterijoptimalisatie.</string>
+    <string name="push_battery_action">Batterij-instellingen</string>
 </resources>

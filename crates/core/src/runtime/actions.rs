@@ -1039,7 +1039,8 @@ impl Engine {
 
     /// Registers the push token of this device with the relay (`PUT /v1/me/push`), so that it is
     /// woken when something arrives while no doorbell is open. `provider` is the push service
-    /// (`"fcm"`, `"apns"`, `"apns-sandbox"`). Needs the network and a space; nothing is kept
+    /// (`"fcm"`, `"unifiedpush"` with the endpoint URL as the token, `"apns"`, `"apns-sandbox"`).
+    /// Needs the network and a space; nothing is kept
     /// locally (the app gives the token again when it changes, and at each start).
     pub fn register_push(&self, provider: &str, token: &str) -> Result<()> {
         self.active()?;

@@ -218,6 +218,13 @@ What CI publishes for Android is **only** a non-debuggable `release` build signe
 A debug build is debuggable (anyone with USB debugging authorised can read the app's database and use its Keystore key
 through `run-as` or JDWP), and a build signed with a debug key has no safe update path. Neither is ever published.
 
+**Two flavors, one published.** The Android app has two product flavors ([push-android.md](push-android.md)): `foss` (push
+through UnifiedPush only, no Firebase and no Google Play services library anywhere in it) and `play` (the same app plus Firebase
+Cloud Messaging). CI builds and publishes **`foss` only** (`assembleFossRelease`, `app/build/outputs/apk/foss/release`), under
+the same file name as before (`tomi-android-release.apk`, then `tomi-android-X.Y.Z.apk`): what is published did not change, and
+it keeps the application id and the signing key. A `play` build is made by hand (`./gradlew assemblePlayRelease`), never by CI,
+and publishing one (a second APK, the Play Store) is a decision that has not been taken.
+
 ### What the workflow does
 
 `.github/workflows/build-apps.yml` (manual run; input `android_variant`, default `release`):
@@ -292,7 +299,7 @@ must be started from `main` (a run from another branch is refused at the Android
 
 The Gradle build reads `TOMI_RELEASE_KEYSTORE`, `TOMI_RELEASE_KEYSTORE_PASSWORD`, `TOMI_RELEASE_KEY_ALIAS` and
 `TOMI_RELEASE_KEY_PASSWORD`, as environment variables or Gradle properties (`~/.gradle/gradle.properties` keeps them out of the
-repository). Without `TOMI_RELEASE_KEYSTORE`, `assembleRelease` produces an unsigned APK. `-PtomiApplicationId=...` (forks, see
+repository). Without `TOMI_RELEASE_KEYSTORE`, `assembleFossRelease` (or `assembleRelease`, which builds both flavors) produces an unsigned APK. `-PtomiApplicationId=...` (forks, see
 [FORKING.md](FORKING.md)) works with all of this; a fork uses its own keystore, secrets and fingerprint.
 
 ## Integrity of published artifacts

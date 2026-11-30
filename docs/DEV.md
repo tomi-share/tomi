@@ -101,7 +101,10 @@ see [RELEASES.md](RELEASES.md).
   (`.github/scripts/verify-android-apk.sh`) fails the run on a debuggable or debug-signed APK. Without the secrets (forks) the
   workflow still builds, but produces a clearly named UNSIGNED or DEBUG-ONLY APK as a workflow artifact, never a release asset.
   Setup, keystore creation and verification: [RELEASES.md](RELEASES.md). `./gradlew assemblePreview` (release code, debug key) stays
-  a local tool for judging speed; it is never distributed.
+  a local tool for judging speed; it is never distributed. The Android app has two flavors, `foss` (UnifiedPush, the one CI
+  publishes) and `play` (adds Firebase Cloud Messaging); `assembleDebug`, `testDebugUnitTest` and `lintDebug` cover both, and
+  `verifyFossIsGoogleFree` checks that `foss` has no Google services library ([push-android.md](push-android.md)). One flavor:
+  `assembleFossDebug`, `testFossDebugUnitTest`, `installFossDebug`.
 - The Windows installer is not code-signed (a SmartScreen warning is expected). Every published artifact has a `.sha256` and a build provenance attestation (`gh attestation verify`); see [RELEASES.md](RELEASES.md#verifying-a-download) and the code signing plan.
 - Relay address for CI builds: the repository variable TOMI_RELAY_URL (see Environment).
 - Optional secret FORGE_DEPLOY_URL: URL of a deploy hook called after a relay release is published (see infra/forge/); the step does nothing when the secret is absent.

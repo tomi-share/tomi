@@ -199,7 +199,8 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${NDK_VERSION}"
-          task="assemble$(echo "${VARIANT:0:1}" | tr '[:lower:]' '[:upper:]')${VARIANT:1}"
+          # The published app is the open `foss` flavor (UnifiedPush, no Google services): docs/push-android.md.
+          task="assembleFoss$(echo "${VARIANT:0:1}" | tr '[:lower:]' '[:upper:]')${VARIANT:1}"
           # Without a compiled-in relay (variable absent or empty), the app waits for the one from the link, the QR code or the "Relay" field.
           relay_args=()
           if [ -n "${TOMI_RELAY_URL:-}" ]; then
@@ -216,7 +217,7 @@ jobs:
           SIGNED: ${{ steps.key.outputs.signed }}
         run: |
           set -euo pipefail
-          apks="$(find "apps/android/app/build/outputs/apk/${VARIANT}" -name '*.apk')"
+          apks="$(find "apps/android/app/build/outputs/apk/foss/${VARIANT}" -name '*.apk')"
           if [ "$(printf '%s\n' "$apks" | grep -c .)" -ne 1 ]; then
             echo "::error title=Android::Expected exactly one APK for the ${VARIANT} variant, found:"; printf '%s\n' "$apks"
             exit 1

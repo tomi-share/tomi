@@ -585,4 +585,25 @@
     <string name="onboarding_scene_browser">Browser</string>
     <string name="onboarding_scene_files">Files</string>
     <string name="onboarding_sample_text">Tomi share test</string>
+
+    <!-- Notifications: the wake-up by push (UnifiedPush, Firebase Cloud Messaging) -->
+    <string name="menu_push">Notifications</string>
+    <string name="push_title">Notifications</string>
+    <string name="push_switch">Wake me when Tomi is closed</string>
+    <string name="push_switch_desc">When something arrives, your phone gets a signal with no content. Tomi then fetches the item and shows its own notification.</string>
+    <string name="push_status_off">Off. New items appear when you open Tomi.</string>
+    <string name="push_status_unifiedpush">On, through %1$s (UnifiedPush).</string>
+    <string name="push_status_fcm">On, through Firebase Cloud Messaging.</string>
+    <string name="push_status_connecting">Connecting…</string>
+    <string name="push_status_relay_failed">Couldn’t reach your relay. Tomi will try again.</string>
+    <string name="push_status_none">No push service is available on this phone.</string>
+    <string name="push_status_choose">Several UnifiedPush distributors are installed. Choose the one Tomi uses.</string>
+    <string name="push_distributor_unknown">your distributor</string>
+    <string name="push_choose_distributor">Choose a distributor</string>
+    <string name="push_learns_unifiedpush">Your distributor sees the address it gave Tomi and the time of each signal. It never sees what you receive.</string>
+    <string name="push_learns_fcm">Google sees this phone’s token, the time of each signal and that it is for Tomi. It never sees what you receive.</string>
+    <string name="push_none_hint">To be woken while Tomi is closed, install a UnifiedPush distributor such as ntfy, then come back here.</string>
+    <string name="push_battery_title">Battery optimization</string>
+    <string name="push_battery_desc">Battery saving can delay these signals. If items arrive late, exclude Tomi from battery optimization.</string>
+    <string name="push_battery_action">Battery settings</string>
 </resources>

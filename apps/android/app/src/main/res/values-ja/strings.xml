@@ -567,4 +567,25 @@
     <string name="onboarding_scene_browser">ブラウザ</string>
     <string name="onboarding_scene_files">ファイル</string>
     <string name="onboarding_sample_text">Tomiの共有テスト</string>
+
+    <!-- Notifications: the wake-up by push (UnifiedPush, Firebase Cloud Messaging) -->
+    <string name="menu_push">通知</string>
+    <string name="push_title">通知</string>
+    <string name="push_switch">Tomiが閉じているときに起こす</string>
+    <string name="push_switch_desc">何かが届くと、スマートフォンに内容のない信号が届きます。Tomiはそのアイテムを取得し、独自の通知を表示します。</string>
+    <string name="push_status_off">オフ。新しいアイテムはTomiを開いたときに表示されます。</string>
+    <string name="push_status_unifiedpush">オン（%1$s経由、UnifiedPush）。</string>
+    <string name="push_status_fcm">オン（Firebase Cloud Messaging経由）。</string>
+    <string name="push_status_connecting">接続中…</string>
+    <string name="push_status_relay_failed">リレーに接続できませんでした。Tomiは再試行します。</string>
+    <string name="push_status_none">このスマートフォンで使えるプッシュサービスはありません。</string>
+    <string name="push_status_choose">複数のUnifiedPushディストリビューターがインストールされています。Tomiが使うものを選んでください。</string>
+    <string name="push_distributor_unknown">お使いのディストリビューター</string>
+    <string name="push_choose_distributor">ディストリビューターを選ぶ</string>
+    <string name="push_learns_unifiedpush">ディストリビューターには、Tomiに渡したアドレスと各信号の時刻が見えます。受け取った内容は一切見えません。</string>
+    <string name="push_learns_fcm">Googleには、このスマートフォンのトークン、各信号の時刻、Tomi宛てであることが見えます。受け取った内容は一切見えません。</string>
+    <string name="push_none_hint">Tomiが閉じているときに起こしてもらうには、ntfyなどのUnifiedPushディストリビューターをインストールして、ここに戻ってください。</string>
+    <string name="push_battery_title">バッテリーの最適化</string>
+    <string name="push_battery_desc">バッテリーセーバーによってこれらの信号が遅れることがあります。アイテムの到着が遅いときは、Tomiをバッテリーの最適化から除外してください。</string>
+    <string name="push_battery_action">バッテリー設定</string>
 </resources>

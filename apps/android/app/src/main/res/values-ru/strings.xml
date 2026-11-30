@@ -615,4 +615,25 @@
     <string name="onboarding_scene_browser">Браузер</string>
     <string name="onboarding_scene_files">Файлы</string>
     <string name="onboarding_sample_text">Проверка отправки в Tomi</string>
+
+    <!-- Notifications: the wake-up by push (UnifiedPush, Firebase Cloud Messaging) -->
+    <string name="menu_push">Уведомления</string>
+    <string name="push_title">Уведомления</string>
+    <string name="push_switch">Будить, когда Tomi закрыт</string>
+    <string name="push_switch_desc">Когда что-то приходит, телефон получает сигнал без содержимого. Затем Tomi забирает элемент и показывает собственное уведомление.</string>
+    <string name="push_status_off">Выключено. Новые элементы появляются, когда вы открываете Tomi.</string>
+    <string name="push_status_unifiedpush">Включено, через %1$s (UnifiedPush).</string>
+    <string name="push_status_fcm">Включено, через Firebase Cloud Messaging.</string>
+    <string name="push_status_connecting">Подключение…</string>
+    <string name="push_status_relay_failed">Не удалось связаться с вашим ретранслятором. Tomi попробует ещё раз.</string>
+    <string name="push_status_none">На этом телефоне нет доступной push-службы.</string>
+    <string name="push_status_choose">Установлено несколько дистрибьюторов UnifiedPush. Выберите тот, который использует Tomi.</string>
+    <string name="push_distributor_unknown">ваш дистрибьютор</string>
+    <string name="push_choose_distributor">Выбрать дистрибьютора</string>
+    <string name="push_learns_unifiedpush">Ваш дистрибьютор видит адрес, который он дал Tomi, и время каждого сигнала. Он никогда не видит, что вы получаете.</string>
+    <string name="push_learns_fcm">Google видит токен этого телефона, время каждого сигнала и то, что он предназначен для Tomi. Он никогда не видит, что вы получаете.</string>
+    <string name="push_none_hint">Чтобы телефон будился при закрытом Tomi, установите дистрибьютора UnifiedPush, например ntfy, и вернитесь сюда.</string>
+    <string name="push_battery_title">Оптимизация батареи</string>
+    <string name="push_battery_desc">Экономия заряда может задерживать эти сигналы. Если элементы приходят с опозданием, исключите Tomi из оптимизации батареи.</string>
+    <string name="push_battery_action">Настройки батареи</string>
 </resources>

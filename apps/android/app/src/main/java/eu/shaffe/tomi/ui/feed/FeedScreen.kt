@@ -146,6 +146,8 @@ fun FeedScreen(
     onOpenItem: (String) -> Unit,
     onOpenImage: (itemId: String, slot: Int) -> Unit,
     onOpenCodeFile: (itemId: String, slot: Int) -> Unit,
+    /** The Notifications screen (wake-up by push). Not offered in the demo, which has no relay to be woken by. */
+    onPushSettings: () -> Unit = {},
     /** The send that just left the compose screen, still within its undo window (null otherwise). */
     sentSubmission: Submission? = null,
     /** "Undo" / "Options" of that banner: takes the item back into the compose screen. */
@@ -224,6 +226,7 @@ fun FeedScreen(
                         filter = state.filter,
                         onClearFilter = { viewModel.setFilter(FeedFilter.All) },
                         onShareHelp = onShareHelp,
+                        onPushSettings = onPushSettings.takeIf { !inDemo },
                         onLeave = leaveViewModel::open.takeIf { canOfferLeave },
                         modifier = modifier,
                     )
@@ -553,6 +556,8 @@ private fun FeedHeader(
     filter: FeedFilter,
     onClearFilter: () -> Unit,
     onShareHelp: () -> Unit,
+    /** Null in the demo. */
+    onPushSettings: (() -> Unit)?,
     /** Null while a departure is pending or running: the banner of the feed handles it. */
     onLeave: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -600,6 +605,15 @@ private fun FeedHeader(
                         onShareHelp()
                     },
                 )
+                if (onPushSettings != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.menu_push)) },
+                        onClick = {
+                            menuOpen = false
+                            onPushSettings()
+                        },
+                    )
+                }
                 if (onLeave != null) {
                     HorizontalDivider()
                     // The destructive entry, in the error colour (text and icon).
