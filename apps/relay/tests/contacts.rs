@@ -953,6 +953,189 @@ async fn the_doorbell_rings_only_the_devices_the_offer_is_sealed_to_and_carries_
     let _ = stop.send(());
 }
 
+// ----- who is rung, and when (§4.15.7) -------------------------------------------------------
+
+/// B's two devices have a push token and no WebSocket: every ring shows up as a recorded push.
+async fn b_by_push(w: &W) {
+    for (d, tok) in [(0, "tok-b0"), (1, "tok-b1")] {
+        w.b.put(
+            &w.bd[d],
+            "/v1/me/push",
+            json!({ "provider": "fcm", "token": tok }),
+        )
+        .await
+        .ok(204);
+    }
+}
+
+/// What was rung since the last call, sorted by token. Waits longer than the anti-burst window of
+/// the dispatcher (500 ms in tests), so that the next action is not merged with this one.
+async fn rung(w: &W) -> Vec<(String, Urgency)> {
+    w.a.settle(700).await;
+    let mut calls = w.a.push.calls();
+    w.a.push.clear();
+    calls.sort();
+    calls
+}
+
+fn ring(tok: &str, u: Urgency) -> (String, Urgency) {
+    (tok.to_owned(), u)
+}
+
+#[tokio::test]
+async fn a_withdrawal_rings_once_and_a_repeat_or_a_closed_offer_does_not() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    b_by_push(&w).await;
+    let blob = w.deposit_blob(&[1u8; 20]).await;
+    let (offer, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    rung(&w).await;
+    let path = w.to_b(&format!("/offers/{offer}"));
+    w.a.delete(&w.ad[0], &path).await.ok(204);
+    assert_eq!(
+        rung(&w).await,
+        vec![
+            ring("tok-b0", Urgency::Normal),
+            ring("tok-b1", Urgency::Normal)
+        ],
+        "the devices of the recipient dismiss the request"
+    );
+    // The same call again changes nothing: silence.
+    w.a.delete(&w.ad[0], &path).await.ok(204);
+    assert!(rung(&w).await.is_empty());
+    // An offer already refused: the sender's delete is a no-op and is silent too.
+    let blob = w.deposit_blob(&[2u8; 20]).await;
+    let (second, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    rung(&w).await;
+    let refuse = format!("/v1/contacts/inbox/{second}/refuse");
+    w.b.post(&w.bd[1], &refuse, json!({})).await.ok(204);
+    assert_eq!(
+        rung(&w).await,
+        vec![ring("tok-b0", Urgency::Normal)],
+        "the author of the refusal is not rung"
+    );
+    w.b.post(&w.bd[1], &refuse, json!({})).await.ok(204);
+    w.a.delete(&w.ad[0], &w.to_b(&format!("/offers/{second}")))
+        .await
+        .ok(204);
+    assert!(
+        rung(&w).await.is_empty(),
+        "a repeat and a closed offer are silent"
+    );
+}
+
+#[tokio::test]
+async fn a_commit_rings_the_other_devices_and_not_the_one_that_imported() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    b_by_push(&w).await;
+    let blob = w.deposit_blob(&[3u8; 30]).await;
+    let (offer, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    rung(&w).await;
+    w.claim(0, &offer).await.ok(200);
+    let (item, r) = w.b.send_item(&w.bd[0], &[]).await;
+    r.ok(201);
+    rung(&w).await;
+    commit(&w, 0, &offer, &item).await.ok(200);
+    assert_eq!(
+        rung(&w).await,
+        vec![ring("tok-b1", Urgency::Normal)],
+        "the other device dismisses the request, the author knows"
+    );
+    commit(&w, 0, &offer, &item).await.ok(200);
+    assert!(rung(&w).await.is_empty(), "an idempotent commit is silent");
+}
+
+#[tokio::test]
+async fn an_offer_that_expires_or_whose_lease_lapses_rings_the_recipient() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    b_by_push(&w).await;
+    // A lease that ran out: the offer is pending again, and every device sees it claimable.
+    let blob = w.deposit_blob(&[4u8; 10]).await;
+    let (offer, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    rung(&w).await;
+    w.claim(0, &offer).await.ok(200);
+    w.a.clock.advance_secs(901);
+    maintenance::run_once(&w.a.state).await;
+    assert_eq!(
+        rung(&w).await,
+        vec![
+            ring("tok-b0", Urgency::Normal),
+            ring("tok-b1", Urgency::Normal)
+        ]
+    );
+    maintenance::run_once(&w.a.state).await;
+    assert!(
+        rung(&w).await.is_empty(),
+        "a second pass has nothing to say"
+    );
+    // Past its lifetime: expired, once.
+    w.a.clock.advance_secs(7 * 86_400 + 10);
+    maintenance::run_once(&w.a.state).await;
+    assert_eq!(
+        rung(&w).await,
+        vec![
+            ring("tok-b0", Urgency::Normal),
+            ring("tok-b1", Urgency::Normal)
+        ]
+    );
+    maintenance::run_once(&w.a.state).await;
+    assert!(rung(&w).await.is_empty());
+}
+
+#[tokio::test]
+async fn removing_a_contact_rings_for_the_offers_it_closes_in_both_directions() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    b_by_push(&w).await;
+    // A's offer is pending in B's inbox; B removes the contact: B's other device dismisses it.
+    let blob = w.deposit_blob(&[5u8; 10]).await;
+    w.offer(&[&blob]).await.1.ok(201);
+    rung(&w).await;
+    let mut gone = link_body(&B_ANCHOR, &A_ANCHOR, 1);
+    gone["state"] = json!("removed");
+    let path = format!("/v1/contacts/links/{}", w.a.space_id);
+    w.b.put(&w.bd[0], &path, gone.clone()).await.ok(200);
+    assert_eq!(rung(&w).await, vec![ring("tok-b1", Urgency::Normal)]);
+    w.b.put(&w.bd[0], &path, gone).await.ok(200);
+    assert!(
+        rung(&w).await.is_empty(),
+        "a repeated removal closes nothing"
+    );
+}
+
+#[tokio::test]
+async fn the_senders_removal_withdraws_its_offers_and_rings_the_recipient() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    b_by_push(&w).await;
+    let blob = w.deposit_blob(&[6u8; 10]).await;
+    w.offer(&[&blob]).await.1.ok(201);
+    rung(&w).await;
+    let mut gone = link_body(&A_ANCHOR, &B_ANCHOR, 1);
+    gone["state"] = json!("removed");
+    w.a.put(&w.ad[0], &w.to_b(""), gone.clone()).await.ok(200);
+    assert_eq!(
+        rung(&w).await,
+        vec![
+            ring("tok-b0", Urgency::Normal),
+            ring("tok-b1", Urgency::Normal)
+        ]
+    );
+    w.a.put(&w.ad[0], &w.to_b(""), gone).await.ok(200);
+    assert!(rung(&w).await.is_empty());
+}
+
 // ----- contact channels (§4.15.1) ------------------------------------------------------------
 
 async fn channel(env: &Env, d: &Dev, family: &str) -> String {

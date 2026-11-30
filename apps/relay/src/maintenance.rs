@@ -251,8 +251,10 @@ async fn purge_space(st: &AppState, space: &Arc<Space>, now: i64) -> Report {
             crate::routes::contacts::sweep(&stc, &sp, now)
         })
         .await
-        .unwrap_or(0);
-        report.blobs_collected += swept;
+        .unwrap_or_default();
+        report.blobs_collected += swept.0;
+        // The doorbells wait for the contact lock to be released.
+        crate::routes::contacts::send_rings(st, swept.1).await;
     }
 
     // Challenges, old sessions, pairing channels, orphan blobs.
