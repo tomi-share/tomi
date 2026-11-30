@@ -29,7 +29,14 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   others look broken. The state recorded by the previous version is not carried over: after the upgrade each service
   reads `unknown` until its first send. `admin status` prints `push:` (was `fcm:`); the `fcm` key of `--json` is kept.
 
+- Android: push wake-ups while the app is closed, through UnifiedPush (a distributor such as ntfy; no Google service) or, in the
+  `play` build only, Firebase Cloud Messaging. One service at a time, UnifiedPush first. The wake-up has constant content: the app
+  syncs and shows its own notifications, never anything of a hidden item. A Notifications screen holds the switch and says which
+  service is in use and what it learns. Two build flavors, `foss` (published, no Google services library) and `play`
+  ([`docs/push-android.md`](docs/push-android.md)).
+
 ### Changed
+- Android: `testDebugUnitTest` and `lintDebug` now cover both flavors (aggregate tasks); `installDebug` is `installFossDebug`.
 - CI: development builds are immutable pre-releases, one per run (`android-dev-<run>`, `windows-dev-<run>`, the last three kept),
   instead of the rolling `android-dev` / `windows-dev` that the repository's immutable releases refused to update.
 - CI: the relay releases are created with `--latest=false`; "Latest" is reserved for the app release.

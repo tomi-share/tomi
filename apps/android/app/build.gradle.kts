@@ -142,6 +142,26 @@ android {
         }
         create("play") {
             dimension = "distribution"
+            // Four values of a Firebase project (Project settings > Your apps > the Android app), the same ones a google-services.json carries.
+            // None is committed, and there is no google-services.json nor Google Services plugin: FcmProvider builds FirebaseOptions from these.
+            val fcmProjectId = releaseSigningValue("TOMI_FCM_PROJECT_ID").orEmpty()
+            val fcmAppId = releaseSigningValue("TOMI_FCM_APP_ID").orEmpty()
+            val fcmApiKey = releaseSigningValue("TOMI_FCM_API_KEY").orEmpty()
+            val fcmSenderId = releaseSigningValue("TOMI_FCM_SENDER_ID").orEmpty()
+            val fcmValues = listOf(fcmProjectId, fcmAppId, fcmApiKey, fcmSenderId)
+            require(fcmValues.all { it.isEmpty() } || fcmValues.all { it.isNotEmpty() }) {
+                "TOMI_FCM_PROJECT_ID, TOMI_FCM_APP_ID, TOMI_FCM_API_KEY and TOMI_FCM_SENDER_ID go together: set all four or none"
+            }
+            // They end up in Java string literals: only the shapes Firebase uses are accepted.
+            require(fcmProjectId.isEmpty() || Regex("^[a-z][a-z0-9-]{3,29}$").matches(fcmProjectId)) { "TOMI_FCM_PROJECT_ID has an unexpected shape" }
+            require(fcmAppId.isEmpty() || Regex("^[0-9]+:[0-9]+:android:[0-9a-f]+$").matches(fcmAppId)) { "TOMI_FCM_APP_ID has an unexpected shape (1:<number>:android:<hex>)" }
+            require(fcmApiKey.isEmpty() || Regex("^[A-Za-z0-9_-]{20,60}$").matches(fcmApiKey)) { "TOMI_FCM_API_KEY has an unexpected shape" }
+            require(fcmSenderId.isEmpty() || Regex("^[0-9]{6,20}$").matches(fcmSenderId)) { "TOMI_FCM_SENDER_ID has an unexpected shape (digits)" }
+            buildConfigField("boolean", "FCM_ENABLED", fcmProjectId.isNotEmpty().toString())
+            buildConfigField("String", "FCM_PROJECT_ID", "\"$fcmProjectId\"")
+            buildConfigField("String", "FCM_APP_ID", "\"$fcmAppId\"")
+            buildConfigField("String", "FCM_API_KEY", "\"$fcmApiKey\"")
+            buildConfigField("String", "FCM_SENDER_ID", "\"$fcmSenderId\"")
         }
     }
 
@@ -206,6 +226,9 @@ dependencies {
     // Push through UnifiedPush, in both flavors (docs/push-android.md): no Google service in the path. Tink, which it pulls, is an offline
     // cryptography library, not a Google service (verifyFossIsGoogleFree allows it).
     implementation(libs.unifiedpush.connector)
+    // Firebase Cloud Messaging: the `play` flavor ONLY. A `foss` build has no Firebase and no Play services class on its classpath.
+    "playImplementation"(platform(libs.firebase.bom))
+    "playImplementation"(libs.firebase.messaging)
 
     // QR scanning: CameraX for the preview/analysis pipeline, ZXing core (pure Java) for decoding.
     implementation(libs.androidx.camera.core)

@@ -109,7 +109,9 @@ Identifiers: application id `eu.shaffe.tomi`, URL scheme `tomi-share://`.
   "unchanged": `cargo run -p tomi-core --example gen_spec_vectors -- spec/vectors/v1` and
   `cargo run -p tomi-core --example gen_pairing_vectors -- spec/vectors/pairing-v1`.
 - The relay must depend on `tomi-core` with `default-features = false` (otherwise SQLite/rustls/uniffi are duplicated).
-- **Android**: `cd apps/android && ./gradlew assembleDebug testDebugUnitTest lint` (look for `BUILD SUCCESSFUL`).
+- **Android**: `cd apps/android && ./gradlew assembleDebug testDebugUnitTest lintDebug verifyFossIsGoogleFree` (look for `BUILD SUCCESSFUL`).
+  There are two flavors, `foss` (published, UnifiedPush, no Google services library) and `play` (adds FCM): these tasks cover both
+  (`docs/push-android.md`).
 - **Windows**: in `apps/windows/src-tauri`: `cargo check` and `cargo test`; in `apps/windows`: `npm run check`.
 - **iOS**: Swift packages under `apps/apple/Packages`; the app project is generated with XcodeGen from `apps/apple/project.yml`.
 - **Apple generated files** (`Localizable.xcstrings`, `TomiTokens.swift`) are derived, and CI ("Apple (generated files up to date)")

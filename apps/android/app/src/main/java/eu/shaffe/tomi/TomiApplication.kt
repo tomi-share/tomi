@@ -99,6 +99,8 @@ class TomiApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Before anything else: a push wake-up can be what started this process (docs/push-android.md).
+        FlavorPush.onApplicationCreate(this)
         startup.begin()
         // While the core opens: the first use of the text rendering code, off the main thread (see warmUpTextRendering).
         appScope.launch { warmUpTextRendering() }

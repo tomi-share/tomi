@@ -14,8 +14,8 @@ device only reaches the iPhone when Tomi is reopened, or during a background ref
 minutes at best, often much less frequently, never if the app was closed by swiping it away). Without push, there is
 no notification on arrival.
 
-The Mac is not affected: its app stays in the menu bar with the doorbell open. Android has the same need, covered on
-the relay side by FCM (§6.3) but not yet on the app side (see 8).
+The Mac is not affected: its app stays in the menu bar with the doorbell open. Android has the same need, covered by
+UnifiedPush and FCM (`docs/push-android.md`).
 
 ## 2. The choice: a generic alert, then the real notification
 
@@ -175,8 +175,7 @@ intended).
 2. **Health per provider.** Done: `push_health_providers` holds one row per service.
 3. **"Reset Tomi" without leaving the space** leaves the iPhone registered on the relay: the generic alert can still
    arrive on a device that no longer has anything to show. Call `unregister_push` before erasing.
-4. **Android.** The relay already sends FCM and the core can register a token; what is left is to add Firebase to
-   the app and call `registerPush("fcm", token)`.
+4. **Android.** Done in code (UnifiedPush and FCM): `docs/push-android.md`. Not tried on a device yet.
 5. **Missing tests**: end-to-end wake-up by push on the app side (`woken`, `quietRuns`, registration after pairing);
    on the relay side, the wiring with one failing sender and the other healthy.
 6. **Notification Service extension** (see 2) if we want the real notification on arrival, without depending on the

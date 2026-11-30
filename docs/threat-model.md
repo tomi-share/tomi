@@ -20,7 +20,8 @@ limits), [`spec/api-v1.md`](../spec/api-v1.md) (§1.2 what the relay knows, §1.
 |---|---|---|
 | Network attacker | Yes | TLS, and everything is end-to-end encrypted on top of it. They see the relay's address and traffic volume and timing. |
 | Relay compromised or malicious (its operator, a hacked server, a stolen backup) | Content: **yes**. Metadata: **no**. Availability: **no** | It cannot read or forge content. It sees who talks when and how much, and it can delay, drop or replay. |
-| Google (FCM) | Yes | Receives an empty wake-up with constant content. It learns the time and the device. |
+| Google (FCM), only in the `play` build of the Android app | Yes | Receives an empty wake-up with constant content. It learns the time and the device. See "Push services: what each one learns". |
+| A UnifiedPush distributor (ntfy or another), by the person's choice | Yes | Receives the same empty wake-up. It learns the time, and the address it gave the device. See "Push services: what each one learns". |
 | Lost phone or PC, **locked** | Mostly the OS's job | Tomi relies on the platform's lock and key storage. Revoke the device from another one. |
 | Lost phone or PC, **unlocked** (or someone with a few minutes at it) | **Partly** | Non-secret items are readable. Hidden secrets are behind a local authentication that is a gate in the app, not a cryptographic barrier. Revoking, adding a device and deleting the space need a fresh authentication. |
 | Device you revoked | The **future** only | It cannot reach the relay or read items sent after the rotation. It keeps the content it already opened; it erases its space keys when it sees the signed rotation. |
@@ -103,6 +104,36 @@ limited to 64 characters, and keeps at most 32 pending notices. A device that is
   position at which the relay later serves the event: it places the rotation at the log position it had reached just
   before posting, so an old-epoch item above it is suspect. The price is that an honest item that another device sealed
   under the old key during the round trip of that very post is hidden on the device that rotated.
+
+### Push services: what each one learns
+
+Without push, nothing arrives while the app is closed (the relay's doorbell is a WebSocket that only the open app holds).
+With push, a third party carries a wake-up. **No content, no item identifier, no type, no `seq`, no counter goes through
+it**: the message is the same bytes for every device and every item (`{"w":"1"}`); the app wakes, synchronizes with the relay
+and shows **its own** notifications, and never anything of a hidden item (`spec/api-v1.md` §6.3, §6.5, `docs/push-android.md`).
+What each carrier learns anyway:
+
+| Carrier | Chosen by | What it learns | What it cannot learn |
+|---|---|---|---|
+| **UnifiedPush distributor** (ntfy.sh, a self-hosted ntfy, NextPush...) | the person (they install it and pick it) | the **endpoint** it gave this phone (whoever knows it can wake the phone, and nothing else: ring it with a constant message), the time of each wake-up, whether it must ring (`Urgency`), the address of the relay that sends it | what arrived, from which device, how many items |
+| **Google (FCM)**, `play` build only | the build (the `foss` build has no Firebase code) | the phone's **FCM token**, the time of each wake-up, its priority (`HIGH` = it must ring, `NORMAL` = silent update), the package name `eu.shaffe.tomi`, the Firebase project it belongs to | the same |
+| **Apple (APNs)**, iPhone | the build | the device token, the time, whether it must ring, the app identifier | the same |
+| **The relay** | the person | the registration (provider and token or endpoint) next to the device it belongs to, and the time of every wake-up it sends | content (it never has a key) |
+
+Consequences to know:
+
+- A **leaked endpoint or token** lets someone make the phone synchronize (and, for a `HIGH` message, ring), not read anything. A
+  device can be re-registered at any time: turn the switch off and on in Notifications (the old endpoint is dropped).
+- **The relay sends requests to URLs that its devices supply** (UnifiedPush). That is a request-forgery vector, handled by the
+  relay (`spec/api-v1.md` §6.5: https only, public DNS names only, every resolved address must be public, no redirect, the
+  answer is ignored). A compromised **device** of your space can make *your* relay POST a constant message to any public
+  https URL; it cannot reach an internal address through it.
+- With the open (`foss`) build, **nothing goes through Google**: it contains no Firebase and no Play services library, which
+  CI checks (`verifyFossIsGoogleFree`). With the `play` build the phone talks to Google's push service for FCM only when no
+  UnifiedPush distributor is installed (one service at a time, UnifiedPush first), and turning push off deletes the FCM token.
+- Push timing is metadata the relay already had (it sees when items arrive); the carriers get the same timing for the devices
+  that are asleep. If that matters more to you than a prompt notification, turn push off: items then arrive when you open Tomi.
+- Nothing here has been tried against Google's servers yet (see `docs/push-android.md`, "What was and was not tried").
 
 ### Who is the relay?
 
