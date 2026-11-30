@@ -1,0 +1,162 @@
+{
+  "mime": [
+    {
+      "mime": "application/pdf",
+      "name": "a.PDF"
+    },
+    {
+      "mime": "image/jpeg",
+      "name": "a.jpeg"
+    },
+    {
+      "mime": "application/octet-stream",
+      "name": "a.html"
+    },
+    {
+      "mime": "application/octet-stream",
+      "name": "a.svg"
+    },
+    {
+      "mime": "application/octet-stream",
+      "name": "a.js"
+    },
+    {
+      "mime": "application/octet-stream",
+      "name": "a.exe"
+    },
+    {
+      "mime": "application/octet-stream",
+      "name": "noext"
+    }
+  ],
+  "names": [
+    {
+      "expect": "report.pdf",
+      "expect_hex": "7265706f72742e706466",
+      "id": "plain",
+      "input": "report.pdf",
+      "input_hex": "7265706f72742e706466"
+    },
+    {
+      "expect": "etcpasswd",
+      "expect_hex": "657463706173737764",
+      "id": "path_traversal",
+      "input": "../../etc/passwd",
+      "input_hex": "2e2e2f2e2e2f6574632f706173737764"
+    },
+    {
+      "expect": "CWindowswin.ini",
+      "expect_hex": "4357696e646f777377696e2e696e69",
+      "id": "windows_path",
+      "input": "C:\\Windows\\win.ini",
+      "input_hex": "433a5c57696e646f77735c77696e2e696e69"
+    },
+    {
+      "expect": "invoice.pdfexe",
+      "expect_hex": "696e766f6963652e706466657865",
+      "id": "bidi_override",
+      "input": "invoice.pdf‮exe",
+      "input_hex": "696e766f6963652e706466e280ae657865"
+    },
+    {
+      "expect": "name.txt",
+      "expect_hex": "6e616d652e747874",
+      "id": "zero_width",
+      "input": "na​me.txt",
+      "input_hex": "6e61e2808b6d652e747874"
+    },
+    {
+      "expect": "spaced out .txt",
+      "expect_hex": "737061636564206f7574202e747874",
+      "id": "spaces",
+      "input": "  spaced   out .txt ",
+      "input_hex": "20207370616365642020206f7574202e74787420"
+    },
+    {
+      "expect": "tab here new.txt",
+      "expect_hex": "7461622068657265206e65772e747874",
+      "id": "control_whitespace",
+      "input": "tab\there\nnew.txt",
+      "input_hex": "74616209686572650a6e65772e747874"
+    },
+    {
+      "expect": "_con.txt",
+      "expect_hex": "5f636f6e2e747874",
+      "id": "reserved_con",
+      "input": "con.txt",
+      "input_hex": "636f6e2e747874"
+    },
+    {
+      "expect": "_COM1",
+      "expect_hex": "5f434f4d31",
+      "id": "reserved_com1",
+      "input": "COM1",
+      "input_hex": "434f4d31"
+    },
+    {
+      "expect": "_LPT9.log",
+      "expect_hex": "5f4c5054392e6c6f67",
+      "id": "reserved_lpt9_ext",
+      "input": "LPT9.log",
+      "input_hex": "4c5054392e6c6f67"
+    },
+    {
+      "expect": "_nul.tar.gz",
+      "expect_hex": "5f6e756c2e7461722e677a",
+      "id": "reserved_nul_double_ext",
+      "input": "nul.tar.gz",
+      "input_hex": "6e756c2e7461722e677a"
+    },
+    {
+      "expect": "com0.txt",
+      "expect_hex": "636f6d302e747874",
+      "id": "com0_is_not_reserved",
+      "input": "com0.txt",
+      "input_hex": "636f6d302e747874"
+    },
+    {
+      "expect": "file",
+      "expect_hex": "66696c65",
+      "id": "empty",
+      "input": "",
+      "input_hex": ""
+    },
+    {
+      "expect": "file",
+      "expect_hex": "66696c65",
+      "id": "only_dots",
+      "input": "...",
+      "input_hex": "2e2e2e"
+    },
+    {
+      "expect": "file",
+      "expect_hex": "66696c65",
+      "id": "only_controls",
+      "input": "\u0007\b",
+      "input_hex": "0708"
+    },
+    {
+      "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.txt",
+      "expect_hex": "61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161612e747874",
+      "id": "long_ascii",
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.txt",
+      "input_hex": "6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161612e747874"
+    },
+    {
+      "expect": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé.png",
+      "expect_hex": "c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a92e706e67",
+      "id": "long_multibyte",
+      "input": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé.png",
+      "input_hex": "c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a9c3a92e706e67"
+    },
+    {
+      "expect": "invoice.pdf.exe",
+      "expect_hex": "696e766f6963652e7064662e657865",
+      "id": "double_extension_kept",
+      "input": "invoice.pdf.exe",
+      "input_hex": "696e766f6963652e7064662e657865"
+    }
+  ],
+  "note": "Generated by `cargo run -p tomi-core --example gen_contacts_vectors -- spec/vectors/contacts-v1`; never edit by hand. Becomes FROZEN when spec/contacts-v1.md is merged.",
+  "spec": "contacts-v1.md §7.1, §7.4"
+}

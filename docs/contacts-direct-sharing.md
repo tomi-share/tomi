@@ -1,12 +1,12 @@
 # Design analysis: sending files directly to a contact
 
-Status: **analysis, no code and no spec change**. Nothing here is implemented. **Revised after a security
+Status: **analysis, with its normative spec drafted** (`spec/contacts-v1.md`, `spec/api-v1.md` §4.15, milestone 1; awaiting the owner's approval). Nothing here is implemented. **Revised after a security
 review: §13 supersedes §3.2, the import part of §3.4, §4 and §6 wherever they conflict.** Basis: `PROJECT.md`,
 `spec/format-v1.md` (§5.8, §8.8, §12), `spec/api-v1.md` (§1.2-1.4, §3.1, §4.6, §4.8, §8.4-8.5),
 `spec/pairing-v1.md` (§6-7), `docs/protocol-extensibility.md`, `docs/multi-person-evolution.md`,
 `docs/FEATURES.md`, and the app sources (`apps/android`, `apps/apple`, `apps/windows`).
-The relay and core **code** was not read: every statement about them comes from the specs and must be
-checked before implementation (points marked "to verify").
+The first draft did not read the relay and core code; **milestone 1 did, and §14 lists what was checked and what changed**. The
+marks "to verify" below are resolved in §14.1.
 
 ## Summary
 
@@ -98,7 +98,7 @@ Upload happens **before** the answer (decided default): the sender may close the
 mobile. Cost: a refused file briefly uses the recipient's quota and is stored encrypted without consent.
 The alternative (offer first, upload after acceptance) requires the sender's device to stay reachable.
 
-### 3.5 Relay changes (to specify in `api-v1.md`, to verify against `apps/relay`)
+### 3.5 Relay changes (specified in `api-v1.md` §4.15, checked against `apps/relay`: §14.1; §13.4 supersedes the keys and limits below)
 
 - Link registration: the recipient registers the allowed sender key per link; removal revokes at once and
   purges pending offers.
@@ -112,8 +112,9 @@ The alternative (offer first, upload after acceptance) requires the sender's dev
 
 1. **Add in person, or by a live call (§13.11).** Reuse the pairing channel (`POST /v1/pairing/channels`, CPace, SAS) with a new
    purpose "contact". Identity keys travel in sealed frames using new TLV tags
-   (`pairing-v1.md` §6.2: tags `0x01`-`0x7F` unknown are ignored, so this is additive). To verify: a joiner
-   that belongs to another space claims a channel without a session, which the spec suggests is allowed.
+   (`pairing-v1.md` §6.2: tags `0x01`-`0x7F` unknown are ignored, so this is additive). Checked (§14.1): the relay lets a
+   joiner that belongs to another space claim a channel without a session; the core refuses a provisioned joiner today, so the contact
+   protocol has its own joiner path and its own routes (`contacts-v1.md` §4).
 2. **No discovery.** No directory, no search, no invitation by handle: nobody can message a stranger, and
    nobody can enumerate people on the relay.
 3. **Safety code.** Derived from both identity keys, shown on the contact sheet, comparable in person or by
@@ -230,14 +231,15 @@ The chip row is fine up to about four contacts, so it never lists everyone:
 | **Android** | `SendScreen`: new "Destinataire" section between the detection row and the secret switch, same `FilterChip` style as the expiry chips; "Tous · N" opens a searchable sheet. `ContactsScreen` reached from the feed's floating toolbar next to the existing Devices button, with the feed's search field and chips. Requests screen. `SendOptionsSheet` gets the same section; up to 4 direct-share shortcuts. Actions in the arrival notification; contact QR masked from capture like the pairing QR. |
 | **iPhone** | `SendScreen` keeps its form, floating glass bar and `ExpiryChips`-style chips; same "Destinataire" section, and "Tous · N" opens a searchable sheet with a section index. `TomiShare` cannot open the core, so a **names-only contact cache** goes into the App Group (no keys); its `ShareSettings` gets the section, and its default send stays "Mes appareils". Notification actions. Strings in `Localizable.xcstrings`. |
 | **iPad** | Already built for iPhone and iPad (`TARGETED_DEVICE_FAMILY = 1,2`) but there is **no iPad-specific layout**: only the 680 pt readable column. Contacts are the first feature that justifies a sidebar split view (list with search, filters and index rail in the middle column, contact sheet on the right), drag and drop of files onto any contact, and popover sheets. |
-| **Mac** | **No macOS target exists yet** (`apps/apple/README.md`: "macOS later"). Design for it now: the sidebar lists **favourites only** plus "Tous les contacts · N" (a long list would swamp it), Cmd+K to search, drag onto a favourite or hover on "Tous les contacts" so the list opens, a confirmation sheet, menu bar item, share extension, Services, and a contact exchange that does not need the camera. |
+| **Mac** | **The macOS app exists** (`apps/apple/TomiMac`, `docs/macos-app.md`, `docs/FEATURES.md` macOS column): a **menu bar app**, a popover of about 400 × 600 pt for quick use and a full window on demand, which compile the iOS screens (`#if os(macOS)` or `Tomi/Common/Platform.swift` for what differs, `barControl()` and `screenControls()` on every toolbar item and pushed screen). There is **no sidebar** (decision A2: the iOS screen stack in a 680 pt readable column; a sidebar "can come later"). So: the contact list, a contact's sheet, requests and "Add a contact" are the iOS screens in the full window; the popover shows the "Recipient" section of the send screen and a **requests count** on the menu bar icon (the unread dot already exists); the recipient picker is a sheet with search (`⌘F` convention, no new global shortcut). Already there and reused: the Mac's camera for the QR (`QRScanner.swift`, button disabled on a Mac without one: a typed code or pasted link is the fallback, as on Windows), `TomiMacShare` (Share menu), Services, a global shortcut, windows excluded from capture while a code is shown (`CaptureShield`). Not there yet: dropping files on the menu bar icon (listed as "still to do" in `docs/macos-app.md`), so "drop onto a favourite" is only possible in the full window. The Mac mock-up predates this app: treat it as a proposal and adapt it. |
 | **Windows** | `Composer.svelte`: the footer line "Vers {devices}" is replaced by a "Pour" control next to "Expiration", opening a type-ahead listbox (search field, Récents, A to Z, arrows and Enter) that fits the 380 px popover. A "Contacts" tab joins Historique, Réglages and Appareils in `HistoryView`, with search, filters and index rail; pending requests surface through a `StatusBanner`-style banner. No camera scan, so contact exchange by typed code or pasted link, like pairing. "Envoyer vers" cannot list everyone: favourites only, otherwise it opens the popover with the files attached. Toast with Accepter / Refuser. |
 
 Mock-ups are kept out of this repository (`docs/FEATURES.md` §3), in the private archive. They cover every
 platform above (Android, iPhone, share sheets, iPad, Mac, Windows) and were drawn from the existing send screens
 and the charter tokens (`design/tomi/tokens.json`). They are a **design reference, not a spec**.
-`docs/FEATURES.md` must get a new section in the same commit as the first behaviour change. UI strings are
-French in `strings.xml`, `Localizable.xcstrings` and `fr.ts`.
+`docs/FEATURES.md` must get a new section in the same commit as the first behaviour change. UI strings: **English is
+the reference and the fallback**, French is a translation (`AGENTS.md`, `docs/LOCALIZATION.md`); the French words of the mock-ups are the
+French of keys still to be written (§14.2 point 9).
 
 ## 10. Decisions
 
@@ -293,10 +295,12 @@ be removed.
 - There is no identity secret key shared by a person's devices. Each device keeps its own signing and key-agreement
   keys (the existing `sign_pk` and `kx_pk`).
 - **Person root.** At contact exchange, each side pins the other's founding device certificate and `space_id`.
-  The safety code is derived from the pinned roots.
+  The safety code is derived from the pinned roots. **Corrected by §14.2 point 1: the code has no founding certificate to present; the pin is the
+  *anchor*, `(space_id, anchor_ed_pk)` of the presenting device.**
 - **Device set.** A signed, versioned statement (new label, `space_id`-bound, counter `n` strictly increasing)
   lists the person's active devices. It is verified as a chain from the pinned root, like the trust store
-  (`format-v1.md` §8.4). The relay stores only the latest opaque statement per link.
+  (`format-v1.md` §8.4). The relay stores only the latest opaque statement per link. **Corrected by §14.1 and §14.2: verified by signature
+  continuity from the previously accepted set, stored once per space (at most two for the highest `n`), and it lists every member with a capability bit.**
 - **Fork rule, fail closed.** Two valid statements with the same `n` mean the person's space is in conflict
   (a thief and the owner both acted). The link is suspended until a re-verification (§13.11: in person, or by live call with the full safety code).
 - **New device.** A device added by a valid chain is shown to the contact ("Léa a un nouvel appareil"), and
@@ -432,3 +436,106 @@ labelled level**.
   the label to "à distance". The contact sheet always offers "Vérifier en personne" to raise it.
 - The level changes nothing in the cryptography. It is information shown on the contact sheet, in lists and on
   requests ("de Léa · vérifiée à distance").
+
+---
+
+## 14. Revisions after reading the code (milestone 1, 2026-11-30)
+
+Status: written with `spec/contacts-v1.md` and `spec/api-v1.md` §4.15. §13 and this section win over §1 to §12 where they conflict.
+The relay (`apps/relay/src`) and the core (`crates/core/src`) **were read**; §14.1 lists what was checked. Where the code disagreed with
+this document, the document changed, not the code (§14.2).
+
+### 14.1 Every statement marked "to verify", or about the relay or core, checked against the code
+
+| Statement of the design | Result | Where it was checked | Consequence |
+|---|---|---|---|
+| One database per space; no request touches two spaces | **True** | `spaces.rs` (one `Space` per database and blob folder), `api-v1.md` §1.4 rule 1 | Contacts need a bounded **exception** (`api-v1.md` §4.15.8): one contact lock, one database at a time, no nested transaction |
+| A joiner that already belongs to another space can claim a channel without a session | **True for the relay, false for the core** | Relay: `routes/pairing.rs::claim` has no credential and routes by channel number. Core: `runtime/pairing/join.rs:190` refuses a provisioned device (`pairing-v1.md` §7.3 N0) | The contact protocol has its **own joiner path** in the core; the relay needs only separate routes and buckets |
+| The pairing limits are shared | **True** | `pairing_max_open = 2` per space (`create`), one number pool for the relay, `rl_global_claim` is one bucket for the relay (`claim`) | Separate routes, open-channel count and buckets for contacts (§13.4 stands) |
+| Item states are limited to 2 048 padded bytes (relay cap 4 096) | **True** | `format-v1.md` §8.8.2 (`k ≤ 8`), `max_item_state_bytes = 4096` | Link and outgoing-offer records are at most 2 047 bytes (`contacts-v1.md` §5); a person with more than 32 contact devices cannot be linked |
+| `max_relay_bytes` is shared and reservations are serialised by one lock | **True** | `store.rs` (`Budget`, `check_quota`), `state.rs::reserve`, `spaces.rs::serialize_reservations` | Inbox bytes join the relay total and the disk guard, not the space quotas (`api-v1.md` §8.4) |
+| There is no per-space quota by default | **True** | `max_space_bytes` is absent by default (`api-v1.md` §2.8) | Mandatory when the feature is on: the relay refuses to start otherwise |
+| The orphan-blob sweep takes a 7-day offer's files at 24 h | **True** | `maintenance.rs`: `blobs WHERE item_id IS NULL AND transfer_id IS NULL AND last_activity <= now − blob_orphan_ttl_secs` | Inbox blobs live in their own table with their own reservation sweep; an attached blob is never swept |
+| `features` flag exists | **True** | `store.rs::FEATURES`, announced in `hello` and `SpaceState` | Add `contacts` |
+| Devices announce capabilities | **False**: `capabilities` is reserved and unused (`api-v1.md` §3.3, §4.3) | spec and `store.rs::DeviceRecord` | The capability is **one bit of each entry of the signed device set** (`contacts-v1.md` §3.2) |
+| Unknown payload fields are kept (§13.10) | **True** | `Item::raw_payload`, `RawPayload` (`lib.rs`), `format-v1.md` §5.4.4 | The recipient item is built from an allowlist instead (`contacts-v1.md` §7.4) |
+| `audience` has only `device` and `member` types | **True** | `format-v1.md` §5.8.1 | Not used; offers do not touch it |
+| **The device set "is verified as a chain from the pinned founding certificate, like the trust store"** (§13.1) | **False** | `device.rs::TrustStore` is a flat `(ed → x)` map plus a revoked set; `accept_device_cert` and `accept_member_list` check and forget; a device provisioned through a `MemberList` never sees the founder's certificate; `revoke.rs` sets `sign_pk`, `kx_pk` and `certificate` of a revoked device to `NULL` | **Replaced by an anchor and signature continuity** (§14.2) |
+| macOS has no target yet (§9.3) | **False** | `apps/apple/TomiMac`, `docs/macos-app.md` | §9.3 corrected |
+| The relay announces `attachment_tombstones` only | **True** | `store.rs::FEATURES` | `contacts` is added next to it |
+| History transfer ignores unknown index kinds | **True** | `format-v1.md` §8.7.3 | A new `contact` line kind (`contacts-v1.md` §5) |
+| `docs/multi-person-shared-relay.md` is outdated | **Not re-read**; `api-v1.md` §8.4 and the code were used instead | | Sizing is in `api-v1.md` §2.8 and §8.4 |
+| No push on Android and iOS (§11) | **Not checked here** (the Android push work is in another worktree) | | Re-check at milestone 4 |
+
+### 14.2 Changes to the design
+
+1. **Anchor instead of root** (replaces "founding device certificate", §13.1). The pin is `(space_id, anchor_ed_pk)` of the device
+   that presents itself in the exchange; trust in the person's other devices is that device's trust in its own `TrustStore`; later
+   statements are accepted only by **signature continuity** from the previously accepted set. If continuity is lost (all listed
+   devices gone, new space), the link is suspended and re-verified as a new exchange. Fail closed, as before.
+2. **The relay does not check anchors.** An earlier idea of comparing the anchor with the founder's key at the relay is impossible
+   (a revoked founder is erased). The relay only compares the two halves of a link byte for byte.
+3. **The device set lists every non-revoked member** with a capability bit, so any member of the space can later sign a successor.
+4. **Deposits have no signature of their own** (`tomi/…/sig/deposit` of §13.2 is dropped): they are authenticated by the sender's live
+   session (§13.4). The signature that matters is inside the seal.
+5. **A removed or blocked contact gives the same `404` as an unknown one** at every deposit route; "recipient has no capable device"
+   is the only immediate refusal and is answered **after** that uniform `404`.
+6. **Nothing is downloaded before consent**: a blob is served only while the device holds the live claim lease (`api-v1.md` §4.15.4).
+7. **The envelope cap is 16 KiB** (`contacts-v1.md` §6.1): 20 recipient devices at 136 bytes, a manifest of at most 12 KiB padded.
+7b. **Review fixes** (same milestone): a replayed statement is judged before continuity; a statement nobody vouches for is ignored, not a
+    suspension; an exchange carries a **session proof** of the anchor key; a fork heals with a higher `n` signed by a device of both
+    branches; link records carry a `generation` and `removed` dominates, so a fast clock cannot un-block; answered offers synchronise as
+    `OfferOutcome` records; the relay refuses deposits sealed to revoked members.
+8. **Files only in v1** (the title says "files"): no text, link or hidden item in an offer.
+9. **UI strings**: English is the reference and the fallback; French is a translation (`AGENTS.md`, `docs/LOCALIZATION.md`). The French
+   words of §9 and of the mock-ups ("Destinataire", "Mes appareils", "Vers Léa, après son accord") are the French **translations** of English
+   keys to be written at milestone 4 ("Recipient", "My devices", …).
+
+### 14.3 Requirement to test matrix
+
+Each line needs a positive and a negative test; milestone 1 freezes the bytes that make them checkable (`vectors/contacts-v1/`).
+
+| # | Requirement | Vector now | Test to write | Milestone |
+|---|---|---|---|---|
+| 1 | Allowlist import, recipient-chosen id | `projection.json` (`hostile_manifest`, `hostile_names`) | core: import never copies `secret`, `read_policy`, `expires_at`, `source_device`, `audience`, `thumbnail`, `text.html`, unknown fields; the item id is never the offer id | 3 |
+| 2 | Sender expiry never erases; unknown `read_policy` ignored | `projection.json` (`nominal`, `nominal_keep_accepted`, `hostile_manifest`) | core: no `expires_at` unless the user opted in; a bogus `read_policy` yields the default policy | 3 |
+| 3 | Device set: signed, versioned, continuity, fork suspends, new device confirmed, live session | `device-set.json` | core: all cases replayed; sender seals only to confirmed capable devices. **Relay:** deposit with a revoked session fails mid-upload | 2, 3 |
+| 4 | Offer format, own labels and vectors, signature inside the seal, ledger | `offer.json` | core: every case; replay of a ledger id | 3 |
+| 5 | Exchange: purpose bound, no provision, critical tags, joiner with a space, same relay, old inviter | `exchange.json` | core: a `PAIR_VERSION 1` inviter fed contact frames fails at the first frame and never builds a batch; a contact machine never emits a key; a QR naming another relay is refused | 3 |
+| 6 | Relay budgets, reservations, sweep, mandatory quota, buckets, complete-blob listing, one link per anchor | (none: behaviour) | relay: `api-v1.md` §11.20, one test per line, including the 24 h sweep that must spare an attached blob and the startup refusal without `max_space_bytes` | 2 |
+| 7 | Atomic accept | (none: behaviour) | relay: two devices claim, lease expiry, commit without item, withdraw after claim; core: crash and `stale_key_epoch` before commit | 2, 3 |
+| 8 | Generic notifications; names, sizes and count only | `names.json` | core: preview built from a 16 KiB envelope without any download; apps: no Accept action, generic text | 3, 4 |
+| 9 | Hidden items refused by the core on every path; secret offers rejected; names sealed locally | `offer.json` (`secret_true`, `secret_not_a_boolean`) | core: `secret_not_allowed` from every send entry point; pending names are not in clear in SQLite | 3 |
+| 10 | Removed or blocked looks like "not accepted"; no capable device refused at once; remote mode rules | (none: behaviour) | relay: byte-identical `404`; core: remote mode exposes no copy, share or QR; remote re-verification asks for the full code | 2, 3, 4 |
+
+### 14.4 Proposed wording for `AGENTS.md` (owner decision, not applied)
+
+Golden rule 2 ("Single user in v1. No ACLs, no effective recipient…") and the first paragraph of "The product" would need one sentence:
+*"Contacts are a relation between two single-person spaces (`spec/contacts-v1.md`): an item is never addressed to a recipient inside a space,
+and a contact can only deposit an offer that the recipient accepts and re-imports as an ordinary item."* The same sentence belongs in
+`SECURITY.md` and in `docs/threat-model.md` (a "Contacts" section) when the feature ships. Golden rule 1 (blind relay) holds: the relay sees
+the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
+
+### 14.5 Numbers to confirm (proposed values)
+
+| Number | Proposed | Where |
+|---|---|---|
+| Pending offers and bytes per contact | 5 offers, 100 MiB | `contact_max_pending_offers`, `contact_max_pending_bytes` |
+| Pending bytes per sender space | 128 MiB, and 100 MiB of reservations without an offer (new: a quarter of the relay-wide budget, stops one sender from filling many inboxes) | `contact_sender_bytes`, `contact_sender_unattached_bytes` |
+| Pending bytes per recipient | 500 MiB | `contact_inbox_bytes` |
+| Relay-wide inbox bytes | 512 MiB (half of the default `max_relay_bytes`) | `contact_inbox_bytes_total` |
+| Offer lifetime | 7 days | `contact_offer_ttl_secs` |
+| Offer envelope cap | 16 KiB (20 recipient devices, manifest of at most 12 KiB padded) | `contact_max_envelope_bytes` |
+| Claim lease | 15 minutes | `contact_claim_lease_secs` |
+| Reservation without an offer | 1 hour | `contact_reservation_ttl_secs` |
+| Links per space | 500 | `contact_max_links` |
+| Safety code | 20 digits (about 66 bits) in 5 groups of 4 | `contacts-v1.md` §4.5 |
+
+### 14.6 Open points for the owner
+
+1. A device paired with "no history" starts **without contacts** (link records travel by item state for 45 days and by the history
+   transfer only). Options: send the link records to a new device in a transfer of their own, whatever the history answer.
+2. A device-set statement is bounded at 64 devices on the wire and 32 in a link record; with `max_devices = 20` this is never reached.
+3. After a crash, a **different** device that re-imports an offer can create a second copy of the files (the first one is not lost).
+4. The relay's push constants: APNs gains a third fixed text key ("New request"); FCM is unchanged.
+5. Sending text or links to a contact is out of v1.
