@@ -25,6 +25,9 @@ jsoup = "1.24.1"
 # every Android ABI (the unused ones are dropped by abiFilters). Bump with the uniffi version of crates/core if the generated code needs it.
 jna = "5.19.1"
 coroutines = "1.11.0"
+# UnifiedPush connector (Apache 2.0, https://codeberg.org/UnifiedPush/android-connector). 3.3.5 = August 2026. It pulls kotlin-stdlib and Tink
+# (offline cryptography for Web Push messages, unused by Tomi: the relay sends a plain constant message): nothing from Google Play services.
+unifiedpush = "3.3.5"
 junit = "4.13.2"
 
 [libraries]
@@ -56,6 +59,7 @@ enriched-markdown-code-highlight = { module = "com.swmansion.enriched.markdown:c
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
+unifiedpush-connector = { module = "org.unifiedpush.android:connector", version.ref = "unifiedpush" }
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 junit = { module = "junit:junit", version.ref = "junit" }

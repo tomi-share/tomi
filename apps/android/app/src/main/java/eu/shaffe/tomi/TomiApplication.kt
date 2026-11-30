@@ -92,6 +92,11 @@ class TomiApplication : Application() {
     /** For what runs without a screen (notification, share target, background job): waits for the core, null when it cannot open. */
     suspend fun awaitContainer(): AppContainer? = startup.await()
 
+    /** For what a push service calls back with: runs [block] once the core is open, off the main thread. Does nothing if it cannot open. */
+    fun withContainer(block: suspend (AppContainer) -> Unit) {
+        appScope.launch { awaitContainer()?.let { block(it) } }
+    }
+
     override fun onCreate() {
         super.onCreate()
         startup.begin()
