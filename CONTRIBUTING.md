@@ -28,7 +28,7 @@ contribution you agree that it is released under the same license.
 - Frozen vectors must remain "unchanged" when regenerated:
   `cargo run -p tomi-core --example gen_spec_vectors -- spec/vectors/v1` and
   `cargo run -p tomi-core --example gen_pairing_vectors -- spec/vectors/pairing-v1`. Never edit `spec/vectors/**` by hand.
-- Android: `cd apps/android && ./gradlew assembleDebug testDebugUnitTest lint`.
+- Android: `cd apps/android && ./gradlew assembleDebug testDebugUnitTest lintDebug verifyFossIsGoogleFree` (both flavors, `docs/push-android.md`).
 - Windows: `cargo check` / `cargo test` in `apps/windows/src-tauri`, `npm run check` in `apps/windows`.
 - iOS: generate the project with XcodeGen (`apps/apple/project.yml`) and run the tests in Xcode or with the `just` recipes (see `apps/apple/README.md`); describe what you could and could not verify.
 
