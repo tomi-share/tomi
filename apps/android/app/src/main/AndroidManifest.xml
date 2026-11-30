@@ -123,6 +123,16 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
+        <!-- UnifiedPush: the connector library receives what the distributor sends (endpoint, wake-up, unregistration) and binds this service
+             to hand it over. Not exported: only the library of this app reaches it. See push/UnifiedPush.kt. -->
+        <service
+            android:name=".push.TomiPushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".tile.SendTileService"
             android:exported="true"

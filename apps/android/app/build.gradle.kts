@@ -203,6 +203,10 @@ dependencies {
     implementation(libs.androidx.exifinterface)
     implementation(libs.kotlinx.coroutines.android)
 
+    // Push through UnifiedPush, in both flavors (docs/push-android.md): no Google service in the path. Tink, which it pulls, is an offline
+    // cryptography library, not a Google service (verifyFossIsGoogleFree allows it).
+    implementation(libs.unifiedpush.connector)
+
     // QR scanning: CameraX for the preview/analysis pipeline, ZXing core (pure Java) for decoding.
     implementation(libs.androidx.camera.core)
     implementation(libs.androidx.camera.camera2)
