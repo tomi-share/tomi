@@ -59,6 +59,23 @@ async fn finish(socket: &mut WebSocket, code: u16, reason: &'static str) {
     .await;
 }
 
+/// Closes a connection on the hub's order and tells the one who asked once the frame is written.
+async fn close_connection(
+    socket: &mut WebSocket,
+    code: u16,
+    reason: &'static str,
+    ack: Option<tokio::sync::oneshot::Sender<()>>,
+) {
+    let _ = socket.send(close_message(code, reason)).await;
+    if let Some(a) = ack {
+        let _ = a.send(());
+    }
+    let _ = tokio::time::timeout(Duration::from_millis(500), async {
+        while let Some(Ok(_)) = socket.recv().await {}
+    })
+    .await;
+}
+
 /// The close code and text for an authentication failure (§5.4). `unavailable` (the space of
 /// the session is pending, or its database is closed) is `1013 try_again_later`: neither
 /// "unknown" nor "gone".
@@ -168,26 +185,43 @@ async fn connection(st: AppState, mut socket: WebSocket) {
             },
             down = rx.recv() => match down {
                 None => break,
-                Some(Down::Wake { mut seq, mut ring }) => {
-                    // Several wake-ups already waiting are merged into one.
-                    while let Ok(Down::Wake { seq: s, ring: r }) = rx.try_recv() {
-                        seq = seq.max(s);
-                        ring |= r;
+                Some(first @ (Down::Wake { .. } | Down::Inbox { .. })) => {
+                    // Several wake-ups already waiting are merged into one of each kind; a close that
+                    // arrives meanwhile is kept and done right after.
+                    let (mut wake, mut inbox, mut closing) = (None::<(i64, bool)>, None::<i64>, None);
+                    let mut next = Some(first);
+                    while let Some(m) = next.take() {
+                        match m {
+                            Down::Wake { seq, ring } => {
+                                wake = Some(wake.map_or((seq, ring), |(s, r)| (s.max(seq), r | ring)));
+                            }
+                            Down::Inbox { seq } => inbox = Some(inbox.map_or(seq, |s| s.max(seq))),
+                            close @ Down::Close { .. } => {
+                                closing = Some(close);
+                                break;
+                            }
+                        }
+                        next = rx.try_recv().ok();
                     }
-                    let m = json!({ "type": "wake", "seq": seq, "ring": ring });
-                    if socket.send(Message::Text(m.to_string().into())).await.is_err() {
+                    let mut dead = false;
+                    if let Some((seq, ring)) = wake {
+                        let m = json!({ "type": "wake", "seq": seq, "ring": ring });
+                        dead = socket.send(Message::Text(m.to_string().into())).await.is_err();
+                    }
+                    if let (false, Some(seq)) = (dead, inbox) {
+                        let m = json!({ "type": "inbox", "seq": seq });
+                        dead = socket.send(Message::Text(m.to_string().into())).await.is_err();
+                    }
+                    if dead {
+                        break;
+                    }
+                    if let Some(Down::Close { code, reason, ack }) = closing {
+                        close_connection(&mut socket, code, reason, ack).await;
                         break;
                     }
                 }
                 Some(Down::Close { code, reason, ack }) => {
-                    let _ = socket.send(close_message(code, reason)).await;
-                    if let Some(a) = ack {
-                        let _ = a.send(());
-                    }
-                    let _ = tokio::time::timeout(Duration::from_millis(500), async {
-                        while let Some(Ok(_)) = socket.recv().await {}
-                    })
-                    .await;
+                    close_connection(&mut socket, code, reason, ack).await;
                     break;
                 }
             },

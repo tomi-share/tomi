@@ -31,6 +31,8 @@ pub const MAX_CONNECTIONS_PER_DEVICE: usize = 3;
 pub enum Down {
     /// `{"type":"wake","seq":N,"ring":b}`.
     Wake { seq: i64, ring: bool },
+    /// `{"type":"inbox","seq":N}`: the inbox of the space changed (`api-v1.md` §4.15.7).
+    Inbox { seq: i64 },
     /// Close with a code; `ack` fires once the close frame has been written.
     Close {
         code: u16,
@@ -104,6 +106,18 @@ impl Hub {
         };
         for c in list {
             let _ = c.tx.send(Down::Wake { seq, ring });
+        }
+        !list.is_empty()
+    }
+
+    /// Sends an `inbox` message to every connection of `device`. Returns whether one existed.
+    pub fn inbox(&self, device: &str, seq: i64) -> bool {
+        let map = lock(&self.conns);
+        let Some(list) = map.get(device) else {
+            return false;
+        };
+        for c in list {
+            let _ = c.tx.send(Down::Inbox { seq });
         }
         !list.is_empty()
     }
