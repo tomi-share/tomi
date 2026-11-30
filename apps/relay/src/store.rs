@@ -115,6 +115,24 @@ pub fn pairing_token_matches(
     Ok(stored.is_some_and(|s| bool::from(s.as_slice().ct_eq(token_hash.as_slice()))))
 }
 
+/// [`pairing_token_matches`] for a contact channel (`api-v1.md` §4.15.1).
+pub fn contact_token_matches(
+    conn: &Connection,
+    channel_id: &str,
+    token_hash: &[u8; 32],
+    now_ms: i64,
+) -> Result<bool, ApiError> {
+    let stored = conn
+        .query_row(
+            "SELECT token_hash FROM contact_channels WHERE channel_id = ?1 AND expires_at > ?2",
+            params![channel_id, now_ms],
+            |r| r.get::<_, Option<Vec<u8>>>(0),
+        )
+        .optional()?
+        .flatten();
+    Ok(stored.is_some_and(|s| bool::from(s.as_slice().ct_eq(token_hash.as_slice()))))
+}
+
 /// Assigns the next `seq` (§8.2): strictly above every `seq` ever given and above the
 /// relay clock, so a restored backup never hands out a `seq` a client has already passed.
 pub fn next_seq(tx: &Connection, now_ms: i64) -> Result<i64, ApiError> {

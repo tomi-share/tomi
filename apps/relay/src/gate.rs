@@ -137,6 +137,13 @@ impl Rl {
     }
 }
 
+/// Which kind of channel a `Pairing` token is judged against (`api-v1.md` §4.6, §4.15.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChanKind {
+    Pairing,
+    Contact,
+}
+
 /// How a route authenticates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Auth {
@@ -236,6 +243,7 @@ struct Seen {
 /// (`hash` is `None`).
 async fn look_at_token(
     st: &AppState,
+    kind: ChanKind,
     channel_id: Option<&str>,
     hash: Option<[u8; 32]>,
     now: i64,
@@ -258,7 +266,10 @@ async fn look_at_token(
         (Some(sp), Some(id), Some(h)) => {
             let id = id.to_owned();
             sp.db
-                .read(move |tx| store::pairing_token_matches(tx, &id, &h, now))
+                .read(move |tx| match kind {
+                    ChanKind::Pairing => store::pairing_token_matches(tx, &id, &h, now),
+                    ChanKind::Contact => store::contact_token_matches(tx, &id, &h, now),
+                })
                 .await?
         }
         _ => false,
@@ -272,7 +283,7 @@ async fn look_at_token(
 }
 /// Runs steps 2 to 5 of the order of checks and returns the context and the body.
 pub async fn gate(st: &AppState, req: Request, g: Gate) -> Result<(Ctx, Body), ApiError> {
-    gate_in(st, req, g, None).await
+    gate_in(st, req, g, ChanKind::Pairing, None).await
 }
 
 /// [`gate`] for a route of one pairing channel (`Auth::BearerOrPairing`). `channel_id` is the
@@ -283,13 +294,24 @@ pub async fn gate_channel(
     g: Gate,
     channel_id: &str,
 ) -> Result<(Ctx, Body), ApiError> {
-    gate_in(st, req, g, Some(channel_id)).await
+    gate_in(st, req, g, ChanKind::Pairing, Some(channel_id)).await
+}
+
+/// [`gate_channel`] for a route of one **contact** channel (`api-v1.md` §4.15.1).
+pub async fn gate_contact_channel(
+    st: &AppState,
+    req: Request,
+    g: Gate,
+    channel_id: &str,
+) -> Result<(Ctx, Body), ApiError> {
+    gate_in(st, req, g, ChanKind::Contact, Some(channel_id)).await
 }
 
 async fn gate_in(
     st: &AppState,
     req: Request,
     g: Gate,
+    kind: ChanKind,
     channel_id: Option<&str>,
 ) -> Result<(Ctx, Body), ApiError> {
     let (parts, body) = req.into_parts();
@@ -335,7 +357,7 @@ async fn gate_in(
                 let hash = token
                     .starts_with(PAIRING_PREFIX)
                     .then(|| sha256(token.as_bytes()));
-                let seen = look_at_token(st, channel_id, hash, now).await?;
+                let seen = look_at_token(st, kind, channel_id, hash, now).await?;
                 // (2) A token that is not the channel's is counted per IP, whatever the way it
                 // is not. Without this limit it would have none at all (it has no session, so
                 // step 5 cannot apply): anyone could flood the single SQLite writer with
