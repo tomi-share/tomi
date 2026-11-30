@@ -1080,6 +1080,12 @@ pub async fn send_rings(st: &AppState, rings: Vec<Ring>) {
 /// phantom item). `Urgency::High` is a **new offer** and follows the ring decision of §6.1: a present
 /// device rings at high priority, the others quietly, and everybody rings at high priority when
 /// nobody is present. A change of state (`Normal`) is quiet for all.
+///
+/// The rate of the doorbell needs no map of its own: every push goes through the dispatcher of
+/// `push.rs`, which keeps one anti-burst window per device (`push_min_interval`, 2 s) and merges what
+/// arrives meanwhile into one wake-up of the highest urgency. A burst of state changes is therefore
+/// one push then one more, and the new offers that start it are bounded by
+/// `contact_max_pending_offers` and `rl_device_contact_offers`.
 pub async fn ring_inbox(
     st: &AppState,
     space: &Arc<Space>,
