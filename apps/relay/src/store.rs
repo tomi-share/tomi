@@ -340,7 +340,7 @@ pub fn used_bytes(conn: &Connection) -> Result<u64, ApiError> {
 
 /// `Limits` object (§2.8 without `max_space_bytes`).
 pub fn limits_json(cfg: &Config) -> Value {
-    json!({
+    let mut v = json!({
         "max_envelope_bytes": cfg.max_envelope_bytes,
         "max_blob_bytes": cfg.max_blob_bytes,
         "max_item_blob_bytes": cfg.max_item_blob_bytes,
@@ -353,7 +353,26 @@ pub fn limits_json(cfg: &Config) -> Value {
         "transfer_ttl_secs": cfg.transfer_ttl_secs,
         "transfer_max_open": cfg.transfer_max_open,
         "max_item_state_bytes": cfg.max_item_state_bytes,
-    })
+    });
+    if cfg.contacts_enabled {
+        if let Some(m) = v.as_object_mut() {
+            for (k, n) in [
+                ("contact_max_envelope_bytes", cfg.contact_max_envelope_bytes),
+                ("contact_offer_ttl_secs", cfg.contact_offer_ttl_secs),
+                ("contact_claim_lease_secs", cfg.contact_claim_lease_secs),
+                (
+                    "contact_reservation_ttl_secs",
+                    cfg.contact_reservation_ttl_secs,
+                ),
+                ("contact_max_pending_offers", cfg.contact_max_pending_offers),
+                ("contact_max_pending_bytes", cfg.contact_max_pending_bytes),
+                ("contact_max_links", cfg.contact_max_links),
+            ] {
+                m.insert(k.to_owned(), json!(n));
+            }
+        }
+    }
+    v
 }
 
 /// Effective format of the space and the devices that limit it (§3.5).

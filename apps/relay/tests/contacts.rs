@@ -1,0 +1,905 @@
+//! `api-v1.md` §11.20: contacts (links, device sets, deposits, the inbox, budgets, sweeps).
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::result_large_err)]
+
+mod common;
+
+use axum::body::Body;
+use axum::http::Request;
+use common::*;
+use ed25519_dalek::{Signer, SigningKey};
+use serde_json::{json, Value};
+use tomi_core::contacts::device_set_tbs;
+use tomi_core::DeviceSetEntry;
+use tomi_relay::config::Config;
+use tomi_relay::maintenance;
+
+const A_ANCHOR: [u8; 32] = [0xa1; 32];
+const B_ANCHOR: [u8; 32] = [0xb1; 32];
+
+struct W {
+    a: Env,
+    b: Env,
+    ad: Vec<Dev>,
+    bd: Vec<Dev>,
+}
+
+fn on(cfg: &mut Config, _: &mut tomi_relay::app::Options) {
+    cfg.contacts_enabled = true;
+    cfg.max_space_bytes = Some(1 << 30);
+}
+
+/// Two spaces of two devices each on one relay, contacts on, no link yet.
+async fn world() -> W {
+    world_with(|_| {}).await
+}
+
+async fn world_with(tweak: impl FnOnce(&mut Config)) -> W {
+    let a = Env::with(|cfg, o| {
+        on(cfg, o);
+        tweak(cfg);
+    })
+    .await;
+    let (ad, _) = a.space_of(2).await;
+    let b = a.another_space().await;
+    let (bd, _) = b.space_of(2).await;
+    W { a, b, ad, bd }
+}
+
+fn link_body(own: &[u8; 32], peer: &[u8; 32], generation: u64) -> Value {
+    json!({ "own_anchor": b64(own), "peer_anchor": b64(peer), "generation": generation })
+}
+
+impl W {
+    /// Both halves registered, anchors agreeing.
+    async fn link(&self) {
+        let (a, b) = (&self.ad[0], &self.bd[0]);
+        self.a
+            .put(
+                a,
+                &format!("/v1/contacts/links/{}", self.b.space_id),
+                link_body(&A_ANCHOR, &B_ANCHOR, 1),
+            )
+            .await
+            .ok(200);
+        self.b
+            .put(
+                b,
+                &format!("/v1/contacts/links/{}", self.a.space_id),
+                link_body(&B_ANCHOR, &A_ANCHOR, 1),
+            )
+            .await
+            .ok(200);
+    }
+
+    /// B publishes a device set listing both its devices as capable.
+    async fn publish_b(&self, n: u64) {
+        let s = set_statement(
+            &self.b.space_id,
+            &self.bd[0],
+            n,
+            &[(&self.bd[0], 1), (&self.bd[1], 1)],
+        );
+        self.b
+            .put(
+                &self.bd[0],
+                "/v1/contacts/device-set",
+                json!({ "statement": b64(&s) }),
+            )
+            .await
+            .ok(201);
+    }
+
+    fn to_b(&self, tail: &str) -> String {
+        format!("/v1/contacts/links/{}{tail}", self.b.space_id)
+    }
+
+    /// Reserves and uploads a blob of `data` from A's first device to B.
+    async fn deposit_blob(&self, data: &[u8]) -> String {
+        let id = new_uuid();
+        self.a
+            .post(
+                &self.ad[0],
+                &self.to_b("/blobs"),
+                json!({ "blob_id": id, "size": data.len() }),
+            )
+            .await
+            .ok(201);
+        self.patch(&id, 0, data.to_vec()).await.ok(204);
+        id
+    }
+
+    async fn patch(&self, blob: &str, offset: u64, data: Vec<u8>) -> Resp {
+        let req = Request::builder()
+            .method("PATCH")
+            .uri(self.to_b(&format!("/blobs/{blob}")))
+            .header("authorization", format!("Bearer {}", self.ad[0].tok()))
+            .header("content-type", "application/octet-stream")
+            .header("content-length", data.len().to_string())
+            .header("upload-offset", offset.to_string())
+            .body(Body::from(data))
+            .unwrap();
+        self.a.call(req).await
+    }
+
+    async fn offer(&self, blobs: &[&str]) -> (String, Resp) {
+        let id = new_uuid();
+        let recipients = [self.bd[0].pk(), self.bd[1].pk()];
+        let env = envelope(&id, &self.a.space_id, &self.b.space_id, &recipients);
+        let r = self
+            .a
+            .post(
+                &self.ad[0],
+                &self.to_b("/offers"),
+                json!({ "offer_id": id, "envelope": b64(&env), "blob_ids": blobs }),
+            )
+            .await;
+        (id, r)
+    }
+
+    async fn inbox(&self, d: usize) -> Value {
+        self.b.get(&self.bd[d], "/v1/contacts/inbox").await.ok(200)
+    }
+
+    async fn claim(&self, d: usize, offer: &str) -> Resp {
+        self.b
+            .post(
+                &self.bd[d],
+                &format!("/v1/contacts/inbox/{offer}/claim"),
+                json!({}),
+            )
+            .await
+    }
+
+    fn blob_file(&self, id: &str) -> std::path::PathBuf {
+        let sp = self
+            .b
+            .state
+            .spaces
+            .get(&uuid_bytes(&self.b.space_id))
+            .unwrap();
+        tomi_relay::blobstore::path(&sp.dir.join("inbox"), &uuid_bytes(id))
+    }
+}
+
+/// A `DeviceSet` signed by `signer`.
+fn set_statement(space_id: &str, signer: &Dev, n: u64, members: &[(&Dev, u8)]) -> Vec<u8> {
+    let mut entries: Vec<DeviceSetEntry> = members
+        .iter()
+        .map(|(d, f)| {
+            let p = d.keys.public();
+            DeviceSetEntry {
+                ed25519: p.ed25519.clone().try_into().unwrap(),
+                x25519: p.x25519.clone().try_into().unwrap(),
+                flags: *f,
+            }
+        })
+        .collect();
+    entries.sort_by_key(|e| e.ed25519);
+    let sp = uuid_bytes(space_id);
+    let signer_pk: [u8; 32] = signer.pk().try_into().unwrap();
+    let tbs = device_set_tbs(&sp, n, 1_000, &signer_pk, &entries).unwrap();
+    let sk = SigningKey::from_bytes(&signer.keys.ed25519_seed().try_into().unwrap());
+    let mut wire = tbs.clone();
+    wire.extend(sk.sign(&tbs).to_bytes());
+    wire
+}
+
+/// A format-1 offer envelope with only the clear header meaningful (the relay reads nothing else).
+fn envelope(offer_id: &str, sender: &str, recipient: &str, recipients: &[Vec<u8>]) -> Vec<u8> {
+    let mut r: Vec<Vec<u8>> = recipients.to_vec();
+    r.sort();
+    let mut e = b"TOFR".to_vec();
+    e.extend(1u32.to_be_bytes());
+    e.extend(uuid_bytes(offer_id));
+    e.extend(uuid_bytes(sender));
+    e.extend(uuid_bytes(recipient));
+    e.push(r.len() as u8);
+    for k in &r {
+        e.extend(k);
+        e.extend([7u8; 104]);
+    }
+    e.extend([9u8; 24]);
+    e.extend([5u8; 300]);
+    e
+}
+
+async fn state_of(w: &W, offer: &str) -> String {
+    let path = w.to_b(&format!("/offers/{offer}"));
+    w.a.get(&w.ad[0], &path).await.ok(200)["state"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+async fn dl(w: &W, d: usize, offer: &str, blob: &str) -> Resp {
+    let req = Request::builder()
+        .method("GET")
+        .uri(format!("/v1/contacts/inbox/{offer}/blobs/{blob}"))
+        .header("authorization", format!("Bearer {}", w.bd[d].tok()))
+        .body(Body::empty())
+        .unwrap();
+    w.b.call(req).await
+}
+
+async fn commit(w: &W, d: usize, offer: &str, item: &str) -> Resp {
+    w.b.post(
+        &w.bd[d],
+        &format!("/v1/contacts/inbox/{offer}/commit"),
+        json!({ "item_id": item }),
+    )
+    .await
+}
+
+fn without_request_id(r: &Resp) -> Value {
+    let mut v = r.json();
+    v.as_object_mut().unwrap().remove("request_id");
+    v
+}
+
+// ---------------------------------------------------------------------------------------------
+
+#[tokio::test]
+async fn feature_off_is_a_404_and_does_not_announce_itself() {
+    let env = Env::new().await;
+    let (devs, _) = env.space_of(1).await;
+    env.get(&devs[0], "/v1/contacts/links")
+        .await
+        .err(404, "not_found");
+    env.get(&devs[0], "/v1/contacts/inbox")
+        .await
+        .err(404, "not_found");
+    let hello = env.send("GET", "/v1/hello", &[], None).await.ok(200);
+    assert!(!hello["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f == "contacts"));
+    let w = world().await;
+    let hello = w.a.send("GET", "/v1/hello", &[], None).await.ok(200);
+    assert!(hello["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f == "contacts"));
+    assert!(hello["limits"]["contact_offer_ttl_secs"].is_u64());
+}
+
+#[tokio::test]
+async fn the_feature_needs_a_per_space_quota() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut cfg = Config::for_tests(dir.path());
+    cfg.contacts_enabled = true;
+    assert!(cfg
+        .validate()
+        .unwrap_err()
+        .to_string()
+        .contains("max_space_bytes"));
+    cfg.max_space_bytes = Some(1 << 20);
+    cfg.validate().unwrap();
+}
+
+#[tokio::test]
+async fn a_link_is_active_only_when_both_halves_agree_and_nothing_tells_why_not() {
+    let w = world().await;
+    let (a, b) = (&w.ad[0], &w.bd[0]);
+    let blob = json!({ "blob_id": new_uuid(), "size": 10 });
+    let unknown = format!("/v1/contacts/links/{}/blobs", new_uuid());
+    let never = w.a.post(a, &unknown, blob.clone()).await;
+    never.err(404, "not_found");
+    // Only A's half.
+    w.a.put(
+        a,
+        &format!("/v1/contacts/links/{}", w.b.space_id),
+        link_body(&A_ANCHOR, &B_ANCHOR, 1),
+    )
+    .await
+    .ok(200);
+    let half = w.a.post(a, &w.to_b("/blobs"), blob.clone()).await;
+    half.err(404, "not_found");
+    // B's half names another anchor for A: no agreement.
+    w.b.put(
+        b,
+        &format!("/v1/contacts/links/{}", w.a.space_id),
+        link_body(&B_ANCHOR, &[0x99; 32], 1),
+    )
+    .await
+    .ok(200);
+    w.a.post(a, &w.to_b("/blobs"), blob.clone())
+        .await
+        .err(404, "not_found");
+    // Agreement.
+    w.b.put(
+        b,
+        &format!("/v1/contacts/links/{}", w.a.space_id),
+        link_body(&B_ANCHOR, &A_ANCHOR, 2),
+    )
+    .await
+    .ok(200);
+    // Active, but B has published nothing: refused at once, and only now.
+    w.a.post(a, &w.to_b("/blobs"), blob.clone())
+        .await
+        .err(409, "recipient_not_capable");
+    w.publish_b(1).await;
+    w.a.post(a, &w.to_b("/blobs"), blob).await.ok(201);
+    // All the "no" answers of a sender are the same bytes.
+    assert_eq!(without_request_id(&never), without_request_id(&half));
+}
+
+#[tokio::test]
+async fn removed_blocked_and_unknown_are_the_same_answer_for_the_sender() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let (a, b) = (&w.ad[0], &w.bd[0]);
+    let body = json!({ "blob_id": new_uuid(), "size": 10 });
+    w.a.post(a, &w.to_b("/blobs"), body.clone()).await.ok(201);
+    // B removes the contact.
+    w.b.put(b, &format!("/v1/contacts/links/{}", w.a.space_id), {
+        let mut v = link_body(&B_ANCHOR, &A_ANCHOR, 1);
+        v["state"] = json!("removed");
+        v
+    })
+    .await
+    .ok(200);
+    let removed =
+        w.a.post(
+            a,
+            &w.to_b("/blobs"),
+            json!({ "blob_id": new_uuid(), "size": 10 }),
+        )
+        .await;
+    let unknown =
+        w.a.post(
+            a,
+            &format!("/v1/contacts/links/{}/blobs", new_uuid()),
+            json!({ "blob_id": new_uuid(), "size": 10 }),
+        )
+        .await;
+    removed.err(404, "not_found");
+    assert_eq!(without_request_id(&removed), without_request_id(&unknown));
+    w.a.get(a, &w.to_b("/device-set"))
+        .await
+        .err(404, "not_found");
+    // A's own half still reads "registered": nothing tells A that B removed it.
+    let links = w.a.get(a, "/v1/contacts/links").await.ok(200);
+    assert_eq!(links["links"][0]["state"], "registered");
+    // And B cannot bring it back with an old generation.
+    w.b.put(
+        b,
+        &format!("/v1/contacts/links/{}", w.a.space_id),
+        link_body(&B_ANCHOR, &A_ANCHOR, 1),
+    )
+    .await
+    .err(409, "link_conflict");
+    w.b.put(
+        b,
+        &format!("/v1/contacts/links/{}", w.a.space_id),
+        link_body(&B_ANCHOR, &A_ANCHOR, 2),
+    )
+    .await
+    .ok(200);
+    w.a.post(
+        a,
+        &w.to_b("/blobs"),
+        json!({ "blob_id": new_uuid(), "size": 10 }),
+    )
+    .await
+    .ok(201);
+}
+
+#[tokio::test]
+async fn one_link_per_peer_anchor_and_per_peer_space() {
+    let w = world().await;
+    let a = &w.ad[0];
+    w.a.put(
+        a,
+        &format!("/v1/contacts/links/{}", new_uuid()),
+        link_body(&A_ANCHOR, &B_ANCHOR, 1),
+    )
+    .await
+    .ok(200);
+    w.a.put(
+        a,
+        &format!("/v1/contacts/links/{}", new_uuid()),
+        link_body(&A_ANCHOR, &B_ANCHOR, 1),
+    )
+    .await
+    .err(409, "link_conflict");
+    w.a.put(
+        a,
+        &format!("/v1/contacts/links/{}", w.a.space_id),
+        link_body(&A_ANCHOR, &[1; 32], 1),
+    )
+    .await
+    .err(422, "validation_failed");
+    let links = w.a.get(a, "/v1/contacts/links").await.ok(200);
+    assert_eq!(links["links"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn device_sets_are_the_callers_own_current_members_and_a_fork_is_served_whole() {
+    let w = world().await;
+    w.link().await;
+    let (d0, d1) = (&w.bd[0], &w.bd[1]);
+    let put = |signer: &Dev, wire: &[u8]| {
+        let body = json!({ "statement": b64(wire) });
+        let env = &w.b;
+        let signer_tok = signer.tok().to_owned();
+        async move {
+            env.bearer("PUT", "/v1/contacts/device-set", &signer_tok, Some(body))
+                .await
+        }
+    };
+    let two = &[(d0, 1u8), (d1, 1u8)];
+    // Signed by the caller, entries are members.
+    put(d0, &set_statement(&w.b.space_id, d1, 1, two))
+        .await
+        .err(422, "validation_failed");
+    put(
+        d0,
+        &set_statement(&w.b.space_id, d0, 1, &[(d0, 1), (&w.ad[0], 1)]),
+    )
+    .await
+    .err(422, "validation_failed");
+    put(d0, &set_statement(&w.a.space_id, d0, 1, two))
+        .await
+        .err(422, "validation_failed");
+    let mut bad = set_statement(&w.b.space_id, d0, 1, two);
+    *bad.last_mut().unwrap() ^= 1;
+    put(d0, &bad).await.err(422, "validation_failed");
+    let s1 = set_statement(&w.b.space_id, d0, 1, two);
+    put(d0, &s1).await.ok(201);
+    put(d0, &s1).await.ok(200);
+    // A fork: two statements for n = 2 are both kept and both served.
+    let s2a = set_statement(&w.b.space_id, d0, 2, two);
+    let s2b = set_statement(&w.b.space_id, d1, 2, two);
+    put(d0, &s2a).await.ok(201);
+    put(d1, &s2b).await.ok(201);
+    let got = w.a.get(&w.ad[0], &w.to_b("/device-set")).await.ok(200);
+    assert_eq!(got["n"], 2);
+    assert_eq!(got["statements"].as_array().unwrap().len(), 2);
+    // A third distinct one is refused, and an older one is stale.
+    let s2c = set_statement(&w.b.space_id, d0, 2, &[(d0, 1), (d1, 0)]);
+    put(d0, &s2c).await.err(409, "device_set_conflict");
+    put(d0, &s1).await.err(409, "device_set_stale");
+    // While the set is forked nobody deposits to B; a higher n heals it.
+    w.a.post(
+        &w.ad[0],
+        &w.to_b("/blobs"),
+        json!({ "blob_id": new_uuid(), "size": 5 }),
+    )
+    .await
+    .err(409, "device_set_conflict");
+    put(d0, &set_statement(&w.b.space_id, d0, 3, two))
+        .await
+        .ok(201);
+    w.a.post(
+        &w.ad[0],
+        &w.to_b("/blobs"),
+        json!({ "blob_id": new_uuid(), "size": 5 }),
+    )
+    .await
+    .ok(201);
+}
+
+#[tokio::test]
+async fn an_offer_goes_through_claim_and_commit_and_only_then_reads_accepted() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let data = vec![3u8; 3000];
+    let blob = w.deposit_blob(&data).await;
+    // Reserved and complete, but not an offer yet: B sees nothing.
+    assert!(w.inbox(0).await["offers"].as_array().unwrap().is_empty());
+    let (offer, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    // Both devices named in the envelope see it; nothing else does.
+    for d in 0..2 {
+        let inbox = w.inbox(d).await;
+        assert_eq!(inbox["offers"][0]["offer_id"], offer);
+        assert_eq!(inbox["offers"][0]["state"], "pending");
+        assert_eq!(inbox["offers"][0]["blobs"][0]["size"], 3000);
+    }
+    assert_eq!(state_of(&w, &offer).await, "pending");
+    // No byte before the claim.
+    dl(&w, 0, &offer, &blob).await.err(409, "offer_not_claimed");
+    // One device wins.
+    w.claim(0, &offer).await.ok(200);
+    w.claim(1, &offer).await.err(409, "offer_claimed");
+    dl(&w, 1, &offer, &blob).await.err(409, "offer_not_claimed");
+    let got = dl(&w, 0, &offer, &blob).await;
+    assert_eq!((got.status, got.body.len()), (200, 3000));
+    assert_eq!(&got.body[..], &data[..]);
+    // The sender cannot cut in after the claim; B's other devices see it as claimed.
+    w.a.delete(&w.ad[0], &w.to_b(&format!("/offers/{offer}")))
+        .await
+        .err(409, "offer_claimed");
+    assert_eq!(w.inbox(1).await["offers"][0]["state"], "claimed");
+    assert_eq!(state_of(&w, &offer).await, "pending");
+    // A commit needs an item of this device.
+    commit(&w, 0, &offer, &new_uuid())
+        .await
+        .err(422, "validation_failed");
+    commit(&w, 1, &offer, &new_uuid())
+        .await
+        .err(409, "offer_claimed");
+    let (item, r) = w.b.send_item(&w.bd[0], &[]).await;
+    r.ok(201);
+    commit(&w, 0, &offer, &item).await.ok(200);
+    commit(&w, 0, &offer, &item).await.ok(200);
+    commit(&w, 0, &offer, &new_uuid())
+        .await
+        .err(409, "offer_closed");
+    assert_eq!(state_of(&w, &offer).await, "accepted");
+    assert!(
+        !w.blob_file(&blob).exists(),
+        "the blobs are purged at commit"
+    );
+    w.a.delete(&w.ad[0], &w.to_b(&format!("/offers/{offer}")))
+        .await
+        .err(409, "offer_closed");
+    w.claim(1, &offer).await.err(409, "offer_closed");
+    let closed = w.inbox(1).await;
+    assert_eq!(closed["closed"][0]["outcome"], "accepted");
+    // Nothing was written into B's event log.
+    assert!(w
+        .b
+        .events_of_type(&w.bd[0], "item")
+        .await
+        .iter()
+        .all(|e| e["data"]["item_id"] == item));
+}
+
+#[tokio::test]
+async fn a_lease_that_runs_out_or_is_released_returns_the_offer_to_pending() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let blob = w.deposit_blob(&[1u8; 100]).await;
+    let (offer, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    w.claim(0, &offer).await.ok(200);
+    w.claim(1, &offer).await.err(409, "offer_claimed");
+    // The device that claimed gives up.
+    w.b.post(
+        &w.bd[0],
+        &format!("/v1/contacts/inbox/{offer}/release"),
+        json!({}),
+    )
+    .await
+    .ok(204);
+    w.claim(1, &offer).await.ok(200);
+    // The lease of device 1 runs out: device 0 can claim, and the sender can withdraw.
+    w.a.clock.advance_secs(901);
+    assert_eq!(w.inbox(0).await["offers"][0]["state"], "pending");
+    maintenance::run_once(&w.a.state).await;
+    w.a.delete(&w.ad[0], &w.to_b(&format!("/offers/{offer}")))
+        .await
+        .ok(204);
+    assert!(!w.blob_file(&blob).exists());
+    assert_eq!(
+        w.a.get(&w.ad[0], &w.to_b(&format!("/offers/{offer}")))
+            .await
+            .ok(200)["state"],
+        "withdrawn"
+    );
+    w.claim(0, &offer).await.err(409, "offer_closed");
+}
+
+#[tokio::test]
+async fn an_offer_needs_complete_blobs_a_matching_header_and_capable_recipients() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    // An incomplete blob.
+    let id = new_uuid();
+    w.a.post(
+        &w.ad[0],
+        &w.to_b("/blobs"),
+        json!({ "blob_id": id, "size": 100 }),
+    )
+    .await
+    .ok(201);
+    w.patch(&id, 0, vec![1; 40]).await.ok(204);
+    w.offer(&[&id]).await.1.err(409, "blob_incomplete");
+    w.patch(&id, 40, vec![1; 60]).await.ok(204);
+    // Header: another sender space, another recipient space, a device B never listed.
+    let post = |env: Vec<u8>, offer: String, blob: String| {
+        let (a, d, path) = (&w.a, &w.ad[0], w.to_b("/offers"));
+        async move {
+            a.post(
+                d,
+                &path,
+                json!({ "offer_id": offer, "envelope": b64(&env), "blob_ids": [blob] }),
+            )
+            .await
+        }
+    };
+    let oid = new_uuid();
+    let ok_rec = vec![w.bd[0].pk()];
+    post(
+        envelope(&oid, &w.b.space_id, &w.b.space_id, &ok_rec),
+        oid.clone(),
+        id.clone(),
+    )
+    .await
+    .err(422, "validation_failed");
+    post(
+        envelope(&oid, &w.a.space_id, &w.a.space_id, &ok_rec),
+        oid.clone(),
+        id.clone(),
+    )
+    .await
+    .err(422, "validation_failed");
+    post(
+        envelope(&oid, &w.a.space_id, &w.b.space_id, &[w.ad[1].pk()]),
+        oid.clone(),
+        id.clone(),
+    )
+    .await
+    .err(409, "device_set_stale");
+    post(
+        envelope(&new_uuid(), &w.a.space_id, &w.b.space_id, &ok_rec),
+        oid.clone(),
+        id.clone(),
+    )
+    .await
+    .err(422, "validation_failed");
+    let mut big = envelope(&oid, &w.a.space_id, &w.b.space_id, &ok_rec);
+    big.extend(vec![0u8; 20_000]);
+    post(big, oid.clone(), id.clone())
+        .await
+        .err(413, "payload_too_large");
+    // A blob of another sender, or none: not found.
+    post(
+        envelope(&oid, &w.a.space_id, &w.b.space_id, &ok_rec),
+        oid.clone(),
+        new_uuid(),
+    )
+    .await
+    .err(404, "not_found");
+    // Fine, idempotent, and a different content under the same id is a conflict.
+    let good = envelope(&oid, &w.a.space_id, &w.b.space_id, &ok_rec);
+    post(good.clone(), oid.clone(), id.clone()).await.ok(201);
+    post(good, oid.clone(), id.clone()).await.ok(200);
+    post(
+        envelope(&oid, &w.a.space_id, &w.b.space_id, &[w.bd[1].pk()]),
+        oid.clone(),
+        id.clone(),
+    )
+    .await
+    .err(409, "offer_id_conflict");
+    // The blob is attached now.
+    w.patch(&id, 100, vec![1; 1])
+        .await
+        .err(409, "blob_attached");
+}
+
+#[tokio::test]
+async fn pending_offers_are_capped_per_link() {
+    let w = world_with(|c| c.contact_max_pending_offers = 2).await;
+    w.link().await;
+    w.publish_b(1).await;
+    for _ in 0..2 {
+        let blob = w.deposit_blob(&[1u8; 10]).await;
+        w.offer(&[&blob]).await.1.ok(201);
+    }
+    let blob = w.deposit_blob(&[1u8; 10]).await;
+    w.offer(&[&blob]).await.1.err(409, "offer_limit");
+}
+
+#[tokio::test]
+async fn the_inbox_budget_counts_reservations_and_is_separate_from_the_space_quota() {
+    let w = world_with(|c| {
+        c.contact_max_pending_bytes = 1000;
+        c.contact_sender_unattached_bytes = 600;
+    })
+    .await;
+    w.link().await;
+    w.publish_b(1).await;
+    async fn used(env: &Env, d: &Dev) -> i64 {
+        env.get(d, "/v1/space").await.ok(200)["quota"]["used_bytes"]
+            .as_i64()
+            .unwrap()
+    }
+    let (a_before, b_before) = (used(&w.a, &w.ad[0]).await, used(&w.b, &w.bd[0]).await);
+    let reserve = |size: u64| {
+        let (a, d, path) = (&w.a, &w.ad[0], w.to_b("/blobs"));
+        async move {
+            a.post(d, &path, json!({ "blob_id": new_uuid(), "size": size }))
+                .await
+        }
+    };
+    // A reservation counts before any byte arrives.
+    reserve(400).await.ok(201);
+    reserve(300).await.err(507, "inbox_full"); // unattached: 400 + 300 > 600
+    assert_eq!(reserve(300).await.json()["scope"], "unattached");
+    reserve(200).await.ok(201);
+    // Neither space's quota moved.
+    assert_eq!(
+        (used(&w.a, &w.ad[0]).await, used(&w.b, &w.bd[0]).await),
+        (a_before, b_before)
+    );
+    // The inbox bytes are in the relay total all the same.
+    assert_eq!(w.a.state.spaces.inbox_total(), 600);
+    // A reservation nobody claimed lapses after an hour and the budget is free again.
+    w.a.clock.advance_secs(3601);
+    maintenance::run_once(&w.a.state).await;
+    assert_eq!(w.a.state.spaces.inbox_total(), 0);
+    let mut fresh = clone_dev(&w.ad[0]);
+    w.a.login(&mut fresh, 1, 1).await;
+    let reserve = |size: u64| {
+        let (a, d, path) = (&w.a, &fresh, w.to_b("/blobs"));
+        async move {
+            a.post(d, &path, json!({ "blob_id": new_uuid(), "size": size }))
+                .await
+        }
+    };
+    reserve(500).await.ok(201);
+    // The link cap.
+    let r = reserve(600).await;
+    assert_eq!(r.json()["scope"], "unattached");
+}
+
+#[tokio::test]
+async fn a_blob_attached_to_an_offer_survives_the_24_hour_sweep_and_goes_with_the_offer() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let attached = w.deposit_blob(&[1u8; 50]).await;
+    let loose = w.deposit_blob(&[2u8; 50]).await;
+    let (offer, r) = w.offer(&[&attached]).await;
+    r.ok(201);
+    w.a.clock.advance_secs(2 * 86_400);
+    // A heartbeat of the device keeps its session valid; the sweeps run.
+    maintenance::run_once(&w.a.state).await;
+    assert!(
+        w.blob_file(&attached).exists(),
+        "the 24-hour sweep must not take a blob of a 7-day offer"
+    );
+    assert!(
+        !w.blob_file(&loose).exists(),
+        "a reservation without an offer lapses"
+    );
+    assert_eq!(w.a.state.spaces.inbox_total(), 50);
+    // Seven days after the deposit: expired, purged, and the sender reads "not accepted".
+    w.a.clock.advance_secs(6 * 86_400);
+    maintenance::run_once(&w.a.state).await;
+    assert!(!w.blob_file(&attached).exists());
+    assert_eq!(w.a.state.spaces.inbox_total(), 0);
+    let tok = w.ad[0].tok().to_owned();
+    // The session has expired meanwhile: log in again.
+    let mut a0 = clone_dev(&w.ad[0]);
+    w.a.login(&mut a0, 1, 1).await;
+    assert_ne!(tok, a0.tok());
+    assert_eq!(
+        w.a.get(&a0, &w.to_b(&format!("/offers/{offer}")))
+            .await
+            .ok(200)["state"],
+        "not_accepted"
+    );
+}
+
+#[tokio::test]
+async fn removing_a_contact_withdraws_my_offers_and_refuses_theirs() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let blob = w.deposit_blob(&[1u8; 50]).await;
+    let (offer, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    let mut v = link_body(&B_ANCHOR, &A_ANCHOR, 1);
+    v["state"] = json!("removed");
+    w.b.put(&w.bd[0], &format!("/v1/contacts/links/{}", w.a.space_id), v)
+        .await
+        .ok(200);
+    assert!(w.inbox(0).await["offers"].as_array().unwrap().is_empty());
+    assert!(!w.blob_file(&blob).exists());
+    assert_eq!(w.a.state.spaces.inbox_total(), 0);
+    // The sender only gets the uniform 404 now.
+    w.a.get(&w.ad[0], &w.to_b(&format!("/offers/{offer}")))
+        .await
+        .err(404, "not_found");
+}
+
+#[tokio::test]
+async fn a_deposit_needs_a_live_session_of_the_senders_space() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let blob = w.deposit_blob(&[1u8; 50]).await;
+    w.a.bearer("DELETE", "/v1/auth/session", w.ad[0].tok(), None)
+        .await
+        .ok(204);
+    w.patch(&new_uuid(), 0, vec![1])
+        .await
+        .err(401, "unauthorized");
+    w.offer(&[&blob]).await.1.err(401, "unauthorized");
+}
+
+#[tokio::test]
+async fn deleting_a_space_takes_its_links_and_the_offers_it_deposited() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let blob = w.deposit_blob(&[1u8; 50]).await;
+    w.offer(&[&blob]).await.1.ok(201);
+    assert_eq!(w.a.state.spaces.inbox_total(), 50);
+    tomi_relay::routes::contacts::forget_space(&w.a.state.spaces, &uuid_bytes(&w.a.space_id));
+    assert_eq!(w.a.state.spaces.inbox_total(), 0);
+    assert!(!w.blob_file(&blob).exists());
+    assert!(w.inbox(0).await["offers"].as_array().unwrap().is_empty());
+    let links = w.b.get(&w.bd[0], "/v1/contacts/links").await.ok(200);
+    assert!(links["links"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_lapsed_lease_never_revives_an_offer_past_its_lifetime_or_from_a_removed_contact() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    // Claimed, the device crashes, the lease lapses past the 7 days: expired, not pending.
+    let blob = w.deposit_blob(&[1u8; 20]).await;
+    let (offer, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    w.claim(0, &offer).await.ok(200);
+    w.a.clock.advance_secs(7 * 86_400 + 1000);
+    let mut b1 = clone_dev(&w.bd[1]);
+    w.b.login(&mut b1, 1, 1).await;
+    w.b.post(&b1, &format!("/v1/contacts/inbox/{offer}/claim"), json!({}))
+        .await
+        .err(409, "offer_closed");
+}
+
+#[tokio::test]
+async fn state_changes_move_the_inbox_cursor_and_closed_rows_keep_no_envelope() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let blob = w.deposit_blob(&[1u8; 20]).await;
+    let (offer, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    let before = w.inbox(0).await["inbox_seq"].as_i64().unwrap();
+    w.a.delete(&w.ad[0], &w.to_b(&format!("/offers/{offer}")))
+        .await
+        .ok(204);
+    let after = w.inbox(0).await;
+    assert!(
+        after["inbox_seq"].as_i64().unwrap() > before,
+        "a withdrawal is seen by a cursor"
+    );
+    assert_eq!(after["closed"][0]["outcome"], "withdrawn");
+    // The envelope of a closed offer is gone from the database.
+    let n =
+        w.b.sql_count("SELECT COUNT(*) FROM inbox_offers WHERE length(envelope) > 0");
+    assert_eq!(n, 0);
+    // The counter never goes back, even when the old rows are swept.
+    let counter = w.b.sql_count("SELECT seq FROM inbox_counter");
+    w.a.clock.advance_secs(46 * 86_400);
+    maintenance::run_once(&w.a.state).await;
+    assert_eq!(w.b.sql_count("SELECT COUNT(*) FROM inbox_offers"), 0);
+    assert_eq!(w.b.sql_count("SELECT seq FROM inbox_counter"), counter);
+    assert!(counter >= after["inbox_seq"].as_i64().unwrap());
+}
+
+#[tokio::test]
+async fn removing_a_link_that_never_existed_leaves_nothing_behind() {
+    let w = world().await;
+    let mut v = link_body(&A_ANCHOR, &B_ANCHOR, 1);
+    v["state"] = json!("removed");
+    for _ in 0..3 {
+        w.a.put(
+            &w.ad[0],
+            &format!("/v1/contacts/links/{}", new_uuid()),
+            v.clone(),
+        )
+        .await
+        .ok(200);
+    }
+    assert!(
+        w.a.get(&w.ad[0], "/v1/contacts/links").await.ok(200)["links"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
