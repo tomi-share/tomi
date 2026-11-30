@@ -22,6 +22,9 @@ Contents (see `PROJECT.md` §8):
 - [x] [`archive-contract.md`](archive-contract.md): archive contract for the apps (twin of
       the pin contract: Kotlin and Rust signatures, semantics, exclusion with pins), based on
       `format-v1.md` §8.9; vectors `vectors/v1/archive.json`.
+- [ ] [`contacts-v1.md`](contacts-v1.md): contacts and direct offers between two spaces (device sets and anchors, contact
+      exchange on the pairing primitives, the sealed and signed offer, allowlist import). **Draft for approval**; relay routes in
+      [`api-v1.md`](api-v1.md) §4.15; vectors `vectors/contacts-v1/`. Nothing implemented.
 - [x] Multi-recipient reservations, no effect in v1: `format-v1.md` §5.8 (`audience`
       field, `key_epoch` range), vectors `vectors/v1/reservations.json`; analysis in
       [`../docs/protocol-extensibility.md`](../docs/protocol-extensibility.md).
