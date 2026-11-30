@@ -1,0 +1,220 @@
+{
+  "cases": [
+    {
+      "apply_keep": false,
+      "description": "keep_secs is only a suggestion: no expiry unless the user opts in",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b79cd8b28f691e205dec621bd42de84de59ff1f13dbbf8900466bcf539cd86e0ec35699fb9a72b56ba185b73f733a33a77c5aeda02cb82b78d00cd1b2d3ffd1284bd81c7366a3cea62132da1af3ab387966b8c4f2db279b404a503c1e4e54ba9c574c2a746a72e48b304115bfc36e14b6529815e3afade6b6a46f6651efe4cae5796083e4610436b3a945ceb118b3862b39fc8c9c66b7fbc0b629dca58cc858d96fba81f9e8e339cdb220df8a46a9a0e974dc123e17adfb01ec56a8df09ee5140e679e7fe47b6938fa2d5b6f2c2b1065bf71ad7a75d20d945e3d9d44118e1509fc1b3326b6bd5e362a26f099e4a5e7e6c29a553f89e5b31240a083cad6514b45f824fb89b00f330cf4bbe42c4623afa427710e5114b4f6e3ab12d78613b0c0e8486530aae51d62321572e54049bdfb5e6630af00242df2c8ec4c006f545f28104be924d7808ca5c4aa7bf01c17370cbeaf5fbcff19fdd863b2d6b7a7f8e9930004e1439b1f8d8801fea877ccf873c7c3457700714af7ebb33061e056ee62bb182fc7cb80c4ac3d5c6b7c09a435421641653217475b748f50e020ce891b116e15b6c94e8dd21cb80c773ebdda3b25c833d2ce30f866740a3fc006d31be845198d70e613f02d243a22f018b017cb24c2ae4ad23a9531acbe78024f31fcf794285311dd83b1c1af215cf5",
+      "id": "nominal",
+      "item": {
+        "attachments": [
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000001",
+            "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+            "mime": "application/pdf",
+            "name": "report.pdf",
+            "nonce_prefix": "wMHCw8TFxsfIycrLzM3Oz9DR0g==",
+            "size": 100
+          },
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000002",
+            "key": "sLGys7S1tre4ubq7vL2+v8DBwsPExcbHyMnKy8zNzs8=",
+            "mime": "image/jpeg",
+            "name": "photo.jpg",
+            "nonce_prefix": "0NHS09TV1tfY2drb3N3e3+Dh4g==",
+            "size": 65546
+          }
+        ],
+        "created_at": 1793750120000,
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "provenance": {
+          "at": 1793750120000,
+          "kind": "contact",
+          "level": "remote",
+          "name": "Alex",
+          "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+          "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10"
+        },
+        "source_device": "d2daf28457ef3d14c9c58d6f488e1844"
+      },
+      "relay_blob_sizes": [
+        116,
+        65578
+      ]
+    },
+    {
+      "apply_keep": true,
+      "description": "the user opted in: expires_at = now + keep_secs, computed locally",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b79cd8b28f691e205dec621bd42de84de59ff1f13dbbf8900466bcf539cd86e0ec35699fb9a72b56ba185b73f733a33a77c5aeda02cb82b78d00cd1b2d3ffd1284bd81c7366a3cea62132da1af3ab387966b8c4f2db279b404a503c1e4e54ba9c574c2a746a72e48b304115bfc36e14b6529815e3afade6b6a46f6651efe4cae5796083e4610436b3a945ceb118b3862b39fc8c9c66b7fbc0b629dca58cc858d96fba81f9e8e339cdb220df8a46a9a0e974dc123e17adfb01ec56a8df09ee5140e679e7fe47b6938fa2d5b6f2c2b1065bf71ad7a75d20d945e3d9d44118e1509fc1b3326b6bd5e362a26f099e4a5e7e6c29a553f89e5b31240a083cad6514b45f824fb89b00f330cf4bbe42c4623afa427710e5114b4f6e3ab12d78613b0c0e8486530aae51d62321572e54049bdfb5e6630af00242df2c8ec4c006f545f28104be924d7808ca5c4aa7bf01c17370cbeaf5fbcff19fdd863b2d6b7a7f8e9930004e1439b1f8d8801fea877ccf873c7c3457700714af7ebb33061e056ee62bb182fc7cb80c4ac3d5c6b7c09a435421641653217475b748f50e020ce891b116e15b6c94e8dd21cb80c773ebdda3b25c833d2ce30f866740a3fc006d31be845198d70e613f02d243a22f018b017cb24c2ae4ad23a9531acbe78024f31fcf794285311dd83b1c1af215cf5",
+      "id": "nominal_keep_accepted",
+      "item": {
+        "attachments": [
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000001",
+            "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+            "mime": "application/pdf",
+            "name": "report.pdf",
+            "nonce_prefix": "wMHCw8TFxsfIycrLzM3Oz9DR0g==",
+            "size": 100
+          },
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000002",
+            "key": "sLGys7S1tre4ubq7vL2+v8DBwsPExcbHyMnKy8zNzs8=",
+            "mime": "image/jpeg",
+            "name": "photo.jpg",
+            "nonce_prefix": "0NHS09TV1tfY2drb3N3e3+Dh4g==",
+            "size": 65546
+          }
+        ],
+        "created_at": 1793750120000,
+        "expires_at": 1794354920000,
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "provenance": {
+          "at": 1793750120000,
+          "kind": "contact",
+          "level": "remote",
+          "name": "Alex",
+          "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+          "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10"
+        },
+        "source_device": "d2daf28457ef3d14c9c58d6f488e1844"
+      },
+      "relay_blob_sizes": [
+        116,
+        65578
+      ]
+    },
+    {
+      "apply_keep": false,
+      "description": "every dangerous or unknown field of the manifest is dropped: the item is the nominal one",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7512e188b1c870652d29fe751e6bf27930fbe15b42deb54d5811d80633526e36c2ec6e384231ab4fb0c5e997df28c0a0ca3c78089d7a5b590b083f4de73fd4780bd81c02a6230fc2e4a13f8b723fd9c9b16df7074aa32b216af11c1e4f757a6813d82f249a93c1ce65f4008a924b1262835930b72ba87293f05982646fe1dfa029654756336752049b676a5398e346fa7a5c399b00a2df97728ec822596e58de89fc101e5fa689ab9604af1c42d92038551d37db0278aa214d63ac4a29af219022dd8508512221fec1254401a380d4b8a77a7140cc0219f6215bc3b29af7f2acc2d613e82a40a3e6124abfacce5b9a3d3851972c6f3f85207f0dc8b89134247f362ffc7f34f020afefabb515461faf27e391c5b1bdd8195f266d1e44fda80b4173457f7a74f15335020e63201eeac51793ea149323daa97ec277419277334392fd923dcab8099d0c415974f68530dcccd3ae09c7c9bbe09c7b5c1fba9939a4850890293129f9413a0f92a99ea79d791013a1f7b1dbfa1f64308847bd03c8a3b22dcddacf1903532051b5ba3270a3720626f3d7c6916b050c751c4a07d0b7045ade711d7cd0db84e3420b1826425826d888f6be07159413f8741d804d95519b173b64ca074682028e2067851b247f1fc7bb654f105c9e60835e05d26dbb808a99b607b8ce8b3f7ede3f00ebc3152f5bca22e44cd104646111a44042c8a35129455488995713ef5052b1d28628a1325f197732673fe35237e19fb3648ea6c8c26729a1b278192af1754fa77fec0d0b00d32b180c4a5df645688a936cf2dbe1672573d71e861e091fb0bfe91b6d888ad2c423b704aa9e1a09c35981670301921e3e3f25cb787109cf32db80c21e5721a4f3da8368d856a524b5103e908b7f0d8a78668f73426a33907c13fa33fa79c2fbf821872dc102d8d3c539b6bfd58e9fca4559e988bcfd5ec89e5487af08de56cebbf51d003d33fe64a4728961d6c5a424b2178dd4c38751ea66638af08c6903441643d8fd1ff8a0835d0236682a6a29537af894c8abc9f5dc1d59e8108961a2c0d8165c214bfa21e1996ef7f48d9cdf11cbd617d9d803d13e127f9a401fc175550e3ba8d8a222417bbb776eadc958ddab631687d05a4087f69a398593b34cfbace2f9ce33591bae0ae04aaaa22ff8cff1596cbd13e18c3aa47f034f515907b526b9033366b562e51aa3271f70539b71070ba3487ce54549acb2fe443822195c120521cdef005b014e69161dbfd2193619e60b076bf1945178d96f29ef2482e1e9d39becc64acb3809ab4a8baa6235f3e592159857b5333a950d213054987688c6c8aa381235ddb335013b109a766ea926f8153729a1f150cafca4d8d9daca9831546ee2b28fb75e7d99062f065b182eee659c430687ec6dc1004",
+      "id": "hostile_manifest",
+      "item": {
+        "attachments": [
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000001",
+            "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+            "mime": "application/pdf",
+            "name": "report.pdf",
+            "nonce_prefix": "wMHCw8TFxsfIycrLzM3Oz9DR0g==",
+            "size": 100
+          },
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000002",
+            "key": "sLGys7S1tre4ubq7vL2+v8DBwsPExcbHyMnKy8zNzs8=",
+            "mime": "image/jpeg",
+            "name": "photo.jpg",
+            "nonce_prefix": "0NHS09TV1tfY2drb3N3e3+Dh4g==",
+            "size": 65546
+          }
+        ],
+        "created_at": 1793750120000,
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "provenance": {
+          "at": 1793750120000,
+          "kind": "contact",
+          "level": "remote",
+          "name": "Alex",
+          "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+          "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10"
+        },
+        "source_device": "d2daf28457ef3d14c9c58d6f488e1844"
+      },
+      "relay_blob_sizes": [
+        116,
+        65578
+      ]
+    },
+    {
+      "apply_keep": false,
+      "description": "names are sanitised; mime comes from the sanitised extension, never from the offer",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b75eb12c08a6ebbc772d6028114ffabae2409bbd93837e529fdce285461aae6bc4cc611a24e742c0efb00b1de9b5e7fde766f2fa246b854f417fb66ee875897e8ebd81c7366a3cea62132da1af3ab387966b8c4f2db279b404a503c1e4e54ba9c574c2a746a72e48b304115bfc36e14b6529815e3afade6b6a46f6651efe4cae5796083e4610436b3a945ceb118b3862b39fc8c9c66b7fbc0b629dca58cc858d96fba81f9e8e339cdb220df8a46a9a0e974dc123e17adfb01ec57b87eedfe3185435d63ba8382535f01c4878163d0b78fb22f70108b63d8a2a06a82c2e862005cf04201381fe49132811eac9c1e0b9a3d385047ad1f3f85214b28986ca1a140bef69fbbab6094e5fb2fbee3e1423afa4276c0e5109b4ebe7ab0fd39b1bb0dde0556530b7e51d62321572e5404bafe74e2f79f4497b7681b7885e141945484a2969f21ce6b993a4f1d760e11c1a316890b35f86e716f3d97f86e0a6fae1dafa1458840d8f00c1c54ef5eb208bb32793dc447b113014f9fd3692e3a740e42ef45f1ed8d786c79a350c34380394510157117f450a4a0c12db6cfe739ca4724a3f47bdba028cdb62d8473270e9827225816c9d9e26f42d1c13299d1eeb47955d198b739b5aa37e632028f655042ffb14bf2e4ad23a9531acbe780214aeb3e741e1784f3a7621b796bcbf53",
+      "id": "hostile_names",
+      "item": {
+        "attachments": [
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000001",
+            "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+            "mime": "text/plain",
+            "name": "_con.txt",
+            "nonce_prefix": "wMHCw8TFxsfIycrLzM3Oz9DR0g==",
+            "size": 100
+          },
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000002",
+            "key": "sLGys7S1tre4ubq7vL2+v8DBwsPExcbHyMnKy8zNzs8=",
+            "mime": "application/octet-stream",
+            "name": "invoice.pdfexe",
+            "nonce_prefix": "0NHS09TV1tfY2drb3N3e3+Dh4g==",
+            "size": 65546
+          }
+        ],
+        "created_at": 1793750120000,
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "provenance": {
+          "at": 1793750120000,
+          "kind": "contact",
+          "level": "remote",
+          "name": "Alex",
+          "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+          "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10"
+        },
+        "source_device": "d2daf28457ef3d14c9c58d6f488e1844"
+      },
+      "relay_blob_sizes": [
+        116,
+        65578
+      ]
+    }
+  ],
+  "link": {
+    "accepted_senders": [
+      "4fd099ccd47d7893dfe9ec24414ecb0d9b5420232aad30d91c465be33cbe65c4",
+      "13d9908a70925992ed546007d27f50da68ba7217ef62ac3cca784529ff10471c",
+      "3f7708d5f5cc2bc633b59d2b3a2ed92e7479220c6f08ade208bebcd8580ab93b"
+    ],
+    "recipient_anchor": "dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8",
+    "recipient_space": "9c4b7a102d3e4f5a8b6c7d8e9f0a1b2c",
+    "sender_anchor": "4fd099ccd47d7893dfe9ec24414ecb0d9b5420232aad30d91c465be33cbe65c4",
+    "sender_space": "5e1f0c2a7b3d4e8f9a610c2d4e6f8a10"
+  },
+  "local": {
+    "device_id": "d2daf28457ef3d14c9c58d6f488e1844",
+    "import_time_ms": 1793750120000,
+    "level": "remote",
+    "new_blob_ids": [
+      "c0000000-0000-4000-8000-000000000001",
+      "c0000000-0000-4000-8000-000000000002"
+    ],
+    "new_item_id": "d0000000-0000-4000-8000-000000000001",
+    "new_keys": [
+      "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+    ],
+    "new_nonce_prefixes": [
+      "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2",
+      "d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2"
+    ],
+    "petname": "Alex"
+  },
+  "never_present": [
+    "secret",
+    "read_policy",
+    "audience",
+    "thumbnail",
+    "title",
+    "url",
+    "text",
+    "html"
+  ],
+  "note": "Generated by `cargo run -p tomi-core --example gen_contacts_vectors -- spec/vectors/contacts-v1`; never edit by hand. Becomes FROZEN when spec/contacts-v1.md is merged.",
+  "now_ms": 1793750060000,
+  "recipient_device": {
+    "device_id": "d2daf28457ef3d14c9c58d6f488e1844",
+    "ed_pk": "dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8",
+    "ed_seed": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+    "name": "B",
+    "x_pk": "34e42d4af5ef94a07a3a84201b889d4cd1a743cb27b11b6a10438a8feb8e5847",
+    "x_secret": "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f"
+  },
+  "spec": "contacts-v1.md §7.4"
+}
