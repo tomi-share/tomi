@@ -1136,6 +1136,99 @@ async fn the_senders_removal_withdraws_its_offers_and_rings_the_recipient() {
     assert!(rung(&w).await.is_empty());
 }
 
+/// An offer of another `offer_format`: the relay reads no recipient list, so it means "every
+/// contact-capable device".
+async fn offer_unlisted(w: &W, blobs: &[&str]) -> String {
+    let id = new_uuid();
+    let mut env = b"TOFR".to_vec();
+    env.extend(2u32.to_be_bytes());
+    env.extend([0u8; 200]);
+    w.a.post(
+        &w.ad[0],
+        &w.to_b("/offers"),
+        json!({ "offer_id": id, "envelope": b64(&env), "blob_ids": blobs }),
+    )
+    .await
+    .ok(201);
+    id
+}
+
+#[tokio::test]
+async fn only_contact_capable_devices_are_rung_and_an_empty_list_never_means_every_member() {
+    let w = world().await;
+    w.link().await;
+    b_by_push(&w).await;
+    // b0 is capable, b1 is a member that is not (an older app).
+    let s = set_statement(&w.b.space_id, &w.bd[0], 1, &[(&w.bd[0], 1), (&w.bd[1], 0)]);
+    w.b.put(
+        &w.bd[0],
+        "/v1/contacts/device-set",
+        json!({ "statement": b64(&s) }),
+    )
+    .await
+    .ok(201);
+    let blob = w.deposit_blob(&[1u8; 10]).await;
+    offer_unlisted(&w, &[&blob]).await;
+    assert_eq!(
+        rung(&w).await,
+        vec![ring("tok-b0", Urgency::High)],
+        "the device without the capability bit is not rung"
+    );
+    // Once the other one is capable too, it is rung with the first.
+    w.publish_b(2).await;
+    let blob = w.deposit_blob(&[2u8; 10]).await;
+    offer_unlisted(&w, &[&blob]).await;
+    assert_eq!(
+        rung(&w).await,
+        vec![ring("tok-b0", Urgency::High), ring("tok-b1", Urgency::High)]
+    );
+}
+
+#[tokio::test]
+async fn a_new_offer_rings_the_present_device_first_and_a_state_change_rings_quietly() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    b_by_push(&w).await;
+    // Nobody is present: everybody rings at high priority (the rule of §6.1 for items).
+    let blob = w.deposit_blob(&[1u8; 10]).await;
+    let (first, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    assert_eq!(
+        rung(&w).await,
+        vec![ring("tok-b0", Urgency::High), ring("tok-b1", Urgency::High)]
+    );
+    w.a.delete(&w.ad[0], &w.to_b(&format!("/offers/{first}")))
+        .await
+        .ok(204);
+    rung(&w).await;
+    // b1 is present: it rings at high priority, the other one only quietly.
+    w.b.put(&w.bd[1], "/v1/me/presence", json!({ "present": true }))
+        .await
+        .ok(204);
+    let blob = w.deposit_blob(&[2u8; 10]).await;
+    let (second, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    assert_eq!(
+        rung(&w).await,
+        vec![
+            ring("tok-b0", Urgency::Normal),
+            ring("tok-b1", Urgency::High)
+        ]
+    );
+    // A change of state is quiet for everybody, present or not.
+    w.a.delete(&w.ad[0], &w.to_b(&format!("/offers/{second}")))
+        .await
+        .ok(204);
+    assert_eq!(
+        rung(&w).await,
+        vec![
+            ring("tok-b0", Urgency::Normal),
+            ring("tok-b1", Urgency::Normal)
+        ]
+    );
+}
+
 // ----- contact channels (§4.15.1) ------------------------------------------------------------
 
 async fn channel(env: &Env, d: &Dev, family: &str) -> String {
