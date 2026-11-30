@@ -373,6 +373,17 @@ transferred to another device are not reached. The default is **no expiry**, sec
 (hidden items only), 1 hour, 1 day, 7 days, 30 days. The relay purges what it holds at the latest after its maximum retention
 (30 days by default).
 
+## Contacts (relay side)
+
+Sending to a contact (`spec/contacts-v1.md`, `spec/api-v1.md` §4.15) is off by default and has no app yet; the relay part exists.
+The relay learns the **social graph**: which spaces are linked, when, and when an offer is deposited, claimed, accepted, refused,
+withdrawn or expires, with its size and number of blobs; the content, the name of the contact and the files stay sealed. The push
+providers (Google, Apple, and a UnifiedPush distributor) learn the **time of a request**, as they do for an item; with the distinct
+iOS text still to come, Apple will also learn whether an alert is an item or a request (`api-v1.md` §1.3). A contact can only cause
+wake-ups of the recipient through offers, and that is bounded: a pending cap per link (`contact_max_pending_offers`), the offer
+rate limit per device, one wake-up per device per anti-burst window, and no ring at all for a call that changes nothing, for the
+author, or for a device that is not contact-capable.
+
 ## Malicious content
 
 A compromised paired device is the only way to deliver hostile content to you, since a relay cannot forge items. Received

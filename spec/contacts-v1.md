@@ -486,6 +486,11 @@ A request notification is **generic** ("New request") on every platform, never n
 device is unlocked, and **never carries an Accept action** (a Refuse action is allowed only on an unlocked device). The
 warnings of §3.4, §4.6 and §7.1 are on the request sheet and cannot be skipped.
 
+The relay rings the other devices of the recipient only when the state of an offer changed, never the device that caused it,
+and only the contact-capable ones (`api-v1.md` §4.15.7). On iOS the push alert for a request shows **today** the existing
+generic item text ("New item"); a distinct fixed text "New request" (`ios_push_request_body`) is a TO-DO tied to the
+reworked push sender, and Apple will then learn one bit more per alert: an item or a request (`api-v1.md` §1.3).
+
 ### 7.3 Ledger
 
 Per link, the device keeps `(offer_id, outcome, at)` for every offer it opened (`accepted`, `refused`, `expired`,
