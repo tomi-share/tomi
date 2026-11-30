@@ -1229,6 +1229,31 @@ async fn a_new_offer_rings_the_present_device_first_and_a_state_change_rings_qui
     );
 }
 
+#[tokio::test]
+async fn a_burst_of_changes_is_merged_by_the_anti_burst_window_of_the_push_dispatcher() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    b_by_push(&w).await;
+    // Three offers, each withdrawn at once: six rings for each device of B within a few ms.
+    for n in 0..3u8 {
+        let blob = w.deposit_blob(&[n; 10]).await;
+        let (offer, r) = w.offer(&[&blob]).await;
+        r.ok(201);
+        w.a.delete(&w.ad[0], &w.to_b(&format!("/offers/{offer}")))
+            .await
+            .ok(204);
+    }
+    w.a.settle(1500).await;
+    for tok in ["tok-b0", "tok-b1"] {
+        let n = w.a.push.calls().iter().filter(|(t, _)| t == tok).count();
+        assert!(
+            (1..=3).contains(&n),
+            "{n} pushes for {tok}: six rings are merged by the window of the dispatcher"
+        );
+    }
+}
+
 // ----- contact channels (§4.15.1) ------------------------------------------------------------
 
 async fn channel(env: &Env, d: &Dev, family: &str) -> String {
