@@ -903,3 +903,52 @@ async fn removing_a_link_that_never_existed_leaves_nothing_behind() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn the_doorbell_rings_only_the_devices_the_offer_is_sealed_to_and_carries_no_data() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    // b0 is online (WebSocket), b1 is not: it gets a push instead.
+    w.b.put(
+        &w.bd[1],
+        "/v1/me/push",
+        json!({ "provider": "fcm", "token": "tok-b1" }),
+    )
+    .await
+    .ok(204);
+    let (addr, stop, _server) = serve(&w.a).await;
+    let mut ws = Ws::connect(addr).await;
+    assert_eq!(ws.auth(w.bd[0].tok()).await["type"], "ready");
+    w.a.push.clear();
+    let blob = w.deposit_blob(&[1u8; 20]).await;
+    let (offer, r) = w.offer(&[&blob]).await;
+    r.ok(201);
+    let ring = ws.recv_json(1000).await.unwrap();
+    assert_eq!(ring["type"], "inbox");
+    assert!(ring["seq"].as_i64().unwrap() >= 1);
+    assert_eq!(
+        ring.as_object().unwrap().len(),
+        2,
+        "no name, no count, no id"
+    );
+    w.a.settle(300).await;
+    let calls = w.a.push.calls();
+    assert_eq!(
+        calls.len(),
+        1,
+        "the device that is not connected is woken by a push"
+    );
+    // Nothing of it is in B's event log: the log only knows what it knew.
+    assert!(w.b.events_of_type(&w.bd[0], "item").await.is_empty());
+    // A change of state rings again (the other device dismisses the request).
+    w.b.post(
+        &w.bd[1],
+        &format!("/v1/contacts/inbox/{offer}/refuse"),
+        json!({}),
+    )
+    .await
+    .ok(204);
+    assert_eq!(ws.recv_json(3000).await.unwrap()["type"], "inbox");
+    let _ = stop.send(());
+}

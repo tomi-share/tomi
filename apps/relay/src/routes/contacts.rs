@@ -1025,6 +1025,51 @@ fn read_offer_header(env: &[u8]) -> ApiResult<Option<OfferHeader>> {
 }
 
 /// The next value of the inbox counter: persistent, so it never goes back when closed rows are deleted.
+/// Rings the devices an offer is sealed to (every member device if the list is empty): a WebSocket
+/// `inbox` message, or a push when none is connected (`api-v1.md` §4.15.7). The doorbell carries no
+/// data: the device reads the inbox. Best effort, after the commit.
+pub async fn ring_inbox(
+    st: &AppState,
+    space: &Arc<Space>,
+    offer_id: [u8; 16],
+    urgency: crate::push::Urgency,
+) {
+    let sp = Arc::clone(space);
+    let found = sp
+        .db
+        .read(move |tx| {
+            let row: Option<(Vec<u8>, i64)> = tx
+                .query_row(
+                    "SELECT recipients, seq FROM inbox_offers WHERE offer_id = ?1",
+                    params![offer_id.to_vec()],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            let Some((recipients, seq)) = row else {
+                return Ok(None);
+            };
+            let devices: Vec<String> = store::members(tx)?
+                .into_iter()
+                .filter(|m| {
+                    recipients.is_empty()
+                        || m.sign_pk
+                            .as_deref()
+                            .is_some_and(|k| recipients.chunks(32).any(|c| c == k))
+                })
+                .map(|m| m.device_id)
+                .collect();
+            Ok(Some((devices, seq)))
+        })
+        .await;
+    if let Ok(Some((devices, seq))) = found {
+        for d in devices {
+            if !st.hub.inbox(&d, seq) {
+                st.push.notify(&d, urgency);
+            }
+        }
+    }
+}
+
 fn next_seq(tx: &Connection) -> ApiResult<i64> {
     let n: i64 = tx.query_row(
         "INSERT INTO inbox_counter (id, seq) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET seq = seq + 1 RETURNING seq",
@@ -1087,7 +1132,7 @@ pub async fn post_offer(
         st.cfg.contact_max_pending_offers,
         st.cfg.max_item_blob_bytes,
     );
-    let (status, v) = locked(&st, move |st| {
+    let (status, v, other_space) = locked(&st, move |st| {
         let (other, n, capable) = depositable(st, &me, &dev, &peer)?;
         let hash = {
             let mut sorted: Vec<[u8; 16]> = blob_ids.clone();
@@ -1114,7 +1159,7 @@ pub async fn post_offer(
         })?;
         if let Some((sender, h, created, expires)) = known {
             if sender == me.id && h == hash {
-                return Ok((StatusCode::OK, offer_json(&offer_id, created, expires)));
+                return Ok((StatusCode::OK, offer_json(&offer_id, created, expires), None));
             }
             return Err(ApiError::new(Code::OfferIdConflict).detail("This offer_id is used by another offer."));
         }
@@ -1188,9 +1233,12 @@ pub async fn post_offer(
             }
             Ok(Tx::Commit(()))
         })?;
-        Ok((StatusCode::CREATED, offer_json(&offer_id, created, expires)))
+        Ok((StatusCode::CREATED, offer_json(&offer_id, created, expires), Some(other)))
     })
     .await?;
+    if let Some(space) = other_space {
+        ring_inbox(&st, &space, offer_id, crate::push::Urgency::High).await;
+    }
     Ok(json(status, v))
 }
 
@@ -1247,7 +1295,7 @@ pub async fn withdraw_offer(
     let (ctx, _b) = gate(&st, req, Gate::bearer(&[Rl::Device])).await?;
     let (peer, id) = (parse_peer(&peer)?, parse_id(&offer, "/offer_id")?);
     let (dev, me, now) = (ctx.dev()?.clone(), ctx.space()?.clone(), ctx.now);
-    locked(&st, move |st| {
+    let other_space = locked(&st, move |st| {
         caller_ok(&me, &dev)?;
         let other = active_peer(st, &me, &peer)?;
         let mut purge = Vec::new();
@@ -1274,9 +1322,11 @@ pub async fn withdraw_offer(
             Ok(Tx::Commit(()))
         })?;
         unlink(&other, &purge);
-        Ok(())
+        Ok(other)
     })
     .await?;
+    let oid = parse_id(&offer, "/offer_id")?;
+    ring_inbox(&st, &other_space, oid, crate::push::Urgency::Normal).await;
     Ok(empty(StatusCode::NO_CONTENT))
 }
 
@@ -1688,6 +1738,7 @@ pub async fn refuse(
         })
         .await?;
     unlink(&space2, &purge);
+    ring_inbox(&st, &space, id, crate::push::Urgency::Normal).await;
     Ok(empty(StatusCode::NO_CONTENT))
 }
 
