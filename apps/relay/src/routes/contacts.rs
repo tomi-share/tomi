@@ -328,10 +328,11 @@ pub async fn put_link(
         ));
     }
     let (now, max_links) = (ctx.now, st.cfg.contact_max_links);
-    let state_out = locked(&st, move |st| {
+    let (state_out, rings) = locked(&st, move |st| {
         caller_ok(&me, &dev)?;
         let generation = i64::try_from(generation).unwrap_or(i64::MAX);
         let mut purge_mine: Vec<[u8; 16]> = Vec::new();
+        let mut rings: Vec<Ring> = Vec::new();
         me.db.write_sync(|tx| {
             let existing = link_row(tx, &peer)?;
             if removing {
@@ -349,6 +350,8 @@ pub async fn put_link(
                 let ids: Vec<Vec<u8>> = s.query_map(params![peer.to_vec(), now], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
                 for id in &ids {
                     close_offer(tx, id, "refused", now, &mut purge_mine)?;
+                    // My other devices dismiss the request; this one made the call.
+                    rings.extend(Ring::new(&me, id, crate::push::Urgency::Normal, Some(&dev.device_id)));
                 }
                 let mut s = tx.prepare("SELECT blob_id FROM inbox_blobs WHERE sender_space = ?1 AND offer_id IS NULL")?;
                 let loose: Vec<Vec<u8>> = s.query_map(params![peer.to_vec()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -394,6 +397,7 @@ pub async fn put_link(
                     let ids: Vec<Vec<u8>> = s.query_map(params![me.id.to_vec(), now], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
                     for id in &ids {
                         close_offer(tx, id, "withdrawn", now, &mut purge_theirs)?;
+                        rings.extend(Ring::new(&other_space, id, crate::push::Urgency::Normal, None));
                     }
                     let mut s = tx.prepare("SELECT blob_id FROM inbox_blobs WHERE sender_space = ?1 AND offer_id IS NULL")?;
                     let loose: Vec<Vec<u8>> = s.query_map(params![me.id.to_vec()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -409,9 +413,11 @@ pub async fn put_link(
             }
         }
         let _ = st;
-        Ok(if removing { "removed" } else { "registered" })
+        Ok((if removing { "removed" } else { "registered" }, rings))
     })
     .await?;
+    // After the lock: only offers that this removal really closed ring (a repeat closes none).
+    send_rings(&st, rings).await;
     Ok(json(StatusCode::OK, json!({ "state": state_out })))
 }
 
@@ -1024,17 +1030,55 @@ fn read_offer_header(env: &[u8]) -> ApiResult<Option<OfferHeader>> {
     }))
 }
 
+/// A doorbell to ring once the contact lock is released: the blocking closures that run under the
+/// lock only collect them, the async caller sends them (`api-v1.md` §4.15.7).
+pub struct Ring {
+    space: Arc<Space>,
+    offer_id: [u8; 16],
+    urgency: crate::push::Urgency,
+    /// The device that made the call: it knows already, it is never rung.
+    except: Option<String>,
+}
+
+impl Ring {
+    /// A ring of the inbox of `space` for `offer_id`; `except` is the device that caused it, if it
+    /// belongs to that space.
+    pub fn new(
+        space: &Arc<Space>,
+        offer_id: &[u8],
+        urgency: crate::push::Urgency,
+        except: Option<&str>,
+    ) -> Option<Self> {
+        Some(Self {
+            space: Arc::clone(space),
+            offer_id: <[u8; 16]>::try_from(offer_id).ok()?,
+            urgency,
+            except: except.map(str::to_owned),
+        })
+    }
+}
+
+/// Sends the rings collected under the contact lock, now that it is released.
+pub async fn send_rings(st: &AppState, rings: Vec<Ring>) {
+    for r in rings {
+        ring_inbox(st, &r.space, r.offer_id, r.urgency, r.except.as_deref()).await;
+    }
+}
+
 /// The next value of the inbox counter: persistent, so it never goes back when closed rows are deleted.
-/// Rings the devices an offer is sealed to (every member device if the list is empty): a WebSocket
-/// `inbox` message, or a push when none is connected (`api-v1.md` §4.15.7). The doorbell carries no
-/// data: the device reads the inbox. Best effort, after the commit.
+/// Rings the devices an offer is sealed to (every member device if the list is empty) except
+/// `except`: a WebSocket `inbox` message, or a push when none is connected (`api-v1.md` §4.15.7).
+/// The doorbell carries no data: the device reads the inbox. Best effort, after the commit. Callers
+/// ring only when the offer really changed state in their call, never for an idempotent repeat.
 pub async fn ring_inbox(
     st: &AppState,
     space: &Arc<Space>,
     offer_id: [u8; 16],
     urgency: crate::push::Urgency,
+    except: Option<&str>,
 ) {
     let sp = Arc::clone(space);
+    let except = except.map(str::to_owned);
     let found = sp
         .db
         .read(move |tx| {
@@ -1050,6 +1094,7 @@ pub async fn ring_inbox(
             };
             let devices: Vec<String> = store::members(tx)?
                 .into_iter()
+                .filter(|m| except.as_deref() != Some(m.device_id.as_str()))
                 .filter(|m| {
                     recipients.is_empty()
                         || m.sign_pk
@@ -1237,7 +1282,7 @@ pub async fn post_offer(
     })
     .await?;
     if let Some(space) = other_space {
-        ring_inbox(&st, &space, offer_id, crate::push::Urgency::High).await;
+        ring_inbox(&st, &space, offer_id, crate::push::Urgency::High, None).await;
     }
     Ok(json(status, v))
 }
@@ -1295,11 +1340,11 @@ pub async fn withdraw_offer(
     let (ctx, _b) = gate(&st, req, Gate::bearer(&[Rl::Device])).await?;
     let (peer, id) = (parse_peer(&peer)?, parse_id(&offer, "/offer_id")?);
     let (dev, me, now) = (ctx.dev()?.clone(), ctx.space()?.clone(), ctx.now);
-    let other_space = locked(&st, move |st| {
+    let (other_space, changed) = locked(&st, move |st| {
         caller_ok(&me, &dev)?;
         let other = active_peer(st, &me, &peer)?;
         let mut purge = Vec::new();
-        other.db.write_sync(|tx| {
+        let changed = other.db.write_sync(|tx| {
             let r = tx
                 .query_row(
                     "SELECT state, lease_until FROM inbox_offers WHERE offer_id = ?1 AND sender_space = ?2",
@@ -1309,24 +1354,28 @@ pub async fn withdraw_offer(
                 .optional()?;
             let (state, lease) = r.ok_or_else(ApiError::not_found)?;
             let live = state == "claimed" && lease.is_some_and(|l| l > now);
-            match state.as_str() {
-                "withdrawn" => {}
+            let changed = match state.as_str() {
+                "withdrawn" => false,
                 "accepted" => return Err(ApiError::new(Code::OfferClosed).detail("Already received.")),
                 _ if live => return Err(ApiError::new(Code::OfferClaimed).detail("The recipient is importing it.")),
                 "pending" | "claimed" => {
                     close_offer(tx, &id, "withdrawn", now, &mut purge)?;
+                    true
                 }
                 // Refused, expired or dropped: the sender only ever reads "not accepted".
-                _ => {}
-            }
-            Ok(Tx::Commit(()))
+                _ => false,
+            };
+            Ok(Tx::Commit(changed))
         })?;
         unlink(&other, &purge);
-        Ok(other)
+        Ok((other, changed))
     })
     .await?;
-    let oid = parse_id(&offer, "/offer_id")?;
-    ring_inbox(&st, &other_space, oid, crate::push::Urgency::Normal).await;
+    // Only a withdrawal that happened rings: a repeat, or an offer already closed, is silent. The
+    // caller is in the sender's space; the recipient's devices are the ones that dismiss the request.
+    if changed {
+        ring_inbox(&st, &other_space, id, crate::push::Urgency::Normal, None).await;
+    }
     Ok(empty(StatusCode::NO_CONTENT))
 }
 
@@ -1647,7 +1696,8 @@ pub async fn commit(
     let item = item.ok_or_else(|| ApiError::internal("validated field missing"))?;
     let (dev, now, space) = (ctx.dev()?.clone(), ctx.now, ctx.space()?.clone());
     let space2 = space.clone();
-    let purge = space
+    let author = dev.device_id.clone();
+    let (purge, changed) = space
         .db
         .write(move |tx| {
             store::require_caller(tx, &dev)?;
@@ -1656,7 +1706,7 @@ pub async fn commit(
                 .ok_or_else(ApiError::not_found)?;
             if row.state == "accepted" {
                 return if row.item_id.as_deref() == Some(item.as_slice()) {
-                    Ok(Vec::new())
+                    Ok((Vec::new(), false))
                 } else {
                     Err(ApiError::new(Code::OfferClosed)
                         .detail("The offer was accepted with another item."))
@@ -1691,10 +1741,21 @@ pub async fn commit(
                 "UPDATE inbox_offers SET item_id = ?2 WHERE offer_id = ?1",
                 params![id.to_vec(), item.to_vec()],
             )?;
-            Ok(out)
+            Ok((out, true))
         })
         .await?;
     unlink(&space2, &purge);
+    // The other devices of the recipient dismiss the request; the one that imported it knows.
+    if changed {
+        ring_inbox(
+            &st,
+            &space2,
+            id,
+            crate::push::Urgency::Normal,
+            Some(&author),
+        )
+        .await;
+    }
     Ok(json(
         StatusCode::OK,
         json!({ "offer_id": uuid_format(&id), "item_id": uuid_format(&item) }),
@@ -1712,7 +1773,8 @@ pub async fn refuse(
     let id = parse_id(&offer, "/offer_id")?;
     let (dev, now, space) = (ctx.dev()?.clone(), ctx.now, ctx.space()?.clone());
     let space2 = space.clone();
-    let purge = space
+    let author = dev.device_id.clone();
+    let (purge, changed) = space
         .db
         .write(move |tx| {
             store::require_caller(tx, &dev)?;
@@ -1730,15 +1792,18 @@ pub async fn refuse(
                         ApiError::new(Code::OfferClaimed).detail("Another device is importing it.")
                     )
                 }
-                _ => return Ok(Vec::new()),
+                // Already refused, withdrawn or expired: nothing changes, nothing rings.
+                _ => return Ok((Vec::new(), false)),
             }
             let mut out = Vec::new();
             close_offer(tx, &id, "refused", now, &mut out)?;
-            Ok(out)
+            Ok((out, true))
         })
         .await?;
     unlink(&space2, &purge);
-    ring_inbox(&st, &space, id, crate::push::Urgency::Normal).await;
+    if changed {
+        ring_inbox(&st, &space, id, crate::push::Urgency::Normal, Some(&author)).await;
+    }
     Ok(empty(StatusCode::NO_CONTENT))
 }
 
@@ -1747,13 +1812,15 @@ pub async fn refuse(
 // ---------------------------------------------------------------------------------------------
 
 /// One pass on one space: leases that ran out, offers past their lifetime, reservations without an
-/// offer, closed rows past `event_retention_days`. Returns the number of blobs collected.
-pub fn sweep(st: &crate::state::Inner, space: &Space, now: i64) -> u64 {
+/// offer, closed rows past `event_retention_days`. Returns the number of blobs collected and the rings
+/// to send (async, once the contact lock is released) for the offers that changed state.
+pub fn sweep(st: &crate::state::Inner, space: &Arc<Space>, now: i64) -> (u64, Vec<Ring>) {
     let (ttl, retention) = (
         i64::try_from(st.cfg.contact_reservation_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX),
         i64::try_from(st.cfg.event_retention_days.saturating_mul(86_400_000)).unwrap_or(i64::MAX),
     );
     let mut purge = Vec::new();
+    let mut changed: Vec<Vec<u8>> = Vec::new();
     let r = space.db.write_sync(|tx| {
         // A lease that ran out: the offer is pending again.
         let mut s = tx.prepare("SELECT offer_id FROM inbox_offers WHERE state = 'claimed' AND lease_until <= ?1")?;
@@ -1765,12 +1832,14 @@ pub fn sweep(st: &crate::state::Inner, space: &Space, now: i64) -> u64 {
                 params![id, seq],
             )?;
         }
+        changed.extend(lapsed.iter().cloned());
         // Past its lifetime (a live lease finishes first).
         let mut s = tx.prepare("SELECT offer_id FROM inbox_offers WHERE state = 'pending' AND expires_at <= ?1")?;
         let ids: Vec<Vec<u8>> = s.query_map(params![now], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
         for id in &ids {
             close_offer(tx, id, "expired", now, &mut purge)?;
         }
+        changed.extend(ids.iter().cloned());
         // Reservations that no offer ever claimed.
         let mut s = tx.prepare("SELECT blob_id FROM inbox_blobs WHERE offer_id IS NULL AND last_activity <= ?1")?;
         let loose: Vec<Vec<u8>> = s.query_map(params![now.saturating_sub(ttl)], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -1791,10 +1860,19 @@ pub fn sweep(st: &crate::state::Inner, space: &Space, now: i64) -> u64 {
         )?;
         Ok(Tx::Commit(()))
     });
-    if r.is_ok() {
+    let rings = if r.is_ok() {
         unlink(space, &purge);
-    }
-    purge.len() as u64
+        // A lapsed lease that also expired in this pass rings once.
+        changed.sort();
+        changed.dedup();
+        changed
+            .iter()
+            .filter_map(|id| Ring::new(space, id, crate::push::Urgency::Normal, None))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    (purge.len() as u64, rings)
 }
 
 /// A space is going away: its link halves, the peers' halves, and every offer and blob it deposited
