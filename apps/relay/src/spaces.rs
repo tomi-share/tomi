@@ -331,6 +331,13 @@ fn read_entries(db: &Db) -> Result<Entries, ApiError> {
             st.query_map([], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?,
         );
+        // Open contact channels (a database that never saw the feature has no such table).
+        if let Ok(mut st) = tx.prepare("SELECT channel_id FROM contact_channels") {
+            let rows = st
+                .query_map([], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            e.channels.extend(rows);
+        }
         Ok(e)
     })
 }

@@ -457,6 +457,21 @@ CREATE TABLE IF NOT EXISTS inbox_offers (
   seq           INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS inbox_offers_sender ON inbox_offers (sender_space, state);
+CREATE TABLE IF NOT EXISTS contact_channels (
+  channel_id   TEXT PRIMARY KEY,
+  creator      TEXT NOT NULL,
+  state        TEXT NOT NULL,
+  token_hash   BLOB,
+  created_at   INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contact_messages (
+  channel_id   TEXT NOT NULL REFERENCES contact_channels(channel_id) ON DELETE CASCADE,
+  idx          INTEGER NOT NULL,
+  side         TEXT NOT NULL,
+  body         BLOB NOT NULL,
+  PRIMARY KEY (channel_id, idx)
+);
 CREATE TABLE IF NOT EXISTS inbox_counter (id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER NOT NULL);
 ";
 

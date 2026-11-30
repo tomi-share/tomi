@@ -952,3 +952,229 @@ async fn the_doorbell_rings_only_the_devices_the_offer_is_sealed_to_and_carries_
     assert_eq!(ws.recv_json(3000).await.unwrap()["type"], "inbox");
     let _ = stop.send(());
 }
+
+// ----- contact channels (§4.15.1) ------------------------------------------------------------
+
+async fn channel(env: &Env, d: &Dev, family: &str) -> String {
+    env.post(d, &format!("/v1/{family}/channels"), json!({}))
+        .await
+        .ok(201)["channel_id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_contact_channel_is_a_separate_mailbox_a_device_of_another_space_can_join() {
+    let w = world().await;
+    let id = channel(&w.a, &w.ad[0], "contacts").await;
+    // Léa's device (another space, no credential needed to claim) joins.
+    let claimed =
+        w.b.send(
+            "POST",
+            &format!("/v1/contacts/channels/{id}/claim"),
+            &[],
+            Some(json!({})),
+        )
+        .await
+        .ok(200);
+    let token = claimed["pairing_token"].as_str().unwrap().to_owned();
+    let auth = format!("Pairing {token}");
+    let msg = |body: &[u8]| json!({ "body": b64(body) });
+    w.b.send(
+        "POST",
+        &format!("/v1/contacts/channels/{id}/messages"),
+        &[("authorization", auth.as_str())],
+        Some(msg(b"hello")),
+    )
+    .await
+    .ok(201);
+    let got =
+        w.a.get(
+            &w.ad[0],
+            &format!("/v1/contacts/channels/{id}/messages?after=0"),
+        )
+        .await
+        .ok(200);
+    assert_eq!(got["messages"][0]["side"], "joiner");
+    assert_eq!(got["state"], "claimed");
+    // A second claim is refused, and the channel does not exist for the pairing routes.
+    w.b.send(
+        "POST",
+        &format!("/v1/contacts/channels/{id}/claim"),
+        &[],
+        Some(json!({})),
+    )
+    .await
+    .err(409, "channel_claimed");
+    w.a.get(
+        &w.ad[0],
+        &format!("/v1/pairing/channels/{id}/messages?after=0"),
+    )
+    .await
+    .err(404, "not_found");
+    w.b.send(
+        "POST",
+        &format!("/v1/pairing/channels/{id}/claim"),
+        &[],
+        Some(json!({})),
+    )
+    .await
+    .err(404, "not_found");
+    // And the other way round: a pairing channel is unknown to the contact routes.
+    let p = channel(&w.a, &w.ad[1], "pairing").await;
+    w.a.get(
+        &w.ad[1],
+        &format!("/v1/contacts/channels/{p}/messages?after=0"),
+    )
+    .await
+    .err(404, "not_found");
+    w.b.send(
+        "POST",
+        &format!("/v1/contacts/channels/{p}/claim"),
+        &[],
+        Some(json!({})),
+    )
+    .await
+    .err(404, "not_found");
+    // Closing is the creator's or the holder's.
+    w.a.delete(&w.ad[0], &format!("/v1/contacts/channels/{id}"))
+        .await
+        .ok(204);
+    // Off: nothing exists.
+    let off = Env::new().await;
+    let (d, _) = off.space_of(1).await;
+    off.post(&d[0], "/v1/contacts/channels", json!({}))
+        .await
+        .err(404, "not_found");
+}
+
+#[tokio::test]
+async fn contact_channels_have_their_own_open_limit_and_their_own_buckets() {
+    let w = world_with(|c| {
+        c.contact_channels_max_open = 2;
+        c.rl_global_contact_claim = tomi_relay::config::Rate {
+            per_minute: 1.0,
+            burst: 1,
+        };
+    })
+    .await;
+    // Two pairing channels fill the pairing limit; the contact channels are not affected.
+    channel(&w.a, &w.ad[0], "pairing").await;
+    channel(&w.a, &w.ad[0], "pairing").await;
+    w.a.post(&w.ad[0], "/v1/pairing/channels", json!({}))
+        .await
+        .err(409, "channel_limit");
+    let c1 = channel(&w.a, &w.ad[0], "contacts").await;
+    channel(&w.a, &w.ad[0], "contacts").await;
+    w.a.post(&w.ad[0], "/v1/contacts/channels", json!({}))
+        .await
+        .err(409, "channel_limit");
+    // The relay-wide claim bucket of contacts runs out; a pairing claim is not slowed down by it.
+    w.b.send(
+        "POST",
+        &format!("/v1/contacts/channels/{c1}/claim"),
+        &[],
+        Some(json!({})),
+    )
+    .await
+    .ok(200);
+    let c2 = w.a.get(&w.ad[0], "/v1/space").await.ok(200)["space_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _ = c2;
+    let other = channel(&w.b, &w.bd[0], "contacts").await;
+    w.a.send(
+        "POST",
+        &format!("/v1/contacts/channels/{other}/claim"),
+        &[],
+        Some(json!({})),
+    )
+    .await
+    .err(429, "rate_limited");
+    let p = channel(&w.b, &w.bd[0], "pairing").await;
+    w.a.send(
+        "POST",
+        &format!("/v1/pairing/channels/{p}/claim"),
+        &[],
+        Some(json!({})),
+    )
+    .await
+    .ok(200);
+}
+
+#[tokio::test]
+async fn a_revoked_device_is_cut_at_once_and_is_no_longer_a_recipient() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    // Léa's second device is revoked (admin path): an offer sealed to it is refused, and when it is the
+    // only capable device left the sender is refused at once.
+    let out = tomi_relay::admin::run(
+        &w.b.state,
+        tomi_relay::admin::Cmd::Revoke {
+            target: w.bd[1].id.clone(),
+            space: Some(w.b.space_id[..8].to_string()),
+        },
+    )
+    .await;
+    assert_eq!(out.exit, 0, "{}", out.stderr);
+    let blob = w.deposit_blob(&[1u8; 10]).await;
+    let id = new_uuid();
+    let to_revoked = envelope(&id, &w.a.space_id, &w.b.space_id, &[w.bd[1].pk()]);
+    w.a.post(
+        &w.ad[0],
+        &w.to_b("/offers"),
+        json!({ "offer_id": id, "envelope": b64(&to_revoked), "blob_ids": [blob] }),
+    )
+    .await
+    .err(409, "device_set_stale");
+    // The revoked device itself cannot read the inbox.
+    w.b.get(&w.bd[1], "/v1/contacts/inbox")
+        .await
+        .err(403, "revoked");
+    // The same goes for the sender side: its revoked device is cut at once.
+    let out = tomi_relay::admin::run(
+        &w.a.state,
+        tomi_relay::admin::Cmd::Revoke {
+            target: w.ad[0].id.clone(),
+            space: Some(w.a.space_id[..8].to_string()),
+        },
+    )
+    .await;
+    assert_eq!(out.exit, 0, "{}", out.stderr);
+    w.a.post(
+        &w.ad[0],
+        &w.to_b("/blobs"),
+        json!({ "blob_id": new_uuid(), "size": 5 }),
+    )
+    .await
+    .err(403, "revoked");
+    w.patch(&blob, 0, vec![1]).await.err(403, "revoked");
+}
+
+#[tokio::test]
+async fn the_relay_total_and_the_disk_also_bound_the_inbox() {
+    let w = world_with(|c| {
+        c.contact_inbox_bytes_total = 10_000;
+        c.min_free_disk_bytes = 1000;
+    })
+    .await;
+    w.link().await;
+    w.publish_b(1).await;
+    let reserve = |size: u64| {
+        let (a, d, path) = (&w.a, &w.ad[0], w.to_b("/blobs"));
+        async move {
+            a.post(d, &path, json!({ "blob_id": new_uuid(), "size": size }))
+                .await
+        }
+    };
+    reserve(6000).await.ok(201);
+    let r = reserve(5000).await;
+    r.err(507, "inbox_full");
+    assert_eq!(r.json()["scope"], "relay");
+    // The disk: nothing left beyond the guard.
+    w.a.disk.set(1050);
+    reserve(100).await.err(507, "inbox_full");
+}
