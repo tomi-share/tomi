@@ -37,6 +37,7 @@
 
 mod archive;
 mod attachment_tombstone;
+pub mod contacts;
 mod crypto;
 mod device;
 mod envelope;
@@ -69,6 +70,7 @@ pub use archive::{
 pub use attachment_tombstone::{
     AttachmentTombstone, ATTACHMENT_TOMBSTONE_AT_MS_MAX, ATTACHMENT_TOMBSTONE_LEN,
 };
+pub use contacts::{DeviceSet, DeviceSetEntry, FLAG_CONTACT_CAPABLE};
 pub use crypto::{
     labels, new_blob_id, new_item_id, new_space_id, SpaceKey, KEY_LEN, NONCE_LEN, NONCE_PREFIX_LEN,
 };
