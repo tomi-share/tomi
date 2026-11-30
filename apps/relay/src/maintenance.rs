@@ -243,6 +243,18 @@ async fn purge_space(st: &AppState, space: &Arc<Space>, now: i64) -> Report {
         }
     }
 
+    // Contacts: leases, offers past their lifetime, reservations without an offer (§8.3).
+    if st.cfg.contacts_enabled {
+        let (stc, sp) = (st.clone(), Arc::clone(space));
+        let swept = tokio::task::spawn_blocking(move || {
+            let _g = stc.spaces.contact_lock();
+            crate::routes::contacts::sweep(&stc, &sp, now)
+        })
+        .await
+        .unwrap_or(0);
+        report.blobs_collected += swept;
+    }
+
     // Challenges, old sessions, pairing channels, orphan blobs.
     let orphan_ttl =
         i64::try_from(st.cfg.blob_orphan_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX);

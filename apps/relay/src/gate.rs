@@ -70,6 +70,13 @@ pub enum Rl {
     DeviceTransfers,
     DeviceBlobParts,
     PairingPoll,
+    DeviceContactChannels,
+    IpContactClaim,
+    GlobalContactClaim,
+    DeviceContactLinks,
+    DeviceContactBlobs,
+    DeviceContactOffers,
+    DeviceContactParts,
 }
 
 impl Rl {
@@ -91,6 +98,13 @@ impl Rl {
             Rl::DeviceTransfers => "rl_device_transfers",
             Rl::DeviceBlobParts => "rl_device_blob_parts",
             Rl::PairingPoll => "rl_pairing_poll",
+            Rl::DeviceContactChannels => "rl_device_contact_channels",
+            Rl::IpContactClaim => "rl_ip_contact_claim",
+            Rl::GlobalContactClaim => "rl_global_contact_claim",
+            Rl::DeviceContactLinks => "rl_device_contact_links",
+            Rl::DeviceContactBlobs => "rl_device_contact_blobs",
+            Rl::DeviceContactOffers => "rl_device_contact_offers",
+            Rl::DeviceContactParts => "rl_device_contact_parts",
         }
     }
 
@@ -112,6 +126,13 @@ impl Rl {
             Rl::DeviceTransfers => cfg.rl_device_transfers,
             Rl::DeviceBlobParts => cfg.rl_device_blob_parts,
             Rl::PairingPoll => cfg.rl_pairing_poll,
+            Rl::DeviceContactChannels => cfg.rl_device_contact_channels,
+            Rl::IpContactClaim => cfg.rl_ip_contact_claim,
+            Rl::GlobalContactClaim => cfg.rl_global_contact_claim,
+            Rl::DeviceContactLinks => cfg.rl_device_contact_links,
+            Rl::DeviceContactBlobs => cfg.rl_device_contact_blobs,
+            Rl::DeviceContactOffers => cfg.rl_device_contact_offers,
+            Rl::DeviceContactParts => cfg.rl_device_contact_parts,
         }
     }
 }
@@ -277,7 +298,7 @@ async fn gate_in(
 
     // (2) per-IP rate limits.
     for rl in g.ip {
-        let key = if *rl == Rl::GlobalClaim {
+        let key = if matches!(*rl, Rl::GlobalClaim | Rl::GlobalContactClaim) {
             "*".to_owned()
         } else {
             ip_key(ip)

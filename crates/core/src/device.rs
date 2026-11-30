@@ -289,7 +289,7 @@ fn open_sealed(
 // Signed statements (spec §8.1). Wire form = TBS || signature (64 bytes).
 // ---------------------------------------------------------------------------
 
-fn split_signature(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
+pub(crate) fn split_signature(bytes: &[u8]) -> Result<(&[u8], &[u8])> {
     if bytes.len() < SIGNATURE_LEN {
         return Err(CoreError::statement("too short"));
     }
@@ -320,7 +320,7 @@ fn read_count(r: &mut Reader<'_>) -> Result<u32> {
     Ok(n)
 }
 
-fn strictly_sorted(keys: &[Pk]) -> bool {
+pub(crate) fn strictly_sorted(keys: &[Pk]) -> bool {
     keys.windows(2).all(|w| w[0] < w[1])
 }
 

@@ -85,7 +85,12 @@ impl Inner {
         if self.unifiedpush_switch && self.unifiedpush_on() {
             services.push(crate::push::HEALTH_UNIFIEDPUSH);
         }
-        crate::store::features(&services)
+        let mut list = crate::store::features(&services);
+        // `contacts` (`api-v1.md` §4.15) only when the operator turned the feature on.
+        if self.cfg.contacts_enabled {
+            list.push("contacts".to_owned());
+        }
+        list
     }
 
     /// Free bytes on the filesystem of `data_dir`.
@@ -219,8 +224,17 @@ impl Inner {
             Arc::clone(&self.clock),
         );
         let id = space.id;
+        let contacts = self.cfg.contacts_enabled;
         let task = tokio::spawn(async move {
             let _registry = registry;
+            // The links and the offers of a space that goes away go with it (`api-v1.md` §4.15.8).
+            if contacts {
+                let sp = Arc::clone(&spaces);
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::routes::contacts::forget_space(&sp, &id)
+                })
+                .await;
+            }
             let devices = spaces.devices_of(&id);
             // 1. Unregistered first: no request reaches the space, nobody can log in.
             let Some(space) = spaces.unregister(&id) else {
