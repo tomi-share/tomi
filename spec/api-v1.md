@@ -1872,6 +1872,9 @@ pairing route, and a pairing channel answers `404` on every route below. Sizes, 
 The relay carries opaque frames and never looks at them; the frame sequence, the `0xC1` version byte and the absence of any
 provisioning frame are in `contacts-v1.md` §4.
 
+The channel tables are `contact_channels` and `contact_messages` of the caller's space database (the same columns as `pairing_channels`
+and `pairing_messages`, §10.2); the routing index of channel numbers (§1.4) covers both, which is what makes the number pool shared.
+
 #### 4.15.2 Links and device sets
 
 A **link** has two halves, one in each space, each written only by its own space. It is **active** only when both exist and

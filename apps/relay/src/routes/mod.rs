@@ -16,6 +16,7 @@ use crate::state::AppState;
 pub mod auth;
 pub mod basic;
 pub mod blobs;
+pub mod contact_channels;
 pub mod contacts;
 pub mod devices;
 pub mod events;
@@ -399,6 +400,19 @@ pub fn router(state: AppState) -> Router {
                 .delete(blobs::delete),
         )
         .route("/v1/events", get(events::list))
+        .route("/v1/contacts/channels", post(contact_channels::create))
+        .route(
+            "/v1/contacts/channels/{channel_id}",
+            delete(contact_channels::close),
+        )
+        .route(
+            "/v1/contacts/channels/{channel_id}/claim",
+            post(contact_channels::claim),
+        )
+        .route(
+            "/v1/contacts/channels/{channel_id}/messages",
+            post(contact_channels::post_message).get(contact_channels::get_messages),
+        )
         .route("/v1/contacts/links", get(contacts::list_links))
         .route("/v1/contacts/links/{peer}", put(contacts::put_link))
         .route("/v1/contacts/device-set", put(contacts::put_device_set))

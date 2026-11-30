@@ -267,10 +267,15 @@ async fn purge_space(st: &AppState, space: &Arc<Space>, now: i64) -> Report {
                 params![now.saturating_sub(SESSION_GRACE_MS)],
             )?;
             let mut s = tx.prepare("SELECT channel_id FROM pairing_channels WHERE expires_at <= ?1")?;
-            let channels: Vec<String> = s
+            let mut channels: Vec<String> = s
                 .query_map(params![now], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
             tx.execute("DELETE FROM pairing_channels WHERE expires_at <= ?1", params![now])?;
+            if let Ok(mut s) = tx.prepare("SELECT channel_id FROM contact_channels WHERE expires_at <= ?1") {
+                let more: Vec<String> = s.query_map(params![now], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                channels.extend(more);
+                tx.execute("DELETE FROM contact_channels WHERE expires_at <= ?1", params![now])?;
+            }
             let mut s = tx.prepare(
                 "SELECT blob_id FROM blobs WHERE item_id IS NULL AND transfer_id IS NULL AND last_activity <= ?1",
             )?;
