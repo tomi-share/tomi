@@ -221,6 +221,17 @@ class RealTomiCore(
         bridge.inBackground { readNotices() }
     }
 
+    /** Not in the demo (it has no relay) and not outside a space: nothing to register against. */
+    override suspend fun registerPush(provider: String, token: String) {
+        if (!pairedState.value || demoState.value) return
+        coreCall { native.registerPush(provider, token) }
+    }
+
+    override suspend fun unregisterPush() {
+        if (!pairedState.value || demoState.value) return
+        coreCall { native.unregisterPush() }
+    }
+
     // --- Real-time channel (doorbell) -------------------------------------------------------------------------------------------
 
     private val doorbellLock = Any()

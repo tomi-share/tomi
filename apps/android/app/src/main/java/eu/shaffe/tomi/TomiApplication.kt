@@ -21,6 +21,9 @@ import eu.shaffe.tomi.notify.IncomingNotifications
 import eu.shaffe.tomi.notify.IncomingNotifier
 import eu.shaffe.tomi.notify.NewDeviceNotifier
 import eu.shaffe.tomi.notify.NotificationChannels
+import eu.shaffe.tomi.push.FlavorPush
+import eu.shaffe.tomi.push.PushManager
+import eu.shaffe.tomi.push.PushPreference
 import eu.shaffe.tomi.security.AuthWindow
 import eu.shaffe.tomi.security.BiometricGate
 import eu.shaffe.tomi.security.PlaintextPurgeWorker
@@ -47,6 +50,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 
@@ -99,6 +103,9 @@ class TomiApplication : Application() {
 /** How long the app stays in the background before the decrypted attachments are erased (another app may still be reading one). */
 private const val PURGE_DELAY_MS = 60_000L
 
+/** How long a wake-up waits for the notifier to know the existing feed before it syncs anyway (it is ready within a moment). */
+private const val PRIME_TIMEOUT_MS = 5_000L
+
 /** Manual dependency container. The core is the Rust one ([CoreFactory.real], through UniFFI), opened by [CoreStartup]. */
 class AppContainer(private val app: Application, val scope: CoroutineScope, val core: TomiCore) {
     /** Reads pairing and creation links, and relay addresses: the reading of the core, shared by the three platforms. */
@@ -121,6 +128,44 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
 
     /** Whether the app is in the foreground (ON_START .. ON_STOP of the process), set from [start]. */
     private val foreground = MutableStateFlow(false)
+
+    private fun appVisible(): Boolean = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+
+    private val incomingNotifier = IncomingNotifier(core = core, notifications = notifications, scope = scope, isAppVisible = ::appVisible)
+
+    /**
+     * The address at which this phone is woken while the app is closed, and its registration with the relay (UnifiedPush or FCM, whichever
+     * the phone can use). Started in [start]; the receivers of the services and the Notifications screen talk to it.
+     */
+    val push = PushManager(
+        providers = FlavorPush.providers(app),
+        core = core,
+        preference = object : PushPreference {
+            override var enabled: Boolean
+                get() = prefs.pushEnabled
+                set(value) {
+                    prefs.pushEnabled = value
+                }
+            override var relayMayHoldAddress: Boolean
+                get() = prefs.pushRelayMayHoldAddress
+                set(value) {
+                    prefs.pushRelayMayHoldAddress = value
+                }
+        },
+        scope = scope,
+        online = networkMonitor.isOnline,
+        foreground = foreground,
+    )
+
+    /**
+     * What a push wake-up does: one sync, with no screen. The notifications are the app's own and come from the feed that the sync fills
+     * ([IncomingNotifier]); it waits for the notifier to have taken the existing history first, or the new items would be part of it.
+     */
+    suspend fun syncAfterWake() {
+        if (!core.isPaired.value) return
+        withTimeoutOrNull(PRIME_TIMEOUT_MS) { incomingNotifier.awaitPrimed() }
+        core.sync()
+    }
 
     /** The automatic attempts of a pending departure (spec/api-v1.md 7.9.4). */
     val departureRetrier = DepartureRetrier(
@@ -164,18 +209,14 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
         keepSharingShortcutWithPairing()
         cleanUpAfterLeaving()
         departureRetrier.start()
-        IncomingNotifier(
-            core = core,
-            notifications = notifications,
-            scope = scope,
-            isAppVisible = { ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
-        ).start()
+        incomingNotifier.start()
         NewDeviceNotifier(
             core = core,
             notifications = notifications,
             scope = scope,
-            isAppVisible = { ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
+            isAppVisible = ::appVisible,
         ).start()
+        push.start()
         resumeQueuedSends()
         settlePairingAndSync()
         keepLiveSyncWhileVisible()

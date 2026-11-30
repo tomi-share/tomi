@@ -129,6 +129,22 @@ android {
         }
     }
 
+    // Two builds of the same app (docs/push-android.md):
+    // - `foss`: the open build, and the one that is published. Push through UnifiedPush only. No Firebase and no Play Services class is
+    //   anywhere in it (verifyFossIsGoogleFree fails the build otherwise).
+    // - `play`: the same app plus Firebase Cloud Messaging, for phones with Google services. Its identity comes from four values that are
+    //   NEVER committed (Gradle property or environment variable, like the signing key); without them the build is the same app with FCM
+    //   switched off, which is also what a fork gets until it creates its own Firebase project (docs/FORKING.md).
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("foss") {
+            dimension = "distribution"
+        }
+        create("play") {
+            dimension = "distribution"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
@@ -435,3 +451,35 @@ androidComponents {
         variant.sources.java?.addGeneratedSourceDirectory(generateUniffiKotlin, GenerateUniffiKotlin::outputDir)
     }
 }
+
+// With two flavors Gradle no longer has `testDebugUnitTest` and `lintDebug` (only `testFossDebugUnitTest`, `lintPlayDebug`...), and the
+// shortened name is ambiguous. These two keep the commands of AGENTS.md and CI meaning "every flavor, debug".
+tasks.register("testDebugUnitTest") {
+    group = "verification"
+    description = "Runs the debug unit tests of every flavor"
+    dependsOn("testFossDebugUnitTest", "testPlayDebugUnitTest")
+}
+tasks.register("lintDebug") {
+    group = "verification"
+    description = "Runs lint on the debug build of every flavor"
+    dependsOn("lintFossDebug", "lintPlayDebug")
+}
+
+// The `foss` build is the open one: no Firebase and no Google Play services library may reach it, directly or through another library.
+// (`com.google.crypto.tink`, pulled by the UnifiedPush connector, is an offline cryptography library and is fine.) Part of `check`, and run by CI.
+val verifyFossIsGoogleFree = tasks.register("verifyFossIsGoogleFree") {
+    group = "verification"
+    description = "Fails when the foss build has a Firebase or Google Play services library on its classpath"
+    doLast {
+        val forbidden = listOf("com.google.firebase", "com.google.android.gms", "com.google.android.datatransport", "com.google.mlkit")
+        val offenders = listOf("fossDebugRuntimeClasspath", "fossReleaseRuntimeClasspath", "fossDebugCompileClasspath", "fossReleaseCompileClasspath")
+            .flatMap { name ->
+                configurations.getByName(name).incoming.resolutionResult.allComponents
+                    .mapNotNull { it.moduleVersion }
+                    .filter { module -> forbidden.any { module.group == it || module.group.startsWith("$it.") } }
+                    .map { "$name: ${it.group}:${it.name}:${it.version}" }
+            }
+        check(offenders.isEmpty()) { "The foss build must not contain Google services libraries:\n" + offenders.joinToString("\n") }
+    }
+}
+tasks.named("check") { dependsOn(verifyFossIsGoogleFree) }

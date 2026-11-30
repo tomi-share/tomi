@@ -57,7 +57,7 @@ android-build:
 
 [working-directory('apps/android')]
 android-install:
-    {{ gradlew }} installDebug
+    {{ gradlew }} installFossDebug
 
 # JVM unit tests.
 [working-directory('apps/android')]

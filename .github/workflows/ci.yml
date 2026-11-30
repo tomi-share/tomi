@@ -283,9 +283,11 @@ jobs:
           # Only runs on the main branch write the Gradle cache.
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       # `bash gradlew`: does not require the executable bit (lost when the file is added from Windows).
-      - name: assembleDebug + unit tests + lint
+      # Both flavors (`foss` and `play`): the tasks without a flavor name build and test each of them. `verifyFossIsGoogleFree`
+      # fails when the open build has a Firebase or Google Play services library on its classpath.
+      - name: assembleDebug + unit tests + lint (foss and play)
         working-directory: apps/android
-        run: bash gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest lintDebug
+        run: bash gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest lintDebug verifyFossIsGoogleFree
       - name: Reports on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

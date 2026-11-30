@@ -599,4 +599,25 @@
     <string name="onboarding_scene_browser">Browser</string>
     <string name="onboarding_scene_files">File</string>
     <string name="onboarding_sample_text">Test di condivisione di Tomi</string>
+
+    <!-- Notifications: the wake-up by push (UnifiedPush, Firebase Cloud Messaging) -->
+    <string name="menu_push">Notifiche</string>
+    <string name="push_title">Notifiche</string>
+    <string name="push_switch">Svegliami quando Tomi è chiuso</string>
+    <string name="push_switch_desc">Quando arriva qualcosa, il tuo telefono riceve un segnale senza contenuto. Tomi recupera poi l’elemento e mostra la propria notifica.</string>
+    <string name="push_status_off">Disattivato. I nuovi elementi compaiono quando apri Tomi.</string>
+    <string name="push_status_unifiedpush">Attivo, tramite %1$s (UnifiedPush).</string>
+    <string name="push_status_fcm">Attivo, tramite Firebase Cloud Messaging.</string>
+    <string name="push_status_connecting">Connessione…</string>
+    <string name="push_status_relay_failed">Impossibile raggiungere il tuo relay. Tomi riproverà.</string>
+    <string name="push_status_none">Su questo telefono non è disponibile alcun servizio push.</string>
+    <string name="push_status_choose">Sono installati più distributori UnifiedPush. Scegli quello che usa Tomi.</string>
+    <string name="push_distributor_unknown">il tuo distributore</string>
+    <string name="push_choose_distributor">Scegli un distributore</string>
+    <string name="push_learns_unifiedpush">Il tuo distributore vede l’indirizzo che ha dato a Tomi e l’ora di ogni segnale. Non vede mai ciò che ricevi.</string>
+    <string name="push_learns_fcm">Google vede il token di questo telefono, l’ora di ogni segnale e che è per Tomi. Non vede mai ciò che ricevi.</string>
+    <string name="push_none_hint">Per essere svegliato quando Tomi è chiuso, installa un distributore UnifiedPush come ntfy, poi torna qui.</string>
+    <string name="push_battery_title">Ottimizzazione della batteria</string>
+    <string name="push_battery_desc">Il risparmio energetico può ritardare questi segnali. Se gli elementi arrivano in ritardo, escludi Tomi dall’ottimizzazione della batteria.</string>
+    <string name="push_battery_action">Impostazioni batteria</string>
 </resources>
