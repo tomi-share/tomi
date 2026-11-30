@@ -169,31 +169,36 @@ fn caller_ok(me: &Space, dev: &Dev) -> ApiResult<()> {
 /// The statements of the highest `n` of a space and the contact-capable devices that are still
 /// members: `(n, statements, capable ed25519 keys)`.
 fn device_set_state(peer: &Space) -> ApiResult<(u64, usize, BTreeSet<[u8; 32]>)> {
-    peer.db.read_sync(|tx| {
-        let mut stmt = tx.prepare(
-            "SELECT statement FROM contact_device_sets WHERE n = (SELECT MAX(n) FROM contact_device_sets) ORDER BY at, statement",
-        )?;
-        let rows: Vec<Vec<u8>> = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        let members = store::members(tx)?;
-        let mut n = 0;
-        let mut capable = BTreeSet::new();
-        for (i, raw) in rows.iter().enumerate() {
-            let Ok(set) = DeviceSet::from_bytes(raw) else {
-                continue;
-            };
-            n = set.n;
-            for e in set.capable() {
-                let live = members.iter().any(|m| {
-                    m.sign_pk.as_deref() == Some(e.ed25519.as_slice())
-                        && m.kx_pk.as_deref() == Some(e.x25519.as_slice())
-                });
-                if live && i == 0 {
-                    capable.insert(e.ed25519);
-                }
+    peer.db.read_sync(|tx| device_set_state_in(tx))
+}
+
+/// [`device_set_state`] on an open connection.
+fn device_set_state_in(tx: &Connection) -> ApiResult<(u64, usize, BTreeSet<[u8; 32]>)> {
+    let mut stmt = tx.prepare(
+        "SELECT statement FROM contact_device_sets WHERE n = (SELECT MAX(n) FROM contact_device_sets) ORDER BY at, statement",
+    )?;
+    let rows: Vec<Vec<u8>> = stmt
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    let members = store::members(tx)?;
+    let mut n = 0;
+    let mut capable = BTreeSet::new();
+    for (i, raw) in rows.iter().enumerate() {
+        let Ok(set) = DeviceSet::from_bytes(raw) else {
+            continue;
+        };
+        n = set.n;
+        for e in set.capable() {
+            let live = members.iter().any(|m| {
+                m.sign_pk.as_deref() == Some(e.ed25519.as_slice())
+                    && m.kx_pk.as_deref() == Some(e.x25519.as_slice())
+            });
+            if live && i == 0 {
+                capable.insert(e.ed25519);
             }
         }
-        Ok((n, rows.len(), capable))
-    })
+    }
+    Ok((n, rows.len(), capable))
 }
 
 /// Reservation status of an inbox blob (`BlobStatus`, §4.9, `expires_at` = end of the reservation).
@@ -1065,11 +1070,16 @@ pub async fn send_rings(st: &AppState, rings: Vec<Ring>) {
     }
 }
 
-/// The next value of the inbox counter: persistent, so it never goes back when closed rows are deleted.
-/// Rings the devices an offer is sealed to (every member device if the list is empty) except
-/// `except`: a WebSocket `inbox` message, or a push when none is connected (`api-v1.md` §4.15.7).
-/// The doorbell carries no data: the device reads the inbox. Best effort, after the commit. Callers
-/// ring only when the offer really changed state in their call, never for an idempotent repeat.
+/// Rings the devices an offer is sealed to except `except`: a WebSocket `inbox` message, or a push when
+/// none is connected (`api-v1.md` §4.15.7). The doorbell carries no data: the device reads the inbox.
+/// Best effort, after the commit. Callers ring only when the offer really changed state in their
+/// call, never for an idempotent repeat.
+///
+/// Only the devices that are **contact-capable** in the latest device set of the space are rung (an
+/// empty recipient list means every one of them, never every member: an older app would show a
+/// phantom item). `Urgency::High` is a **new offer** and follows the ring decision of §6.1: a present
+/// device rings at high priority, the others quietly, and everybody rings at high priority when
+/// nobody is present. A change of state (`Normal`) is quiet for all.
 pub async fn ring_inbox(
     st: &AppState,
     space: &Arc<Space>,
@@ -1079,6 +1089,7 @@ pub async fn ring_inbox(
 ) {
     let sp = Arc::clone(space);
     let except = except.map(str::to_owned);
+    let now = st.now();
     let found = sp
         .db
         .read(move |tx| {
@@ -1092,29 +1103,50 @@ pub async fn ring_inbox(
             let Some((recipients, seq)) = row else {
                 return Ok(None);
             };
-            let devices: Vec<String> = store::members(tx)?
+            let (_, _, capable) = device_set_state_in(tx)?;
+            let rung: Vec<_> = store::members(tx)?
                 .into_iter()
                 .filter(|m| except.as_deref() != Some(m.device_id.as_str()))
+                .filter(|m| {
+                    m.sign_pk
+                        .as_deref()
+                        .and_then(|k| <[u8; 32]>::try_from(k).ok())
+                        .is_some_and(|k| capable.contains(&k))
+                })
                 .filter(|m| {
                     recipients.is_empty()
                         || m.sign_pk
                             .as_deref()
                             .is_some_and(|k| recipients.chunks(32).any(|c| c == k))
                 })
-                .map(|m| m.device_id)
+                .collect();
+            let anyone_present = rung.iter().any(|m| m.is_present(now));
+            let devices: Vec<(String, crate::push::Urgency)> = rung
+                .into_iter()
+                .map(|m| {
+                    let quiet = urgency == crate::push::Urgency::Normal
+                        || (anyone_present && !m.is_present(now));
+                    let u = if quiet {
+                        crate::push::Urgency::Normal
+                    } else {
+                        crate::push::Urgency::High
+                    };
+                    (m.device_id, u)
+                })
                 .collect();
             Ok(Some((devices, seq)))
         })
         .await;
     if let Ok(Some((devices, seq))) = found {
-        for d in devices {
+        for (d, u) in devices {
             if !st.hub.inbox(&d, seq) {
-                st.push.notify(&d, urgency);
+                st.push.notify(&d, u);
             }
         }
     }
 }
 
+/// The next value of the inbox counter: persistent, so it never goes back when closed rows are deleted.
 fn next_seq(tx: &Connection) -> ApiResult<i64> {
     let n: i64 = tx.query_row(
         "INSERT INTO inbox_counter (id, seq) VALUES (1, 1) ON CONFLICT (id) DO UPDATE SET seq = seq + 1 RETURNING seq",
