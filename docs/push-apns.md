@@ -91,7 +91,7 @@ Things to know:
   (`PushError::Unsupported`): nothing is sent, the token is kept, health is not affected.
 - **Secrets.** Neither the device token, nor the provider token, nor the key appear in a log, an error or a `Debug`
   (`PushTarget` and `ApnsCredentials` have a hand-written `Debug`).
-- **Health** (`admin status`, web panel): a single state for FCM and APNs. Known limitation, see 8.
+- **Health** (`admin status`, web panel): kept per service (`fcm`, `apns`, `unifiedpush`): a broken Apple key no longer hides a working FCM account, nor the other way round (`spec/api-v1.md` §8.7).
 
 ## 5. Core (`crates/core`)
 
@@ -172,8 +172,7 @@ intended).
 1. **Try against Apple.** Nothing has run against the real service. To confirm in particular: reading a real `.p8`
    key with `ring` (the tests sign with a generated key), the remote notification's identifier being equal to
    `apns-collapse-id` (this is what allows it to be removed), the absence of an embedded profile on TestFlight.
-2. **Health per provider.** `push_health` is shared: a failing Apple key can be hidden by a successful Android send,
-   and vice versa.
+2. **Health per provider.** Done: `push_health_providers` holds one row per service.
 3. **"Reset Tomi" without leaving the space** leaves the iPhone registered on the relay: the generic alert can still
    arrive on a device that no longer has anything to show. Call `unregister_push` before erasing.
 4. **Android.** The relay already sends FCM and the core can register a token; what is left is to add Firebase to

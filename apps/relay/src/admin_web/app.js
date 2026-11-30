@@ -1747,8 +1747,30 @@
 
   // ===== overview ==================================================================================
 
+  // The push services of the relay, named as the operator knows them. The key of the status is
+  // still `fcm` (its name from when FCM was the only service): it holds every service.
+  var PUSH_NAMES = { fcm: 'FCM', apns: 'APNs', unifiedpush: 'UnifiedPush' };
+
+  function pushName(provider) {
+    return PUSH_NAMES[provider] || String(provider);
+  }
+
+  // The services that fail, with their state (`auth_error` or `degraded`).
+  function pushFailing(fcm) {
+    var list = [];
+    var providers = (fcm && fcm.providers) || {};
+    Object.keys(providers).forEach(function (p) {
+      var state = providers[p] && providers[p].state;
+      if (state === 'auth_error' || state === 'degraded') {
+        list.push({ provider: p, state: state });
+      }
+    });
+    return list;
+  }
+
   function fcmLabel(fcm) {
     var s = (fcm && fcm.state) || 'unknown';
+    var names = pushFailing(fcm).map(function (f) { return pushName(f.provider); }).join(', ');
     if (s === 'disabled') {
       return ['Désactivées', 'jamais configurées'];
     }
@@ -1756,10 +1778,10 @@
       return ['En service', fcm.last_success_at ? 'dernier envoi ' + rel(fcm.last_success_at) : ''];
     }
     if (s === 'auth_error') {
-      return ['Refusées', 'compte de service rejeté'];
+      return ['Refusées', (names || 'service') + ' : accès rejeté'];
     }
     if (s === 'degraded') {
-      return ['Dégradées', fcm.last_error ? 'dernière erreur ' + rel(fcm.last_error.at) : ''];
+      return ['Dégradées', names ? 'à vérifier : ' + names : (fcm.last_error ? 'dernière erreur ' + rel(fcm.last_error.at) : '')];
     }
     return ['Inconnu', 'aucun envoi encore'];
   }
@@ -1838,11 +1860,15 @@
         list.push({ level: Number(s.disk_free_bytes) < floor ? 'bad' : 'warn', who: 'Disque', text: ' : ' + fmtBytes(s.disk_free_bytes) + ' libres, le relais en garde ' + fmtBytes(floor) + '.', href: '#reglages', label: 'Réglages' });
       }
     }
-    if (s && s.fcm && s.fcm.state === 'auth_error') {
-      list.push({ level: 'bad', who: 'Notifications', text: ' : le compte de service est refusé.', href: '#reglages', label: 'Réglages' });
-    } else if (s && s.fcm && s.fcm.state === 'degraded') {
-      list.push({ level: 'warn', who: 'Notifications', text: ' : envois dégradés.', href: '#reglages', label: 'Réglages' });
-    }
+    // One line per failing service: a broken Apple key must not make FCM look broken, and the
+    // other way round.
+    pushFailing(s && s.fcm).forEach(function (f) {
+      if (f.state === 'auth_error') {
+        list.push({ level: 'bad', who: 'Notifications ' + pushName(f.provider), text: ' : l’accès est refusé.', href: '#reglages', label: 'Réglages' });
+      } else {
+        list.push({ level: 'warn', who: 'Notifications ' + pushName(f.provider), text: ' : envois dégradés.', href: '#reglages', label: 'Réglages' });
+      }
+    });
     var rf = refusedCount();
     if (rf.count > 0) {
       list.push({
@@ -1911,7 +1937,7 @@
     tile(box, 'Espaces', String(s.spaces), plural(members, 'appareil', 'appareils') + ', ' + active + ' actif' + (active > 1 ? 's' : ''), { href: '#espaces' });
     tile(box, 'Invitations', String(s.invitations_pending), 'en attente', { href: '#invitations' });
     var f = fcmLabel(s.fcm);
-    tile(box, 'Notifications (FCM)', f[0], f[1], { word: true });
+    tile(box, 'Notifications push', f[0], f[1], { word: true });
     tile(box, 'Disque libre', fmtBytes(s.disk_free_bytes), 'volume des données');
   }
 
@@ -2830,7 +2856,10 @@
       }
       lines.push('Disque libre : ' + fmtBytes(s.disk_free_bytes));
       var fcm = s.fcm || {};
-      var f = 'Notifications (FCM) : ' + (fcm.state || 'unknown');
+      var f = 'Notifications push : ' + (fcm.state || 'unknown');
+      Object.keys(fcm.providers || {}).forEach(function (p) {
+        f += ', ' + pushName(p) + ' ' + (fcm.providers[p].state || 'unknown');
+      });
       if (fcm.last_success_at) {
         f += ', dernier succès ' + fcm.last_success_at;
       }

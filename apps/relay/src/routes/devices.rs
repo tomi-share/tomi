@@ -275,9 +275,13 @@ pub async fn put_push(State(st): State<AppState>, req: Request) -> ApiResult<Res
         provider.as_deref(),
         Some(crate::apns::PROVIDER | crate::apns::PROVIDER_SANDBOX)
     );
+    let unifiedpush = provider.as_deref() == Some(crate::unifiedpush::PROVIDER);
     if let Some(p) = &provider {
-        if p != "fcm" && !apple {
-            o.error("provider", "expected \"fcm\", \"apns\" or \"apns-sandbox\"");
+        if p != "fcm" && !apple && !unifiedpush {
+            o.error(
+                "provider",
+                "expected \"fcm\", \"unifiedpush\", \"apns\" or \"apns-sandbox\"",
+            );
         }
     }
     if let Some(t) = &token {
@@ -289,6 +293,12 @@ pub async fn put_push(State(st): State<AppState>, req: Request) -> ApiResult<Res
                 "token",
                 "expected an APNs device token (64 to 200 hexadecimal characters)",
             );
+        } else if unifiedpush {
+            // The relay will POST to this URL: a public https endpoint, nothing else (§4.5).
+            // The reason is a fixed text: the endpoint is a secret and is never echoed back.
+            if let Err(why) = crate::unifiedpush::validate_endpoint(t) {
+                o.error("token", why);
+            }
         }
     }
     o.finish()?;

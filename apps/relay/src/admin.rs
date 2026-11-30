@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use crate::error::ApiError;
 use crate::fcm::FcmCredentials;
 use crate::install;
+use crate::push::{HEALTH_APNS, HEALTH_FCM, HEALTH_KEYS, HEALTH_UNIFIEDPUSH};
 use crate::revoke::{revoke_device, Via};
 use crate::spaces::{DeleteOutcome, Find, Space};
 use crate::state::{AppState, Effects};
@@ -223,18 +224,26 @@ pub(crate) fn pick_space(st: &AppState, requested: Option<&str>) -> Result<Arc<S
 /// A recorded push-health row: `(state, last_success_at_ms, last_error_at_ms, error_class)`.
 type HealthRow = (String, Option<i64>, Option<i64>, Option<String>);
 
-/// Health of the push doorbell: `disabled`, `ok`, `auth_error`, `degraded` or `unknown`.
-fn fcm_health(st: &AppState, recorded: Option<HealthRow>) -> Value {
-    // One state for the two providers (FCM, APNs): disabled only when neither is configured.
-    if st.cfg.fcm_service_account_file.is_none() && st.cfg.apns_key_file.is_none() {
-        return json!({ "state": "disabled" });
+/// Whether the relay has a sender for `provider` (one of [`HEALTH_KEYS`]).
+fn push_configured(st: &AppState, provider: &str) -> bool {
+    match provider {
+        HEALTH_FCM => st.cfg.fcm_service_account_file.is_some(),
+        HEALTH_APNS => st.cfg.apns_key_file.is_some(),
+        HEALTH_UNIFIEDPUSH => st.cfg.unifiedpush,
+        _ => false,
     }
+}
+
+/// Health of one service: `ok`, `auth_error`, `degraded` or `unknown`.
+fn provider_health(st: &AppState, provider: &str, recorded: Option<HealthRow>) -> Value {
     // A service account that cannot be loaded is an authentication problem, whatever the
     // database remembers. (An APNs key that cannot be read is recorded at start, `app.rs`.)
-    if let Some(file) = &st.cfg.fcm_service_account_file {
-        if let Err(e) = FcmCredentials::load(file, st.cfg.fcm_project_id.as_deref()) {
-            tracing::debug!("admin: service account check failed ({e})");
-            return json!({ "state": "auth_error", "last_error": { "class": "invalid_service_account" } });
+    if provider == HEALTH_FCM {
+        if let Some(file) = &st.cfg.fcm_service_account_file {
+            if let Err(e) = FcmCredentials::load(file, st.cfg.fcm_project_id.as_deref()) {
+                tracing::debug!("admin: service account check failed ({e})");
+                return json!({ "state": "auth_error", "last_error": { "class": "invalid_service_account" } });
+            }
         }
     }
     match recorded {
@@ -252,31 +261,122 @@ fn fcm_health(st: &AppState, recorded: Option<HealthRow>) -> Value {
     }
 }
 
-/// The FCM health of the relay (`routing.db`) and the dead tokens of the last 7 days.
-async fn fcm_state(st: &AppState) -> Result<Value, ApiError> {
+/// The state of the push doorbell as a whole, from the states of the configured services:
+/// `disabled` when none is configured; `auth_error` only when **every** configured service is
+/// refused; `degraded` when some fail and others do not (the failing ones are named in
+/// `failing`, so one broken service never makes the others look broken); `ok` or `unknown`
+/// otherwise.
+fn push_overall(states: &[(&str, &str)]) -> (&'static str, Vec<String>) {
+    if states.is_empty() {
+        return ("disabled", Vec::new());
+    }
+    let failing: Vec<String> = states
+        .iter()
+        .filter(|(_, s)| matches!(*s, "auth_error" | "degraded"))
+        .map(|(p, _)| (*p).to_owned())
+        .collect();
+    let state = if failing.is_empty() {
+        if states.iter().any(|(_, s)| *s == "ok") {
+            "ok"
+        } else {
+            "unknown"
+        }
+    } else if states.iter().all(|(_, s)| *s == "auth_error") {
+        "auth_error"
+    } else {
+        "degraded"
+    };
+    (state, failing)
+}
+
+/// The push health of the relay (`routing.db`) and the dead tokens of the last 7 days. It is
+/// the `fcm` key of `admin status --json`, a name kept from when FCM was the only service:
+/// `state` is the overall state, `providers` has one entry per configured service.
+async fn push_state(st: &AppState) -> Result<Value, ApiError> {
     let seven_days = st.now() - 7 * 86_400_000;
-    let (health, unregistered) = st
+    let (rows, unregistered) = st
         .spaces
         .routing()
         .read(move |tx| {
-            let health = tx
-                .query_row(
-                    "SELECT state, last_success_at, last_error_at, last_error FROM push_health WHERE id = 1",
-                    [],
-                    |r| Ok((r.get::<_, String>(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            // A database opened read-only by a previous version lacks the table: nothing recorded.
+            let rows: Vec<(String, HealthRow)> = tx
+                .prepare(
+                    "SELECT provider, state, last_success_at, last_error_at, last_error FROM push_health_providers",
                 )
-                .ok();
+                .and_then(|mut q| {
+                    q.query_map([], |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            (r.get::<_, String>(1)?, r.get(2)?, r.get(3)?, r.get(4)?),
+                        ))
+                    })?
+                    .collect()
+                })
+                .unwrap_or_default();
             let unregistered: i64 = tx.query_row(
                 "SELECT count(*) FROM push_events WHERE kind = 'unregistered' AND at >= ?1",
                 rusqlite::params![seven_days],
                 |r| r.get(0),
             )?;
-            Ok((health, unregistered))
+            Ok((rows, unregistered))
         })
         .await?;
-    let mut fcm = fcm_health(st, health);
-    fcm["unregistered_tokens_7d"] = json!(unregistered);
-    Ok(fcm)
+    let mut providers = serde_json::Map::new();
+    for provider in HEALTH_KEYS {
+        if push_configured(st, provider) {
+            let recorded = rows
+                .iter()
+                .find(|(p, _)| p == provider)
+                .map(|(_, row)| row.clone());
+            providers.insert(provider.to_owned(), provider_health(st, provider, recorded));
+        }
+    }
+    let states: Vec<(&str, &str)> = providers
+        .iter()
+        .map(|(p, v)| (p.as_str(), v["state"].as_str().unwrap_or("unknown")))
+        .collect();
+    let (state, failing) = push_overall(&states);
+    // The latest success and error of any service, for the readers of the previous shape
+    // (`ts_format` dates sort as text).
+    let last_success = providers
+        .values()
+        .filter_map(|v| v["last_success_at"].as_str())
+        .max()
+        .map(str::to_owned);
+    let last_error = providers
+        .values()
+        .filter_map(|v| v.get("last_error"))
+        .max_by_key(|e| e["at"].as_str().map(str::to_owned))
+        .cloned();
+    let mut push = json!({ "state": state, "providers": providers });
+    if !failing.is_empty() {
+        push["failing"] = json!(failing);
+    }
+    if let Some(t) = last_success {
+        push["last_success_at"] = json!(t);
+    }
+    if let Some(e) = last_error {
+        push["last_error"] = e;
+    }
+    push["unregistered_tokens_7d"] = json!(unregistered);
+    Ok(push)
+}
+
+/// `<state>` for the text of `status`, with the state of each service when several are
+/// configured.
+fn push_line(v: &Value) -> String {
+    let state = v["state"].as_str().unwrap_or("unknown");
+    let detail: Vec<String> = v["providers"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(p, h)| format!("{p} {}", h["state"].as_str().unwrap_or("unknown")))
+        .collect();
+    if detail.len() > 1 {
+        format!("{state} ({})", detail.join(", "))
+    } else {
+        state.to_owned()
+    }
 }
 
 /// The state of the relay as a whole (`status`, and the web panel): the version, the number of
@@ -288,7 +388,7 @@ pub(crate) async fn relay_status(st: &AppState) -> Result<Value, ApiError> {
     for s in &all {
         used = used.saturating_add(s.db.read(|tx| store::used_bytes(tx)).await?);
     }
-    let fcm = fcm_state(st).await?;
+    let fcm = push_state(st).await?;
     let invitations = install::list(st.spaces.routing())?.len();
     Ok(json!({
         "relay_version": env!("CARGO_PKG_VERSION"),
@@ -378,7 +478,7 @@ async fn status_relay(st: &AppState, as_json: bool) -> Output {
         .as_u64()
         .map_or_else(|| "no limit".to_owned(), |b| format!("{b} bytes"));
     Output::ok(format!(
-        "tomi-relay {}\nspaces: {}\npending spaces: {}\nspace initialized: {}\nquota (all spaces): {} / {} bytes\ndefault quota of a space: {} (from {})\ndisk free: {} bytes\nfcm: {}\ninvitations pending: {}\n",
+        "tomi-relay {}\nspaces: {}\npending spaces: {}\nspace initialized: {}\nquota (all spaces): {} / {} bytes\ndefault quota of a space: {} (from {})\ndisk free: {} bytes\npush: {}\ninvitations pending: {}\n",
         env!("CARGO_PKG_VERSION"),
         v["spaces"],
         v["pending_spaces"],
@@ -388,7 +488,7 @@ async fn status_relay(st: &AppState, as_json: bool) -> Output {
         default_quota,
         v["default_space_quota"]["source"].as_str().unwrap_or("?"),
         v["disk_free_bytes"],
-        v["fcm"]["state"].as_str().unwrap_or("unknown"),
+        push_line(&v["fcm"]),
         v["invitations_pending"]
     ))
 }
@@ -413,7 +513,7 @@ async fn status_space(st: &AppState, space: &Arc<Space>, as_json: bool) -> Outpu
         Ok(b) => b,
         Err(e) => return Output::from_error(&e),
     };
-    let fcm = match fcm_state(st).await {
+    let fcm = match push_state(st).await {
         Ok(v) => v,
         Err(e) => return Output::from_error(&e),
     };
@@ -447,7 +547,7 @@ async fn status_space(st: &AppState, space: &Arc<Space>, as_json: bool) -> Outpu
         .space_max
         .map_or_else(|| "none".to_owned(), |m| m.to_string());
     Output::ok(format!(
-        "tomi-relay {}\nspace: {} (created {})\nmembers: {} ({} active, {} present)\nlog: head_seq {}, retention_floor_seq {}\nkeys: key_epoch {}, rotation_required {}\nquota: {} / {} bytes (quota of the space: {}; effective ceiling {})\ndisk free: {} bytes\nfcm: {}\n",
+        "tomi-relay {}\nspace: {} (created {})\nmembers: {} ({} active, {} present)\nlog: head_seq {}, retention_floor_seq {}\nkeys: key_epoch {}, rotation_required {}\nquota: {} / {} bytes (quota of the space: {}; effective ceiling {})\ndisk free: {} bytes\npush: {}\n",
         env!("CARGO_PKG_VERSION"),
         id,
         ts_format(sp.created_at),
@@ -463,7 +563,7 @@ async fn status_space(st: &AppState, space: &Arc<Space>, as_json: bool) -> Outpu
         quota,
         budget.effective_max(used),
         free,
-        v["fcm"]["state"].as_str().unwrap_or("unknown"),
+        push_line(&v["fcm"]),
     ))
 }
 

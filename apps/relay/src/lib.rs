@@ -41,5 +41,6 @@ pub mod spaces;
 pub mod state;
 pub mod store;
 pub mod trash;
+pub mod unifiedpush;
 pub mod webauthn;
 pub mod wire;

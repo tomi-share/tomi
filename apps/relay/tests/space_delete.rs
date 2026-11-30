@@ -1525,6 +1525,7 @@ async fn refused_starts(env: &Env) -> Vec<String> {
         fcm_http: None,
         fcm_base: None,
         apns_http: None,
+        unifiedpush_http: None,
         apns_base: None,
     };
     let mut why = Vec::new();
@@ -1793,6 +1794,7 @@ async fn s19i_a_start_refused_for_another_reason_is_not_the_data_exit_code() {
         fcm_http: None,
         fcm_base: None,
         apns_http: None,
+        unifiedpush_http: None,
         apns_base: None,
     };
     let first = open(Config::for_tests(dir.path()), options())
@@ -1828,6 +1830,7 @@ async fn s19j_a_relay_lock_that_cannot_be_opened_is_the_data_exit_code() {
             fcm_http: None,
             fcm_base: None,
             apns_http: None,
+            unifiedpush_http: None,
             apns_base: None,
         },
     )
@@ -2198,6 +2201,7 @@ async fn s26_an_empty_data_dir_is_refused_when_required() {
         fcm_http: None,
         fcm_base: None,
         apns_http: None,
+        unifiedpush_http: None,
         apns_base: None,
     };
     let dir = tempfile::tempdir().unwrap();

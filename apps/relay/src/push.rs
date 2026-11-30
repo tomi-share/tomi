@@ -69,17 +69,36 @@ pub trait PushSender: Send + Sync {
     async fn wake(&self, target: &PushTarget, urgency: Urgency) -> Result<(), PushError>;
 }
 
-/// Sends each wake-up through the sender of its provider: FCM for Android, APNs for the Apple
-/// devices. A registration whose provider has no sender here is left alone.
+/// The health bookkeeping key of a registration's provider: one per service, so that a broken
+/// Apple key does not hide a healthy FCM account, and the other way round. `apns` and
+/// `apns-sandbox` are the same account. `None`: not a provider this relay knows.
+pub fn health_key(provider: &str) -> Option<&'static str> {
+    match provider {
+        "fcm" => Some(HEALTH_FCM),
+        crate::apns::PROVIDER | crate::apns::PROVIDER_SANDBOX => Some(HEALTH_APNS),
+        crate::unifiedpush::PROVIDER => Some(HEALTH_UNIFIEDPUSH),
+        _ => None,
+    }
+}
+
+pub const HEALTH_FCM: &str = "fcm";
+pub const HEALTH_APNS: &str = "apns";
+pub const HEALTH_UNIFIEDPUSH: &str = "unifiedpush";
+/// The keys of [`health_key`], in the order `admin status` lists them.
+pub const HEALTH_KEYS: [&str; 3] = [HEALTH_FCM, HEALTH_APNS, HEALTH_UNIFIEDPUSH];
+
+/// Sends each wake-up through the sender of its provider: FCM or UnifiedPush for Android, APNs
+/// for the Apple devices. A registration whose provider has no sender here is left alone.
 #[derive(Default)]
 pub struct ProviderSenders {
     pub fcm: Option<Arc<dyn PushSender>>,
     pub apns: Option<Arc<dyn PushSender>>,
+    pub unifiedpush: Option<Arc<dyn PushSender>>,
 }
 
 impl ProviderSenders {
     pub fn is_empty(&self) -> bool {
-        self.fcm.is_none() && self.apns.is_none()
+        self.fcm.is_none() && self.apns.is_none() && self.unifiedpush.is_none()
     }
 }
 
@@ -89,6 +108,7 @@ impl PushSender for ProviderSenders {
         let sender = match target.provider.as_str() {
             "fcm" => self.fcm.as_ref(),
             crate::apns::PROVIDER | crate::apns::PROVIDER_SANDBOX => self.apns.as_ref(),
+            crate::unifiedpush::PROVIDER => self.unifiedpush.as_ref(),
             _ => None,
         };
         match sender {
@@ -135,7 +155,7 @@ impl PushDispatcher {
             hub,
             clock,
             min_interval,
-            health: Arc::new(Mutex::new(VecDeque::new())),
+            health: Arc::new(Mutex::new(HashMap::new())),
         };
         tokio::spawn(worker.run(rx));
         Self { tx: Some(tx) }
@@ -168,8 +188,9 @@ struct Worker {
     hub: Arc<Hub>,
     clock: Arc<dyn Clock>,
     min_interval: Duration,
-    /// Outcomes of the last 20 sends (`true` = temporary failure), for `degraded`.
-    health: Arc<Mutex<VecDeque<bool>>>,
+    /// Outcomes of the last 20 sends of each service (`true` = temporary failure), for
+    /// `degraded`.
+    health: Arc<Mutex<HashMap<&'static str, VecDeque<bool>>>>,
 }
 
 impl Worker {
@@ -284,15 +305,23 @@ impl Worker {
         let Ok(Some(target)) = target else {
             return false;
         };
+        let Some(key) = health_key(&target.provider) else {
+            return false;
+        };
         let mut delay = Duration::from_secs(1);
         for attempt in 1..=3 {
             match self.sender.wake(&target, urgency).await {
                 Ok(()) => {
-                    self.record(Outcome::Success).await;
+                    self.record(key, Outcome::Success).await;
                     return true;
                 }
                 Err(PushError::Unregistered) => {
-                    self.record(Outcome::Success).await;
+                    // FCM and APNs answering "dead token" proves the account works. A UnifiedPush
+                    // endpoint is the device's own choice (a 404, a refused name): it proves
+                    // nothing about the relay, so it is not a success either.
+                    if key != HEALTH_UNIFIEDPUSH {
+                        self.record(key, Outcome::Success).await;
+                    }
                     self.drop_token(device, &target.token).await;
                     return true;
                 }
@@ -303,13 +332,18 @@ impl Worker {
                     return true;
                 }
                 Err(PushError::AuthFailure) => {
-                    self.record(Outcome::AuthError).await;
+                    self.record(key, Outcome::AuthError).await;
                     return true;
                 }
                 // Nothing was sent: no window to wait for, no health to record.
                 Err(PushError::Unsupported) => return false,
                 Err(PushError::Transient { retry_after }) => {
-                    self.record(Outcome::Transient).await;
+                    // The endpoint of a UnifiedPush device is that device's own distributor
+                    // (often a server the person runs): it being down says nothing about the
+                    // relay, so it never degrades the health of the service.
+                    if key != HEALTH_UNIFIEDPUSH {
+                        self.record(key, Outcome::Transient).await;
+                    }
                     if attempt == 3 {
                         return true;
                     }
@@ -356,10 +390,11 @@ impl Worker {
         }
     }
 
-    async fn record(&self, outcome: Outcome) {
+    async fn record(&self, provider: &'static str, outcome: Outcome) {
         let now = self.clock.now_ms();
         let degraded = {
-            let mut h = lock(&self.health);
+            let mut guard = lock(&self.health);
+            let h = guard.entry(provider).or_default();
             h.push_back(matches!(outcome, Outcome::Transient));
             while h.len() > 20 {
                 h.pop_front();
@@ -376,7 +411,7 @@ impl Worker {
             .spaces
             .routing()
             .write(move |tx| {
-                set_health(tx, now, state, error, is_success)?;
+                set_health(tx, now, provider, state, error, is_success)?;
                 Ok(())
             })
             .await;
@@ -392,23 +427,30 @@ enum Outcome {
     Transient,
 }
 
-/// Writes the single `push_health` row of `routing.db`.
+/// Writes the `push_health_providers` row of `provider` (one of [`HEALTH_KEYS`]) in `routing.db`.
 pub fn set_health(
     tx: &rusqlite::Connection,
     now: i64,
+    provider: &str,
     state: &str,
     error: Option<&str>,
     success: bool,
 ) -> rusqlite::Result<()> {
     tx.execute(
-        "INSERT INTO push_health (id, last_success_at, last_error_at, last_error, state)
-         VALUES (1, ?1, ?2, ?3, ?4)
-         ON CONFLICT(id) DO UPDATE SET
-           last_success_at = COALESCE(?1, last_success_at),
-           last_error_at   = COALESCE(?2, last_error_at),
-           last_error      = COALESCE(?3, last_error),
-           state           = ?4",
-        params![success.then_some(now), error.map(|_| now), error, state],
+        "INSERT INTO push_health_providers (provider, last_success_at, last_error_at, last_error, state)
+         VALUES (?1, ?2, ?3, ?4, ?5)
+         ON CONFLICT(provider) DO UPDATE SET
+           last_success_at = COALESCE(?2, last_success_at),
+           last_error_at   = COALESCE(?3, last_error_at),
+           last_error      = COALESCE(?4, last_error),
+           state           = ?5",
+        params![
+            provider,
+            success.then_some(now),
+            error.map(|_| now),
+            error,
+            state
+        ],
     )?;
     Ok(())
 }
@@ -443,10 +485,11 @@ mod tests {
 
     #[tokio::test]
     async fn each_registration_goes_to_the_sender_of_its_provider() {
-        let (fcm, apns) = (counting(), counting());
+        let (fcm, apns, up) = (counting(), counting(), counting());
         let senders = ProviderSenders {
             fcm: Some(fcm.clone()),
             apns: Some(apns.clone()),
+            unifiedpush: Some(up.clone()),
         };
         senders
             .wake(&target_of("fcm"), Urgency::High)
@@ -460,9 +503,13 @@ mod tests {
             .wake(&target_of("apns-sandbox"), Urgency::Normal)
             .await
             .unwrap();
-        assert_eq!((sent(&fcm), sent(&apns)), (1, 2));
+        senders
+            .wake(&target_of("unifiedpush"), Urgency::Normal)
+            .await
+            .unwrap();
+        assert_eq!((sent(&fcm), sent(&apns), sent(&up)), (1, 2, 1));
         assert_eq!(
-            senders.wake(&target_of("unifiedpush"), Urgency::High).await,
+            senders.wake(&target_of("webpush"), Urgency::High).await,
             Err(PushError::Unsupported)
         );
     }
@@ -472,15 +519,33 @@ mod tests {
         let fcm = counting();
         let only_fcm = ProviderSenders {
             fcm: Some(fcm.clone()),
-            apns: None,
+            ..ProviderSenders::default()
         };
         assert_eq!(
             only_fcm.wake(&target_of("apns"), Urgency::High).await,
             Err(PushError::Unsupported)
         );
+        assert_eq!(
+            only_fcm
+                .wake(&target_of("unifiedpush"), Urgency::High)
+                .await,
+            Err(PushError::Unsupported)
+        );
         assert_eq!(sent(&fcm), 0, "never handed to the other provider");
         assert!(ProviderSenders::default().is_empty());
         assert!(!only_fcm.is_empty());
+    }
+
+    #[test]
+    fn health_is_kept_per_service() {
+        assert_eq!(health_key("fcm"), Some("fcm"));
+        assert_eq!(health_key("apns"), Some("apns"));
+        assert_eq!(health_key("apns-sandbox"), Some("apns"));
+        assert_eq!(health_key("unifiedpush"), Some("unifiedpush"));
+        assert_eq!(health_key("webpush"), None);
+        for k in HEALTH_KEYS {
+            assert_eq!(health_key(k), Some(k));
+        }
     }
 
     #[test]

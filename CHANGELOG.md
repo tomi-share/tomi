@@ -22,6 +22,13 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   ([`docs/RELEASES.md`](docs/RELEASES.md)). Android and Windows share one version number and one release, which is the
   repository's "Latest". A manual run can build only one app: the other file is carried over, unchanged, from the previous release.
 
+- Relay: UnifiedPush wake-ups for Android (`unifiedpush = true`, off by default; `PUT /v1/me/push` accepts `provider = "unifiedpush"`
+  with the distributor's endpoint URL). The relay POSTs a constant message to a URL its devices supply, so the endpoint
+  is checked (https, public host name only, public addresses only, no redirect, answer ignored): `spec/api-v1.md` §6.5.
+- Relay: the push health is kept per service (`fcm`, `apns`, `unifiedpush`): one broken service no longer makes the
+  others look broken. The state recorded by the previous version is not carried over: after the upgrade each service
+  reads `unknown` until its first send. `admin status` prints `push:` (was `fcm:`); the `fcm` key of `--json` is kept.
+
 ### Changed
 - CI: development builds are immutable pre-releases, one per run (`android-dev-<run>`, `windows-dev-<run>`, the last three kept),
   instead of the rolling `android-dev` / `windows-dev` that the repository's immutable releases refused to update.

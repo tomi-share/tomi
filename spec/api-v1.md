@@ -94,7 +94,7 @@ sees the metadata of all its spaces; no space sees that of another (§1.3).
 | Data | Why |
 |--------|----------|
 | `space_id`, `created_at` of the space | identity of the space |
-| Per device: `device_id`, `name`, `platform`, Ed25519 signing public key `sign_pk`, X25519 agreement public key `kx_pk`, signed pairing certificate, `app_version`, `format_min`, `format_max`, last activity and presence dates, FCM push token | access control, versioning, doorbell |
+| Per device: `device_id`, `name`, `platform`, Ed25519 signing public key `sign_pk`, X25519 agreement public key `kx_pk`, signed pairing certificate, `app_version`, `format_min`, `format_max`, last activity and presence dates, push registration (provider and token: an FCM or APNs token, or a UnifiedPush endpoint URL) | access control, versioning, doorbell |
 | Per item: `item_id`, issuing `device_id`, `created_at` (relay time), `expires_at`, `key_epoch`, envelope size, `seq`; the `format` is readable in the cleartext header of the envelope (§0.3) | storage and purge |
 | Per blob: `blob_id`, encrypted size, item or attached transfer | storage, quota |
 | Per history transfer: `transfer_id`, sending and receiving devices, signed manifest (public keys, `as_of_seq`, **sealed** `HK` key, `blob_id` and nonce prefixes of the parts), number and size of blobs, dates | temporary storage (≤ 7 days, §4.13) |
@@ -102,7 +102,7 @@ sees the metadata of all its spaces; no space sees that of another (§1.3).
 | Per item-state event (pin, archive): random `event_id`, issuing `device_id`, `key_epoch`, size (constant), time, `seq`; **neither `item_id`, nor state, nor even the state type** | encrypted propagation of pin and archive (§4.8) |
 | Space keys **encrypted for each device** (`wrapped`), unreadable by the relay | rotation |
 | Opaque messages of pairing channels, for ~2 minutes | pairing rendezvous |
-| For the whole relay: the list of its spaces; pending **invitations** (SHA-256 fingerprint of the installation token and its date, never the token); the quota override of each space; the default space quota, if it has been set from the web admin panel (§8.7.1); the health status of push sending (FCM, APNs) | space creation (§3.1), quotas (§8.4), supervision (§8.7) |
+| For the whole relay: the list of its spaces; pending **invitations** (SHA-256 fingerprint of the installation token and its date, never the token); the quota override of each space; the default space quota, if it has been set from the web admin panel (§8.7.1); the health status of push sending, per service (FCM, APNs, UnifiedPush) | space creation (§3.1), quotas (§8.4), supervision (§8.7) |
 
 The relay **does not know**: the content type, the secret flag, the "after first read" policy, the
 expiration the user wants (it only sees the retention deadline, §4.8), names, MIME types and the
@@ -119,6 +119,8 @@ event, nor its type, nor the meaning pin/unpin or archive/unarchive). **It holds
 | **Network attacker** (public Wi-Fi, ISP) | IP address of the relay, volumes and timing of TLS traffic | Cut the connection | TLS 1.2+ (Caddy, Let's Encrypt). No secret in a URL. |
 | **Google / FCM** | The device's FCM token, the time of each doorbell, its priority (`HIGH` = a device must ring, `NORMAL` = silent update), the package name | Delay or lose a doorbell | FCM message with constant content (§6.3); catch-up by cursor. |
 | **Apple / APNs** | The device's APNs token, the time of each doorbell, whether it must ring (alert) or not (silent wake-up), the app identifier | Delay or lose a doorbell | Constant body (§6.4): two keys of fixed app texts, no identifier, type, `seq` or counter; the content never goes through Apple. Catch-up by cursor covers a lost doorbell. |
+| **UnifiedPush distributor** (the server behind a device's endpoint: ntfy.sh, a self-hosted ntfy or NextPush, ...; chosen by the person, not by the relay) | The device's **endpoint URL** (the secret that lets anybody who knows it ring the device), the time of each doorbell, whether it must ring (`Urgency`), the IP address of the relay | Delay or lose a doorbell; ring the device without being asked **if its endpoint leaks** (the content is constant: it can only make the app synchronize); refuse service | Constant body (§6.5): `{"w":"1"}`, no identifier, type, `seq` or counter; the content never goes through it. The endpoint is never logged, shown by an administration command, nor returned by an API. Catch-up by cursor covers a lost doorbell. |
+| **A device that registers a hostile endpoint** (§6.5: the relay POSTs to a URL a device supplied) | Nothing: the relay never returns what the distributor answered | Try to make the relay reach an internal service (SSRF), or an address it cannot be asked to reach | `https` only; a public DNS name (no IP literal, no local name, no user information); the name's addresses must **all** be public at send time (a name that resolves to a private address is refused, whatever it resolved to at registration); no redirect is followed, no proxy of the environment is used, the answer is never read; short timeout (§6.5). |
 | **Unknown person who discovers the URL** | `GET /v1/hello`, `/healthz`, `/updates/` | Try to create a space, guess a pairing channel, fill the disk | Single-use installation token, issued by the operator (one invitation per space to create); all writes require a session of a member device; rate limits and quotas. |
 | **Another person on the same relay** (they have their own space) | The same public responses as the unknown person (`hello` only says that at least one space exists); everything a member of **their** space sees | Try an identifier (session token, `device_id`, channel number) to reach another's space; randomly claim an open pairing channel (the other pairing fails, CPace prevents any takeover); exhaust the shared limits (`rl_global_claim`, same IP address, §8.5); fill the relay's total (§8.4) | The space of a request is that of its identifier, and only that space's database is consulted (§1.4): reading, writing, revoking, purging or counting in another's space is impossible. An identifier that designates no space receives the unknown-identifier response: one cannot know whether it exists elsewhere. A signing key or `device_id` already known in another space is refused at registration (`device_exists`): this reveals the existence of the key only to whoever already knows it. A quota per space (set by the operator) bounds each; cryptography remains the barrier for content (each space has its key, which the relay has never had). |
 | **The relay operator** (who hosts other people) | The metadata of **all** spaces (§1.2): devices, times, sizes, presence | Revoke a device, erase a space (`tomi-relay admin`, §8.7), shut down the service | They read nothing and cannot forge a device accepted by the others (like the compromised relay, first line). It is no longer "their own relay" for other people: they SHOULD know what it sees. |
@@ -1065,13 +1067,18 @@ Rules:
 
 | Field | Type | Req. | Rule |
 |-------|------|--------|-------|
-| `provider` | string | yes | `"fcm"` (Android), `"apns"` or `"apns-sandbox"` (Apple devices, §6.4: Apple's production or development endpoint, depending on the app's signature). Unknown value → `422`. (`"unifiedpush"` is reserved.) |
-| `token` | string | yes | registration token, 1 to 4096 printable ASCII characters; for `apns` and `apns-sandbox`: Apple's device token, 64 to 200 hexadecimal characters (it is used as a path in the request to Apple), otherwise `422` |
+| `provider` | string | yes | `"fcm"` or `"unifiedpush"` (Android, §6.3 and §6.5), `"apns"` or `"apns-sandbox"` (Apple devices, §6.4: Apple's production or development endpoint, depending on the app's signature). Unknown value → `422`. |
+| `token` | string | yes | registration token, 1 to 4096 printable ASCII characters; for `apns` and `apns-sandbox`: Apple's device token, 64 to 200 hexadecimal characters (it is used as a path in the request to Apple); for `unifiedpush`: the **endpoint URL** given by the distributor, which the relay will POST to, so it is checked as §6.5 says (public `https` URL, at most 2048 characters), otherwise `422` |
 
-Replaces the device's previous registration, if any. A same `token` already registered by another device
+Replaces the device's previous registration, if any: **a device has one registration**, so changing provider
+(UnifiedPush to FCM, for example) is a `PUT` with the new one. A same `token` already registered by another device
 **of the same space** is removed from that device (reinstallation); two spaces may carry the same token (the
 token is a registration of the space, and the doorbell of one does not depend on the other). `204`. The token
-never appears in a response or a log.
+never appears in a response or a log; a `422` names the rule that failed, never the value (an endpoint is a
+secret).
+
+A relay that does not serve a provider (no FCM account, no APNs key, `unifiedpush` off, §8.6) still accepts its
+registrations: nothing is sent and the token is kept, so that the provider can be switched on later.
 
 #### `DELETE /v1/me/push` — B → `204` (even without a registration).
 
@@ -1910,10 +1917,10 @@ trait PushSender: Send + Sync {
 enum PushError { Unregistered, AuthFailure, InvalidArgument, Transient { retry_after: Option<Duration> }, Unsupported }
 ```
 
-Two implementations: `FcmSender` (this section) and `ApnsSender` (§6.4), behind one sender that picks by `provider`
-(`Unsupported`: the provider of a registration is not configured on this relay; nothing is sent and the token is
-kept). `UnifiedPushSender` will be added without changing the caller
-(`provider = "unifiedpush"`, token = endpoint URL).
+Three implementations: `FcmSender` (this section), `ApnsSender` (§6.4) and `UnifiedPushSender` (§6.5), behind one
+sender that picks by `provider` (`Unsupported`: the provider of a registration is not configured on this relay;
+nothing is sent and the token is kept). Android devices use FCM or UnifiedPush, whichever the device can use: the
+relay does not care which, a device registers one at a time (§4.5).
 
 When to send:
 - only to devices that have a push token **and no open authenticated WebSocket connection**;
@@ -1993,10 +2000,67 @@ Common headers: `apns-topic` = app identifier (`apns_topic`, default `eu.shaffe.
   (`apns_key_id`), the team (`apns_team_id`). Provider token: JWT ES256 `{"alg":"ES256","kid":<apns_key_id>}` /
   `{"iss":<apns_team_id>,"iat":<seconds>}`, renewed every 50 minutes. Unreadable key or missing identifiers →
   `auth_error`; the relay keeps running without APNs. Missing key → APNs disabled.
-- The health status of sending (§8.7) is shared by FCM and APNs.
+- The health status of sending (§8.7) is kept per service: `apns-sandbox` and `apns` are one account.
 
 Apple learns what Google learns in §1.3: the device token, the time of each doorbell and whether it must ring,
 the app identifier.
+
+### 6.5 UnifiedPush (Android without Google services, or by choice)
+
+UnifiedPush has no central service. Each device installs a *distributor* app (ntfy, NextPush, ...) that gives it an
+**endpoint URL**; whoever wants to wake the device POSTs to that URL, and the distributor hands the message to the
+app, with no Google component. Same `PushSender` interface and same sending rule as §6.3 (registered endpoint
+**and** no open WebSocket connection, never to the author, 2 s anti-burst, merged urgencies), `UnifiedPushSender`
+implementation, `provider = "unifiedpush"`, token = the endpoint URL.
+
+**The relay POSTs to a URL that a device supplied.** That is a request-forgery vector (an attacker who holds a
+device registers `https://169.254.169.254/...` or the address of an internal service), so the endpoint is checked at
+registration (`422` otherwise, §4.5), **again before every send**, and the connection itself is constrained:
+
+| Rule | Detail |
+|---|---|
+| Scheme | `https` only (`http`, `file`, `ftp`, ... refused) |
+| Length, characters | 1 to 2048 characters, printable ASCII, no space, no `\`, no `#` |
+| Host | a DNS name with at least two labels (letters, digits, `-`), whose last label is made of letters only (`xn--` allowed). **No IP literal in any spelling** (`127.1`, `0x7f.1`, `2130706433`, `[::1]` are all refused), no `localhost`, no name ending in `.local`, `.localhost`, `.lan`, `.internal`, `.home`, `.home.arpa`, `.corp`, `.intranet`, `.private`, `.localdomain`, `.test`, `.invalid`, `.onion`, `.arpa` |
+| User information | refused (`https://user:pass@host/`) |
+| Port | any, except 0 |
+| Resolution | the name must resolve **only** to public unicast addresses: loopback, private (`10/8`, `172.16/12`, `192.168/16`), link-local (`169.254/16`, `fe80::/10`), carrier-grade NAT (`100.64/10`), unique-local (`fc00::/7`), multicast, reserved, documentation and benchmarking ranges, the IETF assignments `2001::/23` (Teredo, benchmarking) and ORCHID, and an IPv4 address carried by an IPv6 one (`::ffff:`, the deprecated `::a.b.c.d`, `64:ff9b::/96`, `64:ff9b:1::/48`, `2002::/16`) are all refused. A name with **one** forbidden address among public ones is refused as a whole (DNS rebinding). Checked by the resolver of the connection itself, not by a lookup beforehand: what is checked is what is connected to |
+| Redirects | never followed (a `3xx` is answered as "not served", below) |
+| Proxy | none (the proxy variables of the environment are ignored) |
+| Timeout | 10 s for the whole request |
+| Answer | its status and `Retry-After` only; the body is never read, kept, logged or returned |
+
+An endpoint that fails the check at send time is treated as `Unregistered` (the token is deleted: it can never be
+served). A relay operator who runs a distributor on a private network cannot use it through this relay: that is
+deliberate.
+
+Exact message, `POST <endpoint>`:
+
+| | |
+|---|---|
+| `Content-Type` | `application/json` (constant) |
+| `TTL` | `86400` (seconds the distributor may keep an undelivered wake-up) |
+| `Urgency` | `high` when the urgency is high (an item with `ring = true` for this device), otherwise `normal` (RFC 8030 values) |
+| body | `{"w":"1"}`, constant, identical for every device and every message |
+
+- The body carries **no** identifier, type, `seq`, counter, device or space. The only variable parts of a request are
+  the endpoint and `Urgency`; the distributor learns that bit (§1.3).
+- Responses: `2xx` → sent; `404` or `410` → the endpoint no longer exists (distributor uninstalled, application
+  unregistered): delete the token (`push = false`); `429` and `5xx` → retry as in §6.3; any other status (another
+  `4xx`, or a `3xx` that was not followed) → log `ERROR` (without the endpoint), token kept. A connection failure is
+  `Transient`. A name that resolves to a forbidden address is `Unregistered`.
+- **Never logged**: the endpoint, the host, the path. The relay logs the class of an error and nothing that
+  identifies the registration.
+- Credentials: none. `unifiedpush = true` in the configuration (§8.6) turns the sender on; it is off by default
+  because it makes the relay send requests to addresses that its devices supply.
+- Health (§8.7): `unifiedpush` is a service of its own. A distributor being down or slow is **not** a failure of the
+  relay (the endpoint is the person's own choice, often a server they run): temporary failures are retried but are
+  not recorded in the health, which therefore only goes from `unknown` to `ok`.
+- A distributor that requires Web Push encryption (RFC 8291) is not served by this plain POST. The distributors the
+  apps list (ntfy and the ones that accept a plain message) are.
+
+The distributor learns what §1.3 says; the content of an item never goes through it, and a lost doorbell loses
+nothing (cursor catch-up).
 
 ## 7. Client-side synchronization algorithm (normative for `crates/core`)
 
@@ -2878,6 +2942,7 @@ variable `TOMI_RELAY_<KEY IN UPPERCASE>`. Any unknown key makes startup fail (ty
 | `apns_key_file` | absent | `.p8` key of the Apple developer account (§6.4); APNs disabled if absent |
 | `apns_key_id`, `apns_team_id` | absent | identifier of the key and of the team (10 characters); required with `apns_key_file` |
 | `apns_topic` | `eu.shaffe.tomi` | app identifier |
+| `unifiedpush` | `false` | `true`: the relay POSTs wake-ups to the UnifiedPush endpoints its devices registered (§6.5). No credential. Off by default because the relay then sends requests to URLs its devices supply (checked as §6.5 says). Variable: `TOMI_RELAY_UNIFIEDPUSH` |
 | `rl_*` | §8.5 | limits, in the form `{ per_minute = 30, burst = 10 }` |
 | `log_format` | `"json"` | `json` or `text` |
 
@@ -2940,9 +3005,17 @@ would have no safe place to be displayed; the operator makes one with `admin inv
 one at its next startup, §3.1).
 
 Exit codes: `0` success, `1` error, `2` refusal or incorrect usage.
-FCM health: `ok` = last send succeeded and OAuth token valid; `auth_error` = obtaining the OAuth token, or a send
-refused with 401/403; `degraded` = more than half of the last 20 sends in temporary error; `unknown` = configured
-but no send yet; `disabled` = not configured.
+Push health is kept **per service** (`fcm`, `apns`, `unifiedpush`; only the configured ones are listed). For one
+service: `ok` = last send succeeded (FCM: and the OAuth token is valid); `auth_error` = obtaining the OAuth token, an
+unusable APNs key or service account, or a send refused with 401/403; `degraded` = more than half of the last 20
+sends in temporary error (never for `unifiedpush`, §6.5); `unknown` = configured but no send yet. The **overall**
+state is `disabled` when no service is configured; `auth_error` only when **every** configured service is refused;
+`degraded` when some services fail and others do not (a broken Apple key must not make FCM look broken, nor the
+other way round); `ok` when at least one is `ok` and none fails; `unknown` otherwise. `admin status` prints
+`push: <overall state>`, followed by each service's state when there are several; `--json` keeps the key `fcm`
+(its name from when FCM was the only service) with `state` (overall), `providers` (one object per configured
+service: `state`, `last_success_at`, `last_error`), `failing` (the names of the failing services, when any), the
+latest `last_success_at` and `last_error` of any service, and `unregistered_tokens_7d` (all services).
 
 #### 8.7.1 Exception: the web admin panel
 
@@ -3091,8 +3164,8 @@ Output: `stdout` (journald), JSON by default. Default level `INFO`.
 **Forbidden, at every level, including `DEBUG` and `TRACE`:**
 - any request or response body (JSON, envelopes, blob parts, pairing messages);
 - request headers, in particular `Authorization`: only those on the "allowed" list below may appear;
-- session tokens, pairing tokens, challenges, signatures, FCM tokens, the Google OAuth token, the content of the
-  service account file;
+- session tokens, pairing tokens, challenges, signatures, FCM tokens, APNs tokens, UnifiedPush endpoints (nor their
+  host or path: an endpoint is a secret, §6.5), the Google OAuth token, the content of the service account file;
 - the installation token, **except** the line of §3.1 (at the first startup of a fresh relay); nor its fingerprint;
 - the full `space_id`: a message that must locate a space (creation, purge, quota, compaction, migration) gives only
   its **first 8 characters** (this is allowed, see below);
@@ -3103,7 +3176,7 @@ Output: `stdout` (journald), JSON by default. Default level `INFO`.
 characters of the `space_id` to locate a background message, body sizes (in bytes), authenticated `device_id`,
 identifiers `item_id` / `blob_id` / `channel_id` in dedicated fields, `seq`, `User-Agent` truncated to 64 characters,
 client IP address **only** for security events (authentication failure, `install_token_invalid`, `rate_limited`,
-`revoked`), FCM error classes and the HTTP code of the Google response.
+`revoked`), FCM error classes and the HTTP code of the Google response, the class of a push error of any service.
 
 Background tasks (purge, compaction) log counters (e.g. "12 items purged, 340 MB freed"), never bulk identifiers.
 
@@ -3132,8 +3205,9 @@ Backups and Caddy's logs are outside this specification, but the API is designed
   five spaces, everything stays open).
 - **`routing.db`** has its own `PRAGMA user_version` (1) and three tables: `invitations(token_hash, created_at, consumed_at, space_id)`
   (`consumed_at` NULL = pending; a consumed invitation keeps the date and the created `space_id`, §3.1),
-  `space_quotas(space_id, max_bytes)` (`max_bytes` NULL = no limit, absent row = default), and the health of FCM sending
-  (`push_health`, `push_events`), global since a single service account serves the whole relay.
+  `space_quotas(space_id, max_bytes)` (`max_bytes` NULL = no limit, absent row = default), and the health of push
+  sending (`push_health_providers`, one row per service, and `push_events`), global since a single account per
+  service serves the whole relay. (`push_health`, the single row of the earlier versions, is no longer read.)
 - **Routing is not a source of truth.** The lookup tables of §1.4 (session token → space, `device_id` → space,
   active and revoked `sign_pk` → space, `channel_id` → space) live in memory and are **rebuilt at each startup** by
   reading the space databases (`devices`, `revoked_sign_pks`, `sessions`, `pairing_channels`). What cannot be derived
@@ -3432,7 +3506,8 @@ CREATE TABLE push_health (
 );
 ```
 
-The `push_health` table of `routing.db` is this one (global, not in a space's database). Pairing channels MAY remain
+The `push_health` table of `routing.db` is this one (global, not in a space's database; this version keeps it in the
+schema but reads `push_health_providers` instead, see below). Pairing channels MAY remain
 in memory (losing them at restart is harmless); the `pairing_channels` table is optional, **but** routing by
 `channel_id` (§1.4) then needs its own list in memory. `push_registrations` is in the space's database: a device's
 token is looked up in its space's database.
@@ -3452,7 +3527,15 @@ CREATE TABLE IF NOT EXISTS space_deletions (     -- deletion receipts (§4.4.2);
   receipt_hash BLOB PRIMARY KEY,                 -- SHA-256(deletion_id); neither space_id nor device
   deleted_at   INTEGER NOT NULL                  -- purged after deletion_receipt_ttl_secs
 );
--- push_health (above) and push_events(at INTEGER, kind TEXT): FCM sending health, global.
+-- push_events(at INTEGER, kind TEXT): dead tokens of every service, global (push_health, above, is the earlier
+-- single-row health: kept in the schema, no longer read).
+CREATE TABLE IF NOT EXISTS push_health_providers (   -- additive, without changing user_version
+  provider        TEXT PRIMARY KEY,              -- 'fcm' | 'apns' | 'unifiedpush' ('apns-sandbox' is 'apns')
+  last_success_at INTEGER,
+  last_error_at   INTEGER,
+  last_error      TEXT,                          -- a class (`auth_error`, `invalid_service_account`, ...), never a token
+  state           TEXT NOT NULL                  -- 'ok' | 'auth_error' | 'degraded' | 'unknown'
+);
 ```
 
 **Disk storage of blobs**: `<data_dir>/spaces/<space_id>/blobs/<first 2 hex characters>/<blob_id in hex>` (the files of
@@ -3551,6 +3634,11 @@ clock). "Member" = a device with a valid session, unless stated otherwise.
 - **A77** Given 5 items within 1 s for the same device, then at most 2 FCM calls (2 s anti-burst).
 - **A78** Given an FCM `UNREGISTERED` response, then the device's token is deleted and `push = false` in `GET /v1/devices`.
 - **A79** The body sent to FCM, captured by a fake server, contains `"data": {"w": "1"}` and no variable field other than `token` and `priority`.
+- **A79b** Given a `unifiedpush` registration and `unifiedpush = true`, when an item arrives for a device with no WebSocket, then exactly one `POST` to its endpoint, with the body `{"w":"1"}`, `Content-Type: application/json`, `TTL: 86400` and `Urgency` as the only variable header; never to the author; none with an open WebSocket; a burst of 5 items makes at most 2.
+- **A79c** Given `PUT /v1/me/push` with `provider = "unifiedpush"`, then `422` for each of: `http://`, any IP literal (`127.0.0.1`, `127.1`, `2130706433`, `[::1]`, `169.254.169.254`), `localhost`, a name ending in `.local` or `.lan`, user information, a space or `#`, more than 2048 characters; the answer never contains the value received. A public `https` name is accepted.
+- **A79d** Given a `404`, `410` from the endpoint, then its registration is deleted; given `400` or `403`, it is kept; given `503`, it is kept and the health of `unifiedpush` does not degrade.
+- **A79e** Given the real UnifiedPush client, a name or address that is loopback, private, link-local or unspecified gets no connection (the client reports it as blocked), and a plain `http://` endpoint is never sent to.
+- **A79f** Given FCM refused (unusable service account) and UnifiedPush working, then `admin status` shows `fcm auth_error` and `unifiedpush ok` separately, with an overall `degraded` and `failing = ["fcm"]`; with only FCM configured and refused, `auth_error`.
 
 ### 11.8 Blobs
 
