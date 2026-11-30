@@ -127,6 +127,11 @@ pub struct Config {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub apns_topic: Option<String>,
 
+    /// `true`: the relay POSTs wake-ups to the UnifiedPush endpoints the devices registered
+    /// (§6.5). Off by default, because the relay then makes outbound requests to URLs that its
+    /// devices supply (checked, `unifiedpush.rs`, but still the operator's call). No credential.
+    pub unifiedpush: bool,
+
     pub rl_ip_public: Rate,
     pub rl_ip_space_create: Rate,
     pub rl_ip_auth: Rate,
@@ -192,6 +197,7 @@ impl Default for Config {
             apns_key_id: None,
             apns_team_id: None,
             apns_topic: None,
+            unifiedpush: false,
             rl_ip_public: Rate::new(30.0, 10),
             rl_ip_space_create: Rate::new(1.0, 5),
             rl_ip_auth: Rate::new(20.0, 10),
@@ -561,6 +567,7 @@ mod tests {
                 ("TOMI_RELAY_RL_IP_AUTH", "5,3"),
                 ("TOMI_RELAY_TRUSTED_PROXIES", "10.0.0.0/8, 192.168.1.1"),
                 ("TOMI_RELAY_FCM_SERVICE_ACCOUNT_FILE", "/etc/tomi/fcm.json"),
+                ("TOMI_RELAY_UNIFIEDPUSH", "true"),
                 ("TOMI_RELAY_LOG_FORMAT", "text"),
                 ("PATH", "ignored"),
             ]),
@@ -577,6 +584,8 @@ mod tests {
             Some(PathBuf::from("/etc/tomi/fcm.json"))
         );
         assert_eq!(c.log_format, LogFormat::Text);
+        assert!(c.unifiedpush);
+        assert!(!Config::default().unifiedpush, "off unless asked for");
     }
 
     #[test]

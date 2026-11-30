@@ -260,6 +260,19 @@ sudo supervisorctl restart tomi-relay: 2>/dev/null || sudo supervisorctl restart
 The relay must be deployed with this support **before** the iOS apps that register an `apns` token (an older
 version refuses this provider: the app keeps working, without push).
 
+## 5 ter. Android notifications without Google (UnifiedPush)
+
+Nothing to download: no account, no key. Uncomment `unifiedpush = true` in `config.toml`, then:
+
+```bash
+sudo supervisorctl restart tomi-relay: 2>/dev/null || sudo supervisorctl restart tomi-relay
+tomi-relay admin status   # "push:" lists unifiedpush once it is on; `unknown` until the first send, then `ok`
+```
+
+The relay must be deployed with this support **before** the Android apps that register a `unifiedpush` endpoint (an
+older version refuses this provider: the app keeps working, without push). FCM and UnifiedPush can be on together:
+each device registers one of them.
+
 ## 6. Logs
 
 ```bash

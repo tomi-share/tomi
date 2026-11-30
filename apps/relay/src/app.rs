@@ -17,11 +17,15 @@ use crate::disk::{DiskProbe, RealDisk};
 use crate::fcm::{FcmCredentials, FcmSender, HttpPost, UreqPoster};
 use crate::hub::{close, Hub};
 use crate::install;
-use crate::push::{set_health, ProviderSenders, PushDispatcher, PushSender};
+use crate::push::{
+    set_health, ProviderSenders, PushDispatcher, PushSender, HEALTH_APNS, HEALTH_FCM,
+    HEALTH_UNIFIEDPUSH,
+};
 use crate::ratelimit::Limiter;
 use crate::routes;
 use crate::spaces::{data_refused, Space, Spaces};
 use crate::state::{AppState, Inner, PairingWatch};
+use crate::unifiedpush::{UnifiedPushPoster, UnifiedPushSender};
 
 /// How push is wired.
 #[derive(Clone, Default)]
@@ -61,6 +65,9 @@ pub struct Options {
     pub apns_http: Option<Arc<dyn HttpPost>>,
     /// Base URL replacing both APNs endpoints (default: Apple's).
     pub apns_base: Option<String>,
+    /// HTTP client of the UnifiedPush sender (default: the real one, which refuses everything
+    /// that is not a public https endpoint; tests plug a double).
+    pub unifiedpush_http: Option<Arc<dyn HttpPost>>,
 }
 
 /// The bundle identifier of the Tomi apps of Apple.
@@ -81,6 +88,7 @@ impl Default for Options {
             fcm_base: None,
             apns_http: None,
             apns_base: None,
+            unifiedpush_http: None,
         }
     }
 }
@@ -155,7 +163,9 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
         ),
         PushChoice::FromConfig => {
             let mut senders = ProviderSenders::default();
-            let mut broken = None;
+            // The services that are configured but cannot work, with the class of the problem:
+            // each is recorded under its own name, the others are not touched.
+            let mut broken: Vec<(&'static str, &'static str)> = Vec::new();
             if let Some(file) = &cfg.fcm_service_account_file {
                 match FcmCredentials::load(file, cfg.fcm_project_id.as_deref()) {
                     Ok(creds) => {
@@ -175,7 +185,7 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
                         tracing::error!(
                             "push: the FCM service account is unusable ({e}); FCM is disabled"
                         );
-                        broken = Some("invalid_service_account");
+                        broken.push((HEALTH_FCM, "invalid_service_account"));
                     }
                 }
             }
@@ -208,20 +218,34 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
                     Err(e) => {
                         // The same: the relay serves, the Apple devices are not woken (§6.4).
                         tracing::error!("push: the APNs key is unusable ({e}); APNs is disabled");
-                        broken = Some("invalid_apns_key");
+                        broken.push((HEALTH_APNS, "invalid_apns_key"));
                     }
                 }
             }
-            if senders.is_empty() {
-                if let Some(class) = broken {
-                    write_health(spaces.routing(), now, "auth_error", Some(class));
+            if cfg.unifiedpush {
+                // No credential to get wrong: the sender always works.
+                let http: Arc<dyn HttpPost> = opts
+                    .unifiedpush_http
+                    .clone()
+                    .unwrap_or_else(|| Arc::new(UnifiedPushPoster::default()));
+                senders.unifiedpush = Some(Arc::new(UnifiedPushSender::new(http)));
+            }
+            for &(provider, class) in &broken {
+                write_health(spaces.routing(), now, provider, "auth_error", Some(class));
+            }
+            let working = [
+                (HEALTH_FCM, senders.fcm.is_some()),
+                (HEALTH_APNS, senders.apns.is_some()),
+                (HEALTH_UNIFIEDPUSH, senders.unifiedpush.is_some()),
+            ];
+            for (provider, on) in working {
+                if on {
+                    write_health(spaces.routing(), now, provider, "unknown", None);
                 }
+            }
+            if senders.is_empty() {
                 PushDispatcher::disabled()
             } else {
-                match broken {
-                    Some(class) => write_health(spaces.routing(), now, "auth_error", Some(class)),
-                    None => write_health(spaces.routing(), now, "unknown", None),
-                }
                 PushDispatcher::spawn(
                     Arc::new(senders),
                     spaces.clone(),
@@ -282,10 +306,10 @@ fn looks_empty(data_dir: &std::path::Path) -> bool {
     .any(|n| present(n))
 }
 
-fn write_health(routing: &Db, now: i64, state: &str, error: Option<&str>) {
+fn write_health(routing: &Db, now: i64, provider: &str, state: &str, error: Option<&str>) {
     let (state, error) = (state.to_owned(), error.map(str::to_owned));
     let r = routing.write_sync(|tx| {
-        set_health(tx, now, &state, error.as_deref(), false)?;
+        set_health(tx, now, provider, &state, error.as_deref(), false)?;
         Ok(crate::db::Tx::Commit(()))
     });
     if r.is_err() {

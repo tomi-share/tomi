@@ -345,6 +345,22 @@ CREATE TABLE IF NOT EXISTS space_deletions (
 );
 ";
 
+/// The health of push sending, **per service** (`fcm`, `apns`, `unifiedpush`; `api-v1.md` §8.7),
+/// in `routing.db`. An **additive** migration like [`ADMIN_WEB_SCHEMA`]: `CREATE TABLE IF NOT
+/// EXISTS`, `user_version` stays at 1, a relay of the previous version ignores the table (it keeps
+/// writing its single `push_health` row, which this version no longer reads), and a database
+/// opened read-only that lacks it is simply one where nothing was recorded. A row is a state, two
+/// dates and an error class: nothing about a device or a token.
+pub const PUSH_PROVIDER_HEALTH_SCHEMA: &str = r"
+CREATE TABLE IF NOT EXISTS push_health_providers (
+  provider        TEXT PRIMARY KEY,
+  last_success_at INTEGER,
+  last_error_at   INTEGER,
+  last_error      TEXT,
+  state           TEXT NOT NULL
+);
+";
+
 /// The default quota of a space, set from the web panel (`admin_web.rs`), in `routing.db`. An
 /// **additive** migration like [`ADMIN_WEB_SCHEMA`]: `CREATE TABLE IF NOT EXISTS`, `user_version`
 /// stays at 1, a relay of the previous version opens such a database unchanged (it ignores the
@@ -449,6 +465,7 @@ impl Db {
                 ADMIN_ACTIONS_SCHEMA,
                 DELETIONS_SCHEMA,
                 DEFAULT_QUOTA_SCHEMA,
+                PUSH_PROVIDER_HEALTH_SCHEMA,
             ],
             true,
         )?;
@@ -512,6 +529,7 @@ impl Db {
             r.execute_batch(ADMIN_ACTIONS_SCHEMA)?;
             r.execute_batch(DELETIONS_SCHEMA)?;
             r.execute_batch(DEFAULT_QUOTA_SCHEMA)?;
+            r.execute_batch(PUSH_PROVIDER_HEALTH_SCHEMA)?;
             readers.push(Mutex::new(Some(r)));
         }
         Ok(Arc::new(Db {

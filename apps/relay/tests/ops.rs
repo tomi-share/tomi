@@ -593,7 +593,7 @@ async fn a126_a_broken_fcm_account_is_reported_and_harmless() {
     assert!(admin::run(&env.state, status(false, None))
         .await
         .stdout
-        .contains("fcm: auth_error"));
+        .contains("push: auth_error"));
 }
 
 #[tokio::test]

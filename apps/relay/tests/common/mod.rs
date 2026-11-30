@@ -260,6 +260,7 @@ impl Env {
             fcm_http: None,
             fcm_base: None,
             apns_http: None,
+            unifiedpush_http: None,
             apns_base: None,
         };
         tweak(&mut cfg, &mut opts);
@@ -306,6 +307,7 @@ impl Env {
             fcm_http: None,
             fcm_base: None,
             apns_http: None,
+            unifiedpush_http: None,
             apns_base: None,
         };
         let state = open(cfg, opts).await.unwrap();

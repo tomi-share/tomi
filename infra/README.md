@@ -456,6 +456,22 @@ Nothing is lost: the Android app catches up on items at the next launch thanks t
 background ping. To repair: generate a new key (step 1), replace the file (step 2), `sudo systemctl restart tomi-relay`,
 then check that `status` returns to `ok`. Service-account keys do not expire on their own by default.
 
+### Without Google: UnifiedPush
+
+UnifiedPush needs no account and no file. Each Android device installs a *distributor* app (for example ntfy) and
+hands its endpoint URL to the relay; the relay POSTs a constant "wake up" to it (never any content).
+
+1. In `/etc/tomi/relay.env`, uncomment `TOMI_RELAY_UNIFIEDPUSH=true`, then `sudo systemctl restart tomi-relay`.
+2. `sudo tomi-admin status` now lists `unifiedpush` next to `fcm` (`unknown` until the first send, then `ok`).
+
+It is **off by default** because the relay then makes requests to URLs that its devices supply. They are checked
+(`https`, a public host name only, never an IP address or a local name; the name must resolve to public addresses
+only; no redirect is followed; the answer is ignored), so a device cannot use the relay to reach an internal service.
+The consequence is that a distributor running on a private network (`http://192.168.x.y`, `ntfy.lan`) is not
+reachable through the relay; give it a public `https` name. `status` shows each service on its own: a broken FCM
+account does not make UnifiedPush look broken, and the other way round. The endpoint of a device is a secret and is
+never logged nor shown. See `spec/api-v1.md` §6.5.
+
 ## 13. Quick troubleshooting
 
 | Symptom | Lead |

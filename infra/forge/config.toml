@@ -74,3 +74,10 @@ max_relay_bytes = 1073741824
 #apns_key_file = "/home/deploy/.config/tomi/apns-key.p8"
 #apns_key_id = "XXXXXXXXXX"
 #apns_team_id = "XXXXXXXXXX"
+
+# --- Android notifications without Google (UnifiedPush) ---
+# No credential: each device registers the URL of its own distributor (ntfy, ...) and the relay
+# POSTs a constant "wake up" to it. Off by default because the relay then sends requests to URLs
+# its devices supply (checked: https, public host name only, no redirect; spec/api-v1.md §6.5).
+# A distributor on a private network is not reachable through the relay, on purpose.
+#unifiedpush = true
