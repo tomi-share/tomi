@@ -1,0 +1,1440 @@
+//! Persistence of contacts and direct offers (`spec/contacts-v1.md` §5, §7; `docs/contacts-direct-sharing.md`
+//! §14). Schema: [`MIGRATE_V5`](super::MIGRATE_V5). Persistence only: no network, no clock (the
+//! caller passes `now_ms`), no decision. The pure rules live in [`crate::contacts`]; this module
+//! stores what they return and keeps the states that change together in one atomic step.
+//!
+//! * **Sealed under the local key** (`LSK`, [`crate::LocalKey`]): the petname, the presented name and
+//!   the own link statement of a link (which carries the petname); the names, sizes, count, total
+//!   and suggested keep time of a received request (§7.1, AAD `tomi/offer/v1/aad/local-request`);
+//!   the file names, the size of each file and the total of an offer being sent. Each record is
+//!   bound to its row by its AAD, so it cannot be moved to another row. Every method that reads
+//!   or writes such a field takes the key.
+//! * **In the clear, accepted** (metadata, like the ids and dates of the items): space and offer
+//!   ids (a request also keeps its link and the `item_id` this device chose at the claim), anchors
+//!   and device keys (public), states, generations, dates, the level, the favourite and blocked
+//!   flags, the blob ids of an offer being sent, the Ed25519 keys of its recipient devices, the
+//!   envelope of a request (ciphertext sealed to this device), the device sets (public
+//!   statements). Sizes and counts are **not** among them.
+//! * **Atomicity**: a change of several statements (a request answered *and* its ledger entry, a
+//!   device set replaced, an outgoing offer with its blobs) runs inside a `SAVEPOINT`, so it is
+//!   all or nothing whether the caller is inside [`Store::tx`](super::Store::tx) or not.
+//! * **Wiping**: [`Store::wipe_everything`](super::Store) erases every table, these included.
+
+use rusqlite::{params, OptionalExtension};
+use zeroize::Zeroizing;
+
+use super::{corrupt, i, u, Db};
+use crate::contacts::{
+    AcceptedSet, DeviceSet, Ledger, LedgerEntry, LinkState, LinkTrust, OfferPreview, OfferState,
+    OutcomeKind, VerificationLevel, DEVICE_SET_MAX_ENTRIES, LEDGER_RETENTION_MS, MAX_OFFER_FILES,
+    MAX_RECIPIENT_DEVICES, PETNAME_MAX_BYTES, PRESENTED_NAME_MAX_BYTES, STATEMENT_WIRE_MAX,
+};
+use crate::crypto::{to_array, Reader, Writer};
+use crate::error::{CoreError, Result};
+use crate::local::{LocalKey, LocalUse};
+
+/// `meta` key: the wire form of this person's own device set that this device last accepted.
+const OWN_SET_KEY: &str = "contact_own_device_set";
+/// `meta` key: the highest `n` of an own device set this device has used (8 bytes, big endian).
+const OWN_N_KEY: &str = "contact_own_n";
+
+/// Version byte of the sealed plaintexts below.
+const SEALED_VERSION: u8 = 1;
+
+fn array<const N: usize>(v: &[u8], what: &str) -> Result<[u8; N]> {
+    to_array::<N>(v, what).map_err(|_| corrupt(what))
+}
+
+fn check_ms(v: u64, what: &str) -> Result<i64> {
+    if v > crate::contacts::JSON_INT_MAX {
+        return Err(CoreError::input(format!("{what}: above 2^53 - 1")));
+    }
+    Ok(i(v))
+}
+
+fn text_len(s: &str, max: usize, what: &str) -> Result<u16> {
+    if s.len() > max {
+        return Err(CoreError::input(format!("{what}: too long")));
+    }
+    u16::try_from(s.len()).map_err(|_| CoreError::input(format!("{what}: too long")))
+}
+
+fn read_text(r: &mut Reader<'_>, what: &str) -> Result<String> {
+    let n = usize::from(r.u16().map_err(|_| corrupt(what))?);
+    let bytes = r.take(n).map_err(|_| corrupt(what))?;
+    String::from_utf8(bytes.to_vec()).map_err(|_| corrupt(what))
+}
+
+// ---------------------------------------------------------------------------
+// Links
+// ---------------------------------------------------------------------------
+
+fn link_state_str(s: LinkState) -> &'static str {
+    match s {
+        LinkState::Active => "active",
+        LinkState::Suspended => "suspended",
+        LinkState::Removed => "removed",
+    }
+}
+
+fn parse_link_state(s: &str) -> Result<LinkState> {
+    match s {
+        "active" => Ok(LinkState::Active),
+        "suspended" => Ok(LinkState::Suspended),
+        "removed" => Ok(LinkState::Removed),
+        _ => Err(corrupt("link status")),
+    }
+}
+
+/// One link, whatever its state. A removed link keeps its row (it stops an older statement from
+/// reviving it, and holds the local `blocked` flag).
+#[derive(Clone, PartialEq, Eq)]
+pub struct ContactLinkRow {
+    /// The other person's space.
+    pub peer_space: [u8; 16],
+    /// Pinned anchor of the other person (§3.1).
+    pub peer_anchor: [u8; 32],
+    /// This person's own anchor for the link.
+    pub own_anchor: [u8; 32],
+    /// What this person calls the contact (sealed at rest).
+    pub petname: String,
+    /// What the contact presented itself as (sealed at rest).
+    pub presented_name: String,
+    pub status: LinkState,
+    /// Raised by every exchange (§5).
+    pub generation: u32,
+    pub at_ms: u64,
+    pub level: Option<VerificationLevel>,
+    pub favourite: bool,
+    /// Local only: when this device last sent to the contact (recents).
+    pub last_used_ms: Option<u64>,
+    /// Local only: a new exchange with `peer_anchor` is refused.
+    pub blocked: bool,
+    /// This person's own signed link statement, as last built or merged (sealed at rest).
+    pub statement: Option<Vec<u8>>,
+}
+
+// Never prints names or keys.
+impl std::fmt::Debug for ContactLinkRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ContactLinkRow")
+            .field("status", &self.status)
+            .field("generation", &self.generation)
+            .field("blocked", &self.blocked)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The columns of a link, in the order [`RawLink`] reads them.
+const LINK_COLS: &str = "peer_space, peer_anchor, own_anchor, status, generation, at_ms, level, \
+                         favourite, last_used_ms, blocked, sealed";
+
+struct RawLink {
+    peer_space: Vec<u8>,
+    peer_anchor: Vec<u8>,
+    own_anchor: Vec<u8>,
+    status: String,
+    generation: i64,
+    at_ms: i64,
+    level: i64,
+    favourite: bool,
+    last_used_ms: Option<i64>,
+    blocked: bool,
+    sealed: Vec<u8>,
+}
+
+impl RawLink {
+    fn read(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            peer_space: r.get(0)?,
+            peer_anchor: r.get(1)?,
+            own_anchor: r.get(2)?,
+            status: r.get(3)?,
+            generation: r.get(4)?,
+            at_ms: r.get(5)?,
+            level: r.get(6)?,
+            favourite: r.get(7)?,
+            last_used_ms: r.get(8)?,
+            blocked: r.get(9)?,
+            sealed: r.get(10)?,
+        })
+    }
+
+    fn open(self, lsk: &LocalKey) -> Result<ContactLinkRow> {
+        let peer_space: [u8; 16] = array(&self.peer_space, "link peer space")?;
+        let plain = lsk.open_for(LocalUse::Link, &peer_space, &self.sealed)?;
+        let mut r = Reader::new(&plain);
+        if r.u8().map_err(|_| corrupt("link record"))? != SEALED_VERSION {
+            return Err(corrupt("link record version"));
+        }
+        let petname = read_text(&mut r, "link petname")?;
+        let presented_name = read_text(&mut r, "link presented name")?;
+        let n = usize::from(r.u16().map_err(|_| corrupt("link statement"))?);
+        let statement = r.take(n).map_err(|_| corrupt("link statement"))?.to_vec();
+        let level = u8::try_from(self.level)
+            .ok()
+            .and_then(|c| VerificationLevel::from_link_code(c).ok())
+            .ok_or_else(|| corrupt("link level"))?;
+        Ok(ContactLinkRow {
+            peer_space,
+            peer_anchor: array(&self.peer_anchor, "link peer anchor")?,
+            own_anchor: array(&self.own_anchor, "link own anchor")?,
+            petname,
+            presented_name,
+            status: parse_link_state(&self.status)?,
+            generation: u32::try_from(self.generation).map_err(|_| corrupt("link generation"))?,
+            at_ms: u(self.at_ms),
+            level,
+            favourite: self.favourite,
+            last_used_ms: self.last_used_ms.map(u),
+            blocked: self.blocked,
+            statement: (!statement.is_empty()).then_some(statement),
+        })
+    }
+}
+
+fn seal_link(lsk: &LocalKey, row: &ContactLinkRow) -> Result<Vec<u8>> {
+    let stmt = row.statement.as_deref().unwrap_or(&[]);
+    if stmt.len() > STATEMENT_WIRE_MAX {
+        return Err(CoreError::input("link statement: too long"));
+    }
+    let mut w = Writer::default();
+    w.u8(SEALED_VERSION)
+        .u16(text_len(&row.petname, PETNAME_MAX_BYTES, "petname")?)
+        .bytes(row.petname.as_bytes())
+        .u16(text_len(
+            &row.presented_name,
+            PRESENTED_NAME_MAX_BYTES,
+            "presented name",
+        )?)
+        .bytes(row.presented_name.as_bytes())
+        .u16(u16::try_from(stmt.len()).map_err(|_| CoreError::input("link statement"))?)
+        .bytes(stmt);
+    let plain = Zeroizing::new(w.finish());
+    lsk.seal_for(LocalUse::Link, &row.peer_space, &plain)
+}
+
+// ---------------------------------------------------------------------------
+// Requests (received offers)
+// ---------------------------------------------------------------------------
+
+/// Where a received offer stands on this device (`contacts-v1.md` §7.4, `api-v1.md` §4.15.4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RequestState {
+    /// Waiting for the user.
+    Pending,
+    /// Accepted by the user: this device holds the lease and imports the files.
+    Claimed,
+    /// Committed: the files are an ordinary item now.
+    Accepted,
+    /// Refused by the user.
+    Refused,
+    /// Refused by this device without asking (§6.7).
+    RejectedLocal,
+    /// Reached the relay's expiry without an answer.
+    Expired,
+}
+
+impl RequestState {
+    fn as_str(self) -> &'static str {
+        match self {
+            RequestState::Pending => "pending",
+            RequestState::Claimed => "claimed",
+            RequestState::Accepted => "accepted",
+            RequestState::Refused => "refused",
+            RequestState::RejectedLocal => "rejected_local",
+            RequestState::Expired => "expired",
+        }
+    }
+
+    fn parse(s: &str) -> Result<Self> {
+        Ok(match s {
+            "pending" => RequestState::Pending,
+            "claimed" => RequestState::Claimed,
+            "accepted" => RequestState::Accepted,
+            "refused" => RequestState::Refused,
+            "rejected_local" => RequestState::RejectedLocal,
+            "expired" => RequestState::Expired,
+            _ => return Err(corrupt("request state")),
+        })
+    }
+
+    /// An answered request: nothing more can happen to it.
+    pub fn is_terminal(self) -> bool {
+        !matches!(self, RequestState::Pending | RequestState::Claimed)
+    }
+}
+
+/// How a request ends (the ledger outcome of the same name, §7.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RequestAnswer {
+    /// Committed after the import (only from [`RequestState::Claimed`]).
+    Accepted,
+    Refused,
+    /// A local refusal (§6.7).
+    Rejected,
+}
+
+impl RequestAnswer {
+    fn outcome(self) -> OutcomeKind {
+        match self {
+            RequestAnswer::Accepted => OutcomeKind::Accepted,
+            RequestAnswer::Refused => OutcomeKind::Refused,
+            RequestAnswer::Rejected => OutcomeKind::Rejected,
+        }
+    }
+}
+
+/// The final state of a request whose offer the ledger records with `outcome`.
+fn state_of_outcome(outcome: OutcomeKind) -> RequestState {
+    match outcome {
+        OutcomeKind::Accepted => RequestState::Accepted,
+        OutcomeKind::Refused => RequestState::Refused,
+        OutcomeKind::Expired => RequestState::Expired,
+        OutcomeKind::Rejected => RequestState::RejectedLocal,
+    }
+}
+
+/// An offer that passed every check of §6.7, to store as a pending request.
+pub struct NewContactRequest<'a> {
+    pub offer_id: [u8; 16],
+    pub peer_space: [u8; 16],
+    /// The device that signed the offer.
+    pub sender_device: [u8; 32],
+    pub sender_confirmed: bool,
+    /// The sender's signed clock.
+    pub created_at_ms: u64,
+    pub received_at_ms: u64,
+    /// When the relay drops the offer (7 days after the deposit).
+    pub expires_at_ms: u64,
+    /// The envelope as the relay holds it (ciphertext sealed to this device), to open again at
+    /// acceptance.
+    pub envelope: &'a [u8],
+    /// Names, sizes, count, total, suggested keep time: stored sealed.
+    pub preview: &'a OfferPreview,
+}
+
+/// A stored request. The sealed preview is read with
+/// [`Db::contact_request_preview`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactRequestRow {
+    pub offer_id: [u8; 16],
+    pub peer_space: [u8; 16],
+    pub sender_device: [u8; 32],
+    pub sender_confirmed: bool,
+    pub created_at_ms: u64,
+    pub received_at_ms: u64,
+    pub expires_at_ms: u64,
+    pub state: RequestState,
+    /// Dropped when the request is answered.
+    pub envelope: Option<Vec<u8>>,
+    /// Whether the sealed preview is still there (dropped when the request is answered).
+    pub has_preview: bool,
+    /// Lease of the claim, as the relay answered.
+    pub lease_expires_at_ms: Option<u64>,
+    /// The id this device chose for the new item at the claim; kept across a release so that a
+    /// retry posts the same item (the relay's `POST /v1/items` is idempotent).
+    pub item_id: Option<String>,
+    pub answered_at_ms: Option<u64>,
+}
+
+const REQUEST_COLS: &str = "offer_id, peer_space, sender_device, sender_confirmed, created_at_ms, \
+                            received_at_ms, expires_at_ms, state, envelope, \
+                            preview_sealed IS NOT NULL, lease_expires_at_ms, item_id, answered_at_ms";
+
+struct RawRequest {
+    offer_id: Vec<u8>,
+    peer_space: Vec<u8>,
+    sender_device: Vec<u8>,
+    sender_confirmed: bool,
+    created_at_ms: i64,
+    received_at_ms: i64,
+    expires_at_ms: i64,
+    state: String,
+    envelope: Option<Vec<u8>>,
+    has_preview: bool,
+    lease_expires_at_ms: Option<i64>,
+    item_id: Option<String>,
+    answered_at_ms: Option<i64>,
+}
+
+impl RawRequest {
+    fn read(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            offer_id: r.get(0)?,
+            peer_space: r.get(1)?,
+            sender_device: r.get(2)?,
+            sender_confirmed: r.get(3)?,
+            created_at_ms: r.get(4)?,
+            received_at_ms: r.get(5)?,
+            expires_at_ms: r.get(6)?,
+            state: r.get(7)?,
+            envelope: r.get(8)?,
+            has_preview: r.get(9)?,
+            lease_expires_at_ms: r.get(10)?,
+            item_id: r.get(11)?,
+            answered_at_ms: r.get(12)?,
+        })
+    }
+
+    fn into_row(self) -> Result<ContactRequestRow> {
+        Ok(ContactRequestRow {
+            offer_id: array(&self.offer_id, "request offer id")?,
+            peer_space: array(&self.peer_space, "request peer space")?,
+            sender_device: array(&self.sender_device, "request sender device")?,
+            sender_confirmed: self.sender_confirmed,
+            created_at_ms: u(self.created_at_ms),
+            received_at_ms: u(self.received_at_ms),
+            expires_at_ms: u(self.expires_at_ms),
+            state: RequestState::parse(&self.state)?,
+            envelope: self.envelope,
+            has_preview: self.has_preview,
+            lease_expires_at_ms: self.lease_expires_at_ms.map(u),
+            item_id: self.item_id,
+            answered_at_ms: self.answered_at_ms.map(u),
+        })
+    }
+}
+
+fn seal_preview(lsk: &LocalKey, offer_id: &[u8; 16], p: &OfferPreview) -> Result<Vec<u8>> {
+    if p.names.len() != p.sizes.len() || p.names.len() != p.count || p.count > MAX_OFFER_FILES {
+        return Err(CoreError::input("request preview: inconsistent counts"));
+    }
+    let mut w = Writer::default();
+    w.u8(SEALED_VERSION)
+        .u8(u8::from(p.keep_secs.is_some()))
+        .u64(p.keep_secs.unwrap_or(0))
+        .u64(p.total_bytes)
+        .u32(u32::try_from(p.count).map_err(|_| CoreError::input("request preview: count"))?);
+    for (name, size) in p.names.iter().zip(&p.sizes) {
+        w.u32(u32::try_from(name.len()).map_err(|_| CoreError::input("request preview: name"))?)
+            .bytes(name.as_bytes())
+            .u64(*size);
+    }
+    let plain = Zeroizing::new(w.finish());
+    lsk.seal_for(LocalUse::Request, offer_id, &plain)
+}
+
+fn open_preview(
+    lsk: &LocalKey,
+    offer_id: &[u8; 16],
+    sealed: &[u8],
+    sender_confirmed: bool,
+) -> Result<OfferPreview> {
+    let plain = lsk.open_for(LocalUse::Request, offer_id, sealed)?;
+    let bad = |_| corrupt("request preview");
+    let mut r = Reader::new(&plain);
+    if r.u8().map_err(bad)? != SEALED_VERSION {
+        return Err(corrupt("request preview version"));
+    }
+    let has_keep = r.u8().map_err(bad)? == 1;
+    let keep = r.u64().map_err(bad)?;
+    let total_bytes = r.u64().map_err(bad)?;
+    let count = usize::try_from(r.u32().map_err(bad)?).map_err(|_| corrupt("request preview"))?;
+    if count > MAX_OFFER_FILES {
+        return Err(corrupt("request preview count"));
+    }
+    let (mut names, mut sizes) = (Vec::with_capacity(count), Vec::with_capacity(count));
+    for _ in 0..count {
+        let n = usize::try_from(r.u32().map_err(bad)?).map_err(|_| corrupt("request preview"))?;
+        let name = String::from_utf8(r.take(n).map_err(bad)?.to_vec())
+            .map_err(|_| corrupt("request preview name"))?;
+        names.push(name);
+        sizes.push(r.u64().map_err(bad)?);
+    }
+    Ok(OfferPreview {
+        names,
+        sizes,
+        count,
+        total_bytes,
+        keep_secs: has_keep.then_some(keep),
+        sender_confirmed,
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Outgoing offers
+// ---------------------------------------------------------------------------
+
+fn offer_state_str(s: OfferState) -> &'static str {
+    match s {
+        OfferState::Uploading => "uploading",
+        OfferState::Pending => "pending",
+        OfferState::Accepted => "accepted",
+        OfferState::NotAccepted => "not_accepted",
+        OfferState::Withdrawn => "withdrawn",
+        OfferState::Failed => "failed",
+    }
+}
+
+fn parse_offer_state(s: &str) -> Result<OfferState> {
+    Ok(match s {
+        "uploading" => OfferState::Uploading,
+        "pending" => OfferState::Pending,
+        "accepted" => OfferState::Accepted,
+        "not_accepted" => OfferState::NotAccepted,
+        "withdrawn" => OfferState::Withdrawn,
+        "failed" => OfferState::Failed,
+        _ => return Err(corrupt("offer state")),
+    })
+}
+
+/// One blob of an offer being sent, as uploaded to the recipient's inbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutgoingBlob {
+    pub blob_id: String,
+    pub size: u64,
+}
+
+/// An offer this person sent (or is sending).
+#[derive(Clone, PartialEq, Eq)]
+pub struct OutgoingOfferRow {
+    pub offer_id: [u8; 16],
+    pub peer_space: [u8; 16],
+    pub state: OfferState,
+    pub created_at_ms: u64,
+    /// Time of the last state change.
+    pub at_ms: u64,
+    pub expires_at_ms: u64,
+    /// Ed25519 keys of the recipient devices the offer is sealed to.
+    pub recipients: Vec<[u8; 32]>,
+    pub blobs: Vec<OutgoingBlob>,
+    /// Sanitised file names, in the order of the offer (sealed at rest). Their number is the
+    /// number of files.
+    pub names: Vec<String>,
+    pub total_bytes: u64,
+}
+
+// Never prints names or keys.
+impl std::fmt::Debug for OutgoingOfferRow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OutgoingOfferRow")
+            .field("state", &self.state)
+            .field("files", &self.names.len())
+            .field("total_bytes", &self.total_bytes)
+            .finish_non_exhaustive()
+    }
+}
+
+const OUTGOING_COLS: &str = "offer_id, peer_space, state, created_at_ms, at_ms, expires_at_ms, \
+                             recipients, names_sealed";
+
+/// The sealed part of an offer being sent: the file names, the size of each file (the size of the
+/// blob of the same index) and the total.
+struct OutgoingSecrets {
+    names: Vec<String>,
+    sizes: Vec<u64>,
+    total_bytes: u64,
+}
+
+fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Result<Vec<u8>> {
+    let mut w = Writer::default();
+    w.u8(SEALED_VERSION)
+        .u64(s.total_bytes)
+        .u32(u32::try_from(s.names.len()).map_err(|_| CoreError::input("offer names"))?);
+    for (n, size) in s.names.iter().zip(&s.sizes) {
+        w.u32(u32::try_from(n.len()).map_err(|_| CoreError::input("offer name"))?)
+            .bytes(n.as_bytes())
+            .u64(*size);
+    }
+    let plain = Zeroizing::new(w.finish());
+    lsk.seal_for(LocalUse::OutgoingOffer, offer_id, &plain)
+}
+
+fn open_outgoing_secrets(
+    lsk: &LocalKey,
+    offer_id: &[u8; 16],
+    sealed: &[u8],
+) -> Result<OutgoingSecrets> {
+    let plain = lsk.open_for(LocalUse::OutgoingOffer, offer_id, sealed)?;
+    let bad = |_| corrupt("offer names");
+    let mut r = Reader::new(&plain);
+    if r.u8().map_err(bad)? != SEALED_VERSION {
+        return Err(corrupt("offer names version"));
+    }
+    let total_bytes = r.u64().map_err(bad)?;
+    let count = usize::try_from(r.u32().map_err(bad)?).map_err(|_| corrupt("offer names"))?;
+    if count > MAX_OFFER_FILES {
+        return Err(corrupt("offer names count"));
+    }
+    let (mut names, mut sizes) = (Vec::with_capacity(count), Vec::with_capacity(count));
+    for _ in 0..count {
+        let n = usize::try_from(r.u32().map_err(bad)?).map_err(|_| corrupt("offer names"))?;
+        names.push(
+            String::from_utf8(r.take(n).map_err(bad)?.to_vec())
+                .map_err(|_| corrupt("offer name"))?,
+        );
+        sizes.push(r.u64().map_err(bad)?);
+    }
+    Ok(OutgoingSecrets {
+        names,
+        sizes,
+        total_bytes,
+    })
+}
+
+struct RawOutgoing {
+    offer_id: Vec<u8>,
+    peer_space: Vec<u8>,
+    state: String,
+    created_at_ms: i64,
+    at_ms: i64,
+    expires_at_ms: i64,
+    recipients: Vec<u8>,
+    names_sealed: Vec<u8>,
+}
+
+impl RawOutgoing {
+    fn read(r: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            offer_id: r.get(0)?,
+            peer_space: r.get(1)?,
+            state: r.get(2)?,
+            created_at_ms: r.get(3)?,
+            at_ms: r.get(4)?,
+            expires_at_ms: r.get(5)?,
+            recipients: r.get(6)?,
+            names_sealed: r.get(7)?,
+        })
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The operations
+// ---------------------------------------------------------------------------
+
+impl Db<'_> {
+    /// Runs `f` all or nothing, inside or outside a transaction (a `SAVEPOINT`).
+    fn atomic<R>(&self, f: impl FnOnce() -> Result<R>) -> Result<R> {
+        self.conn.execute_batch("SAVEPOINT contacts_atomic")?;
+        match f() {
+            Ok(v) => match self.conn.execute_batch("RELEASE contacts_atomic") {
+                Ok(()) => Ok(v),
+                Err(e) => {
+                    // The outermost release is the commit: if it fails, the savepoint (and the
+                    // transaction it opened) must not stay open on the connection.
+                    let _ = self
+                        .conn
+                        .execute_batch("ROLLBACK TO contacts_atomic; RELEASE contacts_atomic");
+                    Err(e.into())
+                }
+            },
+            Err(e) => {
+                let _ = self
+                    .conn
+                    .execute_batch("ROLLBACK TO contacts_atomic; RELEASE contacts_atomic");
+                Err(e)
+            }
+        }
+    }
+
+    // --- links ----------------------------------------------------------------
+
+    /// Inserts or replaces a link, keeping its device sets. On a replace the two local-only
+    /// fields, `last_used_ms` and `blocked`, are **not** overwritten (they have their own setters:
+    /// [`set_contact_last_used`](Self::set_contact_last_used),
+    /// [`set_contact_blocked`](Self::set_contact_blocked)); on an insert they take the row's values.
+    pub fn put_contact_link(&self, lsk: &LocalKey, row: &ContactLinkRow) -> Result<()> {
+        let sealed = seal_link(lsk, row)?;
+        self.conn.execute(
+            "INSERT INTO contact_links (peer_space, peer_anchor, own_anchor, status, generation,
+               at_ms, level, favourite, last_used_ms, blocked, sealed)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)
+             ON CONFLICT(peer_space) DO UPDATE SET
+               peer_anchor = excluded.peer_anchor, own_anchor = excluded.own_anchor,
+               status = excluded.status, generation = excluded.generation,
+               at_ms = excluded.at_ms, level = excluded.level, favourite = excluded.favourite,
+               sealed = excluded.sealed",
+            params![
+                row.peer_space.as_slice(),
+                row.peer_anchor.as_slice(),
+                row.own_anchor.as_slice(),
+                link_state_str(row.status),
+                i64::from(row.generation),
+                check_ms(row.at_ms, "link at_ms")?,
+                i64::from(row.level.map_or(0, VerificationLevel::link_code)),
+                row.favourite,
+                row.last_used_ms
+                    .map(|v| check_ms(v, "link last_used_ms"))
+                    .transpose()?,
+                row.blocked,
+                sealed,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn contact_link(
+        &self,
+        lsk: &LocalKey,
+        peer_space: &[u8; 16],
+    ) -> Result<Option<ContactLinkRow>> {
+        self.conn
+            .query_row(
+                &format!("SELECT {LINK_COLS} FROM contact_links WHERE peer_space = ?1"),
+                [peer_space.as_slice()],
+                RawLink::read,
+            )
+            .optional()?
+            .map(|raw| raw.open(lsk))
+            .transpose()
+    }
+
+    /// Every link, whatever its state, ordered by peer space.
+    pub fn contact_links(&self, lsk: &LocalKey) -> Result<Vec<ContactLinkRow>> {
+        self.links_where("1 = 1 ORDER BY peer_space", params![], lsk)
+    }
+
+    /// The active links used before, most recent first (at most `limit`).
+    pub fn recent_contact_links(
+        &self,
+        lsk: &LocalKey,
+        limit: usize,
+    ) -> Result<Vec<ContactLinkRow>> {
+        self.links_where(
+            "status = 'active' AND last_used_ms IS NOT NULL ORDER BY last_used_ms DESC, peer_space \
+             LIMIT ?1",
+            params![i64::try_from(limit).unwrap_or(i64::MAX)],
+            lsk,
+        )
+    }
+
+    fn links_where(
+        &self,
+        cond: &str,
+        args: impl rusqlite::Params,
+        lsk: &LocalKey,
+    ) -> Result<Vec<ContactLinkRow>> {
+        let raws: Vec<RawLink> = {
+            let mut st = self.conn.prepare(&format!(
+                "SELECT {LINK_COLS} FROM contact_links WHERE {cond}"
+            ))?;
+            let rows = st.query_map(args, RawLink::read)?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        raws.into_iter().map(|r| r.open(lsk)).collect()
+    }
+
+    /// Deletes a link and its device sets. (A removed link normally stays: see the type.)
+    pub fn delete_contact_link(&self, peer_space: &[u8; 16]) -> Result<bool> {
+        Ok(self.conn.execute(
+            "DELETE FROM contact_links WHERE peer_space = ?1",
+            [peer_space.as_slice()],
+        )? > 0)
+    }
+
+    /// Records that this device used the link at `at_ms` (never goes back). `false` if there is
+    /// no such link.
+    pub fn set_contact_last_used(&self, peer_space: &[u8; 16], at_ms: u64) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE contact_links SET last_used_ms = MAX(COALESCE(last_used_ms, 0), ?2)
+             WHERE peer_space = ?1",
+            params![peer_space.as_slice(), check_ms(at_ms, "last_used_ms")?],
+        )? > 0)
+    }
+
+    /// Sets the local flag that makes a new exchange with the anchor of this link refuse (block =
+    /// remove + this flag). `false` if there is no such link.
+    pub fn set_contact_blocked(&self, peer_space: &[u8; 16], blocked: bool) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE contact_links SET blocked = ?2 WHERE peer_space = ?1",
+            params![peer_space.as_slice(), blocked],
+        )? > 0)
+    }
+
+    /// Whether a link holding `anchor` is blocked: a new exchange with this anchor is refused.
+    pub fn contact_anchor_blocked(&self, anchor: &[u8; 32]) -> Result<bool> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT 1 FROM contact_links WHERE peer_anchor = ?1 AND blocked = 1",
+                [anchor.as_slice()],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    // --- device sets of a link ------------------------------------------------
+
+    /// Replaces what the link trusts for the other person's devices: one accepted set, or both
+    /// branches of a fork. The link row must exist. All or nothing.
+    pub fn put_link_trust(&self, peer_space: &[u8; 16], trust: &LinkTrust) -> Result<()> {
+        self.atomic(|| {
+            self.delete_link_trust(peer_space)?;
+            match trust {
+                LinkTrust::Active(set) => self.insert_branch(peer_space, "a", set),
+                LinkTrust::Suspended { a, b } => {
+                    self.insert_branch(peer_space, "a", a)?;
+                    self.insert_branch(peer_space, "b", b)
+                }
+            }
+        })
+    }
+
+    fn insert_branch(&self, peer_space: &[u8; 16], branch: &str, set: &AcceptedSet) -> Result<()> {
+        if set.entries.len() > DEVICE_SET_MAX_ENTRIES as usize {
+            return Err(CoreError::input("device set: too many entries"));
+        }
+        let confirmed: Vec<u8> = set
+            .entries
+            .iter()
+            .filter(|e| e.confirmed)
+            .flat_map(|e| e.ed25519)
+            .collect();
+        self.conn.execute(
+            "INSERT INTO contact_devices (peer_space, branch, n, wire, confirmed)
+             VALUES (?1,?2,?3,?4,?5)",
+            params![
+                peer_space.as_slice(),
+                branch,
+                check_ms(set.n, "device set n")?,
+                set.to_bytes(),
+                confirmed
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// What the link trusts for the other person's devices; `None` if nothing is stored. Every
+    /// stored statement is read and its signature verified again.
+    pub fn link_trust(&self, peer_space: &[u8; 16]) -> Result<Option<LinkTrust>> {
+        let rows: Vec<(String, i64, Vec<u8>, Vec<u8>)> = {
+            let mut st = self.conn.prepare(
+                "SELECT branch, n, wire, confirmed FROM contact_devices
+                 WHERE peer_space = ?1 ORDER BY branch",
+            )?;
+            let rows = st.query_map([peer_space.as_slice()], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        // Branch 'a' is always there; a lone 'b' is not a state this module writes.
+        if rows.first().is_some_and(|r| r.0 != "a") {
+            return Err(corrupt("device set branches"));
+        }
+        let mut sets = Vec::with_capacity(rows.len());
+        for (_, n, wire, confirmed) in &rows {
+            let (chunks, rest) = confirmed.as_chunks::<32>();
+            if !rest.is_empty() || chunks.len() > DEVICE_SET_MAX_ENTRIES as usize {
+                return Err(corrupt("confirmed devices"));
+            }
+            let keys: Vec<[u8; 32]> = chunks.to_vec();
+            let set = AcceptedSet::from_wire(wire, &keys).map_err(|_| corrupt("device set"))?;
+            if i(set.n) != *n {
+                return Err(corrupt("device set n"));
+            }
+            sets.push(set);
+        }
+        let mut it = sets.into_iter();
+        Ok(match (it.next(), it.next()) {
+            (None, _) => None,
+            (Some(a), None) => Some(LinkTrust::Active(a)),
+            (Some(a), Some(b)) => Some(LinkTrust::Suspended { a, b }),
+        })
+    }
+
+    pub fn delete_link_trust(&self, peer_space: &[u8; 16]) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM contact_devices WHERE peer_space = ?1",
+            [peer_space.as_slice()],
+        )?;
+        Ok(())
+    }
+
+    // --- this person's own device set -------------------------------------------
+
+    /// The own device set this device last accepted (the statement the contacts are shown), and
+    /// raises the stored own `n` to its `n`. A set with a lower `n` than the one stored is refused.
+    pub fn set_own_contact_device_set(&self, set: &DeviceSet) -> Result<()> {
+        self.atomic(|| {
+            if set.n < self.own_contact_n()? {
+                return Err(CoreError::input("own device set: n goes back"));
+            }
+            self.meta_set(OWN_SET_KEY, set.to_bytes())?;
+            self.set_own_contact_n(set.n)
+        })
+    }
+
+    /// The own device set stored by [`set_own_contact_device_set`](Self::set_own_contact_device_set),
+    /// read and verified again.
+    pub fn own_contact_device_set(&self) -> Result<Option<DeviceSet>> {
+        self.meta_get(OWN_SET_KEY)?
+            .map(|wire| {
+                let s = DeviceSet::from_bytes(&wire).map_err(|_| corrupt("own device set"))?;
+                s.verify_signature()
+                    .map_err(|_| corrupt("own device set"))?;
+                Ok(s)
+            })
+            .transpose()
+    }
+
+    /// Raises the highest own `n` this device has used (it never goes back: a statement is never
+    /// issued twice with the same `n`).
+    pub fn set_own_contact_n(&self, n: u64) -> Result<()> {
+        let n = check_ms(n, "own n")?;
+        if n > i(self.own_contact_n()?) {
+            self.meta_set(OWN_N_KEY, &n.to_be_bytes())?;
+        }
+        Ok(())
+    }
+
+    /// The highest own `n` used; `0` if none.
+    pub fn own_contact_n(&self) -> Result<u64> {
+        match self.meta_get(OWN_N_KEY)? {
+            None => Ok(0),
+            Some(v) => Ok(u64::from_be_bytes(array::<8>(&v, "own n")?)),
+        }
+    }
+
+    // --- ledger ---------------------------------------------------------------
+
+    /// Records what happened to an offer on a link. A second entry for the same offer replaces
+    /// the first only if it supersedes it (`Ledger::record`). Returns whether the table changed.
+    pub fn contact_ledger_record(
+        &self,
+        peer_space: &[u8; 16],
+        entry: &LedgerEntry,
+    ) -> Result<bool> {
+        let at = check_ms(entry.at_ms, "ledger at_ms")?;
+        let mut ledger = Ledger::new();
+        if let Some(known) = self.contact_ledger_get(peer_space, &entry.offer_id)? {
+            ledger.record(known);
+        }
+        if !ledger.record(*entry) {
+            return Ok(false);
+        }
+        self.conn.execute(
+            "INSERT INTO contact_ledger (peer_space, offer_id, outcome, at_ms) VALUES (?1,?2,?3,?4)
+             ON CONFLICT(peer_space, offer_id) DO UPDATE SET
+               outcome = excluded.outcome, at_ms = excluded.at_ms",
+            params![
+                peer_space.as_slice(),
+                entry.offer_id.as_slice(),
+                i64::from(entry.outcome.code()),
+                at
+            ],
+        )?;
+        Ok(true)
+    }
+
+    /// The entry of an offer on a link, whatever its age (until it is purged).
+    pub fn contact_ledger_get(
+        &self,
+        peer_space: &[u8; 16],
+        offer_id: &[u8; 16],
+    ) -> Result<Option<LedgerEntry>> {
+        self.conn
+            .query_row(
+                "SELECT outcome, at_ms FROM contact_ledger WHERE peer_space = ?1 AND offer_id = ?2",
+                params![peer_space.as_slice(), offer_id.as_slice()],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
+            )
+            .optional()?
+            .map(|(outcome, at)| {
+                Ok(LedgerEntry {
+                    offer_id: *offer_id,
+                    outcome: u8::try_from(outcome)
+                        .map_err(|_| corrupt("ledger outcome"))
+                        .and_then(|c| {
+                            OutcomeKind::from_code(c).map_err(|_| corrupt("ledger outcome"))
+                        })?,
+                    at_ms: u(at),
+                })
+            })
+            .transpose()
+    }
+
+    /// Whether the offer was answered within the retention (`offer_replayed`, §7.3).
+    pub fn contact_ledger_contains(
+        &self,
+        peer_space: &[u8; 16],
+        offer_id: &[u8; 16],
+        now_ms: u64,
+    ) -> Result<bool> {
+        Ok(self
+            .contact_ledger_get(peer_space, offer_id)?
+            .is_some_and(|e| Ledger::from_entries([e]).contains(offer_id, now_ms)))
+    }
+
+    /// The ledger of a link, ordered by time.
+    pub fn contact_ledger_entries(&self, peer_space: &[u8; 16]) -> Result<Vec<LedgerEntry>> {
+        let rows: Vec<(Vec<u8>, i64, i64)> = {
+            let mut st = self.conn.prepare(
+                "SELECT offer_id, outcome, at_ms FROM contact_ledger WHERE peer_space = ?1
+                 ORDER BY at_ms, offer_id",
+            )?;
+            let rows = st.query_map([peer_space.as_slice()], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        rows.into_iter()
+            .map(|(id, outcome, at)| {
+                Ok(LedgerEntry {
+                    offer_id: array(&id, "ledger offer id")?,
+                    outcome: u8::try_from(outcome)
+                        .map_err(|_| corrupt("ledger outcome"))
+                        .and_then(|c| {
+                            OutcomeKind::from_code(c).map_err(|_| corrupt("ledger outcome"))
+                        })?,
+                    at_ms: u(at),
+                })
+            })
+            .collect()
+    }
+
+    /// Forgets the entries older than the retention of 30 days (§7.3). Returns how many.
+    pub fn purge_contact_ledger(&self, now_ms: u64) -> Result<usize> {
+        let before = i(now_ms.saturating_sub(LEDGER_RETENTION_MS));
+        Ok(self
+            .conn
+            .execute("DELETE FROM contact_ledger WHERE at_ms < ?1", [before])?)
+    }
+
+    // --- requests ---------------------------------------------------------------
+
+    /// Stores a verified offer as a `pending` request, its preview sealed under the local key.
+    /// `false` (nothing written) if a request with this offer id is already there.
+    pub fn put_contact_request(&self, lsk: &LocalKey, req: &NewContactRequest<'_>) -> Result<bool> {
+        let preview = seal_preview(lsk, &req.offer_id, req.preview)?;
+        let changed = self.conn.execute(
+            "INSERT INTO contact_requests (offer_id, peer_space, sender_device, sender_confirmed,
+               created_at_ms, received_at_ms, expires_at_ms, state, envelope, preview_sealed)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,'pending',?8,?9)
+             ON CONFLICT(offer_id) DO NOTHING",
+            params![
+                req.offer_id.as_slice(),
+                req.peer_space.as_slice(),
+                req.sender_device.as_slice(),
+                req.sender_confirmed,
+                check_ms(req.created_at_ms, "request created_at_ms")?,
+                check_ms(req.received_at_ms, "request received_at_ms")?,
+                check_ms(req.expires_at_ms, "request expires_at_ms")?,
+                req.envelope,
+                preview
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    pub fn contact_request(&self, offer_id: &[u8; 16]) -> Result<Option<ContactRequestRow>> {
+        self.conn
+            .query_row(
+                &format!("SELECT {REQUEST_COLS} FROM contact_requests WHERE offer_id = ?1"),
+                [offer_id.as_slice()],
+                RawRequest::read,
+            )
+            .optional()?
+            .map(RawRequest::into_row)
+            .transpose()
+    }
+
+    /// The requests in `state` (all of them if `None`), oldest first.
+    pub fn contact_requests(&self, state: Option<RequestState>) -> Result<Vec<ContactRequestRow>> {
+        let raws: Vec<RawRequest> = {
+            let mut st = self.conn.prepare(&format!(
+                "SELECT {REQUEST_COLS} FROM contact_requests
+                 WHERE (?1 IS NULL OR state = ?1) ORDER BY received_at_ms, offer_id"
+            ))?;
+            let rows = st.query_map([state.map(RequestState::as_str)], RawRequest::read)?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        raws.into_iter().map(RawRequest::into_row).collect()
+    }
+
+    /// Opens the sealed preview of a request: names, sizes, count, total, suggested keep time.
+    /// `None` if there is no such request or its preview was dropped (answered).
+    pub fn contact_request_preview(
+        &self,
+        lsk: &LocalKey,
+        offer_id: &[u8; 16],
+    ) -> Result<Option<OfferPreview>> {
+        let row: Option<(Option<Vec<u8>>, bool)> = self
+            .conn
+            .query_row(
+                "SELECT preview_sealed, sender_confirmed FROM contact_requests WHERE offer_id = ?1",
+                [offer_id.as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        match row {
+            Some((Some(sealed), confirmed)) => {
+                Ok(Some(open_preview(lsk, offer_id, &sealed, confirmed)?))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// The user accepts: `pending` (or `claimed`, which renews the lease) becomes `claimed` with
+    /// the lease the relay granted. `item_id` is the new item id chosen by this device; if an
+    /// earlier claim already chose one it is kept (a retry posts the same item). Returns the id in
+    /// force. Fails if the request is answered or unknown.
+    pub fn claim_contact_request(
+        &self,
+        offer_id: &[u8; 16],
+        item_id: &str,
+        lease_expires_at_ms: u64,
+    ) -> Result<String> {
+        crate::crypto::parse_uuid(item_id, "item id")?;
+        let lease = check_ms(lease_expires_at_ms, "lease")?;
+        self.atomic(|| {
+            let changed = self.conn.execute(
+                "UPDATE contact_requests SET state = 'claimed', lease_expires_at_ms = ?2,
+                   item_id = COALESCE(item_id, ?3)
+                 WHERE offer_id = ?1 AND state IN ('pending','claimed')",
+                params![offer_id.as_slice(), lease, item_id],
+            )?;
+            if changed == 0 {
+                return Err(CoreError::input("contact request: cannot be claimed"));
+            }
+            self.conn
+                .query_row(
+                    "SELECT item_id FROM contact_requests WHERE offer_id = ?1",
+                    [offer_id.as_slice()],
+                    |r| r.get::<_, String>(0),
+                )
+                .map_err(Into::into)
+        })
+    }
+
+    /// Gives the claim back (a failure, a crash handled at restart): `claimed` becomes `pending`
+    /// again, the lease is forgotten and the chosen item id is kept. Fails unless `claimed`.
+    pub fn release_contact_request(&self, offer_id: &[u8; 16]) -> Result<()> {
+        let changed = self.conn.execute(
+            "UPDATE contact_requests SET state = 'pending', lease_expires_at_ms = NULL
+             WHERE offer_id = ?1 AND state = 'claimed'",
+            [offer_id.as_slice()],
+        )?;
+        if changed == 0 {
+            return Err(CoreError::input("contact request: not claimed"));
+        }
+        Ok(())
+    }
+
+    /// Returns to `pending` every claim whose lease has run out (the relay does the same, so the
+    /// sender never reads `accepted` for a file this device lost). Returns how many.
+    pub fn release_stale_contact_claims(&self, now_ms: u64) -> Result<usize> {
+        Ok(self.conn.execute(
+            "UPDATE contact_requests SET state = 'pending', lease_expires_at_ms = NULL
+             WHERE state = 'claimed' AND (lease_expires_at_ms IS NULL OR lease_expires_at_ms <= ?1)",
+            [i(now_ms)],
+        )?)
+    }
+
+    /// Ends a request and records it in the ledger **in one step**: the state, the time, the
+    /// dropped envelope and sealed preview, and the ledger entry of the offer (§7.3). `Accepted`
+    /// needs a `claimed` request, or a `pending` one that already has its item id (the relay's
+    /// commit is the authority: a lease released locally must not block it); `Refused` and
+    /// `Rejected` a `pending` or `claimed` one. If the ledger write fails nothing changes.
+    ///
+    /// For `Refused` and `Rejected`, an entry that the ledger already holds for the offer (another
+    /// device of the person answered it first, §5.3) wins: the request closes with the state of
+    /// that entry and the ledger is left as it is.
+    pub fn answer_contact_request(
+        &self,
+        offer_id: &[u8; 16],
+        answer: RequestAnswer,
+        now_ms: u64,
+    ) -> Result<()> {
+        let at = check_ms(now_ms, "answer time")?;
+        self.atomic(|| {
+            let (peer_space, state, item_id): (Vec<u8>, String, Option<String>) = self
+                .conn
+                .query_row(
+                    "SELECT peer_space, state, item_id FROM contact_requests WHERE offer_id = ?1",
+                    [offer_id.as_slice()],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?
+                .ok_or_else(|| CoreError::input("contact request: unknown"))?;
+            let state = RequestState::parse(&state)?;
+            let allowed = match answer {
+                RequestAnswer::Accepted => {
+                    state == RequestState::Claimed
+                        || (state == RequestState::Pending && item_id.is_some())
+                }
+                RequestAnswer::Refused | RequestAnswer::Rejected => !state.is_terminal(),
+            };
+            if !allowed {
+                return Err(CoreError::input("contact request: cannot be answered"));
+            }
+            let peer_space: [u8; 16] = array(&peer_space, "request peer space")?;
+            if answer == RequestAnswer::Accepted {
+                self.close_request(offer_id, state_of_outcome(answer.outcome()), at)?;
+                self.contact_ledger_record(
+                    &peer_space,
+                    &LedgerEntry {
+                        offer_id: *offer_id,
+                        outcome: answer.outcome(),
+                        at_ms: now_ms,
+                    },
+                )?;
+                return Ok(());
+            }
+            self.end_request(offer_id, &peer_space, answer.outcome(), now_ms)
+        })
+    }
+
+    /// Closes a request that this device ends with `outcome` without having been told by the
+    /// relay: it records `outcome` in the ledger, unless the ledger already holds an entry for the
+    /// offer (answered first by another device), which then decides the state and stays as it is.
+    fn end_request(
+        &self,
+        offer_id: &[u8; 16],
+        peer_space: &[u8; 16],
+        outcome: OutcomeKind,
+        now_ms: u64,
+    ) -> Result<()> {
+        let at = check_ms(now_ms, "answer time")?;
+        match self.contact_ledger_get(peer_space, offer_id)? {
+            Some(known) => self.close_request(offer_id, state_of_outcome(known.outcome), at),
+            None => {
+                self.close_request(offer_id, state_of_outcome(outcome), at)?;
+                self.contact_ledger_record(
+                    peer_space,
+                    &LedgerEntry {
+                        offer_id: *offer_id,
+                        outcome,
+                        at_ms: now_ms,
+                    },
+                )?;
+                Ok(())
+            }
+        }
+    }
+
+    fn close_request(&self, offer_id: &[u8; 16], state: RequestState, at: i64) -> Result<()> {
+        self.conn.execute(
+            "UPDATE contact_requests SET state = ?2, answered_at_ms = ?3, lease_expires_at_ms = NULL,
+               envelope = NULL, preview_sealed = NULL
+             WHERE offer_id = ?1",
+            params![offer_id.as_slice(), state.as_str(), at],
+        )?;
+        Ok(())
+    }
+
+    /// Marks `expired` the requests that reached the relay's expiry unanswered (7 days), records
+    /// each in the ledger (unless another device of the person already answered it: that entry
+    /// wins, see [`answer_contact_request`](Self::answer_contact_request)), and drops their
+    /// envelope and sealed preview. A claim whose lease is
+    /// still live waits for it to end. All or nothing. Returns how many.
+    pub fn expire_contact_requests(&self, now_ms: u64) -> Result<usize> {
+        let at = check_ms(now_ms, "expiry time")?;
+        self.atomic(|| {
+            let due: Vec<(Vec<u8>, Vec<u8>)> = {
+                let mut st = self.conn.prepare(
+                    "SELECT offer_id, peer_space FROM contact_requests
+                     WHERE expires_at_ms <= ?1
+                       AND (state = 'pending'
+                            OR (state = 'claimed'
+                                AND (lease_expires_at_ms IS NULL OR lease_expires_at_ms <= ?1)))",
+                )?;
+                let rows = st.query_map([at], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                rows.collect::<std::result::Result<_, _>>()?
+            };
+            for (offer, peer) in &due {
+                let offer: [u8; 16] = array(offer, "request offer id")?;
+                self.end_request(
+                    &offer,
+                    &array(peer, "request peer space")?,
+                    OutcomeKind::Expired,
+                    now_ms,
+                )?;
+            }
+            Ok(due.len())
+        })
+    }
+
+    /// Forgets the answered requests answered before `before_ms` (the ledger keeps the replay
+    /// protection). Returns how many.
+    pub fn prune_contact_requests(&self, before_ms: u64) -> Result<usize> {
+        Ok(self.conn.execute(
+            "DELETE FROM contact_requests
+             WHERE state NOT IN ('pending','claimed') AND answered_at_ms < ?1",
+            [i(before_ms)],
+        )?)
+    }
+
+    // --- outgoing offers ----------------------------------------------------------
+
+    /// Inserts or replaces an offer being sent, with its blobs. All or nothing. Every file has its
+    /// name and its blob, and the sizes add up to `total_bytes`. The names, sizes and total are
+    /// sealed; the blob ids, state, times and recipient keys are not.
+    pub fn put_outgoing_offer(&self, lsk: &LocalKey, row: &OutgoingOfferRow) -> Result<()> {
+        if row.names.is_empty() || row.names.len() > MAX_OFFER_FILES {
+            return Err(CoreError::input("outgoing offer: number of files"));
+        }
+        if row.recipients.len() > MAX_RECIPIENT_DEVICES {
+            return Err(CoreError::input("outgoing offer: too many recipients"));
+        }
+        if row.blobs.len() != row.names.len() {
+            return Err(CoreError::input("outgoing offer: one blob per file"));
+        }
+        let sizes: Vec<u64> = row.blobs.iter().map(|b| b.size).collect();
+        let sum = sizes
+            .iter()
+            .try_fold(0u64, |acc, s| acc.checked_add(*s))
+            .ok_or_else(|| CoreError::input("outgoing offer: sizes"))?;
+        if sum != row.total_bytes {
+            return Err(CoreError::input("outgoing offer: sizes do not add up"));
+        }
+        check_ms(row.total_bytes, "offer total_bytes")?;
+        let sealed = seal_outgoing(
+            lsk,
+            &row.offer_id,
+            &OutgoingSecrets {
+                names: row.names.clone(),
+                sizes,
+                total_bytes: row.total_bytes,
+            },
+        )?;
+        let recipients: Vec<u8> = row.recipients.iter().flatten().copied().collect();
+        self.atomic(|| {
+            self.conn.execute(
+                "INSERT INTO outgoing_offers (offer_id, peer_space, state, created_at_ms, at_ms,
+                   expires_at_ms, recipients, names_sealed)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+                 ON CONFLICT(offer_id) DO UPDATE SET
+                   peer_space = excluded.peer_space, state = excluded.state,
+                   created_at_ms = excluded.created_at_ms, at_ms = excluded.at_ms,
+                   expires_at_ms = excluded.expires_at_ms, recipients = excluded.recipients,
+                   names_sealed = excluded.names_sealed",
+                params![
+                    row.offer_id.as_slice(),
+                    row.peer_space.as_slice(),
+                    offer_state_str(row.state),
+                    check_ms(row.created_at_ms, "offer created_at_ms")?,
+                    check_ms(row.at_ms, "offer at_ms")?,
+                    check_ms(row.expires_at_ms, "offer expires_at_ms")?,
+                    recipients,
+                    sealed
+                ],
+            )?;
+            self.conn.execute(
+                "DELETE FROM outgoing_offer_blobs WHERE offer_id = ?1",
+                [row.offer_id.as_slice()],
+            )?;
+            for (idx, b) in row.blobs.iter().enumerate() {
+                self.conn.execute(
+                    "INSERT INTO outgoing_offer_blobs (offer_id, idx, blob_id) VALUES (?1,?2,?3)",
+                    params![
+                        row.offer_id.as_slice(),
+                        i64::try_from(idx).unwrap_or(i64::MAX),
+                        b.blob_id
+                    ],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    fn open_outgoing(&self, lsk: &LocalKey, raw: RawOutgoing) -> Result<OutgoingOfferRow> {
+        let offer_id: [u8; 16] = array(&raw.offer_id, "offer id")?;
+        let secrets = open_outgoing_secrets(lsk, &offer_id, &raw.names_sealed)?;
+        let (chunks, rest) = raw.recipients.as_chunks::<32>();
+        if !rest.is_empty() {
+            return Err(corrupt("offer recipients"));
+        }
+        let recipients: Vec<[u8; 32]> = chunks.to_vec();
+        let blob_ids: Vec<String> = {
+            let mut st = self.conn.prepare(
+                "SELECT blob_id FROM outgoing_offer_blobs WHERE offer_id = ?1 ORDER BY idx",
+            )?;
+            let rows = st.query_map([offer_id.as_slice()], |r| r.get::<_, String>(0))?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        if blob_ids.len() != secrets.names.len() {
+            return Err(corrupt("offer blobs"));
+        }
+        let blobs = blob_ids
+            .into_iter()
+            .zip(secrets.sizes)
+            .map(|(blob_id, size)| OutgoingBlob { blob_id, size })
+            .collect();
+        Ok(OutgoingOfferRow {
+            offer_id,
+            peer_space: array(&raw.peer_space, "offer peer space")?,
+            state: parse_offer_state(&raw.state)?,
+            created_at_ms: u(raw.created_at_ms),
+            at_ms: u(raw.at_ms),
+            expires_at_ms: u(raw.expires_at_ms),
+            recipients,
+            blobs,
+            names: secrets.names,
+            total_bytes: secrets.total_bytes,
+        })
+    }
+
+    pub fn outgoing_offer(
+        &self,
+        lsk: &LocalKey,
+        offer_id: &[u8; 16],
+    ) -> Result<Option<OutgoingOfferRow>> {
+        self.conn
+            .query_row(
+                &format!("SELECT {OUTGOING_COLS} FROM outgoing_offers WHERE offer_id = ?1"),
+                [offer_id.as_slice()],
+                RawOutgoing::read,
+            )
+            .optional()?
+            .map(|raw| self.open_outgoing(lsk, raw))
+            .transpose()
+    }
+
+    /// The offers sent, to one link or to all, oldest first.
+    pub fn outgoing_offers(
+        &self,
+        lsk: &LocalKey,
+        peer_space: Option<&[u8; 16]>,
+    ) -> Result<Vec<OutgoingOfferRow>> {
+        let raws: Vec<RawOutgoing> = {
+            let mut st = self.conn.prepare(&format!(
+                "SELECT {OUTGOING_COLS} FROM outgoing_offers
+                 WHERE (?1 IS NULL OR peer_space = ?1) ORDER BY created_at_ms, offer_id"
+            ))?;
+            let rows = st.query_map([peer_space.map(<[u8; 16]>::as_slice)], RawOutgoing::read)?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        raws.into_iter()
+            .map(|r| self.open_outgoing(lsk, r))
+            .collect()
+    }
+
+    /// Changes the state of an offer being sent. `false` if there is no such offer.
+    pub fn set_outgoing_offer_state(
+        &self,
+        offer_id: &[u8; 16],
+        state: OfferState,
+        at_ms: u64,
+    ) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE outgoing_offers SET state = ?2, at_ms = ?3 WHERE offer_id = ?1",
+            params![
+                offer_id.as_slice(),
+                offer_state_str(state),
+                check_ms(at_ms, "offer at_ms")?
+            ],
+        )? > 0)
+    }
+
+    pub fn delete_outgoing_offer(&self, offer_id: &[u8; 16]) -> Result<bool> {
+        Ok(self.conn.execute(
+            "DELETE FROM outgoing_offers WHERE offer_id = ?1",
+            [offer_id.as_slice()],
+        )? > 0)
+    }
+
+    /// Forgets the offers sent that ended (anything but `uploading` and `pending`) with a last
+    /// change before `before_ms`, and their blobs. Returns how many.
+    pub fn prune_outgoing_offers(&self, before_ms: u64) -> Result<usize> {
+        Ok(self.conn.execute(
+            "DELETE FROM outgoing_offers
+             WHERE state NOT IN ('uploading','pending') AND at_ms < ?1",
+            [i(before_ms)],
+        )?)
+    }
+}
+
+#[cfg(test)]
+mod tests;

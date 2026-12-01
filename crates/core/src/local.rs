@@ -108,6 +108,86 @@ impl LocalKey {
     }
 }
 
+/// What a sealed local record of the contacts feature holds. Each use has its own AAD label
+/// (`contacts-v1.md` §2: one label per use), so a record cannot be moved from one table to another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LocalUse {
+    /// The preview of a received request (names, sizes, count), keyed by the offer id (§7.1).
+    Request,
+    /// The file names of an offer this person sends, keyed by the offer id.
+    OutgoingOffer,
+    /// The petname, presented name and own statement of a link, keyed by the peer space id.
+    Link,
+}
+
+impl LocalUse {
+    fn label(self) -> &'static [u8] {
+        match self {
+            LocalUse::Request => labels::OFFER_AAD_LOCAL_REQUEST,
+            LocalUse::OutgoingOffer => labels::OFFER_AAD_LOCAL_OUTGOING,
+            LocalUse::Link => labels::CONTACT_AAD_LOCAL_LINK,
+        }
+    }
+
+    /// `label || 0x00 || u8(version) || id16`, the layout of [`LocalKey::seal_item`].
+    fn aad(self, version: u8, id: &[u8; 16]) -> Vec<u8> {
+        let mut w = Writer::labeled(self.label());
+        w.u8(version).bytes(id);
+        w.finish()
+    }
+}
+
+impl LocalKey {
+    /// Seals `plaintext` for `usage`, bound to the 16-byte `id` of the row that holds it:
+    /// `u8(1) || nonce (24) || XC_Seal(LSK, nonce, AAD, plaintext)`.
+    pub(crate) fn seal_for(
+        &self,
+        usage: LocalUse,
+        id: &[u8; 16],
+        plaintext: &[u8],
+    ) -> Result<Vec<u8>> {
+        let nonce: [u8; NONCE_LEN] = random_array()?;
+        let ct = aead_seal(
+            &self.key,
+            &nonce,
+            &usage.aad(LOCAL_RECORD_VERSION, id),
+            plaintext,
+        )?;
+        let mut out = Vec::with_capacity(LOCAL_RECORD_OVERHEAD + plaintext.len());
+        out.push(LOCAL_RECORD_VERSION);
+        out.extend_from_slice(&nonce);
+        out.extend_from_slice(&ct);
+        Ok(out)
+    }
+
+    /// Opens a record made by [`seal_for`](Self::seal_for) for the same `usage` and `id`. Another
+    /// id, another use or another key is `DecryptionFailed`.
+    pub(crate) fn open_for(
+        &self,
+        usage: LocalUse,
+        id: &[u8; 16],
+        record: &[u8],
+    ) -> Result<Zeroizing<Vec<u8>>> {
+        if record.len() < LOCAL_RECORD_OVERHEAD {
+            return Err(CoreError::DecryptionFailed);
+        }
+        if record[0] != LOCAL_RECORD_VERSION {
+            return Err(CoreError::UnsupportedFormat {
+                format: u32::from(record[0]),
+                min: u32::from(LOCAL_RECORD_VERSION),
+                max: u32::from(LOCAL_RECORD_VERSION),
+            });
+        }
+        let nonce: [u8; NONCE_LEN] = to_array(&record[1..1 + NONCE_LEN], "nonce")?;
+        Ok(Zeroizing::new(aead_open(
+            &self.key,
+            &nonce,
+            &usage.aad(record[0], id),
+            &record[1 + NONCE_LEN..],
+        )?))
+    }
+}
+
 impl std::fmt::Debug for LocalKey {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("LocalKey(<redacted>)")

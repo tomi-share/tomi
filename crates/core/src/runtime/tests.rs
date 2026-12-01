@@ -6513,6 +6513,9 @@ fn an_attachment_over_the_relay_limit_is_refused_before_anything_is_written() {
 #[path = "removal_tests.rs"]
 mod attachment_removal;
 
+#[path = "contacts_maintenance_tests.rs"]
+mod contacts_maintenance;
+
 // ---------------------------------------------------------------------------
 // Activity of the devices (`last_seen_at` of `GET /v1/devices`, api-v1 §4.3)
 // ---------------------------------------------------------------------------
