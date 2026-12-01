@@ -24,12 +24,13 @@ the previous one), so switching service is just registering the new address.
 
 | Flavor | Contains | Published? |
 |---|---|---|
-| `foss` | UnifiedPush only. **No Firebase and no Play services library**: `./gradlew verifyFossIsGoogleFree` (part of `check`, run by CI) fails otherwise | **yes**, it is what CI builds and publishes, under the same file names as before |
-| `play` | `foss` + Firebase Cloud Messaging (`firebase-messaging`, through the Firebase BOM) | no: built by hand (`assemblePlayRelease`). Publishing one is **a decision that has not been taken** |
+| `foss` | UnifiedPush only. **No Firebase and no Play services library**: `./gradlew verifyFossIsGoogleFree` (part of `check`, run by CI) fails otherwise | **yes**, it is what CI publishes, under the same file names as before |
+| `play` | `foss` + Firebase Cloud Messaging (`firebase-messaging`, through the Firebase BOM) | **no**: CI builds it in the same run as `foss` (workflow artifact `tomi-android-play-release.apk`) but never publishes it. Publishing one is **a decision that has not been taken** |
 
-`assembleDebug`, `testDebugUnitTest` and `lintDebug` cover both flavors. `build-apps.yml` builds `assembleFossRelease` and takes
-`app/build/outputs/apk/foss/release`; the published name (`tomi-android-release.apk`, then `tomi-android-X.Y.Z.apk`), the
-application id and the signing key are unchanged. Code that differs lives in `app/src/foss` and `app/src/play`
+`assembleDebug`, `testDebugUnitTest` and `lintDebug` cover both flavors. `build-apps.yml` builds `assembleFossRelease` and
+`assemblePlayRelease` in one Gradle run and keeps both APKs as workflow artifacts; only `app/build/outputs/apk/foss/release` is
+published, under the same name as before (`tomi-android-release.apk`, then `tomi-android-X.Y.Z.apk`), with the same application
+id and signing key. The `play` APK is `tomi-android-play-release.apk` (`docs/RELEASES.md`). Code that differs lives in `app/src/foss` and `app/src/play`
 (`push/FlavorPush.kt`, which says which services the build has); everything else is in `app/src/main`.
 
 ## 3. Where the code is (`apps/android/app/src`)

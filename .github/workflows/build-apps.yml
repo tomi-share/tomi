@@ -13,6 +13,8 @@ name: Build apps
 #   - Without the secrets (a fork, a contributor's run) the APK is still built, but it is an UNSIGNED release
 #     APK, or a debug APK if the `debug` variant is chosen. Both are named `...-UNSIGNED` / `...-DEBUG-ONLY`,
 #     uploaded as workflow artifacts only (never as a release), and never silently signed with a debug key.
+#   - Two Android builds come out of each run: the `foss` flavor (`tomi-android-release.apk`, the only one that is published) and the
+#     `play` flavor (`tomi-android-play-release.apk`, a workflow artifact only, with FCM when the Firebase project below is set).
 #
 # Secrets (Settings > Secrets and variables > Actions), all four or none:
 #   ANDROID_RELEASE_KEYSTORE_B64    the release keystore (.jks / .p12), base64-encoded
@@ -23,6 +25,8 @@ name: Build apps
 #   ANDROID_RELEASE_CERT_SHA256     SHA-256 fingerprint of the release certificate (public). When set, the
 #                                   publish job refuses any APK signed by another certificate.
 #   TOMI_RELAY_URL                  default relay compiled into the apps (public, not a secret)
+#   TOMI_FCM_PROJECT_ID, TOMI_FCM_APP_ID, TOMI_FCM_SENDER_ID   Firebase project of the `play` build (with the secret TOMI_FCM_API_KEY);
+#                                   all four or none, none = the play build has FCM switched off. Never read by the foss build.
 #
 # Windows code signing with the SignPath Foundation (docs/RELEASES.md, "Windows code signing"; docs/CODE_SIGNING_POLICY.md).
 # Off until the project is accepted and these are set; then the Windows installer is signed through SignPath before it is
@@ -196,11 +200,23 @@ jobs:
           TOMI_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
           TOMI_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
           TOMI_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+          # Firebase project of the `play` flavor (optional, all four or none; docs/push-android.md). The foss flavor never reads them.
+          # The four values go with the application id: a fork that sets its own application id uses its own project.
+          TOMI_FCM_PROJECT_ID: ${{ vars.TOMI_FCM_PROJECT_ID }}
+          TOMI_FCM_APP_ID: ${{ vars.TOMI_FCM_APP_ID }}
+          TOMI_FCM_SENDER_ID: ${{ vars.TOMI_FCM_SENDER_ID }}
+          TOMI_FCM_API_KEY: ${{ secrets.TOMI_FCM_API_KEY }}
         run: |
           set -euo pipefail
           export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${NDK_VERSION}"
-          # The published app is the open `foss` flavor (UnifiedPush, no Google services): docs/push-android.md.
-          task="assembleFoss$(echo "${VARIANT:0:1}" | tr '[:lower:]' '[:upper:]')${VARIANT:1}"
+          # Two builds, one Gradle run (the Rust core is built once): the open `foss` flavor (UnifiedPush, no Google services), which is the
+          # only one that is ever published, and the `play` flavor (adds Firebase Cloud Messaging), kept as a workflow artifact so that it
+          # is always known to build and can be tried. docs/push-android.md.
+          suffix="$(echo "${VARIANT:0:1}" | tr '[:lower:]' '[:upper:]')${VARIANT:1}"
+          tasks=("assembleFoss${suffix}" "assemblePlay${suffix}")
+          if [ -z "${TOMI_FCM_PROJECT_ID:-}" ]; then
+            echo "::notice title=Android::No Firebase project configured (TOMI_FCM_* variables): the play build is made with FCM switched off."
+          fi
           # Without a compiled-in relay (variable absent or empty), the app waits for the one from the link, the QR code or the "Relay" field.
           relay_args=()
           if [ -n "${TOMI_RELAY_URL:-}" ]; then
@@ -208,8 +224,10 @@ jobs:
           else
             echo "::notice title=Android::No default relay compiled in (optional TOMI_RELAY_URL repository variable not set)."
           fi
-          bash gradlew --no-daemon --stacktrace "${relay_args[@]}" "$task"
-      # The file name tells what the artifact is. Only a signed `release` build is publishable.
+          bash gradlew --no-daemon --stacktrace "${relay_args[@]}" "${tasks[@]}"
+      # The file name tells what the artifact is. Only a signed `release` build of the `foss` flavor is publishable; the `play` APK is
+      # named `tomi-android-play-...` and is never published, whatever its signature.
+      # (`tomi-android-release.apk` stays the name of the published file: the publish and release jobs look for exactly that.)
       - name: Name the APK
         id: apk
         env:
@@ -235,6 +253,22 @@ jobs:
           cp "$apks" "out/${name}"
           echo "publishable=${publishable}" >> "$GITHUB_OUTPUT"
           echo "name=${name}" >> "$GITHUB_OUTPUT"
+
+          # The `play` flavor: the same signature rules, named apart, never publishable.
+          play_apks="$(find "apps/android/app/build/outputs/apk/play/${VARIANT}" -name '*.apk')"
+          if [ "$(printf '%s\n' "$play_apks" | grep -c .)" -ne 1 ]; then
+            echo "::error title=Android::Expected exactly one play APK for the ${VARIANT} variant, found:"; printf '%s\n' "$play_apks"
+            exit 1
+          fi
+          if [ "$VARIANT" = release ] && [ "$SIGNED" = true ]; then
+            play_name=tomi-android-play-release.apk
+          elif [ "$VARIANT" = release ]; then
+            play_name=tomi-android-play-release-UNSIGNED.apk
+          else
+            play_name=tomi-android-play-debug-DEBUG-ONLY.apk
+          fi
+          cp "$play_apks" "out/${play_name}"
+          echo "play_name=${play_name}" >> "$GITHUB_OUTPUT"
           ls -l out
       # Fails the job if the APK that would be published is debuggable, unsigned, or signed with a debug certificate, or with a
       # certificate other than the pinned one (variable ANDROID_RELEASE_CERT_SHA256 when set, else the one of the keystore).
@@ -244,13 +278,21 @@ jobs:
           APK: out/${{ steps.apk.outputs.name }}
           EXPECTED_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 || steps.key.outputs.cert_sha256 }}
         run: bash .github/scripts/verify-android-apk.sh "$APK" "$EXPECTED_CERT"
+      # The play APK is not published, but a signed one is held to the same rule: not debuggable, not debug-signed, the release certificate.
+      - name: Verify the play APK
+        if: inputs.android_variant == 'release' && steps.key.outputs.signed == 'true'
+        env:
+          APK: out/${{ steps.apk.outputs.play_name }}
+          EXPECTED_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 || steps.key.outputs.cert_sha256 }}
+        run: bash .github/scripts/verify-android-apk.sh "$APK" "$EXPECTED_CERT"
       # SHA-256 in `sha256sum` format (lowercase hash, two spaces, file name) so that `sha256sum --check` works.
       - name: Checksum
         env:
           NAME: ${{ steps.apk.outputs.name }}
+          PLAY_NAME: ${{ steps.apk.outputs.play_name }}
         run: |
           set -euo pipefail
-          (cd out && sha256sum "$NAME" > "$NAME.sha256" && cat "$NAME.sha256")
+          (cd out && for f in "$NAME" "$PLAY_NAME"; do sha256sum "$f" > "$f.sha256" && cat "$f.sha256"; done)
       # Build provenance (Sigstore, signed by GitHub): `gh attestation verify` proves which workflow, repository and commit
       # produced the file. Public repositories only: attestations of private repositories need a paid plan.
       - name: Attest build provenance

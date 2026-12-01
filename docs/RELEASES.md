@@ -220,10 +220,16 @@ through `run-as` or JDWP), and a build signed with a debug key has no safe updat
 
 **Two flavors, one published.** The Android app has two product flavors ([push-android.md](push-android.md)): `foss` (push
 through UnifiedPush only, no Firebase and no Google Play services library anywhere in it) and `play` (the same app plus Firebase
-Cloud Messaging). CI builds and publishes **`foss` only** (`assembleFossRelease`, `app/build/outputs/apk/foss/release`), under
-the same file name as before (`tomi-android-release.apk`, then `tomi-android-X.Y.Z.apk`): what is published did not change, and
-it keeps the application id and the signing key. A `play` build is made by hand (`./gradlew assemblePlayRelease`), never by CI,
-and publishing one (a second APK, the Play Store) is a decision that has not been taken.
+Cloud Messaging). **CI builds both in the same run and publishes `foss` only.** The `foss` APK
+(`app/build/outputs/apk/foss/release`) keeps the file name it always had (`tomi-android-release.apk`, then
+`tomi-android-X.Y.Z.apk`), the application id and the signing key: what is published did not change. The `play` APK
+(`app/build/outputs/apk/play/release`) is a **workflow artifact** named `tomi-android-play-release.apk` (or `...-UNSIGNED`,
+`...-DEBUG-ONLY`, by the same rules as the other), with its `.sha256`; it is signed with the same key and held to the same
+check when the key is there, never attested and never uploaded to a release. The jobs that publish look for the exact name
+`tomi-android-release.apk`, so the second file cannot be picked up by mistake. Publishing a `play` APK (a second file, the
+Play Store) is a decision that has not been taken. Optional repository values for the Firebase project of the `play` build
+(variables `TOMI_FCM_PROJECT_ID`, `TOMI_FCM_APP_ID`, `TOMI_FCM_SENDER_ID`, secret `TOMI_FCM_API_KEY`; all four or none): without
+them the `play` build is the same app with FCM switched off.
 
 ### What the workflow does
 
