@@ -39,8 +39,9 @@ pub use ledger::{Ledger, LedgerEntry, LEDGER_RETENTION_MS};
 pub use manifest::{read_manifest, Manifest, ManifestFile, KEEP_SECS_MAX, MANIFEST_NAME_MAX_BYTES};
 pub use names::{mime_for, sanitize_name, FALLBACK_FILE_NAME, FILE_NAME_MAX_BYTES};
 pub use offer::{
-    build_offer, match_blobs, offer_chunk_aad, offer_chunk_encryptor, open_offer, recipients_of,
-    BuiltOffer, LinkSender, OfferInput, OfferLink, OfferPreview, OfferRecipient, OpenedOffer,
+    build_offer, match_blobs, offer_chunk_aad, offer_chunk_encryptor, open_offer,
+    open_offer_listed, recipients_of, BuiltOffer, LinkSender, OfferInput, OfferLink, OfferPreview,
+    OfferRecipient, OpenedOffer,
 };
 pub use projection::{project, ImportedFile, LocalImport};
 pub use safety::{pin, safety_code, PIN_LEN, SAFETY_CODE_DIGITS};

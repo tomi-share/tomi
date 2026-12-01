@@ -615,6 +615,52 @@ fn stored_device_sets(v: &Value) -> TResult<StoredDeviceSets> {
     })
 }
 
+/// Longest base64 text an envelope may have: 16 384 bytes of envelope (`OFFER_ENVELOPE_MAX`), four
+/// characters for every three bytes, rounded up. Anything longer is not decoded.
+const ENVELOPE_B64_MAX: usize = 4 * 16_384_usize.div_ceil(3);
+
+/// One offer of `GET /v1/contacts/inbox`: `None` for a state this build does not know. A row that
+/// cannot be read is an `Err` the caller drops **on its own**: one bad row of a relay does not hide
+/// the others.
+fn contact_inbox_offer(o: &Value) -> TResult<Option<InboxOffer>> {
+    let state = match o.get("state").and_then(Value::as_str) {
+        Some("pending") => InboxOfferState::Pending,
+        Some("claimed") => InboxOfferState::Claimed,
+        // A state of a newer relay: not an offer for this build.
+        _ => return Ok(None),
+    };
+    let text = get_str(o, "envelope")?;
+    let declared = o.get("envelope_size").and_then(Value::as_u64);
+    // Too long to be an envelope: it is not decoded (nor kept). The offer is still listed, with no
+    // envelope and the size the relay declared, so that the engine refuses it by its size.
+    let (envelope, size) = if text.len() > ENVELOPE_B64_MAX {
+        (
+            Vec::new(),
+            declared
+                .unwrap_or(0)
+                .max(crate::contacts::OFFER_ENVELOPE_MAX as u64 + 1),
+        )
+    } else {
+        let envelope = get_b64(o, "envelope")?;
+        let size = declared.unwrap_or(envelope.len() as u64);
+        (envelope, size)
+    };
+    Ok(Some(InboxOffer {
+        offer_id: uuid_segment(get_str(o, "offer_id")?)?.to_owned(),
+        sender_space_id: uuid_segment(get_str(o, "sender_space_id")?)?.to_owned(),
+        envelope_size: size,
+        envelope,
+        blobs: blob_refs(o.get("blobs").unwrap_or(&Value::Null)),
+        state,
+        claimed_by_me: o
+            .get("claimed_by_me")
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        created_at_ms: get_ts(o, "created_at")?,
+        expires_at_ms: get_ts(o, "expires_at")?,
+    }))
+}
+
 fn contact_inbox_from(v: &Value) -> TResult<ContactInbox> {
     let mut offers = Vec::new();
     for o in v
@@ -623,30 +669,9 @@ fn contact_inbox_from(v: &Value) -> TResult<ContactInbox> {
         .into_iter()
         .flatten()
     {
-        let state = match o.get("state").and_then(Value::as_str) {
-            Some("pending") => InboxOfferState::Pending,
-            Some("claimed") => InboxOfferState::Claimed,
-            // A state of a newer relay: not an offer for this build.
-            _ => continue,
-        };
-        let envelope = get_b64(o, "envelope")?;
-        offers.push(InboxOffer {
-            offer_id: uuid_segment(get_str(o, "offer_id")?)?.to_owned(),
-            sender_space_id: uuid_segment(get_str(o, "sender_space_id")?)?.to_owned(),
-            envelope_size: o
-                .get("envelope_size")
-                .and_then(Value::as_u64)
-                .unwrap_or(envelope.len() as u64),
-            envelope,
-            blobs: blob_refs(o.get("blobs").unwrap_or(&Value::Null)),
-            state,
-            claimed_by_me: o
-                .get("claimed_by_me")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
-            created_at_ms: get_ts(o, "created_at")?,
-            expires_at_ms: get_ts(o, "expires_at")?,
-        });
+        if let Ok(Some(offer)) = contact_inbox_offer(o) {
+            offers.push(offer);
+        }
     }
     let mut closed = Vec::new();
     for c in v
@@ -662,8 +687,12 @@ fn contact_inbox_from(v: &Value) -> TResult<ContactInbox> {
         else {
             continue;
         };
+        // A row that cannot be read is dropped on its own.
+        let Ok(id) = get_str(c, "offer_id").and_then(uuid_segment) else {
+            continue;
+        };
         closed.push(ClosedOffer {
-            offer_id: uuid_segment(get_str(c, "offer_id")?)?.to_owned(),
+            offer_id: id.to_owned(),
             outcome,
         });
     }

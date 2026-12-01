@@ -1423,7 +1423,7 @@ impl Engine {
 
 /// The limits of an offer (`contacts-v1.md` §6.1) and of the relay, on the sizes known before the
 /// files are read. Everything above them is `offer_too_large`; no file is `invalid_input`.
-fn check_limits(
+pub(super) fn check_limits(
     sizes: &[u64],
     max_blob_bytes: u64,
     max_item_blob_bytes: u64,
