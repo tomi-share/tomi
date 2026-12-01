@@ -8,15 +8,24 @@
 //! * [`statements`]: the three records a person's own devices synchronise (§5): [`LinkStatement`],
 //!   [`OutgoingOffer`], [`OfferOutcome`], and the order in which link records converge;
 //! * [`safety`]: the pin of a link and the safety code compared by the two people (§4.5);
-//! * [`names`]: the sanitisation of file names and the fixed extension to MIME table (§7.1, §7.4).
+//! * [`names`]: the sanitisation of file names and the fixed extension to MIME table (§7.1, §7.4);
+//! * [`manifest`]: the allowlist reader of an offer's manifest (§6.6);
+//! * [`offer`]: building and opening the sealed, signed offer envelope, in the order of §6.7
+//!   ([`build_offer`], [`open_offer`]);
+//! * [`ledger`]: the offers a device has answered, kept 30 days to refuse a replay (§7.3);
+//! * [`projection`]: the recipient's new item built through the allowlist (§7.4).
 //!
-//! The core is checked against `spec/vectors/contacts-v1/` by `tests/contacts_core.rs`
-//! (`tests/contacts_vectors.rs` checks the independent reference against the same files).
-//! The exchange, the offer envelope and the runtime that persists links come with the next steps of
+//! The core is checked against `spec/vectors/contacts-v1/` by `tests/contacts_core.rs` and
+//! `tests/contacts_offer.rs` (`tests/contacts_vectors.rs` checks the independent reference against
+//! the same files). The exchange and the runtime that persists links come with the next steps of
 //! milestone 3.
 
 pub mod device_set;
+pub mod ledger;
+pub mod manifest;
 pub mod names;
+pub mod offer;
+pub mod projection;
 pub mod safety;
 pub mod statements;
 
@@ -25,7 +34,14 @@ pub use device_set::{
     IgnoredReason, LinkTrust, SetOutcome, SuspendedReason, DEVICE_SET_MAX_ENTRIES,
     FLAG_CONTACT_CAPABLE,
 };
+pub use ledger::{Ledger, LedgerEntry, LEDGER_RETENTION_MS};
+pub use manifest::{read_manifest, Manifest, ManifestFile, KEEP_SECS_MAX, MANIFEST_NAME_MAX_BYTES};
 pub use names::{mime_for, sanitize_name, FALLBACK_FILE_NAME, FILE_NAME_MAX_BYTES};
+pub use offer::{
+    build_offer, offer_chunk_aad, offer_chunk_encryptor, open_offer, recipients_of, BuiltOffer,
+    LinkSender, OfferInput, OfferLink, OfferPreview, OfferRecipient, OpenedOffer,
+};
+pub use projection::{project, ImportedFile, LocalImport};
 pub use safety::{pin, safety_code, PIN_LEN, SAFETY_CODE_DIGITS};
 pub use statements::{
     link_winner, lww_cmp, LinkDevice, LinkRecord, LinkState, LinkStatement, OfferOutcome,

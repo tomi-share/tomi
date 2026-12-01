@@ -238,15 +238,27 @@ impl ChunkDecryptor {
         let id = parse_uuid(item_id, "item id")?;
         let key = Zeroizing::new(to_array::<KEY_LEN>(&attachment.file_key, "file key")?);
         let prefix = to_array::<NONCE_PREFIX_LEN>(&attachment.nonce_prefix, "nonce prefix")?;
+        Self::with_aad(
+            aad_chunk(FORMAT_MAX, &id, attachment_index),
+            key,
+            prefix,
+            attachment.size,
+        )
+    }
+
+    /// Same STREAM construction under another AAD, for a plaintext of `size` bytes (the files of
+    /// an offer, `contacts-v1.md` §6.6). Mirror of `ChunkEncryptor::with_aad`.
+    pub(crate) fn with_aad(
+        aad: Vec<u8>,
+        key: Zeroizing<[u8; KEY_LEN]>,
+        prefix: [u8; NONCE_PREFIX_LEN],
+        size: u64,
+    ) -> Result<Self> {
         let chunk = CHUNK_SIZE as u64;
-        let total = if attachment.size == 0 {
-            1
-        } else {
-            attachment.size.div_ceil(chunk)
-        };
+        let total = if size == 0 { 1 } else { size.div_ceil(chunk) };
         let total_chunks =
             u32::try_from(total).map_err(|_| CoreError::input("attachment too large"))?;
-        let last_plain = attachment.size - (total - 1) * chunk;
+        let last_plain = size - (total - 1) * chunk;
         let last_ct_len = usize::try_from(last_plain)
             .map_err(|_| CoreError::input("attachment too large"))?
             + TAG_LEN;
@@ -254,7 +266,7 @@ impl ChunkDecryptor {
             state: Mutex::new(DecState {
                 key,
                 prefix,
-                aad: aad_chunk(FORMAT_MAX, &id, attachment_index),
+                aad,
                 pending: Vec::new(),
                 counter: 0,
                 total_chunks,
