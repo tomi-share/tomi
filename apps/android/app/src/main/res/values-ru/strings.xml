@@ -636,4 +636,8 @@
     <string name="push_battery_title">Оптимизация батареи</string>
     <string name="push_battery_desc">Экономия заряда может задерживать эти сигналы. Если элементы приходят с опозданием, исключите Tomi из оптимизации батареи.</string>
     <string name="push_battery_action">Настройки батареи</string>
+    <string name="push_hint_title">Получайте элементы, когда Tomi закрыт</string>
+    <string name="push_hint_text">Установите приложение UnifiedPush, например ntfy, и выберите его в разделе «Уведомления». До тех пор новые элементы появляются при открытии Tomi.</string>
+    <string name="push_hint_action">Настроить</string>
+    <string name="push_distributors_link">Посмотреть дистрибьюторов</string>
 </resources>

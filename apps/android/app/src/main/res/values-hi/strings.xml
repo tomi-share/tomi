@@ -604,4 +604,8 @@
     <string name="push_battery_title">बैटरी ऑप्टिमाइज़ेशन</string>
     <string name="push_battery_desc">बैटरी बचत इन संकेतों में देरी कर सकती है। अगर आइटम देर से आएँ, तो Tomi को बैटरी ऑप्टिमाइज़ेशन से बाहर रखें।</string>
     <string name="push_battery_action">बैटरी सेटिंग</string>
+    <string name="push_hint_title">Tomi बंद होने पर भी आइटम पाएँ</string>
+    <string name="push_hint_text">ntfy जैसा कोई UnifiedPush ऐप इंस्टॉल करें, फिर सूचनाएँ में उसे चुनें। तब तक नए आइटम Tomi खोलने पर दिखते हैं।</string>
+    <string name="push_hint_action">सेट अप करें</string>
+    <string name="push_distributors_link">वितरक देखें</string>
 </resources>

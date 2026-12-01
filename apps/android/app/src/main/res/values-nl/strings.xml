@@ -604,4 +604,8 @@
     <string name="push_battery_title">Batterijoptimalisatie</string>
     <string name="push_battery_desc">Batterijbesparing kan deze signalen vertragen. Komen items te laat binnen, sluit Tomi dan uit van batterijoptimalisatie.</string>
     <string name="push_battery_action">Batterij-instellingen</string>
+    <string name="push_hint_title">Ontvang items ook als Tomi gesloten is</string>
+    <string name="push_hint_text">Installeer een UnifiedPush-app zoals ntfy en kies die onder Meldingen. Tot dan verschijnen nieuwe items wanneer je Tomi opent.</string>
+    <string name="push_hint_action">Instellen</string>
+    <string name="push_distributors_link">Bekijk de distributeurs</string>
 </resources>

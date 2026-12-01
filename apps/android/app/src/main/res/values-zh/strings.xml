@@ -588,4 +588,8 @@
     <string name="push_battery_title">电池优化</string>
     <string name="push_battery_desc">省电模式可能会延迟这些信号。如果条目到达得晚，请将 Tomi 从电池优化中排除。</string>
     <string name="push_battery_action">电池设置</string>
+    <string name="push_hint_title">Tomi 关闭时也能收到项目</string>
+    <string name="push_hint_text">请安装 ntfy 之类的 UnifiedPush 应用，然后在“通知”中选择它。在此之前，新项目会在你打开 Tomi 时出现。</string>
+    <string name="push_hint_action">设置</string>
+    <string name="push_distributors_link">查看分发器</string>
 </resources>

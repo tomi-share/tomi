@@ -589,4 +589,8 @@
     <string name="push_battery_title">Optimisasi baterai</string>
     <string name="push_battery_desc">Penghemat baterai dapat menunda sinyal ini. Jika item datang terlambat, kecualikan Tomi dari optimisasi baterai.</string>
     <string name="push_battery_action">Pengaturan baterai</string>
+    <string name="push_hint_title">Terima item saat Tomi tertutup</string>
+    <string name="push_hint_text">Pasang aplikasi UnifiedPush seperti ntfy, lalu pilih di Notifikasi. Sebelum itu, item baru muncul saat Anda membuka Tomi.</string>
+    <string name="push_hint_action">Siapkan</string>
+    <string name="push_distributors_link">Lihat distributor</string>
 </resources>

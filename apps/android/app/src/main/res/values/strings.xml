@@ -606,4 +606,8 @@
     <string name="push_battery_title">Battery optimization</string>
     <string name="push_battery_desc">Battery saving can delay these signals. If items arrive late, exclude Tomi from battery optimization.</string>
     <string name="push_battery_action">Battery settings</string>
+    <string name="push_hint_title">Get items while Tomi is closed</string>
+    <string name="push_hint_text">Install a UnifiedPush app such as ntfy, then pick it in Notifications. Until then, new items appear when you open Tomi.</string>
+    <string name="push_hint_action">Set up</string>
+    <string name="push_distributors_link">See the distributors</string>
 </resources>

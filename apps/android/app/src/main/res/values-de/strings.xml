@@ -604,4 +604,8 @@
     <string name="push_battery_title">Akku-Optimierung</string>
     <string name="push_battery_desc">Akkusparen kann diese Signale verzögern. Kommen Einträge zu spät an, nimm Tomi von der Akku-Optimierung aus.</string>
     <string name="push_battery_action">Akku-Einstellungen</string>
+    <string name="push_hint_title">Elemente erhalten, auch wenn Tomi geschlossen ist</string>
+    <string name="push_hint_text">Installiere eine UnifiedPush-App wie ntfy und wähle sie dann unter Benachrichtigungen aus. Bis dahin erscheinen neue Elemente, wenn du Tomi öffnest.</string>
+    <string name="push_hint_action">Einrichten</string>
+    <string name="push_distributors_link">Distributoren ansehen</string>
 </resources>

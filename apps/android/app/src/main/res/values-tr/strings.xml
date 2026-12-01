@@ -604,4 +604,8 @@
     <string name="push_battery_title">Pil optimizasyonu</string>
     <string name="push_battery_desc">Pil tasarrufu bu sinyalleri geciktirebilir. Öğeler geç geliyorsa Tomi’yi pil optimizasyonundan çıkarın.</string>
     <string name="push_battery_action">Pil ayarları</string>
+    <string name="push_hint_title">Tomi kapalıyken de öğeleri alın</string>
+    <string name="push_hint_text">ntfy gibi bir UnifiedPush uygulaması yükleyin, sonra Bildirimler bölümünden seçin. O zamana kadar yeni öğeler Tomi’yi açtığınızda görünür.</string>
+    <string name="push_hint_action">Kur</string>
+    <string name="push_distributors_link">Dağıtıcılara göz at</string>
 </resources>

@@ -163,6 +163,8 @@ fun FeedScreen(
     val canOfferLeave by leaveViewModel.canOfferLeave.collectAsStateWithLifecycle()
     val inDemo by viewModel.isDemo.collectAsStateWithLifecycle()
     val rotationStalled by viewModel.rotationStalled.collectAsStateWithLifecycle()
+    val pushHintViewModel = containerViewModel { PushHintViewModel(it.push.state, it.prefs) }
+    val pushHint by pushHintViewModel.visible.collectAsStateWithLifecycle()
     DepartureEventsEffect(leaveViewModel, snackbar)
     val onRetryDeparture = rememberDepartureRetry(leaveViewModel)
 
@@ -234,6 +236,7 @@ fun FeedScreen(
                 val banner: @Composable () -> Unit = {
                     if (inDemo) DemoBanner(onLeave = viewModel::leaveDemo)
                     if (rotationStalled) RotationStalledBanner()
+                    if (pushHint && !inDemo) PushHintBanner(onSetUp = onPushSettings, onDismiss = pushHintViewModel::dismiss)
                     DepartureBanner(
                         state = departureBanner,
                         onRetry = onRetryDeparture,

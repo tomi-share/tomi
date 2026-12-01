@@ -43,7 +43,8 @@ id and signing key. The `play` APK is `tomi-android-play-release.apk` (`docs/REL
 | `main/.../push/UnifiedPush.kt` | `UnifiedPushProvider` (the connector library), `TomiPushService` (receives endpoint, messages, unregistration) |
 | `play/.../push/Fcm.kt`, `FlavorPush.kt` | `FcmProvider` (manual `FirebaseOptions`, Play services check), `TomiFirebaseService`; `FlavorPush.onApplicationCreate` starts the Firebase app when the process starts, so a wake-up that starts it finds Firebase there |
 | `play/AndroidManifest.xml` | The FCM service, and automatic initialisation and analytics switched off |
-| `main/.../ui/push/PushSettingsScreen.kt` | The Notifications screen (menu "..." of the feed): switch, service in use and what it learns, distributor chooser, battery note |
+| `main/.../ui/push/PushSettingsScreen.kt` | The Notifications screen (menu "..." of the feed): switch, service in use and what it learns, distributor chooser, link to the list of distributors, battery note |
+| `main/.../push/PushHint.kt`, `ui/feed/PushHintBanner.kt` | When the feed's banner "install a UnifiedPush app" shows (`PushHint.shouldShow`), and the banner itself with its view model |
 | `main/.../notify/IncomingNotifier.kt` | Unchanged rules; gained `awaitPrimed()` (see "Wake-up") |
 | `main/.../core/TomiCore.kt`, `RealTomiCore.kt` | `registerPush(provider, token)` / `unregisterPush()`; nothing in the demo or outside a space |
 | `main/.../UserPrefs.kt` | The person's switch, and "the relay may hold an address" |
@@ -86,13 +87,21 @@ unreadable one and an "after first read" one show nothing of themselves (`Notifi
 shown while the app is on screen. A wake-up that arrives while a sync runs is queued behind it. A failed sync (offline) is not
 retried by the job: the next wake-up, the doorbell or the cursor catch-up covers it.
 
-## 6. Settings
+## 6. Settings, and the hint in the feed
 
 Notifications (menu "..." of the feed, hidden in the demo): the switch (on by default), a line naming the service in use
 ("On, through ntfy (UnifiedPush)"), what that service learns (its address and the time of each signal, never content), what to
-do when none is available (install a UnifiedPush distributor such as ntfy: said **only here**, nothing is asked anywhere else),
-the distributor chooser when there are several, and the note that **battery optimization can delay wake-ups** with a button to
-the system screen.
+do when none is available (install a UnifiedPush distributor such as ntfy, with a button that opens the project's list of
+distributors, `unifiedpush.org/users/distributors`, in the browser), the distributor chooser when there are several, and the note
+that **battery optimization can delay wake-ups** with a button to the system screen.
+
+**The hint.** In the `foss` build there is no fallback: with no distributor, nothing arrives while Tomi is closed, and that used
+to be said only in the menu. A phone where no service can be used (no distributor and no Google service: `PushState.usable` is
+empty), in a real space and with the switch on, now gets a banner at the top of the feed (`PushHintBanner`, the same card as the
+other banners): "Set up" opens the Notifications screen, "Later" dismisses it for good (`UserPrefs.pushHintDismissed`). It goes
+away by itself once a distributor is installed, and is never shown in the demo or in a build where Firebase can take over.
+The rule is `PushHint.shouldShow` (tested in `PushHintTest`). It follows the UnifiedPush guidance (`unifiedpush.org/developers/ux`):
+fall back when no distributor is available, and inform the person before asking them to choose.
 
 ## 7. Putting it into service
 

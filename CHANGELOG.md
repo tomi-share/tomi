@@ -35,6 +35,10 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   service is in use and what it learns. Two build flavors, `foss` (published, no Google services library) and `play`
   ([`docs/push-android.md`](docs/push-android.md)).
 
+- Android: a phone with nothing to wake it through (no UnifiedPush distributor, and no Google service) gets, once, a dismissible
+  banner at the top of the feed that says what to install and opens the Notifications screen, which now also links to the list of
+  distributors. Shown only in a real space with the switch on; "Later" is remembered.
+
 ### Changed
 - CI: each Android run builds two APKs, `foss` (published, as before) and `play` (workflow artifact `tomi-android-play-release.apk`, never
   published).

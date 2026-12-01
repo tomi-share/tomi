@@ -636,4 +636,8 @@
     <string name="push_battery_title">Optymalizacja baterii</string>
     <string name="push_battery_desc">Oszczędzanie baterii może opóźniać te sygnały. Jeśli elementy docierają późno, wyłącz dla Tomi optymalizację baterii.</string>
     <string name="push_battery_action">Ustawienia baterii</string>
+    <string name="push_hint_title">Odbieraj elementy, gdy Tomi jest zamknięte</string>
+    <string name="push_hint_text">Zainstaluj aplikację UnifiedPush, na przykład ntfy, i wybierz ją w Powiadomieniach. Do tego czasu nowe elementy pojawiają się po otwarciu Tomi.</string>
+    <string name="push_hint_action">Skonfiguruj</string>
+    <string name="push_distributors_link">Zobacz dystrybutorów</string>
 </resources>

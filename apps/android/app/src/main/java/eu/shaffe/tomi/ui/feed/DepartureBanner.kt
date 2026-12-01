@@ -131,7 +131,7 @@ internal fun BannerCard(
 }
 
 @Composable
-private fun BannerButton(text: String, enabled: Boolean, onClick: () -> Unit, danger: Boolean = false) {
+internal fun BannerButton(text: String, enabled: Boolean, onClick: () -> Unit, danger: Boolean = false) {
     TextButton(
         onClick = onClick,
         enabled = enabled,

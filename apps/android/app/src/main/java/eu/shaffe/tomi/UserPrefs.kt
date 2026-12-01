@@ -47,8 +47,14 @@ class UserPrefs(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_PUSH_RELAY_HOLDS, false)
         set(value) = prefs.edit { putBoolean(KEY_PUSH_RELAY_HOLDS, value) }
 
+    /** The person dismissed the feed's hint that this phone cannot be woken while Tomi is closed ([eu.shaffe.tomi.push.PushHint]). Never reset. */
+    var pushHintDismissed: Boolean
+        get() = prefs.getBoolean(KEY_PUSH_HINT_DISMISSED, false)
+        set(value) = prefs.edit { putBoolean(KEY_PUSH_HINT_DISMISSED, value) }
+
     companion object {
         const val DEFAULT_CODE_WRAP = false
+        private const val KEY_PUSH_HINT_DISMISSED = "push_hint_dismissed"
         const val KEY_CODE_WRAP = "code_wrap"
         private const val KEY_PUSH_ENABLED = "push_enabled"
         private const val KEY_PUSH_RELAY_HOLDS = "push_relay_holds_address"

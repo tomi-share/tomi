@@ -621,4 +621,8 @@
     <string name="push_battery_title">Optimización de batería</string>
     <string name="push_battery_desc">El ahorro de batería puede retrasar estas señales. Si los elementos llegan tarde, excluye a Tomi de la optimización de batería.</string>
     <string name="push_battery_action">Ajustes de batería</string>
+    <string name="push_hint_title">Recibe los elementos con Tomi cerrado</string>
+    <string name="push_hint_text">Instala una app UnifiedPush como ntfy y elígela en Notificaciones. Hasta entonces, los elementos nuevos aparecen cuando abres Tomi.</string>
+    <string name="push_hint_action">Configurar</string>
+    <string name="push_distributors_link">Ver los distribuidores</string>
 </resources>

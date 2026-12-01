@@ -1,6 +1,7 @@
 package eu.shaffe.tomi.ui.push
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +42,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.shaffe.tomi.R
+import eu.shaffe.tomi.push.PushHint
 import eu.shaffe.tomi.push.PushManager
 import eu.shaffe.tomi.push.PushService
 import eu.shaffe.tomi.push.PushState
@@ -108,6 +110,7 @@ fun PushSettingsScreen(manager: PushManager, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+                DistributorsLink()
             }
             if (state.canChoose || state.needsChoice) {
                 OutlinedButton(
@@ -146,6 +149,25 @@ private fun learnsText(service: PushService?): String? = when (service) {
     PushService.UnifiedPush -> stringResource(R.string.push_learns_unifiedpush)
     PushService.Fcm -> stringResource(R.string.push_learns_fcm)
     null -> null
+}
+
+/** Opens the project's list of UnifiedPush distributors in the browser (the only network address this screen knows, and it is not Tomi's). */
+@Composable
+private fun DistributorsLink() {
+    val context = LocalContext.current
+    OutlinedButton(
+        onClick = {
+            try {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(PushHint.DISTRIBUTORS_URL)).addCategory(Intent.CATEGORY_BROWSABLE)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            } catch (_: Exception) {
+                // A phone without a browser: the sentence above still names what to install.
+            }
+        },
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    ) { Text(stringResource(R.string.push_distributors_link)) }
 }
 
 /** Battery saving can delay (or hold back) the wake-ups: the system list of optimized apps is one tap away. */

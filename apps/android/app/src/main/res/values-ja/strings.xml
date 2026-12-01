@@ -588,4 +588,8 @@
     <string name="push_battery_title">バッテリーの最適化</string>
     <string name="push_battery_desc">バッテリーセーバーによってこれらの信号が遅れることがあります。アイテムの到着が遅いときは、Tomiをバッテリーの最適化から除外してください。</string>
     <string name="push_battery_action">バッテリー設定</string>
+    <string name="push_hint_title">Tomiが閉じていても項目を受け取る</string>
+    <string name="push_hint_text">ntfyなどのUnifiedPushアプリをインストールし、「通知」で選んでください。それまでは、新しい項目はTomiを開いたときに表示されます。</string>
+    <string name="push_hint_action">設定する</string>
+    <string name="push_distributors_link">ディストリビューターを見る</string>
 </resources>
