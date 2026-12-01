@@ -12,6 +12,7 @@
 //! | send files to a contact, follow and withdraw the offers | [`Engine::send_offer`], [`Engine::send_item_to_contact`], [`Engine::withdraw_offer`]... | `offers` |
 //! | receive the offers of the contacts: read the inbox, list the requests | [`Engine::sync_inbox`], [`Engine::list_requests`], [`Engine::request`] | `inbox` |
 //! | accept or refuse a request (two-phase accept, recovery) | [`Engine::accept_offer`], [`Engine::refuse_offer`] | `accept` |
+//! | where an accepted item came from | [`Engine::item_provenance`] | `provenance` |
 //! | the records the person's devices share | applied by [`Engine::sync`] | `records` |
 //!
 //! ## The feature
@@ -45,6 +46,7 @@ mod exchange;
 mod inbox;
 mod links;
 mod offers;
+mod provenance;
 mod records;
 #[cfg(test)]
 mod tests;

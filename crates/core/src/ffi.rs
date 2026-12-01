@@ -220,6 +220,9 @@ impl From<CoreError> for TomiError {
 
 type FfiResult<T> = std::result::Result<T, TomiError>;
 
+// Contacts and direct offers (`spec/contacts-v1.md`): a module of its own, same object.
+pub(crate) mod contacts;
+
 // ---------------------------------------------------------------------------
 // Records and enums
 // ---------------------------------------------------------------------------

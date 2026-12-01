@@ -19,6 +19,8 @@ use crate::runtime::store::{OutgoingBlob, OutgoingOfferRow, Store};
 use crate::runtime::transport::*;
 use crate::{new_space_id, DeviceKeys, DevicePublic, SpaceKey, TrustStore};
 
+#[cfg(feature = "ffi")]
+mod ffi;
 mod inbox;
 mod offers;
 
