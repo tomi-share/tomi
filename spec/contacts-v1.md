@@ -64,6 +64,8 @@ They extend that registry and are listed there by reference.
 | `tomi/offer/v1/sig/offer` | signed prefix | §6.5 |
 | `tomi/offer/v1/hash` | hash prefix | §6.5 |
 | `tomi/offer/v1/aad/local-request` | AAD (local storage, never transmitted) | §7.2 |
+| `tomi/offer/v1/aad/local-outgoing` | AAD (local storage, never transmitted) | §7.1 |
+| `tomi/contact/v1/aad/local-link` | AAD (local storage, never transmitted) | §5.1 |
 
 `tomi/v1/sig/relay-auth` stays reserved for the relay challenge (`api-v1.md` §3.6). **Deposits have no signature of
 their own**: they are authenticated by a live session of the sender's space (§8.1); the sender's signature over the
@@ -478,6 +480,15 @@ Before the user accepts, the core extracts and stores **only** the sender (the l
 **sizes**, the **count**, the total, the suggested `keep_secs` and the warnings, from an envelope of at most 16 KiB.
 No file byte is downloaded, no thumbnail, no HTML and no declared MIME type exists in the format, so none can reach the
 UI. The names are stored **sealed under the local key** (`tomi/offer/v1/aad/local-request`), never in clear in SQLite.
+The sizes, the count and the total are sealed with them. A local record has the layout of `format-v1.md` §7.2:
+`u8(1) || nonce (24) || XC_Seal(LSK, nonce, AAD, plaintext)` with
+`AAD = label || 0x00 || u8(1) || uuid16(offer_id)`, so a record cannot be moved to another request. The file names, the size of
+each file and the total of an offer being sent (`…/local-outgoing`, keyed by the offer id) and the petname, the presented name and
+the own signed statement of a link (`…/local-link`, keyed by the peer space id) are sealed the same way. The sealed preview and the
+envelope are dropped when the request is answered. What stays in the clear in SQLite is metadata: the space and offer ids (so a
+request names its link), the state and the times, the blob ids and the Ed25519 keys of the recipient devices of an offer being sent,
+the anchors and device sets (public), and, for a request, the `item_id` chosen at the claim and the envelope (ciphertext sealed to this
+device). No name, size or count is in that list. Local only, not covered by the vectors.
 
 **Name sanitisation** (pure function, vectors `names.json`; no Unicode normalisation library is needed): drop control
 characters (`char::is_control` without the white space ones), the format characters U+00AD, U+061C, U+180E,
