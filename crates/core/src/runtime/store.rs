@@ -44,6 +44,12 @@ use crate::pin::{PinBook, PinState};
 use crate::runtime::transport::BlobRef;
 use crate::UnreadableReason;
 
+mod contacts;
+pub use contacts::{
+    ContactLinkRow, ContactRequestRow, NewContactRequest, OutgoingBlob, OutgoingOfferRow,
+    RequestAnswer, RequestState,
+};
+
 impl From<rusqlite::Error> for CoreError {
     fn from(e: rusqlite::Error) -> Self {
         CoreError::Storage {
@@ -61,7 +67,7 @@ impl From<std::io::Error> for CoreError {
 }
 
 /// Current schema version (`PRAGMA user_version`).
-pub const SCHEMA_VERSION: i64 = 4;
+pub const SCHEMA_VERSION: i64 = 5;
 
 /// v1 -> v2: count of `stale_key_epoch` answers per operation (bounded resync).
 const MIGRATE_V2: &str = "ALTER TABLE outbox ADD COLUMN stale_attempts INTEGER NOT NULL DEFAULT 0;";
@@ -122,6 +128,95 @@ DROP TABLE outbox;
 ALTER TABLE outbox_v4 RENAME TO outbox;
 CREATE INDEX outbox_due ON outbox (status, next_attempt_at_ms, op_id);
 CREATE INDEX outbox_item ON outbox (item_id);
+";
+
+/// v4 -> v5: contacts and direct offers (`spec/contacts-v1.md`, `docs/contacts-direct-sharing.md`
+/// §14). Purely additive: new tables, no existing table or column changes. Identifiers of the
+/// contacts module (space, offer) are 16 raw bytes; the id of an item stays a UUID string like
+/// everywhere else. Everything a person would call content (petnames, the names and sizes of the
+/// files of a request, the names and sizes of an offer being sent, the signed link record that carries a
+/// petname) is a `sealed` column, bound to its row by its AAD (`runtime/store/contacts.rs`).
+const MIGRATE_V5: &str = "
+-- One row per link, whatever its state: a removed link stays as the record that stops an older
+-- statement from reviving it, and as the home of the local 'blocked' flag.
+CREATE TABLE contact_links (
+  peer_space BLOB PRIMARY KEY CHECK (length(peer_space) = 16),
+  peer_anchor BLOB NOT NULL CHECK (length(peer_anchor) = 32),
+  own_anchor BLOB NOT NULL CHECK (length(own_anchor) = 32),
+  status TEXT NOT NULL CHECK (status IN ('active','suspended','removed')),
+  generation INTEGER NOT NULL,
+  at_ms INTEGER NOT NULL,
+  level INTEGER NOT NULL DEFAULT 0 CHECK (level IN (0,1,2)),  -- 0 none, 1 in person, 2 live call
+  favourite INTEGER NOT NULL DEFAULT 0,
+  last_used_ms INTEGER,                     -- local only: recents
+  blocked INTEGER NOT NULL DEFAULT 0,       -- local only: refuses a new exchange with peer_anchor
+  sealed BLOB NOT NULL                      -- petname, presented name, own signed link statement
+) WITHOUT ROWID;
+CREATE INDEX contact_links_anchor ON contact_links (peer_anchor);
+
+-- The device set a link trusts: branch 'a' alone while active, 'a' and 'b' while suspended on a
+-- fork. `confirmed` is the concatenation of the Ed25519 keys the user confirmed.
+CREATE TABLE contact_devices (
+  peer_space BLOB NOT NULL REFERENCES contact_links (peer_space) ON DELETE CASCADE,
+  branch TEXT NOT NULL CHECK (branch IN ('a','b')),
+  n INTEGER NOT NULL,
+  wire BLOB NOT NULL,
+  confirmed BLOB NOT NULL,
+  PRIMARY KEY (peer_space, branch)
+) WITHOUT ROWID;
+
+-- Offers this device (or another device of the person) answered: replay protection, 30 days.
+CREATE TABLE contact_ledger (
+  peer_space BLOB NOT NULL CHECK (length(peer_space) = 16),
+  offer_id BLOB NOT NULL CHECK (length(offer_id) = 16),
+  outcome INTEGER NOT NULL CHECK (outcome IN (1,2,3,4)),
+  at_ms INTEGER NOT NULL,
+  PRIMARY KEY (peer_space, offer_id)
+) WITHOUT ROWID;
+CREATE INDEX contact_ledger_at ON contact_ledger (at_ms);
+
+-- Offers received and opened (signature verified), waiting for or past the user's answer.
+-- `envelope` is the sealed envelope as the relay holds it; `preview_sealed` carries names, sizes,
+-- count, total and the suggested keep time. Both are dropped when the request is answered.
+CREATE TABLE contact_requests (
+  offer_id BLOB PRIMARY KEY CHECK (length(offer_id) = 16),
+  peer_space BLOB NOT NULL CHECK (length(peer_space) = 16),
+  sender_device BLOB NOT NULL CHECK (length(sender_device) = 32),
+  sender_confirmed INTEGER NOT NULL,
+  created_at_ms INTEGER NOT NULL,           -- the sender's signed clock
+  received_at_ms INTEGER NOT NULL,
+  expires_at_ms INTEGER NOT NULL,           -- when the relay drops the offer
+  state TEXT NOT NULL CHECK (state IN
+    ('pending','claimed','accepted','refused','rejected_local','expired')),
+  envelope BLOB,
+  preview_sealed BLOB,
+  lease_expires_at_ms INTEGER,
+  item_id TEXT,                             -- chosen by this device at the claim
+  answered_at_ms INTEGER
+) WITHOUT ROWID;
+CREATE INDEX contact_requests_state ON contact_requests (state, expires_at_ms);
+
+-- Offers this person sent. `names_sealed` carries the file names, their sizes and the total; the
+-- blob ids, the state, the times and the recipient keys stay in the clear.
+CREATE TABLE outgoing_offers (
+  offer_id BLOB PRIMARY KEY CHECK (length(offer_id) = 16),
+  peer_space BLOB NOT NULL CHECK (length(peer_space) = 16),
+  state TEXT NOT NULL CHECK (state IN
+    ('uploading','pending','accepted','not_accepted','withdrawn','failed')),
+  created_at_ms INTEGER NOT NULL,
+  at_ms INTEGER NOT NULL,
+  expires_at_ms INTEGER NOT NULL,
+  recipients BLOB NOT NULL,                 -- Ed25519 keys of the recipient devices, 32 bytes each
+  names_sealed BLOB NOT NULL                -- file names, sizes and total
+) WITHOUT ROWID;
+CREATE INDEX outgoing_offers_peer ON outgoing_offers (peer_space, created_at_ms);
+
+CREATE TABLE outgoing_offer_blobs (
+  offer_id BLOB NOT NULL REFERENCES outgoing_offers (offer_id) ON DELETE CASCADE,
+  idx INTEGER NOT NULL,
+  blob_id TEXT NOT NULL,
+  PRIMARY KEY (offer_id, idx)
+) WITHOUT ROWID;
 ";
 
 /// Name (relative to the files directory) of the encrypted copy of an attachment at rest.
@@ -774,22 +869,27 @@ impl Store {
         match version {
             0 => {
                 conn.execute_batch(&format!(
-                    "BEGIN;{SCHEMA_V1}{MIGRATE_V2}{MIGRATE_V3}{MIGRATE_V4}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
+                    "BEGIN;{SCHEMA_V1}{MIGRATE_V2}{MIGRATE_V3}{MIGRATE_V4}{MIGRATE_V5}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
                 ))?;
             }
             1 => {
                 conn.execute_batch(&format!(
-                    "BEGIN;{MIGRATE_V2}{MIGRATE_V3}{MIGRATE_V4}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
+                    "BEGIN;{MIGRATE_V2}{MIGRATE_V3}{MIGRATE_V4}{MIGRATE_V5}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
                 ))?;
             }
             2 => {
                 conn.execute_batch(&format!(
-                    "BEGIN;{MIGRATE_V3}{MIGRATE_V4}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
+                    "BEGIN;{MIGRATE_V3}{MIGRATE_V4}{MIGRATE_V5}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
                 ))?;
             }
             3 => {
                 conn.execute_batch(&format!(
-                    "BEGIN;{MIGRATE_V4}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
+                    "BEGIN;{MIGRATE_V4}{MIGRATE_V5}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
+                ))?;
+            }
+            4 => {
+                conn.execute_batch(&format!(
+                    "BEGIN;{MIGRATE_V5}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
                 ))?;
             }
             v if v == SCHEMA_VERSION => {}
@@ -2601,15 +2701,15 @@ mod tests {
                     .pragma_query_value(None, "user_version", |r| r.get(0))?)
             })
             .unwrap();
-        assert_eq!(v, 4);
-        // A database that is already v4 reopens as it is.
+        assert_eq!(v, SCHEMA_VERSION);
+        // A database that is already at the current version reopens as it is.
         drop(s);
         let s = Store::open(&db, &dir.path().join("f"), &[1u8; 32]).unwrap();
         assert_eq!(s.read(|d| d.pending_ops()).unwrap().len(), 4);
     }
 
     #[test]
-    fn a_version_1_and_a_version_2_database_reach_v4_too() {
+    fn a_version_1_and_a_version_2_database_reach_v5_too() {
         for (v, base) in [(1, ""), (2, MIGRATE_V2)] {
             let dir = tempfile::tempdir().unwrap();
             let db = dir.path().join("old.db");

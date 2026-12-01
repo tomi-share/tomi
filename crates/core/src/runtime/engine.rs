@@ -2337,6 +2337,17 @@ impl Engine {
             }
             db.prune_tombstones(now - crate::tombstone_retention_ms(max_ttl))?;
             db.prune_attachment_removals(now - ATTACHMENT_REMOVAL_RETENTION_MS)?;
+            // Contacts (`contacts-v1.md` §7.3, `api-v1.md` §4.15.4): a request nobody answered
+            // before the relay dropped the offer expires here, a lapsed claim goes back to
+            // pending, the ledger and the answered requests are forgotten after 30 days.
+            let now_u = u64::try_from(now).unwrap_or(0);
+            db.release_stale_contact_claims(now_u)?;
+            db.expire_contact_requests(now_u)?;
+            db.purge_contact_ledger(now_u)?;
+            let forget_before = now_u.saturating_sub(crate::contacts::LEDGER_RETENTION_MS);
+            db.prune_contact_requests(forget_before)?;
+            // The offers this person sent that ended long ago (still-pending ones stay).
+            db.prune_outgoing_offers(forget_before)?;
             let needed = db.raw_envelope_epochs()?;
             let dropped = c.ring.discard_expired(
                 u64::try_from(now).unwrap_or(0),

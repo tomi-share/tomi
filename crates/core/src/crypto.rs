@@ -136,6 +136,12 @@ pub mod labels {
     pub const OFFER_HASH: &[u8] = b"tomi/offer/v1/hash";
     /// AAD label of a received request sealed in the local database (never transmitted, §7.2).
     pub const OFFER_AAD_LOCAL_REQUEST: &[u8] = b"tomi/offer/v1/aad/local-request";
+    /// AAD label of the file names of an offer this person sends, sealed in the local database
+    /// (never transmitted): the sender's twin of [`OFFER_AAD_LOCAL_REQUEST`].
+    pub const OFFER_AAD_LOCAL_OUTGOING: &[u8] = b"tomi/offer/v1/aad/local-outgoing";
+    /// AAD label of a link's petname, presented name and own link statement, sealed in the local
+    /// database (never transmitted, §5.1).
+    pub const CONTACT_AAD_LOCAL_LINK: &[u8] = b"tomi/contact/v1/aad/local-link";
 }
 
 /// Fills an array from the OS CSPRNG.
