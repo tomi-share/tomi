@@ -82,7 +82,7 @@ pub use device::{
 pub use envelope::{
     open_item, read_envelope_header, seal_item, EnvelopeHeader, OpenedItem, ENVELOPE_HEADER_LEN,
 };
-pub use error::{CoreError, Result};
+pub use error::{ContactError, CoreError, Result};
 pub use format::{
     effective_format, encrypted_attachment_len, is_format_supported, API_VERSION,
     CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE, FORMAT_MAX, FORMAT_MIN, MAX_PAYLOAD_LEN, PAYLOAD_PAD_BLOCK,

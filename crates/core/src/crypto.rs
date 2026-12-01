@@ -91,6 +91,51 @@ pub mod labels {
     pub const HKDF_PAIR_SAS: &[u8] = b"tomi/v1/hkdf/pair-sas";
     /// AAD label of the sealed pairing frames (§5.4).
     pub const AAD_PAIR: &[u8] = b"tomi/v1/aad/pair";
+
+    // --- Contacts and direct offers (`spec/contacts-v1.md` §2): additive, one label per use. ---
+
+    /// Signature label of a contact [`DeviceSet`](crate::contacts::DeviceSet) statement (§3.2).
+    pub const CONTACT_SIG_DEVICE_SET: &[u8] = b"tomi/contact/v1/sig/device-set";
+    /// Signature label and item-state content type of a link record (§5.1).
+    pub const CONTACT_SIG_LINK: &[u8] = b"tomi/contact/v1/sig/link";
+    /// Signature label and item-state content type of an outgoing offer record (§5.2).
+    pub const CONTACT_SIG_OUTGOING_OFFER: &[u8] = b"tomi/contact/v1/sig/outgoing-offer";
+    /// Signature label and item-state content type of an offer outcome record (§5.3).
+    pub const CONTACT_SIG_OFFER_OUTCOME: &[u8] = b"tomi/contact/v1/sig/offer-outcome";
+    /// Signature label of the proof of the anchor key in a contact exchange (§4.4).
+    pub const CONTACT_SIG_XCHG_PROOF: &[u8] = b"tomi/contact/v1/sig/xchg-proof";
+    /// Hash prefix of the safety code (§4.5).
+    pub const CONTACT_SAFETY_CODE: &[u8] = b"tomi/contact/v1/safety-code";
+    /// Prefix of the CPace channel identifier of a contact exchange (§4.2).
+    pub const CONTACT_XCHG_CI: &[u8] = b"tomi/contact/v1/xchg-ci";
+    /// CPace associated data `ADa` of the contact inviter (§4.2).
+    pub const CONTACT_XCHG_INVITER: &[u8] = b"tomi/contact/v1/xchg-inviter";
+    /// CPace associated data `ADb` of the contact joiner (§4.2).
+    pub const CONTACT_XCHG_JOINER: &[u8] = b"tomi/contact/v1/xchg-joiner";
+    /// Hash prefix of the inviter's commitment in a contact exchange (§4.3).
+    pub const CONTACT_XCHG_COMMIT: &[u8] = b"tomi/contact/v1/xchg-commit";
+    /// HKDF info: key sealing the inviter -> joiner contact frames (§4.3).
+    pub const CONTACT_HKDF_XCHG_INVITER: &[u8] = b"tomi/contact/v1/hkdf/xchg-inviter";
+    /// HKDF info: key sealing the joiner -> inviter contact frames (§4.3).
+    pub const CONTACT_HKDF_XCHG_JOINER: &[u8] = b"tomi/contact/v1/hkdf/xchg-joiner";
+    /// HKDF info: verification code of a contact exchange (§4.3).
+    pub const CONTACT_HKDF_XCHG_SAS: &[u8] = b"tomi/contact/v1/hkdf/xchg-sas";
+    /// AAD label of the sealed contact exchange frames (§4.3).
+    pub const CONTACT_AAD_XCHG: &[u8] = b"tomi/contact/v1/aad/xchg";
+    /// HKDF info: transport key of the content key of an offer (§6.3).
+    pub const OFFER_HKDF_KEY_TRANSPORT: &[u8] = b"tomi/offer/v1/hkdf/key-transport";
+    /// AAD label of the sealed content key of an offer (§6.3).
+    pub const OFFER_AAD_KEY_TRANSPORT: &[u8] = b"tomi/offer/v1/aad/key-transport";
+    /// AAD label of the payload of an offer (§6.4).
+    pub const OFFER_AAD_PAYLOAD: &[u8] = b"tomi/offer/v1/aad/payload";
+    /// AAD label of a chunk of a file of an offer (§6.6).
+    pub const OFFER_AAD_CHUNK: &[u8] = b"tomi/offer/v1/aad/chunk";
+    /// Signature label of the sender's signature of an offer (§6.5).
+    pub const OFFER_SIG_OFFER: &[u8] = b"tomi/offer/v1/sig/offer";
+    /// Hash prefix of the manifest of an offer (§6.5).
+    pub const OFFER_HASH: &[u8] = b"tomi/offer/v1/hash";
+    /// AAD label of a received request sealed in the local database (never transmitted, §7.2).
+    pub const OFFER_AAD_LOCAL_REQUEST: &[u8] = b"tomi/offer/v1/aad/local-request";
 }
 
 /// Fills an array from the OS CSPRNG.
@@ -281,6 +326,10 @@ impl Writer {
         self.0.push(v);
         self
     }
+    pub(crate) fn u16(&mut self, v: u16) -> &mut Self {
+        self.0.extend_from_slice(&v.to_be_bytes());
+        self
+    }
     pub(crate) fn u32(&mut self, v: u32) -> &mut Self {
         self.0.extend_from_slice(&v.to_be_bytes());
         self
@@ -324,6 +373,9 @@ impl<'a> Reader<'a> {
     }
     pub(crate) fn u8(&mut self) -> Result<u8> {
         Ok(self.array::<1>()?[0])
+    }
+    pub(crate) fn u16(&mut self) -> Result<u16> {
+        Ok(u16::from_be_bytes(self.array()?))
     }
     pub(crate) fn u32(&mut self) -> Result<u32> {
         Ok(u32::from_be_bytes(self.array()?))
