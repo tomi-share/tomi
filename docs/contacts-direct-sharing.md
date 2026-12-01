@@ -1,6 +1,6 @@
 # Design analysis: sending files directly to a contact
 
-Status: **analysis, with its normative spec drafted** (`spec/contacts-v1.md`, `spec/api-v1.md` §4.15, milestone 1; awaiting the owner's approval). Nothing here is implemented. **Revised after a security
+Status: **analysis, with its normative spec drafted** (`spec/contacts-v1.md`, `spec/api-v1.md` §4.15, milestone 1; awaiting the owner's approval). **Milestones 1 to 3 are done** (spec, relay, core with its UniFFI surface: §14.7); no app uses it yet and the relay is not deployed. **Revised after a security
 review: §13 supersedes §3.2, the import part of §3.4, §4 and §6 wherever they conflict.** Basis: `PROJECT.md`,
 `spec/format-v1.md` (§5.8, §8.8, §12), `spec/api-v1.md` (§1.2-1.4, §3.1, §4.6, §4.8, §8.4-8.5),
 `spec/pairing-v1.md` (§6-7), `docs/protocol-extensibility.md`, `docs/multi-person-evolution.md`,
@@ -275,10 +275,10 @@ Proposed defaults, **to confirm**:
 
 ## 12. Suggested order
 
-1. Spec: contact identity, link, offer lifecycle, inbox routes, new vectors; keep-unknown-fields in the core.
-2. Relay: link registration, inbox, adoption, limits, tests; deploy first.
-3. Core: identity and link storage, contact exchange over the pairing channel, offer send/import, FFI.
-4. Apps: contacts, requests, recipient chooser, statuses, notifications, `FEATURES.md`.
+1. Spec: contact identity, link, offer lifecycle, inbox routes, new vectors; keep-unknown-fields in the core. **Done (milestone 1).**
+2. Relay: link registration, inbox, adoption, limits, tests; deploy first. **Done, not deployed (milestone 2).**
+3. Core: identity and link storage, contact exchange over the pairing channel, offer send/import, FFI. **Done (milestone 3, §14.7).**
+4. Apps: contacts, requests, recipient chooser, statuses, notifications, `FEATURES.md`. **Not started (milestone 4).**
 
 ---
 
@@ -539,3 +539,52 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
 3. After a crash, a **different** device that re-imports an offer can create a second copy of the files (the first one is not lost).
 4. The relay's push constants: APNs gains a third fixed text key ("New request"); FCM is unchanged.
 5. Sending text or links to a contact is out of v1.
+
+### 14.7 Status after milestone 3 (core and bindings, 2026-12-01)
+
+**Done.** The core does the whole of v1 for two people who each have a space on the same relay, and the bindings expose it:
+
+- **Core** (`crates/core/src/runtime/contacts/`): availability of the feature (`contacts_available`), the exchange (invite or join, in
+  person or remote, comparison, confirmation, re-verification), device sets (publish, refresh, continuity, fork, new devices confirmed by
+  the user), contacts (list, recents, rename, favourite, block, remove), sending (`send_offer`, `send_item_to_contact`, resumable upload,
+  status, withdrawal), receiving (`sync_inbox`, requests, two-phase `accept_offer`, `refuse_offer`, recovery after a crash), the records
+  the person's own devices share, and the provenance of an accepted item (`item_provenance`).
+- **Relay** (`apps/relay`): milestone 2, tested, **not deployed**.
+- **Bindings** (`crates/core/src/ffi/contacts.rs`, UniFFI proc-macros, Kotlin and Swift): records `FfiContact`, `FfiContactDevice`,
+  `FfiRequest`, `FfiRequestPreview`, `FfiRequestContact`, `FfiOutgoingOffer`, `FfiContactPrompt`, `FfiContactConfirm`, `FfiOfferDraft`,
+  `FfiOfferFile`, `FfiInboxReport`, `FfiProvenance`; enums `ContactStateKind`, `VerificationLevelKind`, `ExchangePhaseKind`,
+  `RequestStatusKind`, `OfferStateKind`; the object `FfiContactExchange` (blocking waits like the pairing sessions); the methods of
+  `RustTomiCore`. No new error variant: every `ContactError` reaches the app as `TomiError.Crypto { code }` with its stable string.
+  `FfiOfferDraft` has no `secret` field (the core refuses a hidden item on its own). The demo core answers `contacts_unavailable` to
+  every contacts call and `contacts_available()` is false there, with no fake data.
+- **Not started**: the apps (Android, iOS, macOS, Windows), the CLI, the deployment of the relay (milestone 4).
+
+**Choices made in the bindings.**
+
+- **Provenance** is a call for now (`item_provenance(item_id)`), not a field of `FfiItem`. **Intended direction (not an open question):**
+  it becomes a field of `ItemView` / `FfiItem` in the apps milestone. The change is additive; the one thing to update in that commit is the
+  `ItemView` struct literal in the tests of `apps/windows/src-tauri/src/real_core.rs`.
+- **Order of the checks in the send calls** (what the engine does, so what an app can see):
+  - `send_item_to_contact`: the item is hidden (`secret_not_allowed`, the row and then the sealed item), then not readable
+    (`invalid_input`), then not files only (`offer_files_only`); then the relay offers contacts (`contacts_unavailable`); then the contact
+    (`not_accepted`, `contact_suspended`, `no_confirmed_recipient`...); then the files themselves (`invalid_input` when one is gone).
+  - `send_offer`: a hidden draft, then any path inside the store's `files/` tree (both `secret_not_allowed`, with no relay and no file read);
+    then the relay offers contacts (`contacts_unavailable`); then the metadata of each file (`invalid_input` when unreadable); then the
+    contact and the limits (`not_accepted`, `offer_too_large`, `offer_limit`, `inbox_full`...).
+
+  So on a relay without the feature, `send_item_to_contact` can answer `offer_files_only` or `secret_not_allowed`, and `send_offer`
+  `secret_not_allowed`, before `contacts_unavailable`. The apps hide the feature when `contacts_available()` is false, so it is never
+  reached from a screen; the demo core answers `contacts_unavailable` first.
+
+**Owner decisions still open** (none blocks the core; each changes a document or a number):
+
+1. **`AGENTS.md` golden rule 2 and "The product"**: apply the sentence proposed in §14.4 (and the same in `SECURITY.md` and
+   `docs/threat-model.md`, a "Contacts" section) before the feature ships. Not applied.
+2. **The numbers of §14.5**: 5 pending offers and 100 MiB per contact, 500 MiB of pending bytes per recipient (and the relay-wide total),
+   7 days of offer lifetime, the 16 KiB envelope cap. Implemented as proposed (relay defaults), still to be confirmed.
+3. **History transfer**: the `{"kind":"contact", …}` lines of `contacts-v1.md` §5 are **not** written or read by the core yet, so a device
+   paired with or without history starts without contacts (§14.6 item 1). Decide whether a transfer of its own carries them.
+4. **Text and links to a contact** stay out of v1 (§14.6 item 5): offers carry files only (`offer_files_only`).
+5. **APNs "New request" text** (§14.6 item 4, `ios_push_request_body`): the third fixed text of the relay is wanted after PR #37
+   is merged; until then an iPhone shows the generic item text for a request. A change to `strings.xml` or the Apple generated files needs the
+   regenerated files in the same commit (`AGENTS.md`).

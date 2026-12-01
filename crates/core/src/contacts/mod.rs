@@ -14,6 +14,7 @@
 //!   ([`build_offer`], [`open_offer`]);
 //! * [`ledger`]: the offers a device has answered, kept 30 days to refuse a replay (§7.3);
 //! * [`projection`]: the recipient's new item built through the allowlist (§7.4).
+//! * [`provenance`]: where an accepted item came from, read back from its payload (§7.4).
 //!
 //! The core is checked against `spec/vectors/contacts-v1/` by `tests/contacts_core.rs` and
 //! `tests/contacts_offer.rs` (`tests/contacts_vectors.rs` checks the independent reference against
@@ -27,6 +28,7 @@ pub mod manifest;
 pub mod names;
 pub mod offer;
 pub mod projection;
+pub mod provenance;
 pub mod safety;
 pub mod statements;
 
@@ -44,6 +46,7 @@ pub use offer::{
     OfferRecipient, OpenedOffer,
 };
 pub use projection::{project, ImportedFile, LocalImport};
+pub use provenance::{provenance_of, ItemProvenance};
 pub use safety::{pin, safety_code, PIN_LEN, SAFETY_CODE_DIGITS};
 pub use statements::{
     link_winner, lww_cmp, LinkDevice, LinkRecord, LinkState, LinkStatement, OfferOutcome,
