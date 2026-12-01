@@ -17,8 +17,9 @@
 //!
 //! The core is checked against `spec/vectors/contacts-v1/` by `tests/contacts_core.rs` and
 //! `tests/contacts_offer.rs` (`tests/contacts_vectors.rs` checks the independent reference against
-//! the same files). The exchange and the runtime that persists links come with the next steps of
-//! milestone 3.
+//! the same files). The contact exchange (§4) is the pure state machines of
+//! [`crate::pairing::contact`], checked by `tests/contacts_exchange.rs`; the runtime that persists
+//! links comes with the next steps of milestone 3.
 
 pub mod device_set;
 pub mod ledger;

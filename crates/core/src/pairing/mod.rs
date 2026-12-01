@@ -15,6 +15,10 @@
 //!
 //! The relay never sees any of it: it carries opaque frames.
 //!
+//! [`contact`] is the contact exchange of `spec/contacts-v1.md` §4: the same CPace channel with its
+//! own version byte, labels and frames, and **no** `provision` frame. It is a child of this module
+//! so that it reuses these primitives without widening their visibility.
+//!
 //! ## Secrets
 //!
 //! The code (its two words), `ya`, `yb`, `K`, `ISK`, the frame keys and the verification code
@@ -26,6 +30,7 @@ use crate::error::CoreError;
 
 mod batch;
 mod code;
+pub mod contact;
 mod cpace;
 mod entropy;
 mod frame;
@@ -42,7 +47,7 @@ pub mod kat;
 mod tests;
 
 pub(crate) use code::check_relay_authority;
-pub use code::{PairingCode, CODE_WORDS};
+pub use code::{LinkPurpose, PairingCode, CODE_WORDS};
 pub use frame::{FrameKind, MAX_FRAME_LEN, PAIR_VERSION};
 pub use info::{HistoryAnnouncement, HistoryOffer, InviterInfo, PeerInfo, Sas};
 pub use inviter::{
