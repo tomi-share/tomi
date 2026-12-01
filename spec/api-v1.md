@@ -808,8 +808,9 @@ all `/v1` routes: `400 bad_request`, `410 update_required` (API version), `429 r
 | 63 | `POST /v1/contacts/inbox/{offer_id}/release` | B | 204 | 404 | 4.15.4 |
 | 64 | `POST /v1/contacts/inbox/{offer_id}/commit` | B | 200 | 404, 409 `offer_claimed`, `offer_closed`; 422 | 4.15.4 |
 | 65 | `POST /v1/contacts/inbox/{offer_id}/refuse` | B | 204 | 404, 409 `offer_claimed`, `offer_closed` | 4.15.4 |
+| 66 | `GET /v1/contacts/device-set` | B | 200 | 404 | 4.15.2 |
 
-Rows 44 to 65 exist only when the relay lists the feature `contacts` (§4.15): otherwise they answer `404 not_found`. `{peer}` is `{peer_space_id}`.
+Rows 44 to 66 exist only when the relay lists the feature `contacts` (§4.15): otherwise they answer `404 not_found`. `{peer}` is `{peer_space_id}`.
 
 Any other known method/path combination → `405 method_not_allowed` (with an `Allow` header); unknown path → `404 not_found`.
 
@@ -1893,7 +1894,7 @@ lock, withdraws the caller's pending offers to the peer and refuses the peer's p
 A half in state `removed` stays as a tombstone for `event_retention_days`, so that the peer's deposits keep failing. Bucket
 `rl_device_contact_links`.
 
-`GET /v1/contacts/links` — B. `200 { "links": [ { "peer_space_id", "own_anchor", "peer_anchor", "state", "registered_at" } ] }`: the
+`GET /v1/contacts/links` — B. `200 { "links": [ { "peer_space_id", "own_anchor", "peer_anchor", "generation", "state", "registered_at" } ] }` (`generation` is always present: a client reads an item without it as a malformed answer): the
 caller's **own halves only**, with no field that depends on the peer.
 
 `PUT /v1/contacts/device-set` — B. Body `{ "statement": b64 }`, a `DeviceSet` (`contacts-v1.md` §3.2). The relay checks: decoding;
@@ -1907,6 +1908,11 @@ contacts do (`contacts-v1.md` §3.3).
 `GET /v1/contacts/links/{peer_space_id}/device-set` — B. `200 { "n": integer, "statements": [b64, …] }` (one statement, or two for a
 fork). `404 not_found` — **one and the same answer** — if the link is not active, was removed by either side, never existed, or the
 peer has published nothing.
+
+`GET /v1/contacts/device-set` — B. The caller's **own** space: `200 { "n": integer, "statements": [b64, …] }`, the statement (or the two
+of a fork) of the highest stored `n`, byte for byte as published, which is how a publisher keeps the capability bits of its sibling
+devices when it signs the next `n`. `404 not_found` when the space has published nothing. Any current member may read it; no peer
+is involved and nothing depends on a link. Bucket `rl_device`.
 
 #### 4.15.3 Deposit
 
@@ -1925,7 +1931,7 @@ sender is refused at once instead of waiting 7 days.
 - `POST /v1/contacts/links/{peer}/offers` `{ "offer_id": uuid, "envelope": b64, "blob_ids": [uuid] }` — `201` / `200` (idempotent: same
   sender, `SHA-256(envelope)` and blobs → the original answer, else `409 offer_id_conflict`). Checks, in order: peer link (404);
   `envelope` ≤ `contact_max_envelope_bytes` (16 384, else `413`); if bytes 0–7 are `TOFR` ‖ `u32be(1)` the header MUST match
-  (`offer_id` of the body, `sender_space_id` = the caller's, `recipient_space_id` = the peer, `1 ≤ n_rec ≤ 32`, exact length,
+  (`offer_id` of the body, `sender_space_id` = the caller's, `recipient_space_id` = the peer, `1 ≤ n_rec ≤ 20`, exact length,
   entries sorted without duplicate, **each `recipient_ed_pk` a contact-capable entry of the peer's stored device set and a current non-revoked member of the peer's space**, otherwise
   `409 device_set_stale` with `n` (a revoked device that the peer has not yet removed from a published set is therefore refused, and
   `recipient_not_capable` is computed over capable entries that are still members); two stored statements for the highest `n` also give `409 device_set_conflict`); another
@@ -2009,7 +2015,10 @@ removed), rings the **devices of the recipient space** that the offer concerns. 
 The doorbell reaches a device through its connection or its provider, with no data:
 
 - WebSocket (§5.2): `{ "type": "inbox", "seq": <inbox_seq> }`; the client calls `GET /v1/contacts/inbox`. An unknown type is ignored
-  by older clients. A device with an open connection is not pushed (§6.3).
+  by older clients. A device with an open connection is not pushed (§6.3). The doorbell carries no history: a client that
+  (re)connects its WebSocket (and therefore catches up the log on `ready`, §5.1 step 4) **treats the inbox as possibly changed**
+  and calls `GET /v1/contacts/inbox` too, because an `inbox` message sent while it was disconnected is lost. A client also forgets
+  the `seq` it last heard when its relay or its space changes.
 - Push, for a device with a token and no open connection, with one of **three providers**: FCM (§6.3), APNs (§6.4) and UnifiedPush
   (`provider = "unifiedpush"`, §6.3). The payload is **constant** for FCM and UnifiedPush: the same as an item doorbell, `HIGH` for a
   new offer, `NORMAL` for the other changes, with no identifier, name, count or type. The client builds a generic local notification
@@ -2067,7 +2076,8 @@ The WebSocket carries **no data**: only wake-ups. It serves the Windows, CLI (`w
    { "type": "ready", "head_seq": 43, "session_expires_at": "2026-11-04T10:00:02.000Z" }
    ```
    On failure: close with the code of §5.4 (no JSON error message).
-4. The client then starts a REST catch-up (§7.2): `ready` never replaces reading the log.
+4. The client then starts a REST catch-up (§7.2): `ready` never replaces reading the log. With the feature `contacts` it also treats its
+   inbox as possibly changed and reads it (§4.15.7).
 
 Text messages only, UTF-8 JSON, ≤ 4096 bytes. A binary or too-large message → close `4000`.
 After `ready`, the client's text messages are **ignored** (reserved for future versions).

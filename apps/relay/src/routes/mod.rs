@@ -415,7 +415,10 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/v1/contacts/links", get(contacts::list_links))
         .route("/v1/contacts/links/{peer}", put(contacts::put_link))
-        .route("/v1/contacts/device-set", put(contacts::put_device_set))
+        .route(
+            "/v1/contacts/device-set",
+            put(contacts::put_device_set).get(contacts::own_device_set),
+        )
         .route(
             "/v1/contacts/links/{peer}/device-set",
             get(contacts::get_device_set),

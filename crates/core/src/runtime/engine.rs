@@ -29,6 +29,7 @@ use crate::runtime::store::{
 };
 use crate::runtime::transport::{
     ClientInfo, Event, EventData, Limits, RelayError, RelayTransport, SessionRequest, Wake,
+    WakeEvent,
 };
 use crate::tombstone::{DeletionScope, Tombstone};
 use crate::{
@@ -315,6 +316,13 @@ pub struct Engine {
     /// `max_ttl_secs` of the relay's limits, readable while `inner` is locked (the opening of an
     /// item runs inside `with_crypto`, which holds it): kept in step with `Inner::limits`.
     max_ttl_secs: AtomicU64,
+    /// Highest `seq` of an `inbox` doorbell (`api-v1.md` §4.15.7) seen on a doorbell connection: the
+    /// inbox of the space changed and the contacts runtime reads it. A hint only, never a cursor.
+    inbox_wake_seq: AtomicU64,
+    /// The inbox may have changed without a doorbell reaching this device: set on every (re)connect
+    /// of the doorbell and by an `inbox` message, cleared by the contacts runtime once it has read
+    /// the inbox ([`Engine::clear_inbox_may_have_changed`]).
+    inbox_stale: AtomicBool,
     /// The relay gate (`runtime::relay`): the pairings and creations holding the relay. While
     /// there is one, the relay does not change. Every decision about the relay (start of a
     /// session, `set_relay`, the end of a session, the settling) is taken **with this lock held**,
@@ -450,6 +458,8 @@ impl Engine {
             doorbell_gate: Mutex::new(()),
             doorbell_waiting: AtomicU32::new(0),
             max_ttl_secs: AtomicU64::new(crate::DEFAULT_MAX_TTL_SECS),
+            inbox_wake_seq: AtomicU64::new(0),
+            inbox_stale: AtomicBool::new(false),
             relay_gate: Mutex::new(RelayState::default()),
             relay_default,
         };
@@ -811,6 +821,7 @@ impl Engine {
             .store(Limits::default().max_ttl_secs, Ordering::SeqCst);
         inner.limits = Limits::default();
         inner.server_offset_ms = 0;
+        self.reset_inbox_hints();
         if let Ok(mut f) = lock(&self.flags) {
             *f = Flags::default();
         }
@@ -1275,6 +1286,53 @@ impl Engine {
         Ok(None)
     }
 
+    /// `inbox` from the WebSocket doorbell (`api-v1.md` §4.15.7): the inbox of the space changed. The
+    /// message carries a counter and nothing else, so this only remembers the highest `seq` and tells
+    /// the listeners (the apps read the inbox then); it never touches the log or the network.
+    ///
+    /// The listeners are told **only when the counter really went up**: a repeated or older `seq`
+    /// (a replayed message, a reordering) changes nothing and tells nobody.
+    pub fn handle_inbox_wake(&self, seq: u64) {
+        if self.inbox_wake_seq.fetch_max(seq, Ordering::SeqCst) < seq {
+            self.inbox_stale.store(true, Ordering::SeqCst);
+            self.notify();
+        }
+    }
+
+    /// The doorbell (re)connected: a message may have been missed while it was down, so the inbox is
+    /// treated as possibly changed, like the log which is caught up at the same moment
+    /// (`api-v1.md` §5.1 step 4, §4.15.7). Tells the listeners.
+    fn inbox_may_have_changed_on_connect(&self) {
+        self.inbox_stale.store(true, Ordering::SeqCst);
+        self.notify();
+    }
+
+    /// Whether the inbox should be read: the doorbell (re)connected or sent an `inbox` message since
+    /// the last [`clear_inbox_may_have_changed`](Self::clear_inbox_may_have_changed). The apps read
+    /// the inbox when a listener fires and this is `true`.
+    pub fn inbox_may_have_changed(&self) -> bool {
+        self.inbox_stale.load(Ordering::SeqCst)
+    }
+
+    /// Called by the contacts runtime when it starts reading the inbox (before the read, so that a
+    /// message that arrives meanwhile sets the flag again).
+    pub fn clear_inbox_may_have_changed(&self) {
+        self.inbox_stale.store(false, Ordering::SeqCst);
+    }
+
+    /// What was learned from a relay is forgotten with the relay or the space: the doorbell counter
+    /// of another inbox means nothing here.
+    pub(crate) fn reset_inbox_hints(&self) {
+        self.inbox_wake_seq.store(0, Ordering::SeqCst);
+        self.inbox_stale.store(false, Ordering::SeqCst);
+    }
+
+    /// The highest `seq` of an `inbox` doorbell received so far (0 when none): the inbox needs a
+    /// read when this is above what the contacts runtime last read.
+    pub fn inbox_wake_seq(&self) -> u64 {
+        self.inbox_wake_seq.load(Ordering::SeqCst)
+    }
+
     /// Loop over a doorbell connection until it closes; returns the close code so the
     /// caller can apply [`Reconnect::for_close`](super::transport::Reconnect::for_close).
     pub fn run_wake_source(
@@ -1282,17 +1340,20 @@ impl Engine {
         source: &mut dyn super::transport::WakeSource,
         stop: &AtomicBool,
     ) -> super::transport::WakeClosed {
-        // A catch-up right after `ready` (§5.1 step 4).
+        // A catch-up right after `ready` (§5.1 step 4); the inbox is caught up the same way: the
+        // doorbell may have missed an `inbox` message while it was down.
         let _ = self.sync();
+        self.inbox_may_have_changed_on_connect();
         loop {
             // Stopped, or the device left the space meanwhile (nothing to sync any more).
             if stop.load(Ordering::SeqCst) || !self.is_provisioned() {
                 return super::transport::WakeClosed { code: None };
             }
-            match source.next() {
-                Ok(Some(w)) => {
+            match source.next_event() {
+                Ok(Some(WakeEvent::Log(w))) => {
                     let _ = self.handle_wake(w);
                 }
+                Ok(Some(WakeEvent::Inbox { seq })) => self.handle_inbox_wake(seq),
                 Ok(None) => {}
                 Err(closed) => return closed,
             }

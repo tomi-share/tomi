@@ -584,6 +584,41 @@ fn empty_json(status: StatusCode) -> Response {
     json(status, json!({}))
 }
 
+/// `GET /v1/contacts/device-set`: the statement(s) of the highest `n` that **the caller's own space**
+/// published, so that a publisher keeps the capability bits of its sibling devices. Same answer as
+/// the peer's read; `404` when nothing is stored. The caller's space only: nothing here depends on a
+/// peer.
+pub async fn own_device_set(State(st): State<AppState>, req: Request) -> ApiResult<Response> {
+    enabled(&st)?;
+    let (ctx, _b) = gate(&st, req, Gate::bearer(&[Rl::Device])).await?;
+    let dev = ctx.dev()?.clone();
+    let v = ctx
+        .space()?
+        .db
+        .read(move |tx| {
+            store::require_caller(tx, &dev)?;
+            device_set_answer(tx)
+        })
+        .await?;
+    Ok(json(StatusCode::OK, v))
+}
+
+/// `{ "n", "statements" }` for the highest `n` stored in a space, or `404` when none is.
+fn device_set_answer(tx: &Connection) -> ApiResult<Value> {
+    let mut s = tx.prepare(
+        "SELECT statement, n FROM contact_device_sets WHERE n = (SELECT MAX(n) FROM contact_device_sets) ORDER BY at, statement",
+    )?;
+    let rows: Vec<(Vec<u8>, i64)> = s
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let Some(n) = rows.first().map(|r| r.1) else {
+        return Err(ApiError::not_found());
+    };
+    Ok(
+        json!({ "n": n, "statements": rows.iter().map(|r| wire::b64_encode(&r.0)).collect::<Vec<_>>() }),
+    )
+}
+
 /// `GET /v1/contacts/links/{peer_space_id}/device-set`.
 pub async fn get_device_set(
     State(st): State<AppState>,
@@ -597,16 +632,7 @@ pub async fn get_device_set(
     let v = locked(&st, move |st| {
         caller_ok(&me, &dev)?;
         let other = active_peer(st, &me, &peer)?;
-        other.db.read_sync(|tx| {
-            let mut s = tx.prepare(
-                "SELECT statement, n FROM contact_device_sets WHERE n = (SELECT MAX(n) FROM contact_device_sets) ORDER BY at, statement",
-            )?;
-            let rows: Vec<(Vec<u8>, i64)> = s.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
-            let Some(n) = rows.first().map(|r| r.1) else {
-                return Err(ApiError::not_found());
-            };
-            Ok(json!({ "n": n, "statements": rows.iter().map(|r| wire::b64_encode(&r.0)).collect::<Vec<_>>() }))
-        })
+        other.db.read_sync(|tx| device_set_answer(tx))
     })
     .await?;
     Ok(json(StatusCode::OK, v))

@@ -15,6 +15,7 @@
 //! any relay. The same double backs the demo mode of the apps (`demo`, feature `demo`).
 
 pub mod actions;
+pub mod contact_transport;
 #[cfg(feature = "demo")]
 pub mod demo;
 #[cfg(feature = "demo")]
@@ -29,6 +30,9 @@ pub mod http;
 mod leave;
 #[cfg(any(test, feature = "demo"))]
 pub(crate) mod mock;
+// The shared state of several `mock` relays: one relay, several spaces (contacts, §4.15).
+#[cfg(any(test, feature = "demo"))]
+pub(crate) mod mock_contacts;
 mod outbox;
 pub mod pairing;
 mod relay;
@@ -55,5 +59,7 @@ pub use pairing::{
 pub use removal::AttachmentRemoval;
 pub use store::{DeviceState, ItemOrigin, SendStatus, Store};
 pub use transfer::TransferView;
-pub use transport::{RelayError, RelayTransport, Wake, WakeClosed, WakeSource};
+pub use transport::{
+    ContactFailure, RelayError, RelayTransport, Wake, WakeClosed, WakeEvent, WakeSource,
+};
 pub use unified::UnifiedCore;
