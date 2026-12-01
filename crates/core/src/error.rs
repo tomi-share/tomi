@@ -227,6 +227,13 @@ pub enum ContactError {
     ContactsUnavailable,
     /// A remote re-verification needs the full safety code, not only the six digits.
     FullCodeRequired,
+    /// A new exchange with a contact the user blocked (`block` = remove + a local flag).
+    ContactBlocked,
+    /// Another contact exchange is already running on this device (one at a time).
+    ExchangeBusy,
+    /// No name to present was set: an exchange shows the other person a name this person chose,
+    /// never the name of a device (`contacts-v1.md` §3.2).
+    PresentedNameRequired,
 }
 
 impl ContactError {
@@ -254,6 +261,9 @@ impl ContactError {
             ContactError::ContactNotFound => "contact_not_found",
             ContactError::ContactsUnavailable => "contacts_unavailable",
             ContactError::FullCodeRequired => "full_code_required",
+            ContactError::ContactBlocked => "contact_blocked",
+            ContactError::ExchangeBusy => "exchange_busy",
+            ContactError::PresentedNameRequired => "presented_name_required",
         }
     }
 }

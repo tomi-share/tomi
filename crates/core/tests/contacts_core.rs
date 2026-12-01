@@ -1077,6 +1077,9 @@ fn core_contact_error_codes_are_stable() {
         (ContactNotFound, "contact_not_found"),
         (ContactsUnavailable, "contacts_unavailable"),
         (FullCodeRequired, "full_code_required"),
+        (ContactBlocked, "contact_blocked"),
+        (ExchangeBusy, "exchange_busy"),
+        (PresentedNameRequired, "presented_name_required"),
     ];
     let mut seen = std::collections::BTreeSet::new();
     for (e, code) in table {
