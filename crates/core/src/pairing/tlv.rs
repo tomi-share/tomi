@@ -150,7 +150,7 @@ impl<'a> Fields<'a> {
         Ok(Self { entries })
     }
 
-    fn get(&self, tag: u8) -> Option<&'a [u8]> {
+    pub(super) fn get(&self, tag: u8) -> Option<&'a [u8]> {
         self.entries
             .iter()
             .find(|(t, _)| *t == tag)
@@ -158,13 +158,13 @@ impl<'a> Fields<'a> {
     }
 
     /// A required field of exactly `N` bytes.
-    fn required<const N: usize>(&self, tag: u8) -> Result<[u8; N]> {
+    pub(super) fn required<const N: usize>(&self, tag: u8) -> Result<[u8; N]> {
         let v = self.get(tag).ok_or(CoreError::PairingFailed)?;
         <[u8; N]>::try_from(v).map_err(|_| CoreError::PairingFailed)
     }
 
     /// An optional field of exactly `N` bytes (present with another length: an error).
-    fn optional<const N: usize>(&self, tag: u8) -> Result<Option<[u8; N]>> {
+    pub(super) fn optional<const N: usize>(&self, tag: u8) -> Result<Option<[u8; N]>> {
         match self.get(tag) {
             None => Ok(None),
             Some(v) => <[u8; N]>::try_from(v)
@@ -185,7 +185,7 @@ impl<'a> Fields<'a> {
     }
 
     /// A required variable-length field.
-    fn bytes(&self, tag: u8) -> Result<&'a [u8]> {
+    pub(super) fn bytes(&self, tag: u8) -> Result<&'a [u8]> {
         self.get(tag).ok_or(CoreError::PairingFailed)
     }
 }
