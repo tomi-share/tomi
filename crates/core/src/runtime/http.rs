@@ -347,6 +347,8 @@ fn problem(r: &Reply, retry_after: Option<u64>) -> ApiProblem {
         upload_offset: n("upload_offset"),
         head_seq: n("head_seq"),
         update_url: s("update_url"),
+        n: n("n"),
+        scope: s("scope"),
         limited_by: v
             .get("limited_by")
             .and_then(Value::as_array)
@@ -498,6 +500,13 @@ fn channel_path(channel_id: &str, tail: &str) -> TResult<String> {
     Ok(format!("/v1/pairing/channels/{channel_id}{tail}"))
 }
 
+fn contact_channel_path(channel_id: &str, tail: &str) -> TResult<String> {
+    if !is_channel_id(channel_id) {
+        return Err(RelayError::Network("invalid contact channel id".into()));
+    }
+    Ok(format!("/v1/contacts/channels/{channel_id}{tail}"))
+}
+
 fn channel_state(v: &Value) -> TResult<ChannelState> {
     ChannelState::parse(get_str(v, "state")?).map_or_else(|| proto("state"), Ok)
 }
@@ -534,6 +543,134 @@ fn pairing_messages_from(v: &Value) -> TResult<PairingMessages> {
         state: channel_state(v)?,
         expires_at_ms: get_ts(v, "expires_at")?,
         messages,
+    })
+}
+
+// --- contacts (`api-v1.md` §4.15) ---
+
+/// A uuid written into a URL path: lowercase hyphenated, nothing else (an identifier never carries a
+/// `/`, a `?` or a `..` into a request).
+fn uuid_segment(s: &str) -> TResult<&str> {
+    let b = s.as_bytes();
+    let shape = b.len() == 36
+        && b.iter().enumerate().all(|(i, c)| match i {
+            8 | 13 | 18 | 23 => *c == b'-',
+            _ => c.is_ascii_digit() || (b'a'..=b'f').contains(c),
+        });
+    if shape {
+        Ok(s)
+    } else {
+        Err(RelayError::Network("invalid identifier".into()))
+    }
+}
+
+/// Every `404` of a contact route is the same answer, whatever its body says: an inactive link, a
+/// link removed or blocked by the other side, an unknown space and a space that never registered are
+/// "not accepted" and nothing a relay adds (a detail, a code) may tell them apart (`§4.15.3`).
+fn contact<T>(r: TResult<T>) -> TResult<T> {
+    match r {
+        Err(RelayError::Api(p)) if p.status == 404 => Err(RelayError::api(404, "not_found")),
+        other => other,
+    }
+}
+
+fn get_b64_32(v: &Value, k: &str) -> TResult<[u8; 32]> {
+    <[u8; 32]>::try_from(get_b64(v, k)?.as_slice())
+        .map_err(|_| RelayError::Network(format!("unexpected answer: {k} is not 32 bytes")))
+}
+
+fn contact_link_half(v: &Value) -> TResult<Option<ContactLinkHalf>> {
+    // A state this build does not know is not a link for it.
+    let Some(state) = ContactLinkState::parse(get_str(v, "state")?) else {
+        return Ok(None);
+    };
+    Ok(Some(ContactLinkHalf {
+        peer_space_id: uuid_segment(get_str(v, "peer_space_id")?)?.to_owned(),
+        own_anchor: get_b64_32(v, "own_anchor")?,
+        peer_anchor: get_b64_32(v, "peer_anchor")?,
+        generation: get_u64(v, "generation")?,
+        state,
+        registered_at_ms: get_ts(v, "registered_at")?,
+    }))
+}
+
+fn stored_device_sets(v: &Value) -> TResult<StoredDeviceSets> {
+    let statements = v
+        .get("statements")
+        .and_then(Value::as_array)
+        .map_or_else(|| proto("statements"), Ok)?
+        .iter()
+        .map(|s| {
+            s.as_str()
+                .and_then(|s| B64.decode(s).ok())
+                .map_or_else(|| proto("statements"), Ok)
+        })
+        .collect::<TResult<Vec<_>>>()?;
+    if statements.is_empty() {
+        return proto("statements");
+    }
+    Ok(StoredDeviceSets {
+        n: get_u64(v, "n")?,
+        statements,
+    })
+}
+
+fn contact_inbox_from(v: &Value) -> TResult<ContactInbox> {
+    let mut offers = Vec::new();
+    for o in v
+        .get("offers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let state = match o.get("state").and_then(Value::as_str) {
+            Some("pending") => InboxOfferState::Pending,
+            Some("claimed") => InboxOfferState::Claimed,
+            // A state of a newer relay: not an offer for this build.
+            _ => continue,
+        };
+        let envelope = get_b64(o, "envelope")?;
+        offers.push(InboxOffer {
+            offer_id: uuid_segment(get_str(o, "offer_id")?)?.to_owned(),
+            sender_space_id: uuid_segment(get_str(o, "sender_space_id")?)?.to_owned(),
+            envelope_size: o
+                .get("envelope_size")
+                .and_then(Value::as_u64)
+                .unwrap_or(envelope.len() as u64),
+            envelope,
+            blobs: blob_refs(o.get("blobs").unwrap_or(&Value::Null)),
+            state,
+            claimed_by_me: o
+                .get("claimed_by_me")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            created_at_ms: get_ts(o, "created_at")?,
+            expires_at_ms: get_ts(o, "expires_at")?,
+        });
+    }
+    let mut closed = Vec::new();
+    for c in v
+        .get("closed")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let Some(outcome) = c
+            .get("outcome")
+            .and_then(Value::as_str)
+            .and_then(ClosedOutcome::parse)
+        else {
+            continue;
+        };
+        closed.push(ClosedOffer {
+            offer_id: uuid_segment(get_str(c, "offer_id")?)?.to_owned(),
+            outcome,
+        });
+    }
+    Ok(ContactInbox {
+        inbox_seq: get_u64(v, "inbox_seq")?,
+        offers,
+        closed,
     })
 }
 
@@ -1173,6 +1310,265 @@ impl RelayTransport for HttpTransport {
         self.json_call_as(pairing_auth(auth), "DELETE", &path, None)
             .map(|_| ())
     }
+
+    // --- contacts (`api-v1.md` §4.15) ---
+
+    fn contact_create_channel(&self) -> TResult<PairingChannel> {
+        let (_, v) = contact(self.json_call("POST", "/v1/contacts/channels", Some(json!({}))))?;
+        let channel_id = get_str(&v, "channel_id")?;
+        if !is_channel_id(channel_id) {
+            return proto("channel_id");
+        }
+        Ok(PairingChannel {
+            channel_id: channel_id.to_owned(),
+            state: channel_state(&v)?,
+            expires_at_ms: get_ts(&v, "expires_at")?,
+        })
+    }
+
+    fn contact_claim_channel(&self, channel_id: &str) -> TResult<PairingClaim> {
+        let path = contact_channel_path(channel_id, "/claim")?;
+        // No `Authorization`: a device that belongs to another space joins, and must not send its
+        // session to this one by accident.
+        let (_, v) = contact(self.json_call_as(Auth::None, "POST", &path, Some(json!({}))))?;
+        Ok(PairingClaim {
+            pairing_token: get_str(&v, "pairing_token")?.to_owned(),
+            expires_at_ms: get_ts(&v, "expires_at")?,
+        })
+    }
+
+    fn contact_post_message(
+        &self,
+        channel_id: &str,
+        auth: PairingAuth<'_>,
+        body: &[u8],
+    ) -> TResult<u64> {
+        let path = contact_channel_path(channel_id, "/messages")?;
+        let (_, v) = contact(self.json_call_as(
+            pairing_auth(auth),
+            "POST",
+            &path,
+            Some(json!({ "body": B64.encode(body) })),
+        ))?;
+        get_u64(&v, "index")
+    }
+
+    fn contact_messages(
+        &self,
+        channel_id: &str,
+        auth: PairingAuth<'_>,
+        after: u64,
+        wait_secs: u32,
+    ) -> TResult<PairingMessages> {
+        let path = contact_channel_path(
+            channel_id,
+            &format!("/messages?after={after}&wait={}", wait_secs.min(25)),
+        )?;
+        let (_, v) = contact(self.json_call_as(pairing_auth(auth), "GET", &path, None))?;
+        pairing_messages_from(&v)
+    }
+
+    fn contact_close_channel(&self, channel_id: &str, auth: PairingAuth<'_>) -> TResult<()> {
+        let path = contact_channel_path(channel_id, "")?;
+        contact(self.json_call_as(pairing_auth(auth), "DELETE", &path, None)).map(|_| ())
+    }
+
+    fn contact_put_link(
+        &self,
+        peer_space_id: &str,
+        link: &ContactLinkRequest,
+    ) -> TResult<ContactLinkState> {
+        let path = format!("/v1/contacts/links/{}", uuid_segment(peer_space_id)?);
+        let body = json!({
+            "own_anchor": B64.encode(link.own_anchor),
+            "peer_anchor": B64.encode(link.peer_anchor),
+            "generation": link.generation,
+            "state": link.state.wire(),
+        });
+        let (_, v) = contact(self.json_call("PUT", &path, Some(body)))?;
+        ContactLinkState::parse(get_str(&v, "state")?).map_or_else(|| proto("state"), Ok)
+    }
+
+    fn contact_links(&self) -> TResult<Vec<ContactLinkHalf>> {
+        let (_, v) = contact(self.json_call("GET", "/v1/contacts/links", None))?;
+        let mut out = Vec::new();
+        for l in v
+            .get("links")
+            .and_then(Value::as_array)
+            .map_or_else(|| proto("links"), Ok)?
+        {
+            out.extend(contact_link_half(l)?);
+        }
+        Ok(out)
+    }
+
+    fn contact_put_device_set(&self, statement: &[u8]) -> TResult<DeviceSetPut> {
+        let body = json!({ "statement": B64.encode(statement) });
+        let (status, _) = contact(self.json_call("PUT", "/v1/contacts/device-set", Some(body)))?;
+        Ok(DeviceSetPut {
+            created: status == 201,
+        })
+    }
+
+    fn contact_device_set(&self, peer_space_id: &str) -> TResult<StoredDeviceSets> {
+        let path = format!(
+            "/v1/contacts/links/{}/device-set",
+            uuid_segment(peer_space_id)?
+        );
+        let (_, v) = contact(self.json_call("GET", &path, None))?;
+        stored_device_sets(&v)
+    }
+
+    fn contact_own_device_set(&self) -> TResult<StoredDeviceSets> {
+        let (_, v) = contact(self.json_call("GET", "/v1/contacts/device-set", None))?;
+        stored_device_sets(&v)
+    }
+
+    fn contact_create_blob(
+        &self,
+        peer_space_id: &str,
+        blob_id: &str,
+        size: u64,
+    ) -> TResult<BlobStatus> {
+        let path = format!("/v1/contacts/links/{}/blobs", uuid_segment(peer_space_id)?);
+        let body = json!({ "blob_id": uuid_segment(blob_id)?, "size": size });
+        let (_, v) = contact(self.json_call("POST", &path, Some(body)))?;
+        blob_status(&v)
+    }
+
+    fn contact_blob_status(&self, peer_space_id: &str, blob_id: &str) -> TResult<BlobStatus> {
+        let path = format!(
+            "/v1/contacts/links/{}/blobs/{}/status",
+            uuid_segment(peer_space_id)?,
+            uuid_segment(blob_id)?
+        );
+        blob_status(&contact(self.json_call("GET", &path, None))?.1)
+    }
+
+    fn contact_put_blob_part(
+        &self,
+        peer_space_id: &str,
+        blob_id: &str,
+        offset: u64,
+        data: &[u8],
+    ) -> TResult<u64> {
+        let path = format!(
+            "/v1/contacts/links/{}/blobs/{}",
+            uuid_segment(peer_space_id)?,
+            uuid_segment(blob_id)?
+        );
+        let headers = [
+            ("Content-Type", "application/octet-stream".to_owned()),
+            ("Upload-Offset", offset.to_string()),
+        ];
+        let r = contact(self.send("PATCH", &path, &headers, Some(data.to_vec())))?;
+        Ok(r.upload_offset.unwrap_or(offset + data.len() as u64))
+    }
+
+    fn contact_delete_blob(&self, peer_space_id: &str, blob_id: &str) -> TResult<()> {
+        let path = format!(
+            "/v1/contacts/links/{}/blobs/{}",
+            uuid_segment(peer_space_id)?,
+            uuid_segment(blob_id)?
+        );
+        contact(self.send("DELETE", &path, &[], None)).map(|_| ())
+    }
+
+    fn contact_post_offer(&self, peer_space_id: &str, offer: &PostOffer) -> TResult<OfferPosted> {
+        let path = format!("/v1/contacts/links/{}/offers", uuid_segment(peer_space_id)?);
+        let blob_ids = offer
+            .blob_ids
+            .iter()
+            .map(|b| uuid_segment(b))
+            .collect::<TResult<Vec<_>>>()?;
+        let body = json!({
+            "offer_id": uuid_segment(&offer.offer_id)?,
+            "envelope": B64.encode(&offer.envelope),
+            "blob_ids": blob_ids,
+        });
+        let (status, v) = contact(self.json_call("POST", &path, Some(body)))?;
+        Ok(OfferPosted {
+            created_at_ms: get_ts(&v, "created_at")?,
+            expires_at_ms: get_ts(&v, "expires_at")?,
+            replayed: status == 200,
+        })
+    }
+
+    fn contact_offer_status(
+        &self,
+        peer_space_id: &str,
+        offer_id: &str,
+    ) -> TResult<SentOfferStatus> {
+        let path = format!(
+            "/v1/contacts/links/{}/offers/{}",
+            uuid_segment(peer_space_id)?,
+            uuid_segment(offer_id)?
+        );
+        let (_, v) = contact(self.json_call("GET", &path, None))?;
+        Ok(SentOfferStatus {
+            state: SentOfferState::parse(get_str(&v, "state")?)
+                .map_or_else(|| proto("state"), Ok)?,
+            created_at_ms: get_ts(&v, "created_at")?,
+            expires_at_ms: get_ts(&v, "expires_at")?,
+        })
+    }
+
+    fn contact_withdraw_offer(&self, peer_space_id: &str, offer_id: &str) -> TResult<()> {
+        let path = format!(
+            "/v1/contacts/links/{}/offers/{}",
+            uuid_segment(peer_space_id)?,
+            uuid_segment(offer_id)?
+        );
+        contact(self.send("DELETE", &path, &[], None)).map(|_| ())
+    }
+
+    fn contact_inbox(&self) -> TResult<ContactInbox> {
+        let (_, v) = contact(self.json_call("GET", "/v1/contacts/inbox", None))?;
+        contact_inbox_from(&v)
+    }
+
+    fn contact_download(
+        &self,
+        offer_id: &str,
+        blob_id: &str,
+        offset: u64,
+        len: u64,
+    ) -> TResult<Vec<u8>> {
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let path = format!(
+            "/v1/contacts/inbox/{}/blobs/{}",
+            uuid_segment(offer_id)?,
+            uuid_segment(blob_id)?
+        );
+        let range = format!("bytes={}-{}", offset, offset + len - 1);
+        let r = contact(self.send("GET", &path, &[("Range", range)], None))?;
+        check_range_reply(r.status, offset, len, r.data.len())?;
+        Ok(r.data)
+    }
+
+    fn contact_claim(&self, offer_id: &str) -> TResult<i64> {
+        let path = format!("/v1/contacts/inbox/{}/claim", uuid_segment(offer_id)?);
+        let (_, v) = contact(self.json_call("POST", &path, Some(json!({}))))?;
+        get_ts(&v, "lease_expires_at")
+    }
+
+    fn contact_release(&self, offer_id: &str) -> TResult<()> {
+        let path = format!("/v1/contacts/inbox/{}/release", uuid_segment(offer_id)?);
+        contact(self.json_call("POST", &path, Some(json!({})))).map(|_| ())
+    }
+
+    fn contact_commit(&self, offer_id: &str, item_id: &str) -> TResult<()> {
+        let path = format!("/v1/contacts/inbox/{}/commit", uuid_segment(offer_id)?);
+        let body = json!({ "item_id": uuid_segment(item_id)? });
+        contact(self.json_call("POST", &path, Some(body))).map(|_| ())
+    }
+
+    fn contact_refuse(&self, offer_id: &str) -> TResult<()> {
+        let path = format!("/v1/contacts/inbox/{}/refuse", uuid_segment(offer_id)?);
+        contact(self.json_call("POST", &path, Some(json!({})))).map(|_| ())
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1329,7 +1725,16 @@ impl Socket {
 }
 
 impl WakeSource for WsWake {
+    /// The wake-ups of the event log only: an `inbox` message (feature `contacts`) is dropped here and
+    /// reported by [`next_event`](WakeSource::next_event).
     fn next(&mut self) -> std::result::Result<Option<Wake>, WakeClosed> {
+        Ok(match self.next_event()? {
+            Some(WakeEvent::Log(w)) => Some(w),
+            Some(WakeEvent::Inbox { .. }) | None => None,
+        })
+    }
+
+    fn next_event(&mut self) -> std::result::Result<Option<WakeEvent>, WakeClosed> {
         match self.socket.read_text(&mut self.last_frame)? {
             Some(text) => Ok(parse_wake(&text)),
             None if self.last_frame.elapsed() > WS_SILENCE => Err(closed(None)),
@@ -1338,16 +1743,21 @@ impl WakeSource for WsWake {
     }
 }
 
-/// `{"type":"wake","seq":44,"ring":true}`; any other message is ignored (§5.2).
-pub(crate) fn parse_wake(text: &str) -> Option<Wake> {
+/// `{"type":"wake","seq":44,"ring":true}` (the log, §5.2) or `{"type":"inbox","seq":7}` (the inbox,
+/// feature `contacts`, §4.15.7); any other message, and any other field, is ignored. The `inbox`
+/// message carries a counter and nothing else: no identifier, name or count.
+pub(crate) fn parse_wake(text: &str) -> Option<WakeEvent> {
     let v: Value = serde_json::from_str(text).ok()?;
-    if v.get("type")?.as_str()? != "wake" {
-        return None;
+    match v.get("type")?.as_str()? {
+        "wake" => Some(WakeEvent::Log(Wake {
+            seq: v.get("seq")?.as_u64()?,
+            ring: v.get("ring").and_then(Value::as_bool).unwrap_or(false),
+        })),
+        "inbox" => Some(WakeEvent::Inbox {
+            seq: v.get("seq")?.as_u64()?,
+        }),
+        _ => None,
     }
-    Some(Wake {
-        seq: v.get("seq")?.as_u64()?,
-        ring: v.get("ring").and_then(Value::as_bool).unwrap_or(false),
-    })
 }
 
 #[cfg(test)]
@@ -1357,7 +1767,7 @@ mod tests {
     use std::net::TcpListener;
 
     /// Serves `answers` one per connection and returns the raw requests received.
-    fn serve(answers: Vec<String>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+    pub(super) fn serve(answers: Vec<String>) -> (String, std::thread::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
         let h = std::thread::spawn(move || {
@@ -1396,7 +1806,7 @@ mod tests {
         (url, h)
     }
 
-    fn reply(status: &str, extra: &str, body: &str) -> String {
+    pub(super) fn reply(status: &str, extra: &str, body: &str) -> String {
         format!(
             "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n{extra}\r\n{body}",
             body.len()
@@ -2201,13 +2611,45 @@ mod tests {
     fn wake_messages_are_parsed_and_others_ignored() {
         assert_eq!(
             parse_wake(r#"{"type":"wake","seq":44,"ring":true}"#),
-            Some(Wake {
+            Some(WakeEvent::Log(Wake {
                 seq: 44,
                 ring: true
-            })
+            }))
         );
         assert_eq!(parse_wake(r#"{"type":"ready","head_seq":1}"#), None);
         assert_eq!(parse_wake("garbage"), None);
+    }
+
+    #[test]
+    fn the_inbox_doorbell_is_a_counter_and_nothing_else_and_unknown_types_are_ignored() {
+        // `{"type":"inbox","seq":N}` of the feature `contacts` (§4.15.7).
+        assert_eq!(
+            parse_wake(r#"{"type":"inbox","seq":7}"#),
+            Some(WakeEvent::Inbox { seq: 7 })
+        );
+        // Another field is not read; a wake keeps meaning the log.
+        assert_eq!(
+            parse_wake(r#"{"type":"inbox","seq":0,"ring":true,"offer_id":"x"}"#),
+            Some(WakeEvent::Inbox { seq: 0 })
+        );
+        assert_eq!(
+            parse_wake(r#"{"type":"wake","seq":3}"#),
+            Some(WakeEvent::Log(Wake {
+                seq: 3,
+                ring: false
+            }))
+        );
+        // No counter, a counter that is not an integer, or a type of a newer relay: ignored.
+        for text in [
+            r#"{"type":"inbox"}"#,
+            r#"{"type":"inbox","seq":"7"}"#,
+            r#"{"type":"inbox","seq":-1}"#,
+            r#"{"type":"requests","seq":7}"#,
+            r#"{"seq":7}"#,
+            "[]",
+        ] {
+            assert_eq!(parse_wake(text), None, "{text}");
+        }
     }
 
     fn device_json(extra: Value) -> Value {
@@ -2256,3 +2698,8 @@ mod tests {
         assert_eq!((d.last_seen_at_ms, d.active), (None, None));
     }
 }
+
+// The contact calls (`api-v1.md` §4.15), against the same canned server.
+#[cfg(test)]
+#[path = "http_contacts_tests.rs"]
+mod contacts_tests;

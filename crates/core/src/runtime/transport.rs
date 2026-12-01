@@ -10,6 +10,10 @@
 
 use serde::{Deserialize, Serialize};
 
+// The contact calls and their types (`api-v1.md` §4.15) are in `contact_transport`; everything is
+// reached through this module like the rest of the transport.
+pub use super::contact_transport::*;
+
 /// Error of a transport call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RelayError {
@@ -39,6 +43,10 @@ pub struct ApiProblem {
     pub update_url: Option<String>,
     /// Extension `limited_by` (`format_unsupported`).
     pub limited_by: Vec<String>,
+    /// Extension `n` (`device_set_stale`, `device_set_conflict`: the highest `n` the relay stores).
+    pub n: Option<u64>,
+    /// Extension `scope` (`inbox_full`: `unattached`, `link`, `sender`, `recipient` or `relay`).
+    pub scope: Option<String>,
 }
 
 impl RelayError {
@@ -737,6 +745,199 @@ pub trait RelayTransport: Send + Sync {
         let _ = (channel_id, auth);
         Err(RelayError::Network(NO_PAIRING.into()))
     }
+
+    // --- contacts (`api-v1.md` §4.15, feature `contacts`). The defaults answer like a relay
+    // without the feature (`404 not_found`), so that a transport written before contacts existed
+    // still compiles; the HTTP transport and the double implement them. A `404` of any of these
+    // calls means one thing only, "not accepted" ([`ContactFailure::NotAccepted`]): an inactive link,
+    // a removed or blocked one, an unknown space and a relay without the feature look the same. ---
+
+    /// `POST /v1/contacts/channels`, session of the presenting device (§4.15.1): a rendezvous
+    /// mailbox of the contact exchange, separate from the pairing channels.
+    fn contact_create_channel(&self) -> TResult<PairingChannel> {
+        Err(contacts_unavailable())
+    }
+
+    /// `POST /v1/contacts/channels/{id}/claim`, **without authentication**: a device that already
+    /// belongs to another space joins.
+    fn contact_claim_channel(&self, channel_id: &str) -> TResult<PairingClaim> {
+        let _ = channel_id;
+        Err(contacts_unavailable())
+    }
+
+    /// `POST /v1/contacts/channels/{id}/messages`; returns the index of the message.
+    fn contact_post_message(
+        &self,
+        channel_id: &str,
+        auth: PairingAuth<'_>,
+        body: &[u8],
+    ) -> TResult<u64> {
+        let _ = (channel_id, auth, body);
+        Err(contacts_unavailable())
+    }
+
+    /// `GET /v1/contacts/channels/{id}/messages?after=&wait=`: as [`pairing_messages`](Self::pairing_messages).
+    fn contact_messages(
+        &self,
+        channel_id: &str,
+        auth: PairingAuth<'_>,
+        after: u64,
+        wait_secs: u32,
+    ) -> TResult<PairingMessages> {
+        let _ = (channel_id, auth, after, wait_secs);
+        Err(contacts_unavailable())
+    }
+
+    /// `DELETE /v1/contacts/channels/{id}`.
+    fn contact_close_channel(&self, channel_id: &str, auth: PairingAuth<'_>) -> TResult<()> {
+        let _ = (channel_id, auth);
+        Err(contacts_unavailable())
+    }
+
+    /// `PUT /v1/contacts/links/{peer_space_id}`: this space's half of a link. The answer is the
+    /// state of **this** half and never says anything about the peer.
+    fn contact_put_link(
+        &self,
+        peer_space_id: &str,
+        link: &ContactLinkRequest,
+    ) -> TResult<ContactLinkState> {
+        let _ = (peer_space_id, link);
+        Err(contacts_unavailable())
+    }
+
+    /// `GET /v1/contacts/links`: the caller's own halves.
+    fn contact_links(&self) -> TResult<Vec<ContactLinkHalf>> {
+        Err(contacts_unavailable())
+    }
+
+    /// `PUT /v1/contacts/device-set` with a signed `DeviceSet` (`contacts-v1.md` §3.2). `409
+    /// device_set_stale` carries the stored `n` ([`ContactFailure::DeviceSetStale`]).
+    fn contact_put_device_set(&self, statement: &[u8]) -> TResult<DeviceSetPut> {
+        let _ = statement;
+        Err(contacts_unavailable())
+    }
+
+    /// `GET /v1/contacts/links/{peer_space_id}/device-set`: the peer's statement(s) of the highest
+    /// `n`. `404` is one answer for every reason (inactive link, removed, nothing published).
+    fn contact_device_set(&self, peer_space_id: &str) -> TResult<StoredDeviceSets> {
+        let _ = peer_space_id;
+        Err(contacts_unavailable())
+    }
+
+    /// `GET /v1/contacts/device-set`: the statement(s) of the highest `n` that **this space** stored,
+    /// so that a publisher keeps the capability bits of its sibling devices. `404` when nothing is
+    /// stored.
+    fn contact_own_device_set(&self) -> TResult<StoredDeviceSets> {
+        Err(contacts_unavailable())
+    }
+
+    /// `POST /v1/contacts/links/{peer}/blobs`: reserves `size` bytes in the peer's inbox budget.
+    fn contact_create_blob(
+        &self,
+        peer_space_id: &str,
+        blob_id: &str,
+        size: u64,
+    ) -> TResult<BlobStatus> {
+        let _ = (peer_space_id, blob_id, size);
+        Err(contacts_unavailable())
+    }
+
+    /// `GET /v1/contacts/links/{peer}/blobs/{blob_id}/status`.
+    fn contact_blob_status(&self, peer_space_id: &str, blob_id: &str) -> TResult<BlobStatus> {
+        let _ = (peer_space_id, blob_id);
+        Err(contacts_unavailable())
+    }
+
+    /// `PATCH /v1/contacts/links/{peer}/blobs/{blob_id}` of one part at `offset`; returns the new
+    /// `Upload-Offset`.
+    ///
+    /// On `409 blob_attached` ([`ContactFailure::BlobAttached`]) **during an upload**, the caller does
+    /// not give up: it calls [`contact_blob_status`](Self::contact_blob_status) (a part whose answer
+    /// was lost may already have completed the blob) and continues from what the relay holds. On
+    /// `409 upload_offset_mismatch` ([`ContactFailure::UploadOffsetMismatch`]) it resumes from the
+    /// `upload_offset` of the answer.
+    fn contact_put_blob_part(
+        &self,
+        peer_space_id: &str,
+        blob_id: &str,
+        offset: u64,
+        data: &[u8],
+    ) -> TResult<u64> {
+        let _ = (peer_space_id, blob_id, offset, data);
+        Err(contacts_unavailable())
+    }
+
+    /// `DELETE /v1/contacts/links/{peer}/blobs/{blob_id}`: abandons a reservation.
+    fn contact_delete_blob(&self, peer_space_id: &str, blob_id: &str) -> TResult<()> {
+        let _ = (peer_space_id, blob_id);
+        Err(contacts_unavailable())
+    }
+
+    /// `POST /v1/contacts/links/{peer}/offers`.
+    fn contact_post_offer(&self, peer_space_id: &str, offer: &PostOffer) -> TResult<OfferPosted> {
+        let _ = (peer_space_id, offer);
+        Err(contacts_unavailable())
+    }
+
+    /// `GET /v1/contacts/links/{peer}/offers/{offer_id}`: the sender's view.
+    fn contact_offer_status(
+        &self,
+        peer_space_id: &str,
+        offer_id: &str,
+    ) -> TResult<SentOfferStatus> {
+        let _ = (peer_space_id, offer_id);
+        Err(contacts_unavailable())
+    }
+
+    /// `DELETE /v1/contacts/links/{peer}/offers/{offer_id}`: withdraws an offer. `409 offer_claimed`
+    /// while the recipient holds a live lease, `409 offer_closed` once it was accepted.
+    fn contact_withdraw_offer(&self, peer_space_id: &str, offer_id: &str) -> TResult<()> {
+        let _ = (peer_space_id, offer_id);
+        Err(contacts_unavailable())
+    }
+
+    /// `GET /v1/contacts/inbox`.
+    fn contact_inbox(&self) -> TResult<ContactInbox> {
+        Err(contacts_unavailable())
+    }
+
+    /// `GET /v1/contacts/inbox/{offer_id}/blobs/{blob_id}` of `len` bytes from `offset` (a `Range`
+    /// request), only while this device holds the live lease (`409 offer_not_claimed` otherwise).
+    fn contact_download(
+        &self,
+        offer_id: &str,
+        blob_id: &str,
+        offset: u64,
+        len: u64,
+    ) -> TResult<Vec<u8>> {
+        let _ = (offer_id, blob_id, offset, len);
+        Err(contacts_unavailable())
+    }
+
+    /// `POST /v1/contacts/inbox/{offer_id}/claim`; returns the end of the lease (ms).
+    fn contact_claim(&self, offer_id: &str) -> TResult<i64> {
+        let _ = offer_id;
+        Err(contacts_unavailable())
+    }
+
+    /// `POST /v1/contacts/inbox/{offer_id}/release`.
+    fn contact_release(&self, offer_id: &str) -> TResult<()> {
+        let _ = offer_id;
+        Err(contacts_unavailable())
+    }
+
+    /// `POST /v1/contacts/inbox/{offer_id}/commit` with the `item_id` of the imported item (the
+    /// receipt). Idempotent for the same `item_id`.
+    fn contact_commit(&self, offer_id: &str, item_id: &str) -> TResult<()> {
+        let _ = (offer_id, item_id);
+        Err(contacts_unavailable())
+    }
+
+    /// `POST /v1/contacts/inbox/{offer_id}/refuse`.
+    fn contact_refuse(&self, offer_id: &str) -> TResult<()> {
+        let _ = offer_id;
+        Err(contacts_unavailable())
+    }
 }
 
 /// A source of "doorbell" wake-ups (`api-v1.md` §5): the WebSocket carries no data, only the
@@ -745,6 +946,14 @@ pub trait WakeSource: Send {
     /// Blocks until the next message. `Ok(Some(wake))` for a `wake`, `Ok(None)` for a
     /// message to ignore, `Err` when the connection ended.
     fn next(&mut self) -> Result<Option<Wake>, WakeClosed>;
+
+    /// Like [`next`](Self::next), but also reports the `inbox` doorbell of the feature `contacts`
+    /// (`api-v1.md` §4.15.7). The default turns [`next`](Self::next) into [`WakeEvent::Log`], so a
+    /// source written before contacts existed keeps working; a source that reads the real doorbell
+    /// overrides this and lets [`next`](Self::next) drop the inbox messages.
+    fn next_event(&mut self) -> Result<Option<WakeEvent>, WakeClosed> {
+        Ok(self.next()?.map(WakeEvent::Log))
+    }
 }
 
 /// `{"type":"wake","seq":44,"ring":true}`.

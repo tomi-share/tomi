@@ -248,6 +248,9 @@ async fn feature_off_is_a_404_and_does_not_announce_itself() {
     env.get(&devs[0], "/v1/contacts/inbox")
         .await
         .err(404, "not_found");
+    env.get(&devs[0], "/v1/contacts/device-set")
+        .await
+        .err(404, "not_found");
     let hello = env.send("GET", "/v1/hello", &[], None).await.ok(200);
     assert!(!hello["features"]
         .as_array()
@@ -480,6 +483,50 @@ async fn device_sets_are_the_callers_own_current_members_and_a_fork_is_served_wh
     )
     .await
     .ok(201);
+}
+
+#[tokio::test]
+async fn a_publisher_reads_back_its_own_stored_device_set_and_nobody_elses() {
+    let w = world().await;
+    let (d0, d1) = (&w.bd[0], &w.bd[1]);
+    let two = &[(d0, 1u8), (d1, 0u8)];
+    // Nothing stored yet: the same 404 as an unknown path.
+    w.b.get(d0, "/v1/contacts/device-set")
+        .await
+        .err(404, "not_found");
+    // No session: refused like every contact route.
+    w.b.send("GET", "/v1/contacts/device-set", &[], None)
+        .await
+        .err(401, "unauthorized");
+    let s1 = set_statement(&w.b.space_id, d0, 1, two);
+    w.b.put(
+        d0,
+        "/v1/contacts/device-set",
+        json!({ "statement": b64(&s1) }),
+    )
+    .await
+    .ok(201);
+    // Any device of the space reads the stored bytes and `n`, capability bits included.
+    for d in [d0, d1] {
+        let got = w.b.get(d, "/v1/contacts/device-set").await.ok(200);
+        assert_eq!(got["n"], 1);
+        assert_eq!(got["statements"], json!([b64(&s1)]));
+    }
+    // A higher n replaces it; a fork is served whole, like for a peer.
+    let s2a = set_statement(&w.b.space_id, d0, 2, two);
+    let s2b = set_statement(&w.b.space_id, d1, 2, two);
+    for (d, s) in [(d0, &s2a), (d1, &s2b)] {
+        w.b.put(d, "/v1/contacts/device-set", json!({ "statement": b64(s) }))
+            .await
+            .ok(201);
+    }
+    let got = w.b.get(d0, "/v1/contacts/device-set").await.ok(200);
+    assert_eq!(got["n"], 2);
+    assert_eq!(got["statements"].as_array().unwrap().len(), 2);
+    // The other space has published nothing: its own read is 404, whatever B stored.
+    w.a.get(&w.ad[0], "/v1/contacts/device-set")
+        .await
+        .err(404, "not_found");
 }
 
 #[tokio::test]
