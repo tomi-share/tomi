@@ -1598,3 +1598,56 @@ fn core_offer_module_limits_match_the_specification() {
     assert_eq!(OFFER_ENVELOPE_MAX, 16_384);
     assert_eq!(MANIFEST_PADDED_MAX, 12_288);
 }
+
+// ---------------------------------------------------------------------------
+// match_blobs: the relay lists an offer's blobs in no defined order
+// ---------------------------------------------------------------------------
+
+fn mfile(id: u8) -> tomi_core::contacts::ManifestFile {
+    tomi_core::contacts::ManifestFile {
+        blob_id: [id; 16],
+        name: format!("f{id}"),
+        size: 10,
+        key: Zeroizing::new([id; 32]),
+        nonce_prefix: [id; 19],
+    }
+}
+
+#[test]
+fn core_match_blobs_returns_the_sizes_in_manifest_order_whatever_the_relay_order() {
+    use tomi_core::contacts::match_blobs;
+    let files = [mfile(3), mfile(1), mfile(2)];
+    let sorted = [([1u8; 16], 11u64), ([2; 16], 22), ([3; 16], 33)];
+    assert_eq!(match_blobs(&files, &sorted).unwrap(), vec![33, 11, 22]);
+    let reordered = [([2u8; 16], 22u64), ([3; 16], 33), ([1; 16], 11)];
+    assert_eq!(match_blobs(&files, &reordered).unwrap(), vec![33, 11, 22]);
+    // The result is what `open_offer` takes, in the order the signature binds.
+    assert_eq!(
+        match_blobs(&files, &sorted).unwrap(),
+        match_blobs(&files, &reordered).unwrap()
+    );
+}
+
+#[test]
+fn core_match_blobs_needs_the_same_set_of_ids() {
+    use tomi_core::contacts::match_blobs;
+    let files = [mfile(1), mfile(2)];
+    let bad = |relay: &[([u8; 16], u64)]| match_blobs(&files, relay).unwrap_err().code();
+    // Missing, extra, replaced, listed twice, none.
+    assert_eq!(bad(&[([1; 16], 1)]), "offer_blob_mismatch");
+    assert_eq!(
+        bad(&[([1; 16], 1), ([2; 16], 2), ([3; 16], 3)]),
+        "offer_blob_mismatch"
+    );
+    assert_eq!(bad(&[([1; 16], 1), ([3; 16], 3)]), "offer_blob_mismatch");
+    assert_eq!(bad(&[([1; 16], 1), ([1; 16], 1)]), "offer_blob_mismatch");
+    assert_eq!(bad(&[]), "offer_blob_mismatch");
+    // A manifest that names an id twice cannot be matched to a relay list that has it once.
+    let twice = [mfile(1), mfile(1)];
+    assert_eq!(
+        match_blobs(&twice, &[([1; 16], 1), ([2; 16], 2)])
+            .unwrap_err()
+            .code(),
+        "offer_blob_mismatch"
+    );
+}

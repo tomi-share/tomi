@@ -314,6 +314,12 @@ pub struct Engine {
     /// Engine clock time from which the contacts are refreshed after a sync (`0`: at the first
     /// one). A link that needs verification is refreshed at every sync whatever this says.
     pub(crate) contacts_refresh_due_ms: AtomicI64,
+    /// The offers being sent that a thread works on right now (staging, upload, post): one thread
+    /// per offer, and the sweep of the staged files leaves these alone. Held for an instant only,
+    /// never across a network call (`runtime::contacts::offers`).
+    pub(crate) offers_running: Mutex<std::collections::BTreeSet<[u8; 16]>>,
+    /// Engine clock time from which the offers waiting for an answer are read again after a sync.
+    pub(crate) offers_poll_due_ms: AtomicI64,
     /// Serialises the departure attempts and the erasure without proof (`runtime::leave`).
     /// Global lock order: `departure_lock`, `sync_lock`, `dispatch_lock`, `transfer_lock`,
     /// `contacts_lock`, `inner`, the store.
@@ -470,6 +476,8 @@ impl Engine {
             contact_exchange: AtomicBool::new(false),
             offers_capable: AtomicBool::new(crate::runtime::contacts::CAN_RECEIVE_OFFERS),
             contacts_refresh_due_ms: AtomicI64::new(0),
+            offers_running: Mutex::new(std::collections::BTreeSet::new()),
+            offers_poll_due_ms: AtomicI64::new(0),
             departure_lock: Mutex::new(()),
             rotating: AtomicBool::new(false),
             doorbell_gate: Mutex::new(()),
@@ -1150,11 +1158,14 @@ impl Engine {
     /// outside the sync lock, runs the automatic rotation if it is due (`api-v1.md` §7.6).
     /// Then, when the relay offers contacts, reads again the device sets of the contacts that
     /// need it (`Engine::refresh_contacts_if_due`), also outside the sync lock; its result never
-    /// changes the one of the sync.
+    /// changes the one of the sync. Then the offers being sent are advanced the same way
+    /// (`Engine::advance_offers_if_due`): an upload cut by a restart or the network goes on, and the
+    /// offers waiting for an answer are read again.
     pub fn sync(&self) -> Result<SyncReport> {
         let r = self.sync_serial();
         self.run_due_rotation();
         self.refresh_contacts_if_due();
+        self.advance_offers_if_due();
         r
     }
 

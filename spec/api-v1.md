@@ -1957,6 +1957,9 @@ An offer is visible, downloadable and answerable **only by the devices whose `si
   "blobs": [ { "blob_id", "size" } ], "state": "pending" | "claimed", "claimed_by_me": boolean, "created_at", "expires_at" } ],
   "closed": [ { "offer_id", "outcome": "accepted" | "refused" | "withdrawn" | "expired" } ] }` (`closed` = the last 48 hours). No blob byte
   is served by this route.
+  **The `blobs` of an offer are listed in no defined order** (the relay may sort them by id, or return them as it holds
+  them): the recipient matches them to the manifest **by `blob_id`**, and the order the signature binds (`contacts-v1.md` §6.5)
+  is the manifest's. The two sets must be equal (`offer_blob_mismatch`).
 - `GET /v1/contacts/inbox/{offer_id}/blobs/{blob_id}` and `HEAD` — as §4.9 (ranges), **only while the caller holds the live lease**
   (`409 offer_not_claimed` otherwise): nothing is downloaded before the user agreed. Bucket `rl_device_contact_parts`.
 - `POST /v1/contacts/inbox/{offer_id}/claim` — `200 { "lease_expires_at" }`. `pending`, or `claimed` with an expired lease, becomes

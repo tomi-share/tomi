@@ -1242,7 +1242,11 @@ pub async fn post_offer(
         st.cfg.max_item_blob_bytes,
     );
     let (status, v, other_space) = locked(&st, move |st| {
-        let (other, n, capable) = depositable(st, &me, &dev, &peer)?;
+        // The link first (the one `404`), then the idempotence lookup, **then** the recipient's device
+        // set: a post whose answer was lost is answered with the original, whatever the recipient's set
+        // has become since (`api-v1.md` section 4.15.3).
+        caller_ok(&me, &dev)?;
+        let other = active_peer(st, &me, &peer)?;
         let hash = {
             let mut sorted: Vec<[u8; 16]> = blob_ids.clone();
             sorted.sort();
@@ -1271,6 +1275,16 @@ pub async fn post_offer(
                 return Ok((StatusCode::OK, offer_json(&offer_id, created, expires), None));
             }
             return Err(ApiError::new(Code::OfferIdConflict).detail("This offer_id is used by another offer."));
+        }
+        let (n, statements, capable) = device_set_state(&other)?;
+        if statements > 1 {
+            return Err(ApiError::new(Code::DeviceSetConflict)
+                .detail("The recipient's device set is forked.")
+                .with("n", n));
+        }
+        if capable.is_empty() {
+            return Err(ApiError::new(Code::RecipientNotCapable)
+                .detail("The recipient has no device that can receive offers."));
         }
         let recipients = match read_offer_header(&envelope)? {
             None => Vec::new(),

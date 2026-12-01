@@ -234,6 +234,37 @@ pub fn recipients_of(set: &AcceptedSet) -> Vec<OfferRecipient> {
     set.recipients().map(OfferRecipient::from).collect()
 }
 
+/// Matches the blobs the relay lists for an offer to the files of its manifest **by blob id**, and
+/// returns the size of each in **manifest order**: the `relay_blob_sizes` [`open_offer`] wants (the
+/// order the signature binds, §6.5). The relay lists an offer's blobs in no defined order
+/// (`api-v1.md` §4.15.4), so a recipient never relies on it.
+///
+/// The two sets must be **equal**: a blob the manifest names that the relay does not list, a blob the
+/// relay lists that the manifest does not name, and an id listed twice (on either side) are
+/// `offer_blob_mismatch` (§6.6). The sizes are not judged here: [`open_offer`] compares them with the
+/// plaintext sizes of the manifest.
+pub fn match_blobs(files: &[ManifestFile], relay_blobs: &[([u8; 16], u64)]) -> Result<Vec<u64>> {
+    let mismatch = || contact(ContactError::OfferBlobMismatch);
+    if files.len() != relay_blobs.len() {
+        return Err(mismatch());
+    }
+    let mut listed = std::collections::BTreeMap::new();
+    for (id, size) in relay_blobs {
+        if listed.insert(*id, *size).is_some() {
+            return Err(mismatch());
+        }
+    }
+    let mut sizes = Vec::with_capacity(files.len());
+    for f in files {
+        // Taken out: an id the manifest repeats is not there the second time.
+        sizes.push(listed.remove(&f.blob_id).ok_or_else(mismatch)?);
+    }
+    if !listed.is_empty() {
+        return Err(mismatch());
+    }
+    Ok(sizes)
+}
+
 /// An offer ready to be deposited.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuiltOffer {
