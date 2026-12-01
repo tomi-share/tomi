@@ -36,6 +36,8 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   ([`docs/push-android.md`](docs/push-android.md)).
 
 ### Changed
+- CI: each Android run builds two APKs, `foss` (published, as before) and `play` (workflow artifact `tomi-android-play-release.apk`, never
+  published).
 - Android: `testDebugUnitTest` and `lintDebug` now cover both flavors (aggregate tasks); `installDebug` is `installFossDebug`.
 - CI: development builds are immutable pre-releases, one per run (`android-dev-<run>`, `windows-dev-<run>`, the last three kept),
   instead of the rolling `android-dev` / `windows-dev` that the repository's immutable releases refused to update.
