@@ -820,6 +820,57 @@ fn an_offer_needs_complete_blobs_a_matching_header_and_capable_recipients() {
         .any(|o| o.offer_id == oid2));
 }
 
+/// Parity with the relay (`api-v1.md` §4.15.3): after the link, the idempotence lookup comes before the
+/// checks of the recipient's device set.
+#[test]
+fn a_replayed_post_is_answered_before_the_recipients_device_set_is_judged() {
+    let n = Net::new();
+    n.link();
+    n.publish_b(1);
+    let blob = n.deposit_blob(&[7u8; 64]);
+    let blob2 = n.deposit_blob(&[8u8; 64]);
+    let oid = id();
+    let env = envelope(
+        &oid,
+        &n.a.id,
+        &n.b.id,
+        &[n.b.devs[0].pk(), n.b.devs[1].pk()],
+    );
+    let post = |env: Vec<u8>| {
+        n.a0().contact_post_offer(
+            &n.b.id,
+            &PostOffer {
+                offer_id: oid.clone(),
+                envelope: env,
+                blob_ids: vec![blob.clone()],
+            },
+        )
+    };
+    let first = post(env.clone()).unwrap();
+    assert!(!first.replayed);
+    // B now lists no capable device at all.
+    let s = statement(
+        &n.b,
+        &n.b.devs[0],
+        2,
+        &[(&n.b.devs[0], 0), (&n.b.devs[1], 0)],
+    );
+    assert!(n.b.devs[0].t.contact_put_device_set(&s).unwrap().created);
+    let again = post(env.clone()).unwrap();
+    assert!(again.replayed);
+    assert_eq!(again.created_at_ms, first.created_at_ms);
+    assert_eq!(again.expires_at_ms, first.expires_at_ms);
+    let other = envelope(&oid, &n.a.id, &n.b.id, &[n.b.devs[0].pk()]);
+    assert_eq!(failure(post(other)), ContactFailure::OfferIdConflict);
+    assert_eq!(
+        failure(n.offer(&[&blob2]).1),
+        ContactFailure::RecipientNotCapable
+    );
+    // An inactive link is the one `404`, replay or not.
+    n.b_removes(1);
+    assert_eq!(failure(post(env)), ContactFailure::NotAccepted);
+}
+
 #[test]
 fn pending_offers_are_capped_per_link() {
     let n = Net::new();

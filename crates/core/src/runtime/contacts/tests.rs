@@ -19,6 +19,8 @@ use crate::runtime::store::{OutgoingBlob, OutgoingOfferRow, Store};
 use crate::runtime::transport::*;
 use crate::{new_space_id, DeviceKeys, DevicePublic, SpaceKey, TrustStore};
 
+mod offers;
+
 const T0: i64 = 1_793_836_800_000;
 const IN_PERSON: VerificationMode = VerificationLevel::InPerson;
 const REMOTE: VerificationMode = VerificationLevel::Remote;

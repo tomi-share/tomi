@@ -722,6 +722,64 @@ async fn an_offer_needs_complete_blobs_a_matching_header_and_capable_recipients(
         .err(409, "blob_attached");
 }
 
+/// `api-v1.md` section 4.15.3: after the link, the idempotence lookup comes before the checks of
+/// the recipient's device set, so a post whose answer was lost is answered with the original even
+/// when the recipient's set has changed since.
+#[tokio::test]
+async fn a_replayed_post_is_answered_before_the_recipients_device_set_is_judged() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let blob = w.deposit_blob(&[7; 64]).await;
+    let blob2 = w.deposit_blob(&[8; 64]).await;
+    let oid = new_uuid();
+    let env = envelope(
+        &oid,
+        &w.a.space_id,
+        &w.b.space_id,
+        &[w.bd[0].pk(), w.bd[1].pk()],
+    );
+    let post = |env: Vec<u8>| {
+        let (a, d, path, oid, blob) =
+            (&w.a, &w.ad[0], w.to_b("/offers"), oid.clone(), blob.clone());
+        async move {
+            a.post(
+                d,
+                &path,
+                json!({ "offer_id": oid, "envelope": b64(&env), "blob_ids": [blob] }),
+            )
+            .await
+        }
+    };
+    let first = post(env.clone()).await.ok(201);
+    // B now lists no capable device at all.
+    let s = set_statement(&w.b.space_id, &w.bd[0], 2, &[(&w.bd[0], 0), (&w.bd[1], 0)]);
+    w.b.put(
+        &w.bd[0],
+        "/v1/contacts/device-set",
+        json!({ "statement": b64(&s) }),
+    )
+    .await
+    .ok(201);
+    let again = post(env.clone()).await.ok(200);
+    assert_eq!(again["created_at"], first["created_at"]);
+    assert_eq!(again["expires_at"], first["expires_at"]);
+    // Another envelope under the same id is still a conflict, not a verdict on the set.
+    let other = envelope(&oid, &w.a.space_id, &w.b.space_id, &[w.bd[0].pk()]);
+    post(other).await.err(409, "offer_id_conflict");
+    // A new offer meets the set.
+    w.offer(&[&blob2]).await.1.err(409, "recipient_not_capable");
+    // And an inactive link is the one `404`, replay or not.
+    w.b.put(
+        &w.bd[0],
+        &format!("/v1/contacts/links/{}", w.a.space_id),
+        json!({ "own_anchor": b64(&B_ANCHOR), "peer_anchor": b64(&A_ANCHOR), "generation": 1, "state": "removed" }),
+    )
+    .await
+    .ok(200);
+    post(env).await.err(404, "not_found");
+}
+
 #[tokio::test]
 async fn pending_offers_are_capped_per_link() {
     let w = world_with(|c| c.contact_max_pending_offers = 2).await;

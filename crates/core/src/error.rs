@@ -234,6 +234,32 @@ pub enum ContactError {
     /// No name to present was set: an exchange shows the other person a name this person chose,
     /// never the name of a device (`contacts-v1.md` §3.2).
     PresentedNameRequired,
+    /// The offer was not accepted: the link is removed, blocked, unknown or not active at the relay.
+    /// **One answer for all of them**, so that the sender never learns which (`contacts-v1.md`
+    /// §7.5, `api-v1.md` §4.15.3).
+    NotAccepted,
+    /// The relay refused at once: the recipient has no contact-capable device (`409
+    /// recipient_not_capable`).
+    RecipientNotCapable,
+    /// Too many offers wait on this link (`409 offer_limit`).
+    OfferLimit,
+    /// The recipient's inbox budget is full (`507 inbox_full`).
+    InboxFull,
+    /// The recipient is accepting the offer right now: a withdrawal is too late (`409
+    /// offer_claimed`).
+    OfferClaimed,
+    /// The offer is already closed: received, refused, expired or withdrawn (`409 offer_closed`).
+    OfferClosed,
+    /// No such offer was sent from this person's devices.
+    OfferNotFound,
+    /// Offers carry files only in v1 (`contacts-v1.md` §6.6): no text, link or note.
+    OfferFilesOnly,
+    /// An offer stayed `uploading` for more than a day and was given up. Kept in the diagnostic of the
+    /// device; nothing of it is sent.
+    UploadExpired,
+    /// The encrypted files or the keys of an offer being sent are gone from this device (the offer
+    /// cannot go on). Kept in the diagnostic only.
+    StagingLost,
 }
 
 impl ContactError {
@@ -264,6 +290,16 @@ impl ContactError {
             ContactError::ContactBlocked => "contact_blocked",
             ContactError::ExchangeBusy => "exchange_busy",
             ContactError::PresentedNameRequired => "presented_name_required",
+            ContactError::NotAccepted => "not_accepted",
+            ContactError::RecipientNotCapable => "recipient_not_capable",
+            ContactError::OfferLimit => "offer_limit",
+            ContactError::InboxFull => "inbox_full",
+            ContactError::OfferClaimed => "offer_claimed",
+            ContactError::OfferClosed => "offer_closed",
+            ContactError::OfferNotFound => "offer_not_found",
+            ContactError::OfferFilesOnly => "offer_files_only",
+            ContactError::UploadExpired => "upload_expired",
+            ContactError::StagingLost => "staging_lost",
         }
     }
 }

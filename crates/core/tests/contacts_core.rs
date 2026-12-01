@@ -1080,6 +1080,16 @@ fn core_contact_error_codes_are_stable() {
         (ContactBlocked, "contact_blocked"),
         (ExchangeBusy, "exchange_busy"),
         (PresentedNameRequired, "presented_name_required"),
+        (NotAccepted, "not_accepted"),
+        (RecipientNotCapable, "recipient_not_capable"),
+        (OfferLimit, "offer_limit"),
+        (InboxFull, "inbox_full"),
+        (OfferClaimed, "offer_claimed"),
+        (OfferClosed, "offer_closed"),
+        (OfferNotFound, "offer_not_found"),
+        (OfferFilesOnly, "offer_files_only"),
+        (UploadExpired, "upload_expired"),
+        (StagingLost, "staging_lost"),
     ];
     let mut seen = std::collections::BTreeSet::new();
     for (e, code) in table {
