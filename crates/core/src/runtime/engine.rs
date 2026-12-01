@@ -11,7 +11,7 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use crate::archive::ArchiveBook;
@@ -301,9 +301,22 @@ pub struct Engine {
     /// A live joining session holds the sealed batch of this (new) device and waits for the
     /// inviter: [`Engine::resume_pairing`] leaves it alone (`runtime::pairing`).
     pub(crate) lot_held: AtomicBool,
+    /// Serialises the writes of the contacts (links, device sets, the registration of a link half
+    /// at the relay): one at a time, never across a long wait. Taken by the contact API and by the
+    /// end of an exchange, **never** by [`Engine::sync`] (which applies the records of the
+    /// person's other devices inside its own transaction).
+    pub(crate) contacts_lock: Mutex<()>,
+    /// A contact exchange is running on this device (one at a time, `contacts-v1.md` §4.1).
+    pub(crate) contact_exchange: AtomicBool,
+    /// This device sets its contact-capable bit in the device set it publishes
+    /// (`contacts::CAN_RECEIVE_OFFERS`; a test can override it).
+    pub(crate) offers_capable: AtomicBool,
+    /// Engine clock time from which the contacts are refreshed after a sync (`0`: at the first
+    /// one). A link that needs verification is refreshed at every sync whatever this says.
+    pub(crate) contacts_refresh_due_ms: AtomicI64,
     /// Serialises the departure attempts and the erasure without proof (`runtime::leave`).
     /// Global lock order: `departure_lock`, `sync_lock`, `dispatch_lock`, `transfer_lock`,
-    /// `inner`, the store.
+    /// `contacts_lock`, `inner`, the store.
     pub(crate) departure_lock: Mutex<()>,
     /// A rotation runs (automatic, or a revocation by the user).
     pub(crate) rotating: AtomicBool,
@@ -453,6 +466,10 @@ impl Engine {
             notify_pending: AtomicBool::new(false),
             listeners: Mutex::new(Vec::new()),
             lot_held: AtomicBool::new(false),
+            contacts_lock: Mutex::new(()),
+            contact_exchange: AtomicBool::new(false),
+            offers_capable: AtomicBool::new(crate::runtime::contacts::CAN_RECEIVE_OFFERS),
+            contacts_refresh_due_ms: AtomicI64::new(0),
             departure_lock: Mutex::new(()),
             rotating: AtomicBool::new(false),
             doorbell_gate: Mutex::new(()),
@@ -1131,9 +1148,13 @@ impl Engine {
     /// Fetches and applies the relay log, drains the outbox, advances transfers. Only one
     /// run at a time: a concurrent call marks the running one as dirty and returns. Then,
     /// outside the sync lock, runs the automatic rotation if it is due (`api-v1.md` §7.6).
+    /// Then, when the relay offers contacts, reads again the device sets of the contacts that
+    /// need it (`Engine::refresh_contacts_if_due`), also outside the sync lock; its result never
+    /// changes the one of the sync.
     pub fn sync(&self) -> Result<SyncReport> {
         let r = self.sync_serial();
         self.run_due_rotation();
+        self.refresh_contacts_if_due();
         r
     }
 
@@ -1719,7 +1740,7 @@ impl Engine {
                 }
                 match c.ring.open_received_state(envelope, event_id, ev.seq) {
                     ReceivedItemState::Opened(opened) => {
-                        if self.apply_opened_state(c, db, &opened.state)? {
+                        if self.apply_opened_state(c, db, a, &opened.state)? {
                             Ok(())
                         } else {
                             // A state of a type this version does not know (spec §8.8.2,
@@ -2045,6 +2066,7 @@ impl Engine {
         &self,
         c: &mut Crypto,
         db: &Db<'_>,
+        a: &Active,
         state: &ItemStateKind,
     ) -> Result<bool> {
         match state {
@@ -2076,6 +2098,12 @@ impl Engine {
                 }
                 Ok(true)
             }
+            // The records of the contacts (`contacts-v1.md` §5): merged into the contact tables.
+            ItemStateKind::Link(_)
+            | ItemStateKind::OutgoingOffer(_)
+            | ItemStateKind::OfferOutcome(_) => {
+                self.apply_contact_state(c, db, a, state, self.clock.now_ms())
+            }
             ItemStateKind::Unknown => Ok(false),
         }
     }
@@ -2091,16 +2119,16 @@ impl Engine {
                 db.put_item(&row)?;
             }
         }
-        self.replay_pending_states(c, db)
+        self.replay_pending_states(c, db, a)
     }
 
     /// Replays the item states kept raw (unreadable format, or a type unknown to this
     /// version), oldest `seq` first. Those still unreadable or unknown stay in place.
-    fn replay_pending_states(&self, c: &mut Crypto, db: &Db<'_>) -> Result<()> {
+    fn replay_pending_states(&self, c: &mut Crypto, db: &Db<'_>, a: &Active) -> Result<()> {
         for (event_id, seq, _epoch, envelope) in db.pending_states()? {
             match c.ring.open_received_state(&envelope, &event_id, seq) {
                 ReceivedItemState::Opened(opened) => {
-                    if self.apply_opened_state(c, db, &opened.state)? {
+                    if self.apply_opened_state(c, db, a, &opened.state)? {
                         db.delete_pending_state(&event_id)?;
                     }
                 }
@@ -2116,7 +2144,9 @@ impl Engine {
     /// What identifies the code that reads the data: the same value means the same decoder,
     /// so replaying what it could not read would change nothing.
     pub(crate) fn decoder_version() -> String {
-        format!("{}+f{}", env!("CARGO_PKG_VERSION"), FORMAT_MAX)
+        // `c1`: this decoder reads the records of the contacts (`contacts-v1.md` §5). An older
+        // one kept them raw, so a device that just updated reads them again.
+        format!("{}+f{}+c1", env!("CARGO_PKG_VERSION"), FORMAT_MAX)
     }
 
     /// Called at every sync: replays what an older version could not read (spec §8.8.2,
@@ -2157,7 +2187,7 @@ impl Engine {
             }
             // Item states kept raw: unreadable format, or a type unknown to the previous
             // version (spec §8.8.2 step 6). Anything this version now knows is applied.
-            self.replay_pending_states(c, db)
+            self.replay_pending_states(c, db, a)
         })
     }
 

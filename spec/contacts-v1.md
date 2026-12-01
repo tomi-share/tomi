@@ -308,6 +308,22 @@ higher `at_ms` (`≤ 2^53−1`); then the greater wire bytes. **A removed link i
 performed the user's action, or completed the exchange, writes the link half at the relay (`PUT /v1/contacts/links`, with the
 `generation`); a device that merely merges a statement never registers a half by itself, and reconciles with `GET /v1/contacts/links`
 (a half the relay shows `removed` while the winner is `active` of the same generation is a bug to log, never a reason to register).
+**Suspension is judged by each device, from its own trust.** A merged `suspended` record does not put a device into a state: it
+says "look again at this link now". The device reads the relay's statements for the contact (§3.3) and decides from its own accepted
+set. If that set is clean (no fork) and **newer than the one the record was made for** (`n` above the record's `accepted_n`), the device
+resumes the link and writes a fresh `active` record with the generation **raised by one**, so that it wins over the `suspended`
+record of the same generation (`suspended` beats `active` only inside one generation); a device that heals a fork itself does the
+same. A link that stays suspended on a device, because the fork is still there or its set is not newer, is cured by a statement that
+heals it (§3.3 step 5) or by a new exchange (§4.6). Raising the generation without an exchange does not touch the relay's half: the
+relay compares a generation only when a half is registered again.
+
+**A device that learns a link from a record has no accepted set yet, and the record is its root of trust.** It accepts a statement the
+relay serves for the contact only if the statement is the set the record describes (`n` equal to `accepted_n`, listing exactly the
+record's devices; the devices the record confirmed are confirmed), or is newer (`n` above `accepted_n`) and signed by a device the
+record lists (continuity from the record; every entry is unconfirmed except the ones the record confirmed). It never starts from
+"whatever the anchor signed last": a replayed old statement, a statement with other devices at the same `n`, or one signed outside the
+record is no start, and the link shows "needs verification" until a statement qualifies or a new exchange pins it again.
+
 Other record types converge by last-writer-wins on `(at_ms, wire bytes)`. History transfer carries them as `{"kind":"contact", …}` index
 lines (an additive `kind`, `format-v1.md` §8.7.3: ignored by readers that do not know it). **Open point (owner):** a device
 paired with "no history" starts without contacts.
@@ -327,6 +343,12 @@ A device is listed at most once (a reader rejects a record that lists one twice)
 **The confirmations a `LinkStatement` carries apply only if its `accepted_n` equals the `n` of the receiving device's own accepted
 set for that link; otherwise they are ignored** (the record may describe a set this device has not accepted, or has already
 replaced, and a confirmation must never be applied to entries the device has not seen).
+
+**Open point (owner): a confirmation binds the Ed25519 key only.** §3.4 says a confirmation belongs to an Ed25519 key **and** the
+X25519 key the user saw, but a `LinkStatement` carries the Ed25519 key only. A device that applies the confirmations of a record (or
+that starts from it) takes the X25519 key of the statement it reads as it is, and cannot tell that a device kept its Ed25519 key but
+changed its X25519 key since the user confirmed it. This is best effort. Carrying a hash of the X25519 key would change the record
+(a new `statements.json` vector); until the owner decides, the weaker binding is what is implemented.
 
 ### 5.2 `OutgoingOffer`
 

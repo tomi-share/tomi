@@ -7,6 +7,7 @@
 //! | transport trait (REST + doorbell) | [`transport`], [`http`] (feature `http`) | nothing |
 //! | orchestration (session, sync, outbox, history transfer) | [`engine`], [`actions`], [`transfer`] | store + transport trait |
 //! | pairing over the relay (founder, inviter, new device, resumption) | [`pairing`] | engine + the pure machines of [`crate::pairing`] |
+//! | contacts (exchange, device sets, links, the records of the person's devices) | [`contacts`] | engine + [`crate::contacts`] + [`crate::pairing::contact`] |
 //! | real engine + demo entered from it | [`unified`] | engine (+ `demo`) |
 //! | bindings (UniFFI, feature `ffi`) | `crate::ffi` | engine |
 //!
@@ -16,6 +17,7 @@
 
 pub mod actions;
 pub mod contact_transport;
+pub mod contacts;
 #[cfg(feature = "demo")]
 pub mod demo;
 #[cfg(feature = "demo")]
@@ -47,6 +49,9 @@ pub mod unified;
 pub use actions::{
     AttachmentView, DeliveryState, DeliveryView, DeviceView, DispatchOutcome, DraftAttachment,
     DraftText, ItemContentView, ItemView, OutgoingDraft, SpaceStatus,
+};
+pub use contacts::{
+    ContactConfirm, ContactDeviceView, ContactExchange, ContactState, ContactView, ExchangePhase,
 };
 pub use engine::{
     Blocked, Clock, Engine, EngineConfig, Provision, RelayRevocation, SyncReport, SystemClock,

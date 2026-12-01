@@ -44,7 +44,9 @@ use zeroize::Zeroizing;
 use crate::crypto::sha256;
 use crate::error::{CoreError, Result};
 use crate::runtime::engine::Engine;
-use crate::runtime::transport::{ChannelState, PairingAuth, PairingSide, RelayError, TResult};
+use crate::runtime::transport::{
+    ChannelState, PairingAuth, PairingMessages, PairingSide, RelayError, TResult,
+};
 
 mod founder;
 mod history;
@@ -181,6 +183,9 @@ pub(super) struct Link {
     /// Local limit of the session, on the engine clock (`pairing-v1.md` §11.3).
     pub(super) deadline_ms: i64,
     pub(super) cancelled: AtomicBool,
+    /// The channel is one of a contact exchange (`/v1/contacts/channels`, `contacts-v1.md` §4),
+    /// not a pairing channel: the same rendezvous, other routes.
+    pub(super) contact: bool,
 }
 
 /// Reading position and frames to deposit: owned by whoever drives the session.
@@ -215,6 +220,47 @@ impl Link {
             role,
             deadline_ms,
             cancelled: AtomicBool::new(false),
+            contact: false,
+        }
+    }
+
+    /// A link to a channel of a contact exchange.
+    pub(super) fn new_contact(
+        engine: Arc<Engine>,
+        channel_id: String,
+        role: Role,
+        deadline_ms: i64,
+    ) -> Self {
+        Self {
+            contact: true,
+            ..Self::new(engine, channel_id, role, deadline_ms)
+        }
+    }
+
+    fn post(&self, auth: PairingAuth<'_>, body: &[u8]) -> TResult<u64> {
+        let t = &self.engine.transport;
+        if self.contact {
+            t.contact_post_message(&self.channel_id, auth, body)
+        } else {
+            t.post_pairing_message(&self.channel_id, auth, body)
+        }
+    }
+
+    fn read(&self, auth: PairingAuth<'_>, after: u64, wait: u32) -> TResult<PairingMessages> {
+        let t = &self.engine.transport;
+        if self.contact {
+            t.contact_messages(&self.channel_id, auth, after, wait)
+        } else {
+            t.pairing_messages(&self.channel_id, auth, after, wait)
+        }
+    }
+
+    fn close_channel(&self, auth: PairingAuth<'_>) -> TResult<()> {
+        let t = &self.engine.transport;
+        if self.contact {
+            t.contact_close_channel(&self.channel_id, auth)
+        } else {
+            t.close_pairing_channel(&self.channel_id, auth)
         }
     }
 
@@ -284,12 +330,8 @@ impl Link {
     /// Deposits the frames waiting in the outbox, oldest first.
     pub(super) fn flush(&self, cur: &mut Cursor) -> Result<()> {
         while let Some(frame) = cur.outbox.front() {
-            self.call_retrying(|auth| {
-                self.engine
-                    .transport
-                    .post_pairing_message(&self.channel_id, auth, frame)
-            })
-            .map_err(|e| self.map_error(e))?;
+            self.call_retrying(|auth| self.post(auth, frame))
+                .map_err(|e| self.map_error(e))?;
             cur.outbox.pop_front();
         }
         Ok(())
@@ -309,10 +351,7 @@ impl Link {
         let after = cur.after;
         let got = self
             .call_retrying(|auth| {
-                let r = self
-                    .engine
-                    .transport
-                    .pairing_messages(&self.channel_id, auth, after, wait);
+                let r = self.read(auth, after, wait);
                 if r.is_err() {
                     // Time goes by before the repeat, and the relay does not wake a long poll
                     // for a change of state that happened before it began (the channel may have
@@ -347,11 +386,7 @@ impl Link {
     /// cancellation. A failure to do so changes nothing: the relay drops the channel at its
     /// deadline.
     pub(super) fn close(&self) {
-        let _ = self.call(|auth| {
-            self.engine
-                .transport
-                .close_pairing_channel(&self.channel_id, auth)
-        });
+        let _ = self.call(|auth| self.close_channel(auth));
     }
 }
 
