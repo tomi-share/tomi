@@ -508,7 +508,7 @@ reworked push sender, and Apple will then learn one bit more per alert: an item 
 
 Per link, the device keeps `(offer_id, outcome, at)` for every offer it opened (`accepted`, `refused`, `expired`,
 `rejected`), for **30 days**, and fills it from its own answers and from the `OfferOutcome` records of the person's other devices (§5.3). An offer id found in
-the ledger is `offer_replayed`, so a relay that re-presents a refused, expired or accepted offer has no effect.
+the ledger is `offer_replayed`, so a relay that re-presents a refused, expired or accepted offer has no effect. A ledger entry or an `OfferOutcome` is made **only for an offer whose signature verified** (§6.7 step 6): a refusal returned before that step (`offer_malformed`, `offer_unsupported`, `offer_not_for_link`, `offer_not_for_me`, `offer_decryption_failed`, `offer_secret_refused`, `offer_blob_mismatch`, `offer_stale`, `offer_replayed`) is unauthenticated, since the relay or anyone able to deposit can produce it. It is shown as coming from the relay or from an unknown sender, is not attributed to the contact, and is not remembered.
 
 ### 7.4 Acceptance and the new item (allowlist, normative)
 
