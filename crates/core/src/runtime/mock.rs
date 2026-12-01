@@ -884,7 +884,9 @@ impl MockTransport {
                 };
                 (hub, who)
             };
-            f(&hub, &who)
+            // A call that was processed whose answer is lost (`lose_next_response`).
+            let r = f(&hub, &who);
+            lock(&self.relay.st).lose(method, r)
         })();
         self.relay.run_during(method);
         r

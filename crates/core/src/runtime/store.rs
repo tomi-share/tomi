@@ -47,7 +47,7 @@ use crate::UnreadableReason;
 mod contacts;
 pub use contacts::{
     ContactLinkRow, ContactRequestRow, NewContactRequest, OutgoingBlob, OutgoingOfferRow,
-    OutgoingSummary, RequestAnswer, RequestState,
+    OutgoingStaging, OutgoingSummary, RequestAnswer, RequestState, StagedKey,
 };
 
 impl From<rusqlite::Error> for CoreError {

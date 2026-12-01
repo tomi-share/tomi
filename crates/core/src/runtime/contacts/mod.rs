@@ -9,6 +9,7 @@
 //! | the exchange (invite / join) | [`Engine::start_contact_invite`], [`Engine::join_contact`] → [`ContactExchange`] | `exchange` |
 //! | this person's device set, a contact's | [`Engine::publish_device_set`], [`Engine::refresh_contact_devices`] | `devices` |
 //! | the contacts a person has | [`Engine::list_contacts`], [`Engine::remove_contact`]... | `links` |
+//! | send files to a contact, follow and withdraw the offers | [`Engine::send_offer`], [`Engine::send_item_to_contact`], [`Engine::withdraw_offer`]... | `offers` |
 //! | the records the person's devices share | applied by [`Engine::sync`] | `records` |
 //!
 //! ## The feature
@@ -39,12 +40,14 @@ use crate::runtime::engine::{blocked_err, Active, Blocked, Engine, FEATURES_KEY}
 mod devices;
 mod exchange;
 mod links;
+mod offers;
 mod records;
 #[cfg(test)]
 mod tests;
 
 pub use exchange::{ContactConfirm, ContactExchange, ExchangePhase};
 pub use links::{ContactDeviceView, ContactState, ContactView};
+pub use offers::{OfferDraft, OutgoingOfferView};
 
 /// Capability of the relay: the routes of `api-v1.md` §4.15.
 pub(crate) const FEATURE_CONTACTS: &str = "contacts";

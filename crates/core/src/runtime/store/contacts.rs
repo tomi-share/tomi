@@ -545,7 +545,54 @@ struct OutgoingSecrets {
     /// The wire form of the last record of this offer that was merged (`contacts-v1.md` §5.2):
     /// records converge by `(at_ms, wire bytes)`, so the bytes of the one that won are kept.
     record: Option<Vec<u8>>,
+    /// What the upload needs until the offer is posted ([`OutgoingStaging`]).
+    staging: Option<OutgoingStaging>,
 }
+
+/// The file key and nonce prefix one staged file of an offer was encrypted with (`FK` and the STREAM
+/// prefix of `contacts-v1.md` §6.6). Sealed at rest like the names; never printed.
+#[derive(Clone, PartialEq, Eq)]
+pub struct StagedKey {
+    pub key: Zeroizing<[u8; 32]>,
+    pub nonce_prefix: [u8; 19],
+}
+
+/// What an offer being uploaded keeps, sealed with its names, so that the upload resumes after a
+/// restart: the suggestion to keep the files, the key of each staged file (the encrypted copy
+/// itself is in the `outbox/` folder), and the envelope once it is built (so that a post whose
+/// answer was lost is repeated **byte for byte**: the relay's idempotence compares the hash of the
+/// envelope). Dropped when the offer is posted or ends.
+#[derive(Clone, PartialEq, Eq)]
+pub struct OutgoingStaging {
+    pub keep_secs: Option<u64>,
+    pub files: Vec<StagedKey>,
+    pub envelope: Option<Vec<u8>>,
+}
+
+impl OutgoingStaging {
+    /// No key, no envelope: what an offer keeps once it is posted or over, to say that **this device
+    /// made it** (a row built from another device's record has no staging at all).
+    pub fn owner_marker() -> Self {
+        Self {
+            keep_secs: None,
+            files: Vec::new(),
+            envelope: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for OutgoingStaging {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OutgoingStaging")
+            .field("files", &self.files.len())
+            .field("has_envelope", &self.envelope.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Section tags after the sizes of the sealed plaintext of an outgoing offer.
+const SEC_RECORD: u8 = 1;
+const SEC_STAGING: u8 = 2;
 
 fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Result<Vec<u8>> {
     let mut w = Writer::default();
@@ -558,9 +605,27 @@ fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Re
             .u64(*size);
     }
     if let Some(record) = &s.record {
-        w.u8(1)
+        w.u8(SEC_RECORD)
             .u16(u16::try_from(record.len()).map_err(|_| CoreError::input("offer record"))?)
             .bytes(record);
+    }
+    if let Some(st) = &s.staging {
+        w.u8(SEC_STAGING);
+        match st.keep_secs {
+            Some(k) => w.u8(1).u64(k),
+            None => w.u8(0).u64(0),
+        };
+        w.u8(u8::try_from(st.files.len()).map_err(|_| CoreError::input("offer staging"))?);
+        for f in &st.files {
+            w.bytes(&*f.key).bytes(&f.nonce_prefix);
+        }
+        match &st.envelope {
+            Some(e) => w
+                .u8(1)
+                .u16(u16::try_from(e.len()).map_err(|_| CoreError::input("offer envelope"))?)
+                .bytes(e),
+            None => w.u8(0),
+        };
     }
     let plain = Zeroizing::new(w.finish());
     lsk.seal_for(LocalUse::OutgoingOffer, offer_id, &plain)
@@ -591,18 +656,52 @@ fn open_outgoing_secrets(
         );
         sizes.push(r.u64().map_err(bad)?);
     }
-    // Absent in what an earlier build of this module wrote.
-    let record = if r.remaining() > 0 && r.u8().map_err(bad)? == 1 {
-        let n = usize::from(r.u16().map_err(bad)?);
-        Some(r.take(n).map_err(bad)?.to_vec())
-    } else {
-        None
-    };
+    // Optional sections, each at most once (absent in what an earlier build wrote).
+    let (mut record, mut staging) = (None, None);
+    while r.remaining() > 0 {
+        match r.u8().map_err(bad)? {
+            SEC_RECORD if record.is_none() => {
+                let n = usize::from(r.u16().map_err(bad)?);
+                record = Some(r.take(n).map_err(bad)?.to_vec());
+            }
+            SEC_STAGING if staging.is_none() => {
+                let has_keep = r.u8().map_err(bad)? == 1;
+                let keep = r.u64().map_err(bad)?;
+                let n = usize::from(r.u8().map_err(bad)?);
+                if n > MAX_OFFER_FILES {
+                    return Err(corrupt("offer staging count"));
+                }
+                let mut files = Vec::with_capacity(n);
+                for _ in 0..n {
+                    let key: [u8; 32] = array(r.take(32).map_err(bad)?, "offer file key")?;
+                    let nonce_prefix: [u8; 19] =
+                        array(r.take(19).map_err(bad)?, "offer nonce prefix")?;
+                    files.push(StagedKey {
+                        key: Zeroizing::new(key),
+                        nonce_prefix,
+                    });
+                }
+                let envelope = if r.u8().map_err(bad)? == 1 {
+                    let n = usize::from(r.u16().map_err(bad)?);
+                    Some(r.take(n).map_err(bad)?.to_vec())
+                } else {
+                    None
+                };
+                staging = Some(OutgoingStaging {
+                    keep_secs: has_keep.then_some(keep),
+                    files,
+                    envelope,
+                });
+            }
+            _ => return Err(corrupt("offer sealed section")),
+        }
+    }
     Ok(OutgoingSecrets {
         names,
         sizes,
         total_bytes,
         record,
+        staging,
     })
 }
 
@@ -1295,6 +1394,17 @@ impl Db<'_> {
     /// name and its blob, and the sizes add up to `total_bytes`. The names, sizes and total are
     /// sealed; the blob ids, state, times and recipient keys are not.
     pub fn put_outgoing_offer(&self, lsk: &LocalKey, row: &OutgoingOfferRow) -> Result<()> {
+        self.put_outgoing_offer_with(lsk, row, None)
+    }
+
+    /// [`put_outgoing_offer`](Self::put_outgoing_offer) with what the upload needs to resume
+    /// ([`OutgoingStaging`], sealed with the names).
+    pub fn put_outgoing_offer_with(
+        &self,
+        lsk: &LocalKey,
+        row: &OutgoingOfferRow,
+        staging: Option<&OutgoingStaging>,
+    ) -> Result<()> {
         if row.names.is_empty() || row.names.len() > MAX_OFFER_FILES {
             return Err(CoreError::input("outgoing offer: number of files"));
         }
@@ -1321,6 +1431,7 @@ impl Db<'_> {
                 sizes,
                 total_bytes: row.total_bytes,
                 record: None,
+                staging: staging.cloned(),
             },
         )?;
         let recipients: Vec<u8> = row.recipients.iter().flatten().copied().collect();
@@ -1491,6 +1602,89 @@ impl Db<'_> {
         })
     }
 
+    /// What the upload of an offer needs to resume ([`OutgoingStaging`]), if the offer still has it.
+    pub fn outgoing_staging(
+        &self,
+        lsk: &LocalKey,
+        offer_id: &[u8; 16],
+    ) -> Result<Option<OutgoingStaging>> {
+        let sealed: Option<Vec<u8>> = self
+            .conn
+            .query_row(
+                "SELECT names_sealed FROM outgoing_offers WHERE offer_id = ?1",
+                [offer_id.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match sealed {
+            Some(s) => Ok(open_outgoing_secrets(lsk, offer_id, &s)?.staging),
+            None => Ok(None),
+        }
+    }
+
+    /// Replaces (or, with `None`, drops) what the upload of an offer needs. `false` if there is no
+    /// such offer. The names, sizes and last record stay as they were.
+    pub fn set_outgoing_staging(
+        &self,
+        lsk: &LocalKey,
+        offer_id: &[u8; 16],
+        staging: Option<&OutgoingStaging>,
+    ) -> Result<bool> {
+        self.atomic(|| {
+            let sealed: Option<Vec<u8>> = self
+                .conn
+                .query_row(
+                    "SELECT names_sealed FROM outgoing_offers WHERE offer_id = ?1",
+                    [offer_id.as_slice()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(sealed) = sealed else {
+                return Ok(false);
+            };
+            let mut secrets = open_outgoing_secrets(lsk, offer_id, &sealed)?;
+            secrets.staging = staging.cloned();
+            let resealed = seal_outgoing(lsk, offer_id, &secrets)?;
+            self.conn.execute(
+                "UPDATE outgoing_offers SET names_sealed = ?2 WHERE offer_id = ?1",
+                params![offer_id.as_slice(), resealed],
+            )?;
+            Ok(true)
+        })
+    }
+
+    /// The recipient devices an offer is sealed to (their Ed25519 keys). `false` if there is no such
+    /// offer.
+    pub fn set_outgoing_offer_recipients(
+        &self,
+        offer_id: &[u8; 16],
+        recipients: &[[u8; 32]],
+    ) -> Result<bool> {
+        if recipients.len() > MAX_RECIPIENT_DEVICES {
+            return Err(CoreError::input("outgoing offer: too many recipients"));
+        }
+        let bytes: Vec<u8> = recipients.iter().flatten().copied().collect();
+        Ok(self.conn.execute(
+            "UPDATE outgoing_offers SET recipients = ?2 WHERE offer_id = ?1",
+            params![offer_id.as_slice(), bytes],
+        )? > 0)
+    }
+
+    /// When the relay will drop an offer (what it answered when the offer was posted).
+    pub fn set_outgoing_offer_expiry(
+        &self,
+        offer_id: &[u8; 16],
+        expires_at_ms: u64,
+    ) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE outgoing_offers SET expires_at_ms = ?2 WHERE offer_id = ?1",
+            params![
+                offer_id.as_slice(),
+                check_ms(expires_at_ms, "offer expires_at_ms")?
+            ],
+        )? > 0)
+    }
+
     /// Creates the row of an offer another device of the person made, from its record alone
     /// (`contacts-v1.md` §5.2): the state, the number of files, the first name, the total and the
     /// times, **no file and no blob**, so that its status shows and it can be withdrawn by id.
@@ -1513,6 +1707,7 @@ impl Db<'_> {
                 sizes,
                 total_bytes: s.total_bytes,
                 record: Some(s.record.clone()),
+                staging: None,
             },
         )?;
         let changed = self.conn.execute(

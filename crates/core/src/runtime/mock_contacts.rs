@@ -637,7 +637,9 @@ impl ContactHub {
     pub fn post_offer(&self, who: &Caller, peer: &str, req: &PostOffer) -> TResult<OfferPosted> {
         let mut h = lock(&self.st);
         h.sweep(who.now);
-        let (n, capable) = h.depositable(who, peer)?;
+        // The link first, then the idempotence lookup, then the recipient's device set (`api-v1.md`
+        // section 4.15.3): a post whose answer was lost is answered with the original.
+        h.active_peer(&who.space, peer)?;
         let mut sorted = req.blob_ids.clone();
         sorted.sort();
         let distinct: BTreeSet<&String> = sorted.iter().collect();
@@ -672,6 +674,7 @@ impl ContactHub {
                 api(409, "offer_id_conflict")
             };
         }
+        let (n, capable) = h.depositable(who, peer)?;
         let recipients = match read_offer_header(&req.envelope)? {
             None => Vec::new(),
             Some(head) => {

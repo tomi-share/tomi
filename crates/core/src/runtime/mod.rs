@@ -52,6 +52,7 @@ pub use actions::{
 };
 pub use contacts::{
     ContactConfirm, ContactDeviceView, ContactExchange, ContactState, ContactView, ExchangePhase,
+    OfferDraft, OutgoingOfferView,
 };
 pub use engine::{
     Blocked, Clock, Engine, EngineConfig, Provision, RelayRevocation, SyncReport, SystemClock,

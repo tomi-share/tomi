@@ -466,8 +466,11 @@ optional (1 … 2 592 000): the sender's **suggestion** to keep the files, shown
   `read_policy`. A reader **ignores** every field it does not know, at any depth, **and never copies it anywhere**;
   `read_policy` in particular is ignored whatever its value (an unknown value is **not** degraded to `after_first_read`).
 - **`secret` MUST be absent, `null` or `false`; any other value rejects the whole offer** (`offer_secret_refused`).
-- The set of `blob_id`s equals the signed blob list exactly (same order), and each blob size equals
-  `size + 16·max(1, ceil(size / 65536))` (`offer_blob_mismatch`).
+- The set of `blob_id`s equals the signed blob list exactly (no missing, no extra, no repeated id), and each blob size equals
+  `size + 16·max(1, ceil(size / 65536))` (`offer_blob_mismatch`). **The relay lists an offer's blobs in no defined order**
+  (`api-v1.md` §4.15.4): the recipient matches them to the manifest **by `blob_id`** and hands the sizes in **manifest order**
+  to the check (`match_blobs`); the order the signature binds (§6.5) is the manifest's. A sender gives the files of an
+  offer ascending blob ids, so that the relay's listing and the manifest agree whatever order a relay uses.
 
 File `i` is a STREAM blob (`format-v1.md` §6) under `FK_i` and `nonce_prefix_i`, with
 
