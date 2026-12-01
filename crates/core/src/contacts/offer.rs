@@ -645,6 +645,57 @@ pub fn open_offer(
     now_ms: u64,
     ledger: &Ledger,
 ) -> Result<OpenedOffer> {
+    open(
+        envelope,
+        RelayBlobs::Sizes(relay_blob_sizes),
+        link,
+        me,
+        now_ms,
+        ledger,
+    )
+}
+
+/// [`open_offer`] for a recipient that has the relay's listing of the blobs as the relay gave it
+/// (`GET /v1/contacts/inbox`): `(blob_id, size)` pairs **in no defined order** (`api-v1.md`
+/// §4.15.4). The manifest is read first, and the listing is matched to it by blob id
+/// ([`match_blobs`]) before anything else is judged: a blob the relay lists that the manifest does
+/// not name, one it leaves out, or an id listed twice is `offer_blob_mismatch`, in the place of §6.7
+/// where the sizes are compared. Same checks, same order, same errors as [`open_offer`], which
+/// stays the entry the vectors use.
+pub fn open_offer_listed(
+    envelope: &[u8],
+    relay_blobs: &[([u8; 16], u64)],
+    link: &OfferLink,
+    me: &DeviceKeys,
+    now_ms: u64,
+    ledger: &Ledger,
+) -> Result<OpenedOffer> {
+    open(
+        envelope,
+        RelayBlobs::Listed(relay_blobs),
+        link,
+        me,
+        now_ms,
+        ledger,
+    )
+}
+
+/// The relay's blob list, in the form the caller has it.
+enum RelayBlobs<'a> {
+    /// Sizes in the order of the manifest (the signature's order).
+    Sizes(&'a [u64]),
+    /// `(blob_id, size)` in any order: matched to the manifest by id.
+    Listed(&'a [([u8; 16], u64)]),
+}
+
+fn open(
+    envelope: &[u8],
+    relay_blobs: RelayBlobs<'_>,
+    link: &OfferLink,
+    me: &DeviceKeys,
+    now_ms: u64,
+    ledger: &Ledger,
+) -> Result<OpenedOffer> {
     // 1. Size, magic, format, then the two spaces.
     if envelope.len() > OFFER_ENVELOPE_MAX
         || envelope.len() < HEADER_LEN
@@ -728,6 +779,14 @@ pub fn open_offer(
 
     // The blob list of the relay is the manifest's, with the sizes that follow from it. The
     // reference checks this right after the manifest, before the clock and the ledger.
+    let matched;
+    let relay_blob_sizes: &[u64] = match relay_blobs {
+        RelayBlobs::Sizes(sizes) => sizes,
+        RelayBlobs::Listed(listed) => {
+            matched = match_blobs(&manifest.files, listed)?;
+            &matched
+        }
+    };
     if relay_blob_sizes.len() != manifest.files.len()
         || manifest
             .files

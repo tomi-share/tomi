@@ -18,13 +18,13 @@ use crate::runtime::engine::Clock;
 // ---------------------------------------------------------------------------------------------
 
 /// Bytes that do not repeat on a chunk boundary.
-fn bytes(len: usize, seed: u8) -> Vec<u8> {
+pub(super) fn bytes(len: usize, seed: u8) -> Vec<u8> {
     (0..len)
         .map(|i| (i.wrapping_mul(31).wrapping_add(usize::from(seed)) % 251) as u8)
         .collect()
 }
 
-fn file(dir: &Path, name: &str, content: &[u8]) -> DraftAttachment {
+pub(super) fn file(dir: &Path, name: &str, content: &[u8]) -> DraftAttachment {
     let path = dir.join(name);
     std::fs::write(&path, content).unwrap();
     DraftAttachment {
@@ -35,7 +35,7 @@ fn file(dir: &Path, name: &str, content: &[u8]) -> DraftAttachment {
     }
 }
 
-fn draft(files: Vec<DraftAttachment>) -> OfferDraft {
+pub(super) fn draft(files: Vec<DraftAttachment>) -> OfferDraft {
     OfferDraft {
         files,
         keep_secs: None,
@@ -54,7 +54,7 @@ fn recipients_in(envelope: &[u8]) -> Vec<[u8; 32]> {
         .collect()
 }
 
-fn staged_files(e: &Arc<Engine>) -> Vec<String> {
+pub(super) fn staged_files(e: &Arc<Engine>) -> Vec<String> {
     match std::fs::read_dir(e.store.file_path("outbox")) {
         Ok(d) => d
             .flatten()
@@ -65,7 +65,7 @@ fn staged_files(e: &Arc<Engine>) -> Vec<String> {
     }
 }
 
-fn hub_of(p: &Person) -> Arc<ContactHub> {
+pub(super) fn hub_of(p: &Person) -> Arc<ContactHub> {
     p.relay.with(|s| s.contact_hub()).unwrap()
 }
 
@@ -163,7 +163,7 @@ fn accept(b: &Person, dev: usize, offer_id: &str) {
     e.transport.contact_commit(offer_id, &item).unwrap();
 }
 
-fn link_with_fresh_state() -> (Arc<TestClock>, Person, Person) {
+pub(super) fn link_with_fresh_state() -> (Arc<TestClock>, Person, Person) {
     let (clock, a, b) = world(1, 1);
     link_up(a.e(0), b.e(0));
     (clock, a, b)
@@ -871,7 +871,7 @@ fn the_suggested_keep_time_never_makes_the_sender_delete_anything() {
 // ---------------------------------------------------------------------------------------------
 
 /// A device that starts again on the same database, with a new transport (the app was killed).
-fn restart(p: &mut Person, i: usize) {
+pub(super) fn restart(p: &mut Person, i: usize) {
     let dir = p.nodes[i]._dir.path().to_owned();
     let store = Store::open(&dir.join("tomi.db"), &dir.join("files"), &[9u8; 32]).unwrap();
     let engine = Engine::open(

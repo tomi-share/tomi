@@ -150,7 +150,7 @@ fn has_contact_tables(s: &Store) -> bool {
 }
 
 #[test]
-fn a_version_4_database_migrates_to_v5_and_keeps_its_data() {
+fn a_version_4_database_migrates_to_the_current_schema_and_keeps_its_data() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("v4.db");
     let pinned = "00000000-0000-4000-8000-0000000000bb";
@@ -172,7 +172,7 @@ fn a_version_4_database_migrates_to_v5_and_keeps_its_data() {
         .unwrap();
     }
     let s = Store::open(&db, &dir.path().join("f"), &[1u8; 32]).unwrap();
-    assert_eq!(version(&s), 5);
+    assert_eq!(version(&s), SCHEMA_VERSION);
     assert!(has_contact_tables(&s));
     assert!(s.read(|d| d.pin_book()).unwrap().is_pinned(pinned));
     assert_eq!(s.read(|d| d.pending_ops()).unwrap().len(), 1);
@@ -183,10 +183,31 @@ fn a_version_4_database_migrates_to_v5_and_keeps_its_data() {
     drop(s);
     let s = Store::open(&db, &dir.path().join("f"), &[1u8; 32]).unwrap();
     assert_eq!(s.read(|d| d.contact_links(&k)).unwrap().len(), 1);
+    // The two columns a received offer needs (`reason`, `attributed`) come with the same migration.
+    let env = vec![1u8, 2, 3];
+    let p = preview(&["v4.txt"]);
+    s.tx(|d| d.put_contact_request(&k, &request(OFFER_1, ALEX, &env, &p, NOW + 7 * DAY)))
+        .unwrap();
+    s.tx(|d| {
+        d.put_unattributed_refusal(&UnattributedRefusal {
+            offer_id: OFFER_2,
+            peer_space: ALEX,
+            created_at_ms: NOW,
+            received_at_ms: NOW,
+            expires_at_ms: NOW + 7 * DAY,
+            reason: "offer_malformed",
+        })
+    })
+    .unwrap();
+    let first = s.read(|d| d.contact_request(&OFFER_1)).unwrap().unwrap();
+    assert!(first.attributed && first.reason.is_none());
+    let second = s.read(|d| d.contact_request(&OFFER_2)).unwrap().unwrap();
+    assert!(!second.attributed);
+    assert_eq!(second.reason.as_deref(), Some("offer_malformed"));
 }
 
 #[test]
-fn a_database_from_any_older_version_reaches_v5() {
+fn a_database_from_any_older_version_reaches_the_current_schema() {
     for v in 1..=3 {
         let dir = tempfile::tempdir().unwrap();
         let db = dir.path().join("old.db");
@@ -205,7 +226,7 @@ fn a_database_from_any_older_version_reaches_v5() {
                 .unwrap();
         }
         let s = Store::open(&db, &dir.path().join("f"), &[1u8; 32]).unwrap();
-        assert_eq!(version(&s), 5, "from v{v}");
+        assert_eq!(version(&s), SCHEMA_VERSION, "from v{v}");
         assert!(has_contact_tables(&s), "from v{v}");
     }
 }
@@ -568,6 +589,8 @@ fn a_request_round_trips_with_its_preview_sealed() {
             lease_expires_at_ms: None,
             item_id: None,
             answered_at_ms: None,
+            reason: None,
+            attributed: true,
         }
     );
     assert_eq!(

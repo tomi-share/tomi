@@ -19,6 +19,7 @@ use crate::runtime::store::{OutgoingBlob, OutgoingOfferRow, Store};
 use crate::runtime::transport::*;
 use crate::{new_space_id, DeviceKeys, DevicePublic, SpaceKey, TrustStore};
 
+mod inbox;
 mod offers;
 
 const T0: i64 = 1_793_836_800_000;
@@ -1508,10 +1509,24 @@ fn an_exchange_needs_a_name_to_present_and_never_uses_the_name_of_a_device() {
 
 #[test]
 fn the_capability_bit_is_set_only_by_a_build_that_can_receive_offers() {
-    // Step 8 flips the constant; this test is then to be updated.
-    const { assert!(!CAN_RECEIVE_OFFERS) };
+    // This build receives offers (`inbox`, `accept`): a fresh engine announces the bit by default.
+    const { assert!(CAN_RECEIVE_OFFERS) };
+    let dir = tempfile::tempdir().unwrap();
+    let fresh = Engine::open(
+        EngineConfig::default(),
+        Store::open(
+            &dir.path().join("tomi.db"),
+            &dir.path().join("files"),
+            &[9u8; 32],
+        )
+        .unwrap(),
+        MockRelay::new(&new_space_id().unwrap(), TestClock::new(T0)).transport(),
+        TestClock::new(T0),
+    )
+    .unwrap();
+    assert!(fresh.can_receive_offers());
     let (_clock, _a, b) = world(1, 2);
-    // Léa's second device cannot receive (the build default); the first can.
+    // A device that is told it cannot receive does not set the bit; the first can.
     b.e(1).set_offers_capable(false);
     b.e(0).publish_device_set().unwrap();
     b.e(1).publish_device_set().unwrap();

@@ -259,6 +259,10 @@ impl Engine {
                     RequestAnswer::Refused,
                     u64::try_from(now).unwrap_or(0),
                 )?;
+            } else {
+                // A request the relay closed (it only said "accepted elsewhere", "refused elsewhere"...)
+                // takes what the person's own device did.
+                db.settle_relay_closed_request(&r.offer_id, r.outcome)?;
             }
         }
         Ok(())
