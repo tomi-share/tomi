@@ -540,9 +540,31 @@ impl Engine {
             attachments,
             raw_payload: None,
         };
-        let result = self.with_crypto(|c, db, a| {
-            let envelope = seal_item(&item, c.ring.current()?)?;
-            if u64::try_from(envelope.len()).unwrap_or(u64::MAX) > limits.max_envelope_bytes {
+        let result = self.store_queued_item(&item, &staged, limits.max_envelope_bytes, now);
+        if let Err(e) = result {
+            cleanup(&staged, &self.store);
+            return Err(e);
+        }
+        self.notify();
+        Ok(id)
+    }
+
+    /// Stores an item this device makes in the feed as queued, with its files (already staged,
+    /// encrypted, under `files/`), and queues its `SendItem` operation and blob uploads, in one
+    /// transaction. The item is sealed under the current space key here. The caller removes its
+    /// staged files if this fails. Shared by [`enqueue`](Self::enqueue) and the import of an offer
+    /// accepted from a contact (`runtime::contacts::accept`).
+    pub(crate) fn store_queued_item(
+        &self,
+        item: &Item,
+        staged: &[BlobUpload],
+        max_envelope_bytes: u64,
+        now: i64,
+    ) -> Result<()> {
+        let id = item.id.clone();
+        self.with_crypto(|c, db, a| {
+            let envelope = seal_item(item, c.ring.current()?)?;
+            if u64::try_from(envelope.len()).unwrap_or(u64::MAX) > max_envelope_bytes {
                 return Err(CoreError::input("item too large for the relay"));
             }
             let blobs = staged
@@ -573,9 +595,9 @@ impl Engine {
                 ring: false,
                 send_status: Some(SendStatus::Queued),
             };
-            crate::runtime::engine::fill_readable(&mut row, &item, a)?;
+            crate::runtime::engine::fill_readable(&mut row, item, a)?;
             db.put_item(&row)?;
-            for (idx, (att, b)) in item.attachments.iter().zip(&staged).enumerate() {
+            for (idx, (att, b)) in item.attachments.iter().zip(staged).enumerate() {
                 db.put_file(&FileRow {
                     item_id: id.clone(),
                     idx: u32::try_from(idx).map_err(|_| CoreError::input("attachments"))?,
@@ -592,17 +614,11 @@ impl Engine {
             op.item_id = Some(id.clone());
             op.payload = Some(envelope);
             let op_id = db.enqueue_op(&op, now)?;
-            for b in &staged {
+            for b in staged {
                 db.put_blob_upload("op", &op_id.to_string(), b)?;
             }
             Ok(())
-        });
-        if let Err(e) = result {
-            cleanup(&staged, &self.store);
-            return Err(e);
-        }
-        self.notify();
-        Ok(id)
+        })
     }
 
     /// Encrypts `d.path` into the item's encrypted copy at rest, which is also the blob to

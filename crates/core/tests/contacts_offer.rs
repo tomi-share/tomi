@@ -1651,3 +1651,62 @@ fn core_match_blobs_needs_the_same_set_of_ids() {
         "offer_blob_mismatch"
     );
 }
+
+// ---------------------------------------------------------------------------
+// open_offer_listed: the relay's blob list, in no defined order
+// ---------------------------------------------------------------------------
+
+#[test]
+fn core_offer_listed_blobs_are_matched_to_the_manifest_by_id_in_any_order() {
+    use tomi_core::contacts::open_offer_listed;
+    let n = nominal_case();
+    let opened = n.open(&n.envelope).unwrap();
+    let ids: Vec<[u8; 16]> = opened.manifest.files.iter().map(|f| f.blob_id).collect();
+    let listed: Vec<([u8; 16], u64)> = ids.iter().copied().zip(n.sizes.iter().copied()).collect();
+    let open = |blobs: &[([u8; 16], u64)]| {
+        open_offer_listed(&n.envelope, blobs, &n.link, &n.l1, n.now, &Ledger::new())
+    };
+    // The same answer as `open_offer`, whatever order the relay lists them in.
+    let forward = open(&listed).unwrap();
+    let mut reversed = listed.clone();
+    reversed.reverse();
+    let backward = open(&reversed).unwrap();
+    for o in [&forward, &backward] {
+        assert_eq!(o.offer_id, opened.offer_id);
+        assert_eq!(o.blob_sizes, n.sizes, "sizes come back in manifest order");
+    }
+    // Every difference between the two sets is `offer_blob_mismatch`, and nothing else.
+    let mut missing = listed.clone();
+    missing.pop();
+    let mut extra = listed.clone();
+    extra.push(([0x77; 16], 33));
+    let mut stranger = listed.clone();
+    stranger[0].0 = [0x66; 16];
+    let mut twice = listed.clone();
+    twice[1].0 = twice[0].0;
+    let mut wrong_size = listed.clone();
+    wrong_size[0].1 += 1;
+    for (what, blobs) in [
+        ("missing", &missing),
+        ("extra", &extra),
+        ("stranger", &stranger),
+        ("listed twice", &twice),
+        ("wrong size", &wrong_size),
+        ("none", &Vec::new()),
+    ] {
+        assert_eq!(
+            code(&open(blobs)),
+            "offer_blob_mismatch",
+            "{what}: a relay that lies about a blob"
+        );
+    }
+    // The rest of the order of §6.7 is the one of `open_offer`: a replay is still a replay.
+    let mut ledger = Ledger::new();
+    ledger.record(LedgerEntry {
+        offer_id: opened.offer_id,
+        outcome: OutcomeKind::Refused,
+        at_ms: n.now,
+    });
+    let replayed = open_offer_listed(&n.envelope, &reversed, &n.link, &n.l1, n.now, &ledger);
+    assert_eq!(code(&replayed), "offer_replayed");
+}

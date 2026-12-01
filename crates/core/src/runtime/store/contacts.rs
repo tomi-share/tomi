@@ -314,6 +314,19 @@ pub struct NewContactRequest<'a> {
     pub preview: &'a OfferPreview,
 }
 
+/// An offer refused before its signature verified, to keep listed ([`Db::put_unattributed_refusal`]).
+/// `peer_space` is the sender **the relay named** and says nothing the contact vouched for.
+pub struct UnattributedRefusal<'a> {
+    pub offer_id: [u8; 16],
+    pub peer_space: [u8; 16],
+    /// The relay's `created_at` of the offer (the sender's signed clock is not known).
+    pub created_at_ms: u64,
+    pub received_at_ms: u64,
+    pub expires_at_ms: u64,
+    /// The stable code of the refusal (`ContactError::code`).
+    pub reason: &'a str,
+}
+
 /// A stored request. The sealed preview is read with
 /// [`Db::contact_request_preview`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -336,11 +349,31 @@ pub struct ContactRequestRow {
     /// retry posts the same item (the relay's `POST /v1/items` is idempotent).
     pub item_id: Option<String>,
     pub answered_at_ms: Option<u64>,
+    /// A stable code, never content: why this device refused the offer without asking
+    /// (`offer_secret_refused`...), how the relay closed it (`withdrawn`), or, on a request that
+    /// still waits, [`CLAIMED_ELSEWHERE`] (another device of the person holds the offer).
+    pub reason: Option<String>,
+    /// `false` for a refusal returned before the signature verified: it says nothing about the
+    /// contact (`contacts-v1.md` §7.3), and the row is not in the ledger.
+    pub attributed: bool,
 }
+
+/// The reasons of a request the relay closed (`close_contact_request_by_relay`): a word, never an answer.
+pub const RELAY_CLOSED_REASONS: [&str; 5] = [
+    "accepted_elsewhere",
+    "refused_elsewhere",
+    "withdrawn",
+    "expired",
+    "gone",
+];
+
+/// [`ContactRequestRow::reason`] of a request that another device of the person is accepting.
+pub const CLAIMED_ELSEWHERE: &str = "claimed_elsewhere";
 
 const REQUEST_COLS: &str = "offer_id, peer_space, sender_device, sender_confirmed, created_at_ms, \
                             received_at_ms, expires_at_ms, state, envelope, \
-                            preview_sealed IS NOT NULL, lease_expires_at_ms, item_id, answered_at_ms";
+                            preview_sealed IS NOT NULL, lease_expires_at_ms, item_id, answered_at_ms, \
+                            reason, attributed";
 
 struct RawRequest {
     offer_id: Vec<u8>,
@@ -356,6 +389,8 @@ struct RawRequest {
     lease_expires_at_ms: Option<i64>,
     item_id: Option<String>,
     answered_at_ms: Option<i64>,
+    reason: Option<String>,
+    attributed: bool,
 }
 
 impl RawRequest {
@@ -374,6 +409,8 @@ impl RawRequest {
             lease_expires_at_ms: r.get(10)?,
             item_id: r.get(11)?,
             answered_at_ms: r.get(12)?,
+            reason: r.get(13)?,
+            attributed: r.get(14)?,
         })
     }
 
@@ -392,6 +429,8 @@ impl RawRequest {
             lease_expires_at_ms: self.lease_expires_at_ms.map(u),
             item_id: self.item_id,
             answered_at_ms: self.answered_at_ms.map(u),
+            reason: self.reason,
+            attributed: self.attributed,
         })
     }
 }
@@ -1150,6 +1189,188 @@ impl Db<'_> {
         Ok(changed > 0)
     }
 
+    /// Keeps, as a refused request, an offer whose refusal was returned **before its signature
+    /// verified** (`contacts-v1.md` §6.7, §7.3): the relay, or anybody able to deposit, can produce
+    /// it, so it is not attributed to the contact, never enters the ledger and holds neither an
+    /// envelope nor a preview. `false` (nothing written) if a request with this offer id is there.
+    pub fn put_unattributed_refusal(&self, r: &UnattributedRefusal<'_>) -> Result<bool> {
+        let received = check_ms(r.received_at_ms, "request received_at_ms")?;
+        let changed = self.conn.execute(
+            "INSERT INTO contact_requests (offer_id, peer_space, sender_device, sender_confirmed,
+               created_at_ms, received_at_ms, expires_at_ms, state, answered_at_ms, reason,
+               attributed)
+             VALUES (?1,?2,?3,0,?4,?5,?6,'rejected_local',?5,?7,0)
+             ON CONFLICT(offer_id) DO NOTHING",
+            params![
+                r.offer_id.as_slice(),
+                r.peer_space.as_slice(),
+                [0u8; 32].as_slice(),
+                check_ms(r.created_at_ms, "request created_at_ms")?,
+                received,
+                check_ms(r.expires_at_ms, "request expires_at_ms")?,
+                r.reason
+            ],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Forgets a refusal that [`put_unattributed_refusal`](Self::put_unattributed_refusal) kept, so
+    /// that the offer is judged again (a sender device that was not known yet, an offer format of a
+    /// newer build). Only an unattributed row: an answered request is never reopened.
+    pub fn delete_unattributed_refusal(&self, offer_id: &[u8; 16]) -> Result<bool> {
+        Ok(self.conn.execute(
+            "DELETE FROM contact_requests
+             WHERE offer_id = ?1 AND attributed = 0 AND state = 'rejected_local'",
+            [offer_id.as_slice()],
+        )? > 0)
+    }
+
+    /// Sets or clears the reason of a request that is not answered yet
+    /// ([`CLAIMED_ELSEWHERE`]). `false` if there is no such waiting request.
+    pub fn set_contact_request_reason(
+        &self,
+        offer_id: &[u8; 16],
+        reason: Option<&str>,
+    ) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE contact_requests SET reason = ?2
+             WHERE offer_id = ?1 AND state IN ('pending','claimed')",
+            params![offer_id.as_slice(), reason],
+        )? > 0)
+    }
+
+    /// Records the reason of a request this device refused without asking, together with the
+    /// answer: call it in the transaction of
+    /// [`answer_contact_request`](Self::answer_contact_request).
+    pub fn set_contact_request_closing_reason(
+        &self,
+        offer_id: &[u8; 16],
+        reason: &str,
+    ) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE contact_requests SET reason = ?2 WHERE offer_id = ?1",
+            params![offer_id.as_slice(), reason],
+        )? > 0)
+    }
+
+    /// Chooses (or forgets, with `None`) the id of the item an accepted offer becomes. The recipient
+    /// picks it **before** it claims (`contacts-v1.md` §7.4): the claim then finds it again after a
+    /// crash. Only a request that is not answered.
+    pub fn set_contact_request_item(
+        &self,
+        offer_id: &[u8; 16],
+        item_id: Option<&str>,
+    ) -> Result<bool> {
+        let Some(id) = item_id else {
+            // Forgetting it is always allowed, whatever the state: an id of an item that is gone is no id.
+            return Ok(self.conn.execute(
+                "UPDATE contact_requests SET item_id = NULL WHERE offer_id = ?1",
+                [offer_id.as_slice()],
+            )? > 0);
+        };
+        crate::crypto::parse_uuid(id, "item id")?;
+        Ok(self.conn.execute(
+            "UPDATE contact_requests SET item_id = ?2
+             WHERE offer_id = ?1 AND state IN ('pending','claimed')",
+            params![offer_id.as_slice(), id],
+        )? > 0)
+    }
+
+    /// The lease of a claim this device holds, as the relay renewed it. `false` unless `claimed`.
+    pub fn set_contact_request_lease(
+        &self,
+        offer_id: &[u8; 16],
+        lease_expires_at_ms: u64,
+    ) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE contact_requests SET lease_expires_at_ms = ?2
+             WHERE offer_id = ?1 AND state = 'claimed'",
+            params![offer_id.as_slice(), check_ms(lease_expires_at_ms, "lease")?],
+        )? > 0)
+    }
+
+    /// Closes a waiting request because the relay says the offer is over (accepted or refused on
+    /// another device, withdrawn, expired, gone), as **`expired` with a reason**
+    /// ([`RELAY_CLOSED_REASONS`]), and **no ledger entry**: what the relay says is not what the person
+    /// did. The `OfferOutcome` of the person's own devices says that, and
+    /// [`settle_relay_closed_request`](Self::settle_relay_closed_request) then sets the real state.
+    /// The envelope and the sealed preview are dropped. `false` if the request is unknown or answered.
+    pub fn close_contact_request_by_relay(
+        &self,
+        offer_id: &[u8; 16],
+        reason: &str,
+        now_ms: u64,
+    ) -> Result<bool> {
+        let at = check_ms(now_ms, "answer time")?;
+        self.atomic(|| {
+            let state: Option<String> = self
+                .conn
+                .query_row(
+                    "SELECT state FROM contact_requests WHERE offer_id = ?1",
+                    [offer_id.as_slice()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(state) = state else {
+                return Ok(false);
+            };
+            if RequestState::parse(&state)?.is_terminal() {
+                return Ok(false);
+            }
+            self.close_request(offer_id, RequestState::Expired, at)?;
+            self.set_contact_request_closing_reason(offer_id, reason)?;
+            Ok(true)
+        })
+    }
+
+    /// A request the relay closed ([`close_contact_request_by_relay`](Self::close_contact_request_by_relay))
+    /// takes the state of what the person's own devices did with the offer (`OfferOutcome`): accepted,
+    /// refused, rejected or expired. Only such a request: one the person answered here, or that expired
+    /// by itself, is never rewritten. `true` if it changed.
+    pub fn settle_relay_closed_request(
+        &self,
+        offer_id: &[u8; 16],
+        outcome: OutcomeKind,
+    ) -> Result<bool> {
+        let reasons = RELAY_CLOSED_REASONS
+            .iter()
+            .map(|r| format!("'{r}'"))
+            .collect::<Vec<_>>()
+            .join(",");
+        Ok(self.conn.execute(
+            &format!(
+                "UPDATE contact_requests SET state = ?2, reason = NULL
+                 WHERE offer_id = ?1 AND state = 'expired' AND reason IN ({reasons})"
+            ),
+            params![offer_id.as_slice(), state_of_outcome(outcome).as_str()],
+        )? > 0)
+    }
+
+    /// Forgets a request that was answered (accepted, refused, rejected, expired): the row only. The
+    /// ledger keeps its entry, so the offer is still `offer_replayed`. `false` for a waiting request
+    /// or an unknown one.
+    pub fn delete_answered_contact_request(&self, offer_id: &[u8; 16]) -> Result<bool> {
+        Ok(self.conn.execute(
+            "DELETE FROM contact_requests
+             WHERE offer_id = ?1 AND state NOT IN ('pending','claimed')",
+            [offer_id.as_slice()],
+        )? > 0)
+    }
+
+    /// What the link says of the sending device **now**: a device the user confirmed since the offer
+    /// arrived is no longer "new". Only a waiting request.
+    pub fn set_contact_request_sender_confirmed(
+        &self,
+        offer_id: &[u8; 16],
+        confirmed: bool,
+    ) -> Result<bool> {
+        Ok(self.conn.execute(
+            "UPDATE contact_requests SET sender_confirmed = ?2
+             WHERE offer_id = ?1 AND state IN ('pending','claimed')",
+            params![offer_id.as_slice(), confirmed],
+        )? > 0)
+    }
+
     pub fn contact_request(&self, offer_id: &[u8; 16]) -> Result<Option<ContactRequestRow>> {
         self.conn
             .query_row(
@@ -1247,11 +1468,36 @@ impl Db<'_> {
     /// Returns to `pending` every claim whose lease has run out (the relay does the same, so the
     /// sender never reads `accepted` for a file this device lost). Returns how many.
     pub fn release_stale_contact_claims(&self, now_ms: u64) -> Result<usize> {
-        Ok(self.conn.execute(
-            "UPDATE contact_requests SET state = 'pending', lease_expires_at_ms = NULL
-             WHERE state = 'claimed' AND (lease_expires_at_ms IS NULL OR lease_expires_at_ms <= ?1)",
-            [i(now_ms)],
-        )?)
+        self.release_stale_contact_claims_except(now_ms, &[])
+    }
+
+    /// [`release_stale_contact_claims`](Self::release_stale_contact_claims) leaving alone the offers
+    /// in `busy`: a thread of this device is importing them right now and renews the lease itself.
+    pub fn release_stale_contact_claims_except(
+        &self,
+        now_ms: u64,
+        busy: &[[u8; 16]],
+    ) -> Result<usize> {
+        let stale: Vec<Vec<u8>> = {
+            let mut st = self.conn.prepare(
+                "SELECT offer_id FROM contact_requests
+                 WHERE state = 'claimed' AND (lease_expires_at_ms IS NULL OR lease_expires_at_ms <= ?1)",
+            )?;
+            let rows = st.query_map([i(now_ms)], |r| r.get(0))?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        let mut released = 0;
+        for offer in stale {
+            if busy.iter().any(|b| b.as_slice() == offer.as_slice()) {
+                continue;
+            }
+            released += self.conn.execute(
+                "UPDATE contact_requests SET state = 'pending', lease_expires_at_ms = NULL
+                 WHERE offer_id = ?1 AND state = 'claimed'",
+                [offer],
+            )?;
+        }
+        Ok(released)
     }
 
     /// Ends a request and records it in the ledger **in one step**: the state, the time, the
@@ -1352,6 +1598,12 @@ impl Db<'_> {
     /// envelope and sealed preview. A claim whose lease is
     /// still live waits for it to end. All or nothing. Returns how many.
     pub fn expire_contact_requests(&self, now_ms: u64) -> Result<usize> {
+        self.expire_contact_requests_except(now_ms, &[])
+    }
+
+    /// [`expire_contact_requests`](Self::expire_contact_requests) leaving alone the offers in `busy`
+    /// (being imported by a thread of this device).
+    pub fn expire_contact_requests_except(&self, now_ms: u64, busy: &[[u8; 16]]) -> Result<usize> {
         let at = check_ms(now_ms, "expiry time")?;
         self.atomic(|| {
             let due: Vec<(Vec<u8>, Vec<u8>)> = {
@@ -1365,8 +1617,13 @@ impl Db<'_> {
                 let rows = st.query_map([at], |r| Ok((r.get(0)?, r.get(1)?)))?;
                 rows.collect::<std::result::Result<_, _>>()?
             };
+            let mut done = 0;
             for (offer, peer) in &due {
                 let offer: [u8; 16] = array(offer, "request offer id")?;
+                if busy.contains(&offer) {
+                    continue;
+                }
+                done += 1;
                 self.end_request(
                     &offer,
                     &array(peer, "request peer space")?,
@@ -1374,7 +1631,7 @@ impl Db<'_> {
                     now_ms,
                 )?;
             }
-            Ok(due.len())
+            Ok(done)
         })
     }
 

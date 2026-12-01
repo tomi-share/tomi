@@ -10,6 +10,8 @@
 //! | this person's device set, a contact's | [`Engine::publish_device_set`], [`Engine::refresh_contact_devices`] | `devices` |
 //! | the contacts a person has | [`Engine::list_contacts`], [`Engine::remove_contact`]... | `links` |
 //! | send files to a contact, follow and withdraw the offers | [`Engine::send_offer`], [`Engine::send_item_to_contact`], [`Engine::withdraw_offer`]... | `offers` |
+//! | receive the offers of the contacts: read the inbox, list the requests | [`Engine::sync_inbox`], [`Engine::list_requests`], [`Engine::request`] | `inbox` |
+//! | accept or refuse a request (two-phase accept, recovery) | [`Engine::accept_offer`], [`Engine::refuse_offer`] | `accept` |
 //! | the records the person's devices share | applied by [`Engine::sync`] | `records` |
 //!
 //! ## The feature
@@ -37,15 +39,20 @@ use std::sync::Arc;
 use crate::error::{ContactError, CoreError, Result};
 use crate::runtime::engine::{blocked_err, Active, Blocked, Engine, FEATURES_KEY};
 
+mod accept;
 mod devices;
 mod exchange;
+mod inbox;
 mod links;
 mod offers;
 mod records;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+pub(crate) use accept::AcceptStep;
 pub use exchange::{ContactConfirm, ContactExchange, ExchangePhase};
+pub use inbox::{InboxReport, RequestContact, RequestPreview, RequestStatus, RequestView};
 pub use links::{ContactDeviceView, ContactState, ContactView};
 pub use offers::{OfferDraft, OutgoingOfferView};
 
@@ -53,11 +60,11 @@ pub use offers::{OfferDraft, OutgoingOfferView};
 pub(crate) const FEATURE_CONTACTS: &str = "contacts";
 
 /// Whether this build can **receive** offers, which is what the contact-capable bit of the device
-/// set announces (`contacts-v1.md` §3.2, `api-v1.md` §4.15.6). Receiving comes with step 8 of the
-/// milestone, which flips this to `true`: until then the bit is never set for this device, so no
-/// sender seals an offer to it. The bits of the sibling devices are carried forward as they were
-/// published. An engine can be told otherwise in a test (`Engine::set_offers_capable`).
-pub(crate) const CAN_RECEIVE_OFFERS: bool = false;
+/// set announces (`contacts-v1.md` §3.2, `api-v1.md` §4.15.6). It does (`inbox`, `accept`), so the bit
+/// is set for this device when it publishes its set and senders may seal offers to it. The bits of the
+/// sibling devices are carried forward as they were published. An engine can be told otherwise in a
+/// test (`Engine::set_offers_capable`).
+pub(crate) const CAN_RECEIVE_OFFERS: bool = true;
 
 /// A space id as the API writes it, read as 16 bytes.
 pub(crate) fn peer_bytes(peer: &str) -> Result<[u8; 16]> {

@@ -669,6 +669,10 @@ pub struct FfiSyncReport {
     /// The relay asks for a key rotation. The core does it by itself (after a random delay of
     /// 0 to 30 s, at a later `sync` or from the doorbell loop): nothing to call. Informative.
     pub rotation_required: bool,
+    /// Offers contacts sent that are new requests waiting for the user (`list_requests`). `0` on a
+    /// relay without contacts. The default keeps the constructors of the apps that predate it working.
+    #[uniffi(default = 0)]
+    pub new_requests: u32,
 }
 
 /// A history transfer task, either way.
@@ -1650,6 +1654,7 @@ impl RustTomiCore {
             outbox_pending: r.outbox_pending,
             offline: r.offline,
             rotation_required: r.rotation_required,
+            new_requests: r.new_requests,
         })
     }
 

@@ -401,6 +401,19 @@ impl MockRelay {
         self.with(|s| s.lost.push_back(method.into()));
     }
 
+    /// A relay that lost an item it had accepted (`POST …/commit` then answers `422`): tests only.
+    pub fn forget_item(&self, item_id: &str) {
+        self.with(|s| {
+            if let Some(it) = s.items.remove(item_id) {
+                for id in &it.req.blob_ids {
+                    if let Some(b) = s.blobs.get_mut(id) {
+                        b.attached = false;
+                    }
+                }
+            }
+        });
+    }
+
     /// Forgets a device and its sessions, as a relay that was reset: it is unknown from now on
     /// (`401 unauthorized` when it authenticates).
     pub fn forget_device(&self, device_id: &str) {
@@ -1257,7 +1270,8 @@ impl RelayTransport for MockTransport {
     }
 
     fn post_item(&self, item: &PostItem) -> TResult<Accepted> {
-        self.authed("post_item", |s, caller| {
+        // A call that was processed whose answer is lost (`lose_next_response`).
+        let r = self.authed("post_item", |s, caller| {
             if let Some(prev) = s.items.get(&item.item_id) {
                 return if prev.sender == caller && prev.req == *item {
                     Ok(Accepted {
@@ -1331,7 +1345,8 @@ impl RelayTransport for MockTransport {
                 seq,
                 replayed: false,
             })
-        })
+        });
+        lock(&self.relay.st).lose("post_item", r)
     }
 
     fn ack_item(&self, item_id: &str, release: bool) -> TResult<()> {

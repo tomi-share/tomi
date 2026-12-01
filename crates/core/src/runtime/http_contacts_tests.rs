@@ -504,7 +504,61 @@ fn identifiers_are_checked_before_they_are_written_into_a_path() {
     let body = format!(
         r#"{{"inbox_seq":1,"offers":[{{"offer_id":"../x","sender_space_id":"{PEER}","envelope":"AAAA","envelope_size":3,"blobs":[],"state":"pending","created_at":"{AT}","expires_at":"{AT}"}}],"closed":[]}}"#
     );
-    assert!(contact_inbox_from(&serde_json::from_str(&body).unwrap()).is_err());
+    // The row is dropped on its own: the listing is still read.
+    assert!(contact_inbox_from(&serde_json::from_str(&body).unwrap())
+        .unwrap()
+        .offers
+        .is_empty());
+}
+
+#[test]
+fn one_unreadable_row_of_the_inbox_hides_neither_the_others_nor_the_listing() {
+    let good = |id: &str, env: &str| {
+        format!(
+            r#"{{"offer_id":"{id}","sender_space_id":"{PEER}","envelope":"{env}","envelope_size":3,"blobs":[],"state":"pending","created_at":"{AT}","expires_at":"{AT}"}}"#
+        )
+    };
+    let long = "A".repeat(super::ENVELOPE_B64_MAX + 1);
+    let rows = [
+        good(OFFER, "AAAA"),
+        good("../x", "AAAA"),
+        good("b8f5c4d2-3e69-4f7a-8102-7d4eaab9f683", "!!not base64!!"),
+        r#"{"offer_id":42}"#.to_owned(),
+        good("c9a6d5e3-4f7a-4a8b-9213-8e5fbbca0794", &long),
+        good("d0b7e6f4-508b-4b9c-a324-9f60ccdb18a5", "AAAA"),
+    ];
+    let body = format!(
+        r#"{{"inbox_seq":9,"offers":[{}],"closed":[{{"offer_id":"../y","outcome":"accepted"}},{{"offer_id":"{OFFER}","outcome":"refused"}}]}}"#,
+        rows.join(",")
+    );
+    let inbox = contact_inbox_from(&serde_json::from_str(&body).unwrap()).unwrap();
+    let ids: Vec<&str> = inbox.offers.iter().map(|o| o.offer_id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            OFFER,
+            "c9a6d5e3-4f7a-4a8b-9213-8e5fbbca0794",
+            "d0b7e6f4-508b-4b9c-a324-9f60ccdb18a5"
+        ]
+    );
+    // An envelope string longer than any envelope is not decoded: listed with no bytes and a size that
+    // the engine refuses.
+    let big = &inbox.offers[1];
+    assert!(big.envelope.is_empty());
+    assert!(big.envelope_size > crate::contacts::OFFER_ENVELOPE_MAX as u64);
+    assert_eq!(inbox.closed.len(), 1);
+    assert_eq!(inbox.inbox_seq, 9);
+    // The longest legal text is still decoded.
+    let max = "A".repeat(super::ENVELOPE_B64_MAX);
+    let ok = contact_inbox_from(
+        &serde_json::from_str(&format!(
+            r#"{{"inbox_seq":1,"offers":[{}],"closed":[]}}"#,
+            good(OFFER, &max)
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(ok.offers[0].envelope.len(), super::ENVELOPE_B64_MAX / 4 * 3);
 }
 
 #[test]

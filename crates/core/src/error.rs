@@ -250,8 +250,13 @@ pub enum ContactError {
     OfferClaimed,
     /// The offer is already closed: received, refused, expired or withdrawn (`409 offer_closed`).
     OfferClosed,
-    /// No such offer was sent from this person's devices.
+    /// No such offer: sent from this person's devices, or received on this one.
     OfferNotFound,
+    /// The offer reached its lifetime (7 days) before it was accepted.
+    OfferExpired,
+    /// A file of the offer does not authenticate under the keys and the size the signed manifest
+    /// gives: the offer is rejected locally and never imported (`contacts-v1.md` §7.4).
+    OfferFileInvalid,
     /// Offers carry files only in v1 (`contacts-v1.md` §6.6): no text, link or note.
     OfferFilesOnly,
     /// An offer stayed `uploading` for more than a day and was given up. Kept in the diagnostic of the
@@ -297,6 +302,8 @@ impl ContactError {
             ContactError::OfferClaimed => "offer_claimed",
             ContactError::OfferClosed => "offer_closed",
             ContactError::OfferNotFound => "offer_not_found",
+            ContactError::OfferExpired => "offer_expired",
+            ContactError::OfferFileInvalid => "offer_file_invalid",
             ContactError::OfferFilesOnly => "offer_files_only",
             ContactError::UploadExpired => "upload_expired",
             ContactError::StagingLost => "staging_lost",

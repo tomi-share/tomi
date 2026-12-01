@@ -47,7 +47,8 @@ use crate::UnreadableReason;
 mod contacts;
 pub use contacts::{
     ContactLinkRow, ContactRequestRow, NewContactRequest, OutgoingBlob, OutgoingOfferRow,
-    OutgoingStaging, OutgoingSummary, RequestAnswer, RequestState, StagedKey,
+    OutgoingStaging, OutgoingSummary, RequestAnswer, RequestState, StagedKey, UnattributedRefusal,
+    CLAIMED_ELSEWHERE, RELAY_CLOSED_REASONS,
 };
 
 impl From<rusqlite::Error> for CoreError {
@@ -178,6 +179,10 @@ CREATE INDEX contact_ledger_at ON contact_ledger (at_ms);
 -- Offers received and opened (signature verified), waiting for or past the user's answer.
 -- `envelope` is the sealed envelope as the relay holds it; `preview_sealed` carries names, sizes,
 -- count, total and the suggested keep time. Both are dropped when the request is answered.
+-- `reason` is a stable code and never content: why this device refused the offer without asking
+-- (`offer_secret_refused`...), how the relay closed it, or that another device holds it. `attributed`
+-- is 0 for a refusal returned BEFORE the signature verified (the relay or anybody able to deposit
+-- can produce one): shown as coming from the relay, never as from the contact, never in the ledger.
 CREATE TABLE contact_requests (
   offer_id BLOB PRIMARY KEY CHECK (length(offer_id) = 16),
   peer_space BLOB NOT NULL CHECK (length(peer_space) = 16),
@@ -192,7 +197,9 @@ CREATE TABLE contact_requests (
   preview_sealed BLOB,
   lease_expires_at_ms INTEGER,
   item_id TEXT,                             -- chosen by this device at the claim
-  answered_at_ms INTEGER
+  answered_at_ms INTEGER,
+  reason TEXT,
+  attributed INTEGER NOT NULL DEFAULT 1
 ) WITHOUT ROWID;
 CREATE INDEX contact_requests_state ON contact_requests (state, expires_at_ms);
 
