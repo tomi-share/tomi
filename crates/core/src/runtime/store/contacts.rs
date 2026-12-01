@@ -505,6 +505,23 @@ pub struct OutgoingOfferRow {
     pub total_bytes: u64,
 }
 
+/// An offer another device of the person made, known from its record alone
+/// ([`Db::put_outgoing_offer_summary`]).
+#[derive(Clone, PartialEq, Eq)]
+pub struct OutgoingSummary {
+    pub offer_id: [u8; 16],
+    pub peer_space: [u8; 16],
+    pub state: OfferState,
+    pub created_at_ms: u64,
+    pub at_ms: u64,
+    pub expires_at_ms: u64,
+    pub n_files: u16,
+    pub total_bytes: u64,
+    pub first_name: String,
+    /// The wire form of the record, kept to order the next one.
+    pub record: Vec<u8>,
+}
+
 // Never prints names or keys.
 impl std::fmt::Debug for OutgoingOfferRow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -525,6 +542,9 @@ struct OutgoingSecrets {
     names: Vec<String>,
     sizes: Vec<u64>,
     total_bytes: u64,
+    /// The wire form of the last record of this offer that was merged (`contacts-v1.md` §5.2):
+    /// records converge by `(at_ms, wire bytes)`, so the bytes of the one that won are kept.
+    record: Option<Vec<u8>>,
 }
 
 fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Result<Vec<u8>> {
@@ -536,6 +556,11 @@ fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Re
         w.u32(u32::try_from(n.len()).map_err(|_| CoreError::input("offer name"))?)
             .bytes(n.as_bytes())
             .u64(*size);
+    }
+    if let Some(record) = &s.record {
+        w.u8(1)
+            .u16(u16::try_from(record.len()).map_err(|_| CoreError::input("offer record"))?)
+            .bytes(record);
     }
     let plain = Zeroizing::new(w.finish());
     lsk.seal_for(LocalUse::OutgoingOffer, offer_id, &plain)
@@ -566,10 +591,18 @@ fn open_outgoing_secrets(
         );
         sizes.push(r.u64().map_err(bad)?);
     }
+    // Absent in what an earlier build of this module wrote.
+    let record = if r.remaining() > 0 && r.u8().map_err(bad)? == 1 {
+        let n = usize::from(r.u16().map_err(bad)?);
+        Some(r.take(n).map_err(bad)?.to_vec())
+    } else {
+        None
+    };
     Ok(OutgoingSecrets {
         names,
         sizes,
         total_bytes,
+        record,
     })
 }
 
@@ -1287,6 +1320,7 @@ impl Db<'_> {
                 names: row.names.clone(),
                 sizes,
                 total_bytes: row.total_bytes,
+                record: None,
             },
         )?;
         let recipients: Vec<u8> = row.recipients.iter().flatten().copied().collect();
@@ -1344,7 +1378,7 @@ impl Db<'_> {
             let rows = st.query_map([offer_id.as_slice()], |r| r.get::<_, String>(0))?;
             rows.collect::<std::result::Result<_, _>>()?
         };
-        if blob_ids.len() != secrets.names.len() {
+        if !blob_ids.is_empty() && blob_ids.len() != secrets.names.len() {
             return Err(corrupt("offer blobs"));
         }
         let blobs = blob_ids
@@ -1399,6 +1433,105 @@ impl Db<'_> {
         raws.into_iter()
             .map(|r| self.open_outgoing(lsk, r))
             .collect()
+    }
+
+    /// The wire form of the last record of an offer that was merged (`contacts-v1.md` §5.2), if
+    /// one was: records converge by `(at_ms, wire bytes)`.
+    pub fn outgoing_offer_record(
+        &self,
+        lsk: &LocalKey,
+        offer_id: &[u8; 16],
+    ) -> Result<Option<Vec<u8>>> {
+        let sealed: Option<Vec<u8>> = self
+            .conn
+            .query_row(
+                "SELECT names_sealed FROM outgoing_offers WHERE offer_id = ?1",
+                [offer_id.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()?;
+        match sealed {
+            Some(s) => Ok(open_outgoing_secrets(lsk, offer_id, &s)?.record),
+            None => Ok(None),
+        }
+    }
+
+    /// Changes the state of an offer to what a record says and keeps the record's wire form, so
+    /// that a later record is compared with it. `false` if there is no such offer.
+    pub fn set_outgoing_offer_record(
+        &self,
+        lsk: &LocalKey,
+        offer_id: &[u8; 16],
+        state: OfferState,
+        at_ms: u64,
+        record: &[u8],
+    ) -> Result<bool> {
+        let at = check_ms(at_ms, "offer at_ms")?;
+        self.atomic(|| {
+            let sealed: Option<Vec<u8>> = self
+                .conn
+                .query_row(
+                    "SELECT names_sealed FROM outgoing_offers WHERE offer_id = ?1",
+                    [offer_id.as_slice()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let Some(sealed) = sealed else {
+                return Ok(false);
+            };
+            let mut secrets = open_outgoing_secrets(lsk, offer_id, &sealed)?;
+            secrets.record = Some(record.to_vec());
+            let resealed = seal_outgoing(lsk, offer_id, &secrets)?;
+            self.conn.execute(
+                "UPDATE outgoing_offers SET state = ?2, at_ms = ?3, names_sealed = ?4
+                 WHERE offer_id = ?1",
+                params![offer_id.as_slice(), offer_state_str(state), at, resealed],
+            )?;
+            Ok(true)
+        })
+    }
+
+    /// Creates the row of an offer another device of the person made, from its record alone
+    /// (`contacts-v1.md` §5.2): the state, the number of files, the first name, the total and the
+    /// times, **no file and no blob**, so that its status shows and it can be withdrawn by id.
+    /// The other names are empty and the whole size is that of the first. `false` (nothing
+    /// written) if the offer is already there.
+    pub fn put_outgoing_offer_summary(&self, lsk: &LocalKey, s: &OutgoingSummary) -> Result<bool> {
+        if s.n_files == 0 || usize::from(s.n_files) > MAX_OFFER_FILES {
+            return Err(CoreError::input("outgoing offer: number of files"));
+        }
+        let n = usize::from(s.n_files);
+        let mut names = vec![String::new(); n];
+        names[0] = s.first_name.clone();
+        let mut sizes = vec![0u64; n];
+        sizes[0] = s.total_bytes;
+        let sealed = seal_outgoing(
+            lsk,
+            &s.offer_id,
+            &OutgoingSecrets {
+                names,
+                sizes,
+                total_bytes: s.total_bytes,
+                record: Some(s.record.clone()),
+            },
+        )?;
+        let changed = self.conn.execute(
+            "INSERT INTO outgoing_offers (offer_id, peer_space, state, created_at_ms, at_ms,
+               expires_at_ms, recipients, names_sealed)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+             ON CONFLICT(offer_id) DO NOTHING",
+            params![
+                s.offer_id.as_slice(),
+                s.peer_space.as_slice(),
+                offer_state_str(s.state),
+                check_ms(s.created_at_ms, "offer created_at_ms")?,
+                check_ms(s.at_ms, "offer at_ms")?,
+                check_ms(s.expires_at_ms, "offer expires_at_ms")?,
+                Vec::<u8>::new(),
+                sealed
+            ],
+        )?;
+        Ok(changed > 0)
     }
 
     /// Changes the state of an offer being sent. `false` if there is no such offer.

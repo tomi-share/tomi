@@ -25,6 +25,7 @@ use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::archive::ArchiveStatement;
+use crate::contacts::{LinkStatement, OfferOutcome, OutgoingOffer};
 use crate::crypto::{
     aead_open, aead_seal, format_uuid, labels, new_uuid, parse_uuid, random_array, to_array,
     Reader, SpaceKey, Writer, NONCE_LEN,
@@ -282,6 +283,15 @@ pub enum ItemStateKind {
     /// An archive / unarchive decision (still to be checked with
     /// [`TrustStore::verify_archive`], spec §8.9).
     Archive(ArchiveStatement),
+    /// The link to a contact, as one device of the person records it for the others
+    /// (`contacts-v1.md` §5.1). Still to be checked with [`LinkStatement::verify`].
+    Link(Box<LinkStatement>),
+    /// The status of an offer the person sent (`contacts-v1.md` §5.2). Still to be checked with
+    /// [`OutgoingOffer::verify`].
+    OutgoingOffer(Box<OutgoingOffer>),
+    /// What the person did with an offer they received (`contacts-v1.md` §5.3). Still to be
+    /// checked with [`OfferOutcome::verify`].
+    OfferOutcome(Box<OfferOutcome>),
     /// A state kind added by a later version: it changes nothing here (additive change), but
     /// the engine keeps the raw envelope in `pending_states` and replays it after an update
     /// (spec §8.8.2, step 6).
@@ -306,11 +316,32 @@ impl ItemStateWire for ArchiveStatement {
     }
 }
 
+impl ItemStateWire for LinkStatement {
+    fn wire_bytes(&self) -> Result<Vec<u8>> {
+        Ok(self.to_bytes().to_vec())
+    }
+}
+
+impl ItemStateWire for OutgoingOffer {
+    fn wire_bytes(&self) -> Result<Vec<u8>> {
+        Ok(self.to_bytes().to_vec())
+    }
+}
+
+impl ItemStateWire for OfferOutcome {
+    fn wire_bytes(&self) -> Result<Vec<u8>> {
+        Ok(self.to_bytes().to_vec())
+    }
+}
+
 /// A statement of any known kind, as kept in the outbox and in [`OutgoingItemState`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StateStatement {
     Pin(PinStatement),
     Archive(ArchiveStatement),
+    Link(Box<LinkStatement>),
+    OutgoingOffer(Box<OutgoingOffer>),
+    OfferOutcome(Box<OfferOutcome>),
 }
 
 impl StateStatement {
@@ -320,6 +351,16 @@ impl StateStatement {
             Ok(Self::Pin(PinStatement::from_bytes(bytes)?))
         } else if starts_with_label(bytes, labels::SIG_ARCHIVE) {
             Ok(Self::Archive(ArchiveStatement::from_bytes(bytes)?))
+        } else if starts_with_label(bytes, labels::CONTACT_SIG_LINK) {
+            Ok(Self::Link(Box::new(LinkStatement::from_bytes(bytes)?)))
+        } else if starts_with_label(bytes, labels::CONTACT_SIG_OUTGOING_OFFER) {
+            Ok(Self::OutgoingOffer(Box::new(OutgoingOffer::from_bytes(
+                bytes,
+            )?)))
+        } else if starts_with_label(bytes, labels::CONTACT_SIG_OFFER_OUTCOME) {
+            Ok(Self::OfferOutcome(Box::new(OfferOutcome::from_bytes(
+                bytes,
+            )?)))
         } else {
             Err(CoreError::statement("unknown item state kind"))
         }
@@ -330,14 +371,19 @@ impl StateStatement {
         match self {
             Self::Pin(s) => s.at_ms,
             Self::Archive(s) => s.at_ms,
+            Self::Link(s) => s.record.at_ms,
+            Self::OutgoingOffer(s) => s.record.at_ms,
+            Self::OfferOutcome(s) => s.record.at_ms,
         }
     }
 
-    /// The item this decision is about.
-    pub fn item_id(&self) -> &str {
+    /// The item this decision is about; `None` for the records of contacts, which are about a
+    /// link or an offer and no item.
+    pub fn item_id(&self) -> Option<&str> {
         match self {
-            Self::Pin(s) => &s.item_id,
-            Self::Archive(s) => &s.item_id,
+            Self::Pin(s) => Some(&s.item_id),
+            Self::Archive(s) => Some(&s.item_id),
+            Self::Link(_) | Self::OutgoingOffer(_) | Self::OfferOutcome(_) => None,
         }
     }
 }
@@ -347,6 +393,9 @@ impl ItemStateWire for StateStatement {
         match self {
             Self::Pin(s) => s.to_bytes(),
             Self::Archive(s) => s.to_bytes(),
+            Self::Link(s) => s.wire_bytes(),
+            Self::OutgoingOffer(s) => s.wire_bytes(),
+            Self::OfferOutcome(s) => s.wire_bytes(),
         }
     }
 }
@@ -477,6 +526,12 @@ pub fn open_item_state(
         ItemStateKind::Pin(PinStatement::from_bytes(inner)?)
     } else if starts_with_label(inner, labels::SIG_ARCHIVE) {
         ItemStateKind::Archive(ArchiveStatement::from_bytes(inner)?)
+    } else if starts_with_label(inner, labels::CONTACT_SIG_LINK) {
+        ItemStateKind::Link(Box::new(LinkStatement::from_bytes(inner)?))
+    } else if starts_with_label(inner, labels::CONTACT_SIG_OUTGOING_OFFER) {
+        ItemStateKind::OutgoingOffer(Box::new(OutgoingOffer::from_bytes(inner)?))
+    } else if starts_with_label(inner, labels::CONTACT_SIG_OFFER_OUTCOME) {
+        ItemStateKind::OfferOutcome(Box::new(OfferOutcome::from_bytes(inner)?))
     } else {
         ItemStateKind::Unknown
     };
@@ -542,6 +597,20 @@ pub struct OutgoingItemState {
 }
 
 impl OutgoingItemState {
+    /// Seals an already signed statement as a new event under `current_key`: a fresh random
+    /// `event_id`, the statement kept for a later re-seal. How a record of the contacts
+    /// (`contacts-v1.md` §5) is queued: it is signed by the caller, who checked its author.
+    pub fn seal(statement: StateStatement, current_key: &SpaceKey) -> Result<OutgoingItemState> {
+        let event_id = new_uuid()?;
+        let envelope = seal_item_state(&statement, &event_id, current_key)?;
+        Ok(OutgoingItemState {
+            event_id,
+            key_epoch: current_key.epoch(),
+            envelope,
+            statement,
+        })
+    }
+
     /// The same signed decision under a **new** random `event_id`, sealed under
     /// `current_key`: what the outbox sends after `409 event_id_conflict` instead of
     /// dropping the decision (api-v1.md §7.7). The `event_id` is not signed, so the
