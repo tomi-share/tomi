@@ -128,10 +128,15 @@ entry, a **confirmed** flag (§3.4). Given a statement `S` for that `space_id`:
 4. `S.n = accepted n` with **different** bytes and a signer of the accepted set: a **fork**. The link is **suspended** (reason
    `fork`, fail closed): no offer is sent to or accepted from that contact until it is healed (step 5) or re-verified (§4.6).
 5. **Healing a fork.** Keep both branches. A statement `S` with `S.n` above both, valid, signed by a device that **both branches
-   list**, resumes the link with `S` as the accepted set (every entry that is new to the device is unconfirmed). Any other
-   statement does not heal it.
+   list**, resumes the link with `S` as the accepted set. An entry of `S` is confirmed if **either branch** lists it **with the
+   same X25519 key** and has it confirmed; every other entry (new to the device, or listed with another X25519 key than the
+   one confirmed) is unconfirmed. Any other statement does not heal it. While a link is suspended, statements are judged
+   **only** by this step, never by steps 2 to 4 or 6 against one branch: a statement signed by a device that only one branch
+   lists does not resume the link.
 6. `S.n > accepted n` (no fork): it replaces the accepted set. Entries that disappeared are removed immediately (their
-   signatures are no longer accepted). Entries that are new are **unconfirmed**; entries that stay keep their flag.
+   signatures are no longer accepted). Entries that are new are **unconfirmed**; entries that stay keep their flag **only if their X25519 key is
+   unchanged**: an entry that keeps its Ed25519 key but lists another X25519 key is a new device (unconfirmed again), because
+   a confirmation is about the keys the user saw and an offer is sealed to the X25519 key.
 
 The relay keeps at most two statements for the highest `n` and serves both (`api-v1.md` §4.15.2), so a fork cannot be
 hidden by the relay's choosing one; a relay that withholds a newer statement only delays it (availability).
@@ -147,6 +152,8 @@ synchronised to the user's other devices by the link statement (§5.1).
 - **Receiving**: an offer signed by an unconfirmed device is **shown with a warning that cannot be skipped** ("from a
   new device of Léa"). The warning is on the request sheet; accepting does not confirm the device.
 - Entries present in the **first** statement of the exchange are confirmed by the exchange itself.
+- A confirmation belongs to an Ed25519 key **and** the X25519 key the user saw: a statement that lists a known device with
+  another X25519 key makes it a new, unconfirmed device again (§3.3 steps 5 and 6).
 
 ### 3.5 Revocation and new anchor
 
@@ -314,6 +321,11 @@ state: 0 removed, 1 active, 2 suspended      level: 1 in person, 2 live call, 0 
 count ≤ 32 (a peer with more devices cannot be linked, `device_set_too_large`); petname ≤ 255 bytes; presented_name ≤ 128 bytes
 ```
 
+A device is listed at most once (a reader rejects a record that lists one twice); the order of the list is not constrained.
+**The confirmations a `LinkStatement` carries apply only if its `accepted_n` equals the `n` of the receiving device's own accepted
+set for that link; otherwise they are ignored** (the record may describe a set this device has not accepted, or has already
+replaced, and a confirmation must never be applied to entries the device has not seen).
+
 ### 5.2 `OutgoingOffer`
 
 ```
@@ -321,6 +333,7 @@ TBS = "tomi/contact/v1/sig/outgoing-offer" || 0x00 || uuid16(own_space_id) || uu
       || u64be(at_ms) || u64be(created_at_ms) || u8(state) || u16be(n_files) || u64be(total_bytes)
       || signer_ed_pk (32) || u8(len) || first_name
 state: 0 uploading, 1 pending, 2 accepted, 3 not_accepted, 4 withdrawn, 5 failed        first_name ≤ 128 bytes
+n_files 1 … 32, total_bytes ≤ 104 857 600 (a reader rejects a record outside these bounds)
 ```
 
 It lets every device of the sender show the status and withdraw. It never carries content.
