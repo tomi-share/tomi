@@ -1,0 +1,137 @@
+package eu.shaffe.tomi.core
+
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+/** The in-memory contacts of the tests, and the default of a core that has none ([ContactsCore.Unavailable]). */
+class FakeContactsCoreTest {
+    private val peer = FakeContactsCore.PEER_A
+
+    private suspend fun reasonOf(block: suspend () -> Unit): ContactFailure {
+        try {
+            block()
+        } catch (e: ContactException) {
+            return e.reason
+        }
+        fail("a ContactException was expected")
+        throw AssertionError()
+    }
+
+    @Test
+    fun aCoreWithoutContactsIsUnavailableAndEveryCallSaysSo() = runBlocking {
+        val none = ContactsCore.Unavailable
+        assertFalse(none.available.value)
+        assertEquals(ContactFailure.Unavailable, reasonOf { none.contact(peer) })
+        assertEquals(ContactFailure.Unavailable, reasonOf { none.sendOffer(peer, emptyList()) })
+        assertEquals(ContactFailure.Unavailable, reasonOf { none.startInvite(VerificationLevel.InPerson) })
+        assertEquals(ContactFailure.Unavailable, reasonOf { none.accept("o", false) })
+        assertEquals(ContactFailure.Unavailable, reasonOf { none.presentedName() })
+    }
+
+    @Test
+    fun aCoreHasNoContactsByDefault() {
+        assertSame(ContactsCore.Unavailable, FakeTomiCore(TestScope()).contacts)
+        val fake = FakeContactsCore()
+        assertSame(fake, FakeTomiCore(TestScope(), contacts = fake).contacts)
+    }
+
+    @Test
+    fun anExchangeAddsAContactAndNeedsAPresentedName() = runBlocking {
+        val fake = FakeContactsCore()
+        assertEquals(ContactFailure.PresentedNameRequired, reasonOf { fake.startInvite(VerificationLevel.InPerson) })
+        assertNull(fake.presentedName())
+        fake.setPresentedName("Alex")
+        val session = fake.startInvite(VerificationLevel.InPerson)
+        assertEquals("4821-crayon-renard", session.code()!!.reveal())
+        assertEquals(FakeContactsCore.DEFAULT_PROMPT, session.awaitPeer())
+        session.confirm("Léa", fullCodeCompared = false)
+        assertEquals("Léa", session.awaitDone().petname)
+        assertEquals(listOf("Léa"), fake.contacts.first().map { it.petname })
+    }
+
+    @Test
+    fun aRemoteReverificationNeedsTheFullCodeLikeTheCore() = runBlocking {
+        val fake = FakeContactsCore().apply {
+            setPresentedName("Alex")
+            nextPrompt = FakeContactsCore.DEFAULT_PROMPT.copy(fullCodeRequired = true)
+        }
+        val session = fake.join(SensitiveText("4821-crayon-renard"), VerificationLevel.Remote)
+        session.awaitPeer()
+        assertEquals(ContactFailure.FullCodeRequired, reasonOf { session.confirm(null, fullCodeCompared = false) })
+        session.confirm(null, fullCodeCompared = true)
+        assertEquals(ExchangePhase.AwaitConfirmation, session.phase())
+    }
+
+    @Test
+    fun cancellingAnExchangeIsIdempotent() = runBlocking {
+        val fake = FakeContactsCore().apply { setPresentedName("Alex") }
+        val session = fake.startInvite(VerificationLevel.Remote)
+        assertNull("no QR code in a remote exchange", session.qr())
+        session.cancel()
+        session.cancel()
+        assertEquals(ExchangePhase.Cancelled, session.phase())
+        assertNull(session.code())
+    }
+
+    @Test
+    fun sendingTracksAnOfferThatCanBeWithdrawnOnce() = runBlocking {
+        val fake = FakeContactsCore()
+        fake.contactsState.value = listOf(FakeContactsCore.fakeContact())
+        val id = fake.sendOffer(peer, listOf(OfferFile("/p/a", "a.pdf")), keep = null)
+        assertEquals(listOf(id), fake.outgoingOffers.first().map { it.offerId })
+        assertEquals(OfferState.Pending, fake.outgoingOffers.first().single().state)
+        assertEquals(listOf(listOf(OfferFile("/p/a", "a.pdf"))), fake.sentFiles.toList())
+        fake.withdraw(id)
+        assertEquals(OfferState.Withdrawn, fake.outgoingOffers.first().single().state)
+        assertEquals(ContactFailure.Closed, reasonOf { fake.withdraw(id) })
+    }
+
+    @Test
+    fun aContactThatCannotReceiveIsRefusedLikeTheCore() = runBlocking {
+        val fake = FakeContactsCore()
+        val waiting = ContactDevice(ByteArray(32), "1111 2222 3333 4444", capable = true, confirmed = false)
+        fake.contactsState.value = listOf(
+            FakeContactsCore.fakeContact(devices = listOf(waiting)),
+            FakeContactsCore.fakeContact(peer = "other", state = ContactLinkState.Suspended),
+        )
+        assertEquals(ContactFailure.NoConfirmedRecipient, reasonOf { fake.sendItem(peer, "item") })
+        assertEquals(ContactFailure.Suspended, reasonOf { fake.sendItem("other", "item") })
+        assertEquals(ContactFailure.ContactNotFound, reasonOf { fake.sendItem("nobody", "item") })
+        // Confirming the new device makes it possible.
+        assertTrue(fake.confirmDevice(peer, ByteArray(32)).canSend)
+        assertEquals("offer-1", fake.sendItem(peer, "item"))
+    }
+
+    @Test
+    fun aRequestIsAcceptedOnceAndForgottenOnDismiss() = runBlocking {
+        val fake = FakeContactsCore()
+        fake.requestsState.value = listOf(
+            ContactRequest(
+                "o1", null, RequestStatus.Pending, java.time.Instant.EPOCH, java.time.Instant.EPOCH, false, null, null, null,
+            ),
+        )
+        assertEquals("item-of-o1", fake.accept("o1", keep = true))
+        assertEquals(RequestStatus.Accepted, fake.requests.first().single().status)
+        assertEquals(ContactFailure.Closed, reasonOf { fake.refuse("o1") })
+        assertEquals(ContactFailure.OfferNotFound, reasonOf { fake.accept("nope", false) })
+        fake.dismiss("o1")
+        assertTrue(fake.requests.first().isEmpty())
+    }
+
+    @Test
+    fun theNextFailureHitsTheNextCallOnly() = runBlocking {
+        val fake = FakeContactsCore()
+        fake.nextFailure = ContactFailure.Network
+        assertEquals(ContactFailure.Network, reasonOf { fake.syncInbox().let { } })
+        fake.syncInbox()
+        assertEquals(listOf("syncInbox", "syncInbox"), fake.calls.toList())
+    }
+}

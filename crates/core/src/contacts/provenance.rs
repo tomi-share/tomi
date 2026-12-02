@@ -8,6 +8,7 @@
 //! space id, a level and a time.
 
 use crate::crypto::{format_uuid, parse_uuid};
+use crate::item::{Item, ReadPolicy};
 
 use super::statements::VerificationLevel;
 use super::{JSON_INT_MAX, PETNAME_MAX_BYTES};
@@ -36,6 +37,28 @@ impl std::fmt::Debug for ItemProvenance {
             .finish_non_exhaustive()
     }
 }
+
+/// The provenance of an item already opened, for the feed: `None` for a hidden item (`secret`, or
+/// "after reading": it never has one, an accepted offer is an ordinary item) and for one whose payload
+/// does not carry the field.
+///
+/// The payload bytes are searched for the word before they are parsed, so that the feed pays a JSON
+/// parse only for the few items that may have one, not for every row.
+pub(crate) fn provenance_of_item(item: &Item) -> Option<ItemProvenance> {
+    if item.secret || item.read_policy == ReadPolicy::AfterFirstRead {
+        return None;
+    }
+    let raw = item.raw_payload.as_ref()?.as_bytes();
+    if !raw
+        .windows(PROVENANCE_KEY.len())
+        .any(|w| w == PROVENANCE_KEY)
+    {
+        return None;
+    }
+    provenance_of(raw)
+}
+
+const PROVENANCE_KEY: &[u8] = b"provenance";
 
 /// Reads the `provenance` of an item payload (the JSON bytes of [`Item::raw_payload`](crate::item::Item)).
 /// `None` for an item without one, with another `kind`, or with a field that is missing or out of
@@ -119,6 +142,49 @@ mod tests {
             p.as_object_mut().unwrap().remove(field);
             assert!(provenance_of(&payload(p)).is_none(), "missing {field}");
         }
+    }
+
+    const ITEM_ID: &str = "00000000-0000-4000-8000-000000000001";
+
+    /// An opened item (as the feed holds it) whose payload carries `extra` next to a valid provenance.
+    fn item_with(extra: &str) -> Item {
+        let json = format!(
+            r#"{{"id":"{ITEM_ID}","source_device":"0123456789abcdef0123456789abcdef","created_at":1,
+                "text":{{"plain":"hello"}},{extra}
+                "provenance":{{"kind":"contact","space_id":"{SPACE}","offer_id":"o","name":"Léa",
+                              "level":"in_person","at":1793836800000}}}}"#
+        );
+        Item::from_json(json.as_bytes(), ITEM_ID).unwrap()
+    }
+
+    #[test]
+    fn an_opened_item_has_its_provenance_unless_it_is_hidden() {
+        // (c) An ordinary item that carries one.
+        let p = provenance_of_item(&item_with("")).unwrap();
+        assert_eq!(p.petname, "Léa");
+        assert_eq!(p.peer_space_id, SPACE);
+        // (a) A secret item never has one, whatever its payload says.
+        let secret = item_with(r#""secret":true,"#);
+        assert!(secret.secret);
+        assert!(provenance_of_item(&secret).is_none());
+        // (b) Nor an item read once ("after reading").
+        let once = item_with(r#""read_policy":"after_first_read","#);
+        assert_eq!(once.read_policy, ReadPolicy::AfterFirstRead);
+        assert!(provenance_of_item(&once).is_none());
+    }
+
+    #[test]
+    fn an_opened_item_without_the_field_has_none_even_if_the_word_is_in_its_text() {
+        let json = format!(
+            r#"{{"id":"{ITEM_ID}","source_device":"0123456789abcdef0123456789abcdef","created_at":1,
+                "text":{{"plain":"the word provenance is here"}}}}"#
+        );
+        let item = Item::from_json(json.as_bytes(), ITEM_ID).unwrap();
+        assert!(provenance_of_item(&item).is_none());
+        // An item that was not parsed from a payload (no raw bytes) has none either.
+        let mut built = item;
+        built.raw_payload = None;
+        assert!(provenance_of_item(&built).is_none());
     }
 
     #[test]

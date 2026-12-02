@@ -557,13 +557,19 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
   `RustTomiCore`. No new error variant: every `ContactError` reaches the app as `TomiError.Crypto { code }` with its stable string.
   `FfiOfferDraft` has no `secret` field (the core refuses a hidden item on its own). The demo core answers `contacts_unavailable` to
   every contacts call and `contacts_available()` is false there, with no fake data.
-- **Not started**: the apps (Android, iOS, macOS, Windows), the CLI, the deployment of the relay (milestone 4).
+- **Not started**: the screens of the apps (Android, iOS, macOS, Windows), the CLI, the deployment of the relay (milestone 4). The
+  Android adapter (`core/Contacts*.kt`, `RealContacts`, `RealContactExchange`: the model, the errors and the threading, with no screen
+  and no string) is the first commit of the Android part.
 
 **Choices made in the bindings.**
 
-- **Provenance** is a call for now (`item_provenance(item_id)`), not a field of `FfiItem`. **Intended direction (not an open question):**
-  it becomes a field of `ItemView` / `FfiItem` in the apps milestone. The change is additive; the one thing to update in that commit is the
-  `ItemView` struct literal in the tests of `apps/windows/src-tauri/src/real_core.rs`.
+- **Provenance** is a field of the item of the feed since milestone 4 (commit 1): `ItemView.provenance` and `FfiItem.provenance`
+  (`Option<FfiProvenance>`, with a default of `None` in the bindings so that an older caller still compiles), computed when the item is
+  opened for the view. The payload bytes are searched for the word `provenance` before they are parsed, so the feed pays a JSON parse only
+  for the few items that may carry one. It is `None` for a hidden item, an unreadable one and any item that is not an accepted offer. The
+  `Debug` of both views prints only whether there is one, never the name. `item_provenance(item_id)` stays, with the same answer, for an
+  id alone. The change is additive; the `ItemView` struct literal in the tests of `apps/windows/src-tauri/src/real_core.rs` gets
+  `provenance: None`.
 - **Order of the checks in the send calls** (what the engine does, so what an app can see):
   - `send_item_to_contact`: the item is hidden (`secret_not_allowed`, the row and then the sealed item), then not readable
     (`invalid_input`), then not files only (`offer_files_only`); then the relay offers contacts (`contacts_unavailable`); then the contact

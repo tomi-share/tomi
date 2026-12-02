@@ -1632,3 +1632,108 @@ fn an_answered_request_can_be_dismissed_and_the_ledger_keeps_the_offer() {
     // Only an open request has its sealed names opened.
     assert!(e.list_requests().unwrap()[0].preview.is_some());
 }
+
+// ---------------------------------------------------------------------------------------------
+// Provenance on the item of the feed
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn an_accepted_item_carries_its_provenance_in_the_view_and_nothing_else_does() {
+    use crate::item::{ReadPolicy, SourceFormat};
+    use crate::runtime::actions::{DraftText, OutgoingDraft};
+
+    let (clock, a, b) = link_with_fresh_state();
+    let id = send(&a, &b, &[("a.txt", b"hello")], None);
+    read(&b, 0);
+    let e = b.e(0);
+    let now = u64::try_from(clock.now_ms()).unwrap();
+    let petname = e.contact(&a.space_id).unwrap().petname;
+    let accepted = e.accept_offer(&id, false).unwrap();
+
+    // The view of the item, by id and in the feed, says where it came from.
+    let from_get = e.get_item(&accepted).unwrap().unwrap().provenance.unwrap();
+    assert_eq!(from_get.peer_space_id, a.space_id);
+    assert_eq!(from_get.petname, petname);
+    assert_eq!(from_get.level, VerificationLevel::InPerson);
+    assert_eq!(from_get.at_ms, now);
+    let listed: Vec<_> = e
+        .list_items()
+        .unwrap()
+        .into_iter()
+        .filter(|v| v.provenance.is_some())
+        .collect();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, accepted);
+    // The same answer as the call by id.
+    assert_eq!(e.item_provenance(&accepted).unwrap(), Some(from_get));
+
+    // An ordinary item, a hidden one and an item this person sent to a contact have none.
+    let dir = tempfile::tempdir().unwrap();
+    let plain = e
+        .enqueue(OutgoingDraft {
+            id: None,
+            title: Some("Note".into()),
+            text: Some(DraftText {
+                plain: "a note that says provenance".into(),
+                html: None,
+                markdown: None,
+                source_format: SourceFormat::Plain,
+            }),
+            url: None,
+            attachments: vec![],
+            secret: false,
+            expires_at_ms: None,
+            read_policy: ReadPolicy::UntilExpiry,
+        })
+        .unwrap();
+    let hidden = e
+        .enqueue(OutgoingDraft {
+            id: None,
+            title: Some("Hidden".into()),
+            text: None,
+            url: None,
+            attachments: vec![file(dir.path(), "secret.txt", b"never")],
+            secret: true,
+            expires_at_ms: None,
+            read_policy: ReadPolicy::UntilExpiry,
+        })
+        .unwrap();
+    for item in [&plain, &hidden] {
+        let v = e.get_item(item).unwrap().unwrap();
+        assert!(v.provenance.is_none(), "{item}");
+        assert_eq!(e.item_provenance(item).unwrap(), None, "{item}");
+    }
+    // The word in the text of an item is not a provenance (the prefilter only skips the parse).
+    assert!(e
+        .list_items()
+        .unwrap()
+        .iter()
+        .filter(|v| v.id != accepted)
+        .all(|v| v.provenance.is_none()));
+
+    // The sender's own device sees no provenance on the feed it sent from.
+    assert!(a
+        .e(0)
+        .list_items()
+        .unwrap()
+        .iter()
+        .all(|v| v.provenance.is_none()));
+}
+
+#[test]
+fn the_view_of_an_item_never_prints_the_name_of_its_contact() {
+    let (_clock, a, b) = link_with_fresh_state();
+    let id = send(&a, &b, &[("a.txt", b"hello")], None);
+    read(&b, 0);
+    let e = b.e(0);
+    let petname = e.contact(&a.space_id).unwrap().petname;
+    let accepted = e.accept_offer(&id, false).unwrap();
+    let view = e.get_item(&accepted).unwrap().unwrap();
+    assert!(view.provenance.is_some());
+    for dbg in [format!("{view:?}"), format!("{view:#?}")] {
+        assert!(!dbg.contains(&petname), "{dbg}");
+        assert!(dbg.contains("has_provenance: true"), "{dbg}");
+    }
+    let prov = format!("{:?}", view.provenance.unwrap());
+    assert!(!prov.contains(&petname), "{prov}");
+}

@@ -156,6 +156,8 @@ data class TomiItem(
     val archived: Boolean = false,
     /** Time of the decision to archive; null when not archived. */
     val archivedAt: Instant? = null,
+    /** The contact this item came from, when it was made by accepting an offer; null for any other item and for a hidden one. */
+    val provenance: Provenance? = null,
 ) {
     private val readable: ItemContent.Readable? get() = content as? ItemContent.Readable
 
@@ -188,6 +190,7 @@ fun readableItem(
     pinnedAt: Instant? = null,
     archived: Boolean = false,
     archivedAt: Instant? = null,
+    provenance: Provenance? = null,
 ): TomiItem = TomiItem(
     id = id,
     content = ItemContent.Readable(title, text, url, attachments, secret),
@@ -201,6 +204,7 @@ fun readableItem(
     pinnedAt = pinnedAt,
     archived = archived,
     archivedAt = archivedAt,
+    provenance = provenance,
 )
 
 fun TomiItem.isOutgoing(localDeviceId: String): Boolean = sourceDevice.id == localDeviceId

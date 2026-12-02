@@ -222,6 +222,7 @@ type FfiResult<T> = std::result::Result<T, TomiError>;
 
 // Contacts and direct offers (`spec/contacts-v1.md`): a module of its own, same object.
 pub(crate) mod contacts;
+use contacts::FfiProvenance;
 
 // ---------------------------------------------------------------------------
 // Records and enums
@@ -386,9 +387,16 @@ pub struct FfiItem {
     pub archived: bool,
     /// Time of the decision to archive (ms); null if not archived.
     pub archived_at_ms: Option<i64>,
+    /// The contact this item came from, when it was made by accepting an offer; null for every
+    /// other item and for a hidden one. The same answer as
+    /// [`RustTomiCore::item_provenance`], already in the row: no second call per item. The name is
+    /// the one the person gave the contact **when they accepted**.
+    #[uniffi(default = None)]
+    pub provenance: Option<FfiProvenance>,
 }
 
-// `content` is masked by its own Debug; device names are metadata, not content.
+// `content` is masked by its own Debug; device names are metadata, not content. The provenance
+// carries the name of a contact: only whether there is one is printed.
 impl std::fmt::Debug for FfiItem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FfiItem")
@@ -405,6 +413,7 @@ impl std::fmt::Debug for FfiItem {
             .field("pinned_at_ms", &self.pinned_at_ms)
             .field("archived", &self.archived)
             .field("archived_at_ms", &self.archived_at_ms)
+            .field("has_provenance", &self.provenance.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -1135,6 +1144,7 @@ fn to_item(v: runtime::ItemView) -> FfiItem {
         pinned_at_ms: v.pinned_at_ms,
         archived: v.archived,
         archived_at_ms: v.archived_at_ms,
+        provenance: v.provenance.map(contacts::to_provenance),
     }
 }
 
@@ -2591,6 +2601,7 @@ mod tests {
     #[test]
     fn debug_of_ffi_content_records_never_prints_content() {
         let needles = [
+            "SECRET-PETNAME",
             "SECRET-TITLE",
             "SECRET-TEXT",
             "SECRET-HTML",
@@ -2639,6 +2650,12 @@ mod tests {
             pinned_at_ms: None,
             archived: false,
             archived_at_ms: None,
+            provenance: Some(FfiProvenance {
+                peer_space_id: "11111111-2222-4333-8444-555555555555".into(),
+                petname: "SECRET-PETNAME".into(),
+                level: contacts::VerificationLevelKind::InPerson,
+                at_ms: 1,
+            }),
         };
         let draft_attachment = FfiDraftAttachment {
             path: "/secret/path".into(),
@@ -2675,6 +2692,7 @@ mod tests {
             dbg.contains("item-1") && dbg.contains("secret: true"),
             "{dbg}"
         );
+        assert!(dbg.contains("has_provenance: true"), "{dbg}");
     }
 
     fn draft(text: &str) -> FfiDraft {
