@@ -77,8 +77,8 @@ private sealed interface Pending {
 
 /**
  * The sheet of one contact: who they are and how the link was verified, the safety code behind "Show", their devices (confirm a new one),
- * favourite, rename, the files sent to them, and the two ways to end the link (remove, block). [onVerifyAgain] is null until the screen that
- * does it exists: the "Verify again" button is then not shown.
+ * favourite, rename, the files sent to them, and the two ways to end the link (remove, block). [onVerifyAgain] opens the exchange that verifies the
+ * contact again; the "Verify again" button is shown only for a suspended contact or one that needs verifying, and not at all when it is null.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

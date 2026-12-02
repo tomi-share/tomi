@@ -67,6 +67,10 @@ class UniffiConfinementTest {
         "eu/shaffe/tomi/core/ContactErrors.kt",
         "eu/shaffe/tomi/core/RealContacts.kt",
         "eu/shaffe/tomi/core/RealContactExchange.kt",
+        // The add-a-contact flow: the codes of an exchange, the names typed for the people, the screen that draws them.
+        "eu/shaffe/tomi/ui/contacts/ContactExchangeFlow.kt",
+        "eu/shaffe/tomi/ui/contacts/AddContactViewModel.kt",
+        "eu/shaffe/tomi/ui/contacts/AddContactScreen.kt",
         "eu/shaffe/tomi/core/PairingErrors.kt",
         "eu/shaffe/tomi/core/Pairing.kt",
         "eu/shaffe/tomi/core/BlockingBridge.kt",

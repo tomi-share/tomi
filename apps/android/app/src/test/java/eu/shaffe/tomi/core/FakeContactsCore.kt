@@ -42,6 +42,14 @@ class FakeContactsCore(
     @Volatile
     var presented: String? = null
 
+    /** While set, [FakeExchange.awaitPeer] waits for it: the other person has not said hello yet (a test completes it to let the comparison start). */
+    @Volatile
+    var peerGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** While set, [FakeExchange.awaitDone] waits for it: the other person has not confirmed yet. */
+    @Volatile
+    var doneGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** What the next exchange shows when the other person said hello. */
     @Volatile
     var nextPrompt: ContactExchangePrompt = DEFAULT_PROMPT
@@ -249,6 +257,9 @@ class FakeContactsCore(
         /** What [confirm] was given, in order: (petname given, full code compared). Names only count, never printed. */
         val confirmations = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
 
+        /** The names [confirm] was given, in order (null: the name they present). For a test to compare; never printed. */
+        val petnames = CopyOnWriteArrayList<String?>()
+
         @Volatile
         var cancelled = false
             private set
@@ -263,6 +274,7 @@ class FakeContactsCore(
         override fun phase(): ExchangePhase = phase
 
         override suspend fun awaitPeer(): ContactExchangePrompt {
+            core.peerGate?.await()
             core.enter("awaitPeer")
             phase = ExchangePhase.Verify
             return core.nextPrompt
@@ -272,10 +284,12 @@ class FakeContactsCore(
             core.enter("confirm")
             if (core.nextPrompt.fullCodeRequired && !fullCodeCompared) throw ContactException(ContactFailure.FullCodeRequired)
             confirmations += (petname != null) to fullCodeCompared
+            petnames += petname
             phase = ExchangePhase.AwaitConfirmation
         }
 
         override suspend fun awaitDone(): Contact {
+            core.doneGate?.await()
             core.enter("awaitDone")
             val contact = core.nextContact
             core.contactsState.value = core.contactsState.value.filterNot { it.peerSpaceId == contact.peerSpaceId } + contact
