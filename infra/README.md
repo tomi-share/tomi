@@ -461,7 +461,8 @@ then check that `status` returns to `ok`. Service-account keys do not expire on 
 UnifiedPush needs no account and no file. Each Android device installs a *distributor* app (for example ntfy) and
 hands its endpoint URL to the relay; the relay POSTs a constant "wake up" to it (never any content).
 
-1. In `/etc/tomi/relay.env`, uncomment `TOMI_RELAY_UNIFIEDPUSH=true`, then `sudo systemctl restart tomi-relay`.
+1. Either switch it on in the web panel (Settings, "Notifications push": immediate, no restart, and what the panel sets wins
+   over the file), or in `/etc/tomi/relay.env` uncomment `TOMI_RELAY_UNIFIEDPUSH=true`, then `sudo systemctl restart tomi-relay`.
 2. `sudo tomi-admin status` now lists `unifiedpush` next to `fcm` (`unknown` until the first send, then `ok`).
 
 It is **off by default** because the relay then makes requests to URLs that its devices supply. They are checked

@@ -38,6 +38,9 @@ pub mod kind {
     pub const INVITATIONS_CANCELLED: &str = "invitations_cancelled";
     pub const QUOTA_SET: &str = "quota_set";
     pub const DEFAULT_QUOTA_SET: &str = "default_quota_set";
+    pub const UNIFIEDPUSH_ON: &str = "unifiedpush_on";
+    pub const UNIFIEDPUSH_OFF: &str = "unifiedpush_off";
+    pub const UNIFIEDPUSH_CONFIG: &str = "unifiedpush_config";
     pub const PASSKEY_ADDED: &str = "passkey_added";
     pub const PASSKEY_REMOVED: &str = "passkey_removed";
     pub const PASSKEY_RESET: &str = "passkey_reset";

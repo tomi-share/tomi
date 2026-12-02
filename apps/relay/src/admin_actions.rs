@@ -10,7 +10,7 @@
 //!   session or an earlier challenge is refused; the target is checked again in the write
 //!   transaction. A session alone (a stolen cookie) can do none of this.
 //! * **Session only** (what can be undone at once): the quota of a space, invalidating the pending
-//!   invitations, closing every session.
+//!   invitations, closing every session, switching UnifiedPush (`api/push`, `admin_web.rs`).
 //! * **Ceilings**, per relay and in memory, on the successful actions only; 5 refused step-ups
 //!   close the session (never the passkey).
 //! * Everything else (passkeys, policy, path, restoring a space of the trash, purging one entry)

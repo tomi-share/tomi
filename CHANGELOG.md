@@ -44,6 +44,11 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   screen nor the hint, when the relay does not send through any service of its build. A relay that does not announce them is used as
   before (`spec/api-v1.md` §4.2 and §4.5).
 
+- Relay: UnifiedPush can be switched on and off from the web panel (Settings, "Notifications push"), without a restart; what the panel
+  sets is kept across restarts and wins over `unifiedpush` of the configuration, and the panel can go back to it. The next `hello`
+  announces the change in `features`, and the endpoints registered while it was off are kept. Session only, journalled and audited.
+  FCM and APNs stay in the configuration (they need a key file). `GET`/`POST api/push`, `apps/relay/README.md`.
+
 ### Changed
 - CI: each Android run builds two APKs, `foss` (published, as before) and `play` (workflow artifact `tomi-android-play-release.apk`, never
   published).

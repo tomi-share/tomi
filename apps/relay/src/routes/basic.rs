@@ -140,7 +140,7 @@ pub async fn hello(State(st): State<AppState>, req: Request) -> ApiResult<Respon
             "space_initialized": initialized,
             "server_time": ts_format(st.now()),
             "limits": store::limits_json(&st.cfg),
-            "features": st.features,
+            "features": st.features(),
         }),
     ))
 }
@@ -151,7 +151,7 @@ pub async fn get_space(State(st): State<AppState>, req: Request) -> ApiResult<Re
     let space = ctx.space()?.clone();
     let budget = st.budget(&space).await?;
     let cfg = st.cfg.clone();
-    let features = st.features.clone();
+    let features = st.features();
     let now = ctx.now;
     let v = space
         .db

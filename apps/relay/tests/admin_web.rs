@@ -3593,7 +3593,7 @@ async fn a_session_alone_cannot_push_the_destructive_lines_out_of_the_audit_log(
         .iter()
         .any(|l| l["kind"] == "device_removed" && l["target"] == ids[0]));
     // The other session-only routes are limited too.
-    for path in ["api/invitations/cancel", "api/quota"] {
+    for path in ["api/invitations/cancel", "api/quota", "api/push"] {
         let mut limited = false;
         for _ in 0..30 {
             let body = if path == "api/quota" {
@@ -3719,4 +3719,238 @@ async fn the_page_tells_a_rate_limit_from_a_ceiling_and_keeps_each_error_in_its_
     ] {
         assert!(js.contains(needle), "{needle}");
     }
+}
+
+// ===== the UnifiedPush switch ===================================================================
+
+/// The UnifiedPush endpoints the relay POSTed to.
+#[derive(Default)]
+struct Endpoints {
+    urls: std::sync::Mutex<Vec<String>>,
+}
+
+#[async_trait::async_trait]
+impl tomi_relay::fcm::HttpPost for Endpoints {
+    async fn post(
+        &self,
+        url: &str,
+        _headers: &[(&str, String)],
+        _body: Vec<u8>,
+    ) -> Result<tomi_relay::fcm::HttpReply, String> {
+        self.urls.lock().unwrap().push(url.to_owned());
+        Ok(tomi_relay::fcm::HttpReply {
+            status: 201,
+            retry_after: None,
+            body: Vec::new(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn unifiedpush_is_switched_from_the_panel_and_applies_at_once() {
+    let endpoints = std::sync::Arc::new(Endpoints::default());
+    let double = endpoints.clone();
+    let env = Env::with(move |cfg, opts| {
+        cfg.admin_web = true;
+        cfg.unifiedpush = false;
+        opts.push = PushChoice::FromConfig;
+        opts.unifiedpush_http = Some(double.clone());
+    })
+    .await;
+    let seg = segment(&env);
+    let (devs, _) = env.space_of(2).await;
+    let mut auth = Authenticator::for_test_relay();
+    let cookie = signed_in(&env, &mut auth).await;
+
+    // Reading needs a session; the setting is off, from the configuration.
+    get(&env, &seg, "api/push", None)
+        .await
+        .err(401, "unauthorized");
+    let v = get(&env, &seg, "api/push", Some(&cookie)).await.ok(200);
+    assert_eq!(
+        v,
+        json!({ "unifiedpush": {
+            "enabled": false, "source": "config", "configured": false, "switchable": true
+        } })
+    );
+    assert_eq!(
+        hello_features(&env).await,
+        json!(["attachment_tombstones", "push_listed"])
+    );
+
+    // An address is registered meanwhile (§4.5: accepted, kept, never used): nothing is sent.
+    env.put(
+        &devs[1],
+        "/v1/me/push",
+        json!({ "provider": "unifiedpush", "token": "https://ntfy.example.org/upBBB" }),
+    )
+    .await
+    .ok(204);
+    env.send_item(&devs[0], &[]).await.1.ok(201);
+    env.settle(400).await;
+    assert!(endpoints.urls.lock().unwrap().is_empty());
+
+    // Writing needs the Origin, the header and a session, and a boolean (or null).
+    for (what, headers) in [
+        ("no Origin, no header", vec![]),
+        ("no header", vec![("origin", ORIGIN)]),
+        (
+            "another origin",
+            vec![("origin", "https://evil.test"), ("x-tomi-admin", "1")],
+        ),
+    ] {
+        let r = post_with(
+            &env,
+            &seg,
+            "api/push",
+            json!({ "unifiedpush": true }),
+            Some(&cookie),
+            &headers,
+        )
+        .await;
+        assert_eq!(
+            (r.status, r.code()),
+            (403, "forbidden".to_owned()),
+            "{what}"
+        );
+    }
+    post(&env, &seg, "api/push", json!({ "unifiedpush": true }), None)
+        .await
+        .err(401, "unauthorized");
+    for bad in [
+        json!({}),
+        json!({ "unifiedpush": "yes" }),
+        json!({ "unifiedpush": 1 }),
+    ] {
+        post(&env, &seg, "api/push", bad, Some(&cookie))
+            .await
+            .err(400, "bad_request");
+    }
+    assert_eq!(
+        env.state.spaces.panel_unifiedpush(),
+        None,
+        "nothing was set"
+    );
+
+    // On: at once, no restart. The relay announces it, and the address kept before is used.
+    let v = post(
+        &env,
+        &seg,
+        "api/push",
+        json!({ "unifiedpush": true }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    assert_eq!(v["unifiedpush"]["enabled"], true);
+    assert_eq!(v["unifiedpush"]["source"], "panel");
+    assert_eq!(
+        hello_features(&env).await,
+        json!(["attachment_tombstones", "push_listed", "push_unifiedpush"])
+    );
+    let status = get(&env, &seg, "api/status", Some(&cookie)).await.ok(200);
+    assert_eq!(
+        status["fcm"]["providers"]["unifiedpush"]["state"],
+        "unknown"
+    );
+    env.send_item(&devs[0], &[]).await.1.ok(201);
+    env.settle(500).await;
+    assert_eq!(
+        endpoints.urls.lock().unwrap().as_slice(),
+        ["https://ntfy.example.org/upBBB"]
+    );
+
+    // Off: the panel's word beats the configuration, the address is kept, nothing more is sent.
+    let v = post(
+        &env,
+        &seg,
+        "api/push",
+        json!({ "unifiedpush": false }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    assert_eq!(v["unifiedpush"]["enabled"], false);
+    assert_eq!(v["unifiedpush"]["source"], "panel");
+    assert_eq!(
+        hello_features(&env).await,
+        json!(["attachment_tombstones", "push_listed"])
+    );
+    env.settle(2200).await; // past the anti-burst window of the last send
+    env.send_item(&devs[0], &[]).await.1.ok(201);
+    env.settle(500).await;
+    assert_eq!(
+        endpoints.urls.lock().unwrap().len(),
+        1,
+        "nothing sent while off"
+    );
+    assert_eq!(env.sql_count("SELECT count(*) FROM push_registrations"), 1);
+    assert_eq!(
+        routing_count(&env, "SELECT unifiedpush FROM push_settings WHERE id = 1"),
+        0
+    );
+
+    // Back to the configuration (off here): the row is gone.
+    let v = post(
+        &env,
+        &seg,
+        "api/push",
+        json!({ "unifiedpush": null }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    assert_eq!(v["unifiedpush"]["source"], "config");
+    assert_eq!(routing_count(&env, "SELECT count(*) FROM push_settings"), 0);
+
+    // What was done is in the journal, as fixed words and nothing else, and in the audit log.
+    let j = get(&env, &seg, "api/journal", Some(&cookie)).await.ok(200);
+    let words = |list: &str| -> Vec<String> {
+        j[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["kind"].as_str().unwrap().to_owned())
+            .filter(|k| k.starts_with("unifiedpush"))
+            .collect()
+    };
+    let expected = ["unifiedpush_config", "unifiedpush_off", "unifiedpush_on"];
+    assert_eq!(words("entries"), expected, "newest first");
+    assert_eq!(words("audit"), expected);
+}
+
+/// One integer from `routing.db` (`Env::sql_count` asks the database of the space).
+fn routing_count(env: &Env, sql: &str) -> i64 {
+    let sql = sql.to_owned();
+    env.state
+        .spaces
+        .routing()
+        .read_sync(move |tx| Ok(tx.query_row(&sql, [], |r| r.get::<_, i64>(0))?))
+        .unwrap()
+}
+
+async fn hello_features(env: &Env) -> Value {
+    env.send("GET", "/v1/hello", &[], None).await.ok(200)["features"].clone()
+}
+
+#[tokio::test]
+async fn a_relay_without_a_unifiedpush_sender_says_so_and_refuses_the_switch() {
+    // The default test relay has a test double instead of the senders of the configuration.
+    let env = panel().await;
+    let seg = segment(&env);
+    let mut auth = Authenticator::for_test_relay();
+    let cookie = signed_in(&env, &mut auth).await;
+    let v = get(&env, &seg, "api/push", Some(&cookie)).await.ok(200);
+    assert_eq!(v["unifiedpush"]["switchable"], false);
+    assert_eq!(v["unifiedpush"]["enabled"], false);
+    post(
+        &env,
+        &seg,
+        "api/push",
+        json!({ "unifiedpush": true }),
+        Some(&cookie),
+    )
+    .await
+    .err(400, "bad_request");
+    assert_eq!(env.state.spaces.panel_unifiedpush(), None);
 }

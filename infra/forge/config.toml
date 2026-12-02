@@ -80,4 +80,5 @@ max_relay_bytes = 1073741824
 # POSTs a constant "wake up" to it. Off by default because the relay then sends requests to URLs
 # its devices supply (checked: https, public host name only, no redirect; spec/api-v1.md §6.5).
 # A distributor on a private network is not reachable through the relay, on purpose.
+# The web panel (Settings) can also switch it, without a restart; what it sets wins over this line.
 #unifiedpush = true

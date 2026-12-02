@@ -87,6 +87,35 @@ pub const HEALTH_UNIFIEDPUSH: &str = "unifiedpush";
 /// The keys of [`health_key`], in the order `admin status` lists them.
 pub const HEALTH_KEYS: [&str; 3] = [HEALTH_FCM, HEALTH_APNS, HEALTH_UNIFIEDPUSH];
 
+/// A sender that can be switched off and on while the relay runs (UnifiedPush, from the web
+/// panel). Off, it sends nothing and answers [`PushError::Unsupported`]: the registration is kept
+/// (§4.5), exactly as for a service that was never configured. The state is asked at every
+/// wake-up, so a change applies at once.
+pub struct Switched {
+    inner: Arc<dyn PushSender>,
+    on: Box<dyn Fn() -> bool + Send + Sync>,
+}
+
+impl Switched {
+    pub fn new(inner: Arc<dyn PushSender>, on: impl Fn() -> bool + Send + Sync + 'static) -> Self {
+        Self {
+            inner,
+            on: Box::new(on),
+        }
+    }
+}
+
+#[async_trait]
+impl PushSender for Switched {
+    async fn wake(&self, target: &PushTarget, urgency: Urgency) -> Result<(), PushError> {
+        if (self.on)() {
+            self.inner.wake(target, urgency).await
+        } else {
+            Err(PushError::Unsupported)
+        }
+    }
+}
+
 /// Sends each wake-up through the sender of its provider: FCM or UnifiedPush for Android, APNs
 /// for the Apple devices. A registration whose provider has no sender here is left alone.
 #[derive(Default)]
@@ -101,13 +130,15 @@ impl ProviderSenders {
         self.fcm.is_none() && self.apns.is_none() && self.unifiedpush.is_none()
     }
 
-    /// The services that can actually send: configured and loaded (a broken credential is not served), by the name of their
-    /// health key. They are announced to the clients in `features` (`push_fcm`, ..., §4.2).
+    /// The services that can actually send, and that nothing switches while the relay runs:
+    /// configured and loaded (a broken credential is not served), by the name of their health key.
+    /// They are announced to the clients in `features` (`push_fcm`, ..., §4.2). UnifiedPush is
+    /// not in this list: its sender always exists and can be switched (see [`Switched`]), so it is
+    /// announced by [`crate::state::Inner::features`] from its live state.
     pub fn services(&self) -> Vec<&'static str> {
         [
             (HEALTH_FCM, self.fcm.is_some()),
             (HEALTH_APNS, self.apns.is_some()),
-            (HEALTH_UNIFIEDPUSH, self.unifiedpush.is_some()),
         ]
         .into_iter()
         .filter_map(|(name, on)| on.then_some(name))

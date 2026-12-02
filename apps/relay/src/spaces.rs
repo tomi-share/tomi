@@ -408,6 +408,10 @@ pub struct Spaces {
     /// `None` if the panel never set one, `Some(None)` for "no limit per space", `Some(Some(n))`
     /// for `n` bytes. Read at every reservation, so a change applies at once, without a restart.
     default_quota: Mutex<Option<Option<u64>>>,
+    /// Whether the UnifiedPush sender is on, as set from the web panel, mirrored in `routing.db`
+    /// (`push_settings`): `None` if the panel never set it (the configuration applies). Read at
+    /// every wake-up and every `hello`, so a change applies at once, without a restart.
+    unifiedpush_panel: Mutex<Option<bool>>,
     /// Held from the check to the insertion in the index by everything that creates an
     /// identifier that must stay unique relay-wide: a space, a device, a pairing channel; and by
     /// `admin reset`.
@@ -589,6 +593,7 @@ impl Spaces {
             index: Mutex::new(Index::default()),
             overrides: Mutex::new(HashMap::new()),
             default_quota: Mutex::new(None),
+            unifiedpush_panel: Mutex::new(None),
             registry: Arc::new(tokio::sync::Mutex::new(())),
             pending: Mutex::new(BTreeSet::new()),
             reserve: Mutex::new(()),
@@ -741,6 +746,7 @@ impl Spaces {
         }
         spaces.load_overrides()?;
         spaces.load_default_quota()?;
+        spaces.load_unifiedpush_panel()?;
         spaces.count_orphan_invitations()?;
         if !read_only {
             spaces.remove_trash();
@@ -868,6 +874,62 @@ impl Spaces {
             Ok(0) | Err(_) => None,
             Ok(n) => Some(n),
         });
+        Ok(())
+    }
+
+    /// Reads what the web panel set for UnifiedPush from `routing.db`. An older database opened
+    /// read-only may lack the table: nothing was set.
+    fn load_unifiedpush_panel(&self) -> anyhow::Result<()> {
+        let stored: Option<i64> = self
+            .routing
+            .read_sync(|tx| {
+                let table: i64 = tx.query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'push_settings'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                if table == 0 {
+                    return Ok(None);
+                }
+                Ok(tx
+                    .query_row(
+                        "SELECT unifiedpush FROM push_settings WHERE id = 1",
+                        [],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .optional()?)
+            })
+            .map_err(|e| anyhow::anyhow!("cannot read the push settings: {e}"))?;
+        *plain(self.unifiedpush_panel.lock()) = stored.map(|v| v != 0);
+        Ok(())
+    }
+
+    /// What the web panel set for UnifiedPush: `None` if nothing (the configuration applies).
+    pub fn panel_unifiedpush(&self) -> Option<bool> {
+        *plain(self.unifiedpush_panel.lock())
+    }
+
+    /// Sets (`Some`) or forgets (`None`: back to the configuration) the UnifiedPush switch of the
+    /// web panel. Persisted first, then applied, under the same lock, so that two changes cannot
+    /// land in the database in one order and in memory in the other.
+    pub fn set_unifiedpush_panel(&self, value: Option<bool>, now: i64) -> Result<(), ApiError> {
+        let mut current = plain(self.unifiedpush_panel.lock());
+        self.routing.write_sync(|tx| {
+            match value {
+                None => {
+                    tx.execute("DELETE FROM push_settings WHERE id = 1", [])?;
+                }
+                Some(on) => {
+                    tx.execute(
+                        "INSERT INTO push_settings (id, unifiedpush, updated_at) VALUES (1, ?1, ?2)
+                         ON CONFLICT(id) DO UPDATE SET unifiedpush = ?1, updated_at = ?2",
+                        params![i64::from(on), now],
+                    )?;
+                }
+            }
+            Ok(Tx::Commit(()))
+        })?;
+        *current = value;
         Ok(())
     }
 
@@ -1935,6 +1997,37 @@ mod tests {
         assert_eq!(spaces.find("abc").err(), Some(Find::Unusable));
         assert_eq!(spaces.find("zzzzzzzz").err(), Some(Find::Unusable));
         assert_eq!(spaces.find("abcdef01").err(), Some(Find::NotFound));
+    }
+
+    #[test]
+    fn the_unifiedpush_switch_of_the_panel_survives_a_restart_and_can_be_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let spaces = Spaces::open(dir.path()).unwrap();
+        assert_eq!(spaces.panel_unifiedpush(), None, "nothing set at first");
+        spaces.set_unifiedpush_panel(Some(true), 10).unwrap();
+        assert_eq!(spaces.panel_unifiedpush(), Some(true));
+        spaces.close_all();
+        drop(spaces);
+
+        let spaces = Spaces::open(dir.path()).unwrap();
+        assert_eq!(spaces.panel_unifiedpush(), Some(true), "kept");
+        // Off is a setting too: it beats a `unifiedpush = true` of the configuration.
+        spaces.set_unifiedpush_panel(Some(false), 11).unwrap();
+        spaces.close_all();
+        drop(spaces);
+
+        let spaces = Spaces::open(dir.path()).unwrap();
+        assert_eq!(spaces.panel_unifiedpush(), Some(false));
+        spaces.set_unifiedpush_panel(None, 12).unwrap();
+        spaces.close_all();
+        drop(spaces);
+
+        let spaces = Spaces::open(dir.path()).unwrap();
+        assert_eq!(
+            spaces.panel_unifiedpush(),
+            None,
+            "forgotten: the configuration applies"
+        );
     }
 
     #[test]

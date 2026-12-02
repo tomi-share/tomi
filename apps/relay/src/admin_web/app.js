@@ -2537,6 +2537,9 @@
     default_quota_set: 'Quota par défaut réglé',
     default_quota_unlimited: 'Quota par défaut : sans limite',
     default_quota_config: 'Quota par défaut : retour à la configuration',
+    unifiedpush_on: 'UnifiedPush activé',
+    unifiedpush_off: 'UnifiedPush désactivé',
+    unifiedpush_config: 'UnifiedPush : retour à la configuration',
     space_quota_set: 'Quota d’un espace réglé',
     space_quota_unlimited: 'Quota d’un espace : sans limite',
     space_quota_default: 'Quota d’un espace : retour au défaut',
@@ -2715,6 +2718,59 @@
     }).then(function (yes) {
       if (yes) {
         saveDefaultQuota(0, 'Quota par défaut : aucune limite par espace.');
+      }
+    });
+  }
+
+  // The UnifiedPush switch. Session only (it can be undone at once); the page shows what the
+  // relay answered, never what it hoped.
+  function renderPush() {
+    var p = data.push && data.push.unifiedpush;
+    if (!p) {
+      return;
+    }
+    var origin = p.source === 'panel' ? 'Réglé depuis ce panneau' : p.configured ? 'Réglé par la configuration du relais' : 'Éteint par défaut (configuration du relais)';
+    textOf('push-now', p.enabled ? 'UnifiedPush : activé' : 'UnifiedPush : désactivé');
+    textOf('push-facts', p.switchable ? origin : 'Ce relais n’a pas d’envoi UnifiedPush à régler.');
+    var toggle = $('push-toggle');
+    toggle.textContent = p.enabled ? 'Désactiver UnifiedPush' : 'Activer UnifiedPush';
+    toggle.disabled = !p.switchable;
+    $('push-reset').disabled = !p.switchable || p.source !== 'panel';
+  }
+
+  function savePush(value, okText) {
+    return api('POST', 'api/push', { unifiedpush: value }).then(function (r) {
+      if (r.status === 401) {
+        lostSession();
+        return;
+      }
+      if (r.status !== 200 || !r.data) {
+        say('Le réglage n’a pas été enregistré.', 'error');
+        return;
+      }
+      data.push = r.data;
+      renderPush();
+      say(okText);
+      return refreshAll();
+    });
+  }
+
+  function togglePush() {
+    var p = data.push && data.push.unifiedpush;
+    if (!p) {
+      return;
+    }
+    if (p.enabled) {
+      savePush(false, 'UnifiedPush désactivé. Les adresses enregistrées sont gardées.');
+      return;
+    }
+    confirmAction({
+      title: 'Activer UnifiedPush ?',
+      text: 'Le relais enverra un message constant, sans contenu, aux adresses que les appareils lui ont données (https public seulement). Effet immédiat, sans redémarrage.',
+      ok: 'Activer'
+    }).then(function (yes) {
+      if (yes) {
+        savePush(true, 'UnifiedPush activé.');
       }
     });
   }
@@ -2951,6 +3007,7 @@
           guarded(read('api/invitations').then(function (r) { data.invitations = r.invitations || []; }), 'invitations-error', 'Impossible de lire les invitations.'),
           guarded(read('api/journal').then(function (r) { data.journal = r; }), 'journal-error', 'Impossible de lire le journal.'),
           guarded(read('api/quota').then(function (r) { data.quota = r.default; }), 'quota-error', 'Impossible de lire le quota par défaut.'),
+          guarded(read('api/push').then(function (r) { data.push = r; }), 'push-error', 'Impossible de lire les réglages push.'),
           guarded(read('api/keys').then(function (r) { data.keys = r; }), 'keys-error', 'Impossible de lire les clés d’accès.'),
           guarded(read('api/trash').then(function (r) { data.trash = r; }), 'trash-error', 'Impossible de lire la corbeille.')
         ]);
@@ -2961,6 +3018,7 @@
         renderInvitations();
         renderJournal();
         renderQuota();
+        renderPush();
         renderKeys();
         renderTrash();
         if (selectedSpace && !spaceById(selectedSpace)) {
@@ -3291,6 +3349,10 @@
     $('quota-unlimited').addEventListener('click', quotaUnlimited);
     $('quota-reset').addEventListener('click', function () {
       saveDefaultQuota(null, 'Quota par défaut rétabli à celui de la configuration du relais.');
+    });
+    $('push-toggle').addEventListener('click', togglePush);
+    $('push-reset').addEventListener('click', function () {
+      savePush(null, 'UnifiedPush rétabli à celui de la configuration du relais.');
     });
     $('diagnostic-copy').addEventListener('click', function () {
       var text = diagnosticText();

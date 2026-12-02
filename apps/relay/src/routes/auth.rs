@@ -210,7 +210,7 @@ pub async fn session(State(st): State<AppState>, req: Request) -> ApiResult<Resp
     let token_bytes = random_bytes::<32>().map_err(ApiError::internal)?;
     let token = format!("{SESSION_PREFIX}{}", b64_encode(&token_bytes));
     let cfg = st.cfg.clone();
-    let features = st.features.clone();
+    let features = st.features();
     let now = ctx.now;
     let expires_at = now.saturating_add(
         i64::try_from(cfg.session_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX),
