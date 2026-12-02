@@ -57,6 +57,10 @@ class PushManagerTest {
         val demoFlow = MutableStateFlow(demo)
         val calls = mutableListOf<String>()
         var failNext = 0
+
+        /** What the relay lists (null: it does not say, an older relay). */
+        var relayServices: Set<String>? = null
+        override suspend fun relayPushServices(): Set<String>? = relayServices
         override val isPaired: StateFlow<Boolean> = pairedFlow
         override val isDemo: StateFlow<Boolean> = demoFlow
 
@@ -91,8 +95,10 @@ class PushManagerTest {
         fcmUsable: Boolean = true,
         preference: MemoryPreference = MemoryPreference(),
         online: Boolean = true,
+        relayServices: Set<String>? = null,
     ): Setup {
         val core = RecordingCore(FakeTomiCore(fakeScope, startPaired = paired), paired, demo)
+        core.relayServices = relayServices
         val up = FakeProvider(PushService.UnifiedPush, upUsable)
         val fcm = FakeProvider(PushService.Fcm, fcmUsable)
         val onlineFlow = MutableStateFlow(online)
@@ -129,6 +135,59 @@ class PushManagerTest {
         runCurrent()
         assertEquals("register unifiedpush https://ntfy.example.org/up2", s.core.calls.last())
         assertEquals(2, s.core.calls.size)
+    }
+
+    @Test
+    fun aServiceTheRelayDoesNotListIsNeverStartedNorRegistered() = runTest {
+        // The relay serves FCM only: UnifiedPush would be registered and never used, so FCM takes over although it comes second.
+        val s = setup(relayServices = setOf("fcm"))
+        assertEquals(emptyList<String>(), s.up.calls)
+        assertEquals(1, s.fcm.count("start"))
+        s.manager.onAddress(PushService.Fcm, "fcm-token")
+        runCurrent()
+        assertEquals(listOf("register fcm fcm-token"), s.core.calls)
+        assertEquals(PushService.Fcm, s.manager.state.value.service)
+        assertTrue(s.manager.state.value.relayOffers)
+    }
+
+    @Test
+    fun aRelayThatListsNoServiceOfOursOffersNothingAndKeepsTheScreenAway() = runTest {
+        val s = setup(relayServices = emptySet())
+        s.manager.onAddress(PushService.UnifiedPush, "https://ntfy.example.org/up1")
+        runCurrent()
+        assertEquals(emptyList<String>(), s.up.calls)
+        assertEquals(emptyList<String>(), s.fcm.calls)
+        assertEquals(emptyList<String>(), s.core.calls)
+        val state = s.manager.state.value
+        assertNull(state.service)
+        assertFalse(state.relayOffers)
+        assertFalse("the feed offers no hint, a distributor would change nothing", PushHint.shouldShow(state, dismissed = false))
+    }
+
+    @Test
+    fun aRelayThatSwitchesTheServiceOnIsUsedAtTheNextLook() = runTest {
+        val s = setup(relayServices = emptySet())
+        assertFalse(s.manager.state.value.relayOffers)
+
+        // The next session lists UnifiedPush; the app looks again when it comes back to the foreground.
+        s.core.relayServices = setOf("unifiedpush")
+        s.manager.refresh()
+        runCurrent()
+        assertTrue(s.manager.state.value.relayOffers)
+        assertEquals(1, s.up.count("start"))
+        s.manager.onAddress(PushService.UnifiedPush, "https://ntfy.example.org/up1")
+        runCurrent()
+        assertEquals(listOf("register unifiedpush https://ntfy.example.org/up1"), s.core.calls)
+        assertTrue(s.manager.state.value.registered)
+    }
+
+    @Test
+    fun aRelayThatDoesNotSayWhatItServesIsUsedAsBefore() = runTest {
+        val s = setup(relayServices = null)
+        s.manager.onAddress(PushService.UnifiedPush, "https://ntfy.example.org/up1")
+        runCurrent()
+        assertEquals(listOf("register unifiedpush https://ntfy.example.org/up1"), s.core.calls)
+        assertTrue(s.manager.state.value.relayOffers)
     }
 
     @Test

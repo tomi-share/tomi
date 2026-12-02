@@ -102,7 +102,7 @@ fun PushSettingsScreen(manager: PushManager, onBack: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
-            if (state.enabled && state.usable.isEmpty()) {
+            if (state.enabled && state.relayOffers && state.usable.isEmpty()) {
                 // No distributor and no Google service: said once, here. Nothing is asked of the person anywhere else.
                 Text(
                     stringResource(R.string.push_none_hint),
@@ -132,6 +132,7 @@ fun PushSettingsScreen(manager: PushManager, onBack: () -> Unit) {
 @Composable
 private fun statusText(state: PushState): String = when {
     !state.enabled || !state.inSpace -> stringResource(R.string.push_status_off)
+    !state.relayOffers -> stringResource(R.string.push_status_relay_none)
     state.relayFailed -> stringResource(R.string.push_status_relay_failed)
     state.service == PushService.UnifiedPush -> {
         val name = state.label ?: stringResource(R.string.push_distributor_unknown)

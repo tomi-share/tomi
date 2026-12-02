@@ -608,4 +608,5 @@
     <string name="push_hint_text">ntfy जैसा कोई UnifiedPush ऐप इंस्टॉल करें, फिर सूचनाएँ में उसे चुनें। तब तक नए आइटम Tomi खोलने पर दिखते हैं।</string>
     <string name="push_hint_action">सेट अप करें</string>
     <string name="push_distributors_link">वितरक देखें</string>
+    <string name="push_status_relay_none">आपका रिले जगाने के संकेत नहीं भेजता (वहाँ यह सेवा चालू नहीं है)। नए आइटम Tomi खोलने पर दिखते हैं।</string>
 </resources>

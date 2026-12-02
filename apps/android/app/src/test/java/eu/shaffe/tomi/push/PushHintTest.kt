@@ -35,6 +35,11 @@ class PushHintTest {
     }
 
     @Test
+    fun notShownWhenTheRelayOffersNothingOfOurs() {
+        assertFalse(PushHint.shouldShow(nothingToUse.copy(relayOffers = false), dismissed = false))
+    }
+
+    @Test
     fun notShownWhenThePersonSwitchedPushOff() {
         assertFalse(PushHint.shouldShow(nothingToUse.copy(enabled = false), dismissed = false))
     }

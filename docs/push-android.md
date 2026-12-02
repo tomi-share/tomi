@@ -73,8 +73,27 @@ the services that are usable; network; foreground; an address that arrived) and 
   the next service takes over, or none (and the relay is told). **The distributor unregisters us** (`onUnregistered`,
   registration refused): the service is left alone for the rest of the run, so it is not asked again against the person's
   will; toggling the switch, choosing another distributor or restarting tries again.
-- A relay that does not know the service yet (`422`), or the network being down: `relayFailed`, tried again at the next
+- **A relay that does not send through the service** is not used for it (see "What the relay says" below). A relay older than this
+  version that does not know the provider at all (`422`), or the network being down: `relayFailed`, tried again at the next
   change, return to the foreground or network.
+
+### What the relay says
+
+A relay accepts a registration for a service it does not serve (spec §4.5: nothing is sent, the address is kept so the service can be
+switched on later), so the answer to `PUT /v1/me/push` proves nothing about whether a wake-up will ever come. The relay therefore
+announces the services that can really send in its `features` (`push_unifiedpush`, `push_fcm`, `push_apns`, with `push_listed` meaning
+"this is the complete list", spec §4.2). The core reads them at each session and keeps them (`Engine::relay_push_services`, FFI
+`relayPushServices`, no network); `PushManager.reconcile` reads them each time it looks:
+
+- listed: the service is used as usual; not listed: it is not started and nothing is registered, and an address registered earlier is
+  taken back (`DELETE /v1/me/push`). With the order UnifiedPush, then FCM, a relay that serves FCM only gets FCM;
+- the relay serves nothing this build has (`PushState.relayOffers` false): the feed does not offer the Notifications screen or the
+  "install a distributor" hint (a distributor would change nothing), and the screen, if it is open, says that the relay does not send
+  wake-ups;
+- not announced (a relay older than the announcement, no session yet, the demo): the app behaves as before and registers.
+
+The list is read at the session opening, so an administrator who switches a service on and restarts the relay is noticed at the next
+session, and the app registers the next time it looks (return to the foreground, the Notifications screen).
 
 ## 5. Wake-up
 
@@ -105,7 +124,9 @@ fall back when no distributor is available, and inform the person before asking 
 
 ## 7. Putting it into service
 
-In this order: **the relay first**. A relay without UnifiedPush refuses the provider (`422`): the app keeps working and retries.
+In this order: **the relay first**. A relay older than this version refuses the provider (`422`): the app keeps working and retries.
+A current relay with the service switched off accepts and keeps the registration (so that it can be switched on later) but announces
+that it does not send: the app then registers nothing and does not offer the Notifications screen ("What the relay says").
 
 1. **Relay**: `unifiedpush = true` (`TOMI_RELAY_UNIFIEDPUSH=true`), restart, `tomi-relay admin status` lists `unifiedpush`
    (`infra/README.md`, `infra/forge/recipes.md` 5 ter). For FCM: the service-account file (`infra/forge/recipes.md` 5).

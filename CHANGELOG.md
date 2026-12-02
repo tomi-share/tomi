@@ -39,6 +39,11 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   banner at the top of the feed that says what to install and opens the Notifications screen, which now also links to the list of
   distributors. Shown only in a real space with the switch on; "Later" is remembered.
 
+- Relay, core, Android: the relay announces the push services that can really send in its `features` (`push_unifiedpush`, `push_fcm`,
+  `push_apns`; `push_listed` says the list is complete), and the Android app registers nothing, and shows neither the Notifications
+  screen nor the hint, when the relay does not send through any service of its build. A relay that does not announce them is used as
+  before (`spec/api-v1.md` §4.2 and §4.5).
+
 ### Changed
 - CI: each Android run builds two APKs, `foss` (published, as before) and `play` (workflow artifact `tomi-android-play-release.apk`, never
   published).

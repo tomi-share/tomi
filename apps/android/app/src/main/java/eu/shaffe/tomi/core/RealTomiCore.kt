@@ -232,6 +232,11 @@ class RealTomiCore(
         coreCall { native.unregisterPush() }
     }
 
+    override suspend fun relayPushServices(): Set<String>? {
+        if (!pairedState.value || demoState.value) return null
+        return coreCall { native.relayPushServices() }?.toSet()
+    }
+
     // --- Real-time channel (doorbell) -------------------------------------------------------------------------------------------
 
     private val doorbellLock = Any()

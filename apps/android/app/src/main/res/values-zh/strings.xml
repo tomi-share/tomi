@@ -592,4 +592,5 @@
     <string name="push_hint_text">请安装 ntfy 之类的 UnifiedPush 应用，然后在“通知”中选择它。在此之前，新项目会在你打开 Tomi 时出现。</string>
     <string name="push_hint_action">设置</string>
     <string name="push_distributors_link">查看分发器</string>
+    <string name="push_status_relay_none">你的中继不发送唤醒信号（那里没有开启该服务）。打开 Tomi 时才会出现新条目。</string>
 </resources>

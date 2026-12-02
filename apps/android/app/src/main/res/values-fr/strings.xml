@@ -610,4 +610,5 @@
     <string name="push_hint_text">Installe une app UnifiedPush comme ntfy, puis choisis-la dans Notifications. D’ici là, les nouveaux éléments apparaissent à l’ouverture de Tomi.</string>
     <string name="push_hint_action">Configurer</string>
     <string name="push_distributors_link">Voir les distributeurs</string>
+    <string name="push_status_relay_none">Ton relais n’envoie pas de réveils (le service n’y est pas activé). Les nouveaux éléments apparaissent quand tu ouvres Tomi.</string>
 </resources>

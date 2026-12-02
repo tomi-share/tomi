@@ -608,4 +608,5 @@
     <string name="push_hint_text">Installeer een UnifiedPush-app zoals ntfy en kies die onder Meldingen. Tot dan verschijnen nieuwe items wanneer je Tomi opent.</string>
     <string name="push_hint_action">Instellen</string>
     <string name="push_distributors_link">Bekijk de distributeurs</string>
+    <string name="push_status_relay_none">Je relay stuurt geen wekkers (de dienst staat daar niet aan). Nieuwe items verschijnen als je Tomi opent.</string>
 </resources>

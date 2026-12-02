@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 /** Whether [PushHintBanner] is on screen: [PushHint.shouldShow] on the live push state and on what the person already dismissed. */
@@ -21,6 +22,13 @@ class PushHintViewModel(pushState: StateFlow<PushState>, private val prefs: User
 
     val visible: StateFlow<Boolean> = combine(pushState, dismissed, PushHint::shouldShow)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /**
+     * Whether the feed offers the Notifications screen at all: not when the relay sends no wake-up through any service of this build
+     * ([PushState.relayOffers]), since there would be nothing to switch on.
+     */
+    val panelOffered: StateFlow<Boolean> = pushState.map { it.relayOffers }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
     /** "Later": remembered, the banner does not come back by itself (the Notifications screen is still in the menu). */
     fun dismiss() {

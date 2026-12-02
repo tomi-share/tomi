@@ -14,8 +14,10 @@ object PushHint {
 
     /**
      * Shown when push is wanted (the person's switch is on), in a real space (never in the demo), and no service can be used on this phone:
-     * no distributor, and no Google service either (the `play` build with Play services does not show it: Firebase takes over). It goes
-     * away by itself as soon as a distributor is installed, and stays away once dismissed.
+     * no distributor, and no Google service either (the `play` build with Play services does not show it: Firebase takes over). Not
+     * shown either when the relay itself sends no wake-up through a service of this build ([PushState.relayOffers]): installing a
+     * distributor would change nothing. It goes away by itself as soon as a distributor is installed, and stays away once dismissed.
      */
-    fun shouldShow(state: PushState, dismissed: Boolean): Boolean = !dismissed && state.inSpace && state.enabled && state.usable.isEmpty()
+    fun shouldShow(state: PushState, dismissed: Boolean): Boolean =
+        !dismissed && state.inSpace && state.enabled && state.relayOffers && state.usable.isEmpty()
 }

@@ -610,4 +610,5 @@
     <string name="push_hint_text">Install a UnifiedPush app such as ntfy, then pick it in Notifications. Until then, new items appear when you open Tomi.</string>
     <string name="push_hint_action">Set up</string>
     <string name="push_distributors_link">See the distributors</string>
+    <string name="push_status_relay_none">Your relay doesn’t send wake-ups (the service isn’t switched on there). New items appear when you open Tomi.</string>
 </resources>
