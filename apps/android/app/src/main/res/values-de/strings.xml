@@ -608,4 +608,5 @@
     <string name="push_hint_text">Installiere eine UnifiedPush-App wie ntfy und wähle sie dann unter Benachrichtigungen aus. Bis dahin erscheinen neue Elemente, wenn du Tomi öffnest.</string>
     <string name="push_hint_action">Einrichten</string>
     <string name="push_distributors_link">Distributoren ansehen</string>
+    <string name="push_status_relay_none">Dein Relay sendet keine Weckrufe (der Dienst ist dort nicht eingeschaltet). Neue Einträge erscheinen, wenn du Tomi öffnest.</string>
 </resources>

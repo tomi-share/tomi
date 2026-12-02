@@ -180,6 +180,8 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun unregisterPush() = unexpected()
 
+    override fun relayPushServices(): List<String>? = unexpected()
+
     override fun enqueue(draft: FfiDraft): String {
         enqueued = draft
         return draft.id.orEmpty()

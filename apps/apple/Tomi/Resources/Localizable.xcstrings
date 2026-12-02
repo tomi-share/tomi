@@ -58698,6 +58698,101 @@
         }
       }
     },
+    "push_status_relay_none" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Relay sendet keine Weckrufe (der Dienst ist dort nicht eingeschaltet). Neue Einträge erscheinen, wenn du Tomi öffnest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your relay doesn’t send wake-ups (the service isn’t switched on there). New items appear when you open Tomi."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu retransmisor no envía avisos de despertar (el servicio no está activado en él). Los elementos nuevos aparecen cuando abres Tomi."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton relais n’envoie pas de réveils (le service n’y est pas activé). Les nouveaux éléments apparaissent quand tu ouvres Tomi."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपका रिले जगाने के संकेत नहीं भेजता (वहाँ यह सेवा चालू नहीं है)। नए आइटम Tomi खोलने पर दिखते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relai Anda tidak mengirim sinyal pembangun (layanannya tidak diaktifkan di sana). Item baru muncul saat Anda membuka Tomi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo relay non invia segnali di risveglio (il servizio non vi è attivato). I nuovi elementi compaiono quando apri Tomi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーは起動の合図を送りません（そのサービスがオンになっていません）。新しいアイテムはTomiを開いたときに表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "릴레이가 깨우기 신호를 보내지 않아요(해당 서비스가 켜져 있지 않아요). 새 항목은 Tomi를 열 때 나타나요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je relay stuurt geen wekkers (de dienst staat daar niet aan). Nieuwe items verschijnen als je Tomi opent."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Twój przekaźnik nie wysyła sygnałów budzących (usługa nie jest na nim włączona). Nowe elementy pojawiają się po otwarciu Tomi."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seu retransmissor não envia sinais de despertar (o serviço não está ativado nele). Os novos itens aparecem quando você abre o Tomi."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш ретранслятор не отправляет сигналы пробуждения (служба на нём не включена). Новые элементы появляются, когда вы открываете Tomi."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktarıcınız uyandırma sinyali göndermiyor (hizmet orada açık değil). Yeni öğeler Tomi’yi açtığınızda görünür."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的中继不发送唤醒信号（那里没有开启该服务）。打开 Tomi 时才会出现新条目。"
+          }
+        }
+      }
+    },
     "push_status_unifiedpush" : {
       "extractionState" : "manual",
       "localizations" : {

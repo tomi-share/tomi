@@ -74,6 +74,14 @@ interface TomiCore {
     suspend fun unregisterPush() {}
 
     /**
+     * The push services the relay says it can send through (`"unifiedpush"`, `"fcm"`, `"apns"`), as read at the last session, without
+     * the network. `null`: not known (no session yet, a relay that does not announce them, the demo, tests): the app then registers as it
+     * always did. Otherwise a relay that does not list a service keeps its registrations and never sends, so the app does not offer push
+     * through it (spec/api-v1.md 4.2 and 4.5).
+     */
+    suspend fun relayPushServices(): Set<String>? = null
+
+    /**
      * Opens the real-time channel to the relay (the "doorbell"): every item sent by another device is fetched as soon as the relay
      * announces it, without waiting for the next [sync]. Meant to run while the app is in the foreground; idempotent. Does nothing
      * for a core without a relay (tests), which is why it has a default.

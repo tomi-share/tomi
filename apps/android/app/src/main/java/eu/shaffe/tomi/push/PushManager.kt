@@ -53,6 +53,12 @@ data class PushState(
     val needsChoice: Boolean = false,
     /** More than one distributor is installed: the person may choose (or change) the one Tomi uses. */
     val canChoose: Boolean = false,
+    /**
+     * The relay can send wake-ups through at least one service this build has. False when the relay lists its push services and none of
+     * them is one of ours (UnifiedPush not switched on, say): it would keep an address and never use it, so nothing is registered and the
+     * feed does not offer the Notifications screen. True when it does, and when the relay does not say (an older one): as before.
+     */
+    val relayOffers: Boolean = true,
 )
 
 /**
@@ -182,13 +188,21 @@ class PushManager(
         val left = synchronized(suspended) { suspended.toSet() }
         val usable = providers.filter { it.isUsable() && it.service !in left }
         val needsChoice = usable.any { it.needsChoice() }
-        val chosen = if (real && inputs.enabled) usable.firstOrNull { !it.needsChoice() } else null
+        // What the relay says it can send through (read at its last session, no network): a service it does not list is not used, since
+        // it would keep the registration and never send. Unknown (null) is as before.
+        val served = if (real && inputs.enabled) relayServices() else null
+        val relayOffers = served == null || providers.any { it.service.wire in served }
+        val chosen = if (real && inputs.enabled) {
+            usable.firstOrNull { !it.needsChoice() && (served == null || it.service.wire in served) }
+        } else {
+            null
+        }
 
         if (chosen == null) {
             stopActive()
             // Told once it is possible; a failure keeps `relayMayHoldAddress` and is tried again at the next start or change.
             if (real) forgetAtRelay()
-            publish(inputs, real, null, usable, needsChoice)
+            publish(inputs, real, null, usable, needsChoice, relayOffers)
             return@withLock
         }
 
@@ -221,7 +235,16 @@ class PushManager(
             }
         }
         if (relayFailed) retryLater()
-        publish(inputs, real, chosen, usable, needsChoice)
+        publish(inputs, real, chosen, usable, needsChoice, relayOffers)
+    }
+
+    /** What the relay lists, or null when it does not say (or the core cannot tell now). */
+    private suspend fun relayServices(): Set<String>? = try {
+        core.relayPushServices()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     private var retry: Job? = null
@@ -263,7 +286,14 @@ class PushManager(
         }
     }
 
-    private fun publish(inputs: Inputs, real: Boolean, chosen: PushProvider?, usable: List<PushProvider>, needsChoice: Boolean) {
+    private fun publish(
+        inputs: Inputs,
+        real: Boolean,
+        chosen: PushProvider?,
+        usable: List<PushProvider>,
+        needsChoice: Boolean,
+        relayOffers: Boolean,
+    ) {
         stateFlow.value = PushState(
             enabled = inputs.enabled,
             inSpace = real,
@@ -274,6 +304,7 @@ class PushManager(
             relayFailed = relayFailed,
             needsChoice = needsChoice,
             canChoose = usable.any { it.choices().size > 1 },
+            relayOffers = relayOffers,
         )
     }
 }

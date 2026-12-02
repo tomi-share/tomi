@@ -593,4 +593,5 @@
     <string name="push_hint_text">Pasang aplikasi UnifiedPush seperti ntfy, lalu pilih di Notifikasi. Sebelum itu, item baru muncul saat Anda membuka Tomi.</string>
     <string name="push_hint_action">Siapkan</string>
     <string name="push_distributors_link">Lihat distributor</string>
+    <string name="push_status_relay_none">Relai Anda tidak mengirim sinyal pembangun (layanannya tidak diaktifkan di sana). Item baru muncul saat Anda membuka Tomi.</string>
 </resources>

@@ -608,4 +608,5 @@
     <string name="push_hint_text">ntfy gibi bir UnifiedPush uygulaması yükleyin, sonra Bildirimler bölümünden seçin. O zamana kadar yeni öğeler Tomi’yi açtığınızda görünür.</string>
     <string name="push_hint_action">Kur</string>
     <string name="push_distributors_link">Dağıtıcılara göz at</string>
+    <string name="push_status_relay_none">Aktarıcınız uyandırma sinyali göndermiyor (hizmet orada açık değil). Yeni öğeler Tomi’yi açtığınızda görünür.</string>
 </resources>

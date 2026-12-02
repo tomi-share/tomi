@@ -165,6 +165,7 @@ fun FeedScreen(
     val rotationStalled by viewModel.rotationStalled.collectAsStateWithLifecycle()
     val pushHintViewModel = containerViewModel { PushHintViewModel(it.push.state, it.prefs) }
     val pushHint by pushHintViewModel.visible.collectAsStateWithLifecycle()
+    val pushPanelOffered by pushHintViewModel.panelOffered.collectAsStateWithLifecycle()
     DepartureEventsEffect(leaveViewModel, snackbar)
     val onRetryDeparture = rememberDepartureRetry(leaveViewModel)
 
@@ -228,7 +229,7 @@ fun FeedScreen(
                         filter = state.filter,
                         onClearFilter = { viewModel.setFilter(FeedFilter.All) },
                         onShareHelp = onShareHelp,
-                        onPushSettings = onPushSettings.takeIf { !inDemo },
+                        onPushSettings = onPushSettings.takeIf { !inDemo && pushPanelOffered },
                         onLeave = leaveViewModel::open.takeIf { canOfferLeave },
                         modifier = modifier,
                     )

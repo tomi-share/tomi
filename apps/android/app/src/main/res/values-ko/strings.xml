@@ -593,4 +593,5 @@
     <string name="push_hint_text">ntfy 같은 UnifiedPush 앱을 설치한 다음 알림에서 선택하세요. 그 전까지는 Tomi를 열 때 새 항목이 나타납니다.</string>
     <string name="push_hint_action">설정</string>
     <string name="push_distributors_link">배포자 보기</string>
+    <string name="push_status_relay_none">릴레이가 깨우기 신호를 보내지 않아요(해당 서비스가 켜져 있지 않아요). 새 항목은 Tomi를 열 때 나타나요.</string>
 </resources>

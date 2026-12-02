@@ -625,4 +625,5 @@
     <string name="push_hint_text">Instale um app UnifiedPush como o ntfy e escolha-o em Notificações. Até lá, os itens novos aparecem quando abrir o Tomi.</string>
     <string name="push_hint_action">Configurar</string>
     <string name="push_distributors_link">Ver os distribuidores</string>
+    <string name="push_status_relay_none">Seu retransmissor não envia sinais de despertar (o serviço não está ativado nele). Os novos itens aparecem quando você abre o Tomi.</string>
 </resources>
