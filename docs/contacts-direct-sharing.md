@@ -557,7 +557,7 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
   `RustTomiCore`. No new error variant: every `ContactError` reaches the app as `TomiError.Crypto { code }` with its stable string.
   `FfiOfferDraft` has no `secret` field (the core refuses a hidden item on its own). The demo core answers `contacts_unavailable` to
   every contacts call and `contacts_available()` is false there, with no fake data.
-- **Not started** (as of milestone 3; Android has its list and contact sheet since milestone 4, commit 2a, see `docs/FEATURES.md`): the screens of the apps (Android, iOS, macOS, Windows), the CLI, the deployment of the relay (milestone 4). The
+- **Not started** (as of milestone 3; Android has its list and contact sheet since milestone 4, commit 2a, and the add-a-contact flow (in person, remote, re-verification) since commit 2b, see `docs/FEATURES.md`): the screens of the apps (Android, iOS, macOS, Windows), the CLI, the deployment of the relay (milestone 4). The
   Android adapter (`core/Contacts*.kt`, `RealContacts`, `RealContactExchange`: the model, the errors and the threading, with no screen
   and no string) is the first commit of the Android part.
 
@@ -618,3 +618,18 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
 5. **APNs "New request" text** (§14.6 item 4, `ios_push_request_body`): the third fixed text of the relay is wanted after PR #37
    is merged; until then an iPhone shows the generic item text for a request. A change to `strings.xml` or the Apple generated files needs the
    regenerated files in the same commit (`AGENTS.md`).
+
+### 14.8 Android: adding a contact (milestone 4, commit 2b, 2026-12-02)
+
+The exchange is on screen on Android (`ui/contacts/ContactExchangeFlow.kt`, `AddContactViewModel.kt`, `AddContactScreen.kt`): in person or on a live call, a code shown or typed (scanned in person), the comparison of the 6 digits, and the re-verification of a link from the contact's page. What differs from the mock-ups and from the first brief, and why:
+
+1. **Steps.** The mock-up's step 2 puts the 6 digits, the name field and the buttons on one screen. Here step 2 is the role (show my code, or enter or scan theirs, which the mock-up does not draw) and step 3 the comparison.
+2. **A "live call required" screen** comes before any code in a remote exchange (`spec/contacts-v1.md` §4.6, "an explicit screen requires a live call before any code is shown"). The mock-up has the banner only.
+3. **The name this person presents** is asked on its own screen the first time (the mock-ups do not draw it). It is checked like the core does: 1 to 64 characters and at most 256 bytes (UTF-8), no control character (`is_valid_presented_name`; `set_presented_name` answers `invalid_input` otherwise), not "1 to 255 bytes".
+4. **Where the add action is.** The mock-up has a button in a floating toolbar that this screen does not have, and a floating button would sit over the letters rail. The action is in the top bar of the list, and a button on the empty list.
+5. **The relay line** shows the relay of this device: the prompt of the core has no relay field. Both sides must use the same relay; the core refuses a code of another one (`invalid_code`).
+6. **A re-verification and its contact.** The core takes no peer: it decides alone whether an exchange is a re-verification (`reverify` in the prompt) and asks for the full safety code in a remote one (`full_code_required`). The screen opened for a contact therefore uses it to title the screen, and to refuse a code of somebody else (the exchange is closed and nothing changes). Whatever the screen was opened for, the contact the code belongs to is looked up (an unknown one is simply not found) so that an existing contact keeps its name: confirming with no name, or with the name they present, would rename it. A flow opened for a contact ends as a re-verification.
+7. **No paste blocking.** In a remote exchange Android gives an app no reliable way to refuse a paste into the code field. The rule is the absence of copy and share buttons, of selectable text and of any clipboard write, plus a window excluded from capture; it is not a guarantee that nobody pastes what was sent to them.
+8. **Failures.** A wait that fails (expired, taken, wrong code, cancelled...) ends the attempt and closes the session again (closing is idempotent); a failure of the confirmation other than the two below ends it too. `full_code_required` leaves the exchange open and the comparison on screen. **A network failure at the confirmation does not undo it**: the core already stored this side's confirmation and sends it later, so the screen stays on "waiting for the other person" and waits for the link (`awaitDone` retries transient errors itself). While that confirmation is out, the system back is ignored (the "Cancel" and close buttons still leave). A session that the core returns after the person left is closed at once, never lost.
+9. **No "verify in person" action on the contact sheet yet.** Spec §4.6 wants the sheet to always offer it, to raise a link verified remotely. It is not built: today the level is raised by adding the contact again in person (the exchange of this flow, which re-pins and takes the level of that exchange), and the hint on the comparison says so. An owner follow-up.
+10. **Right to left.** Not handled: no right-to-left locale is shipped (`docs/LOCALIZATION.md`, "Not covered yet").
