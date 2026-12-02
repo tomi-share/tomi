@@ -33,6 +33,8 @@ pub struct Inner {
     pub limiter: Limiter,
     pub disk: Arc<dyn DiskProbe>,
     pub push: PushDispatcher,
+    /// The capabilities announced in `hello` and `SpaceState` (`store::features`): fixed for the life of the process.
+    pub features: Vec<String>,
     pub trusted: Vec<IpNet>,
     pub pairing: PairingWatch,
     /// The web administration panel; `None` unless `admin_web` is on (and the relay may write).

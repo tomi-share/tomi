@@ -244,9 +244,11 @@ async fn a201_the_capability_is_announced_and_a_v1_database_gains_the_table() {
     let env = Env::new().await;
     let (devs, _) = env.space_of(1).await;
     let hello = env.send("GET", "/v1/hello", &[], None).await.ok(200);
-    assert_eq!(hello["features"], json!(["attachment_tombstones"]));
+    // No push service here: the list of push services is announced (empty), so a client knows none is served.
+    let expected = json!(["attachment_tombstones", "push_listed"]);
+    assert_eq!(hello["features"], expected);
     let space = env.get(&devs[0], "/v1/space").await.ok(200);
-    assert_eq!(space["features"], json!(["attachment_tombstones"]));
+    assert_eq!(space["features"], expected);
 
     // A database of the previous relay (schema v1, no such table) is opened as it is and
     // gains the table; a second open changes nothing.

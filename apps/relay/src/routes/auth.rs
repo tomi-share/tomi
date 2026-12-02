@@ -210,6 +210,7 @@ pub async fn session(State(st): State<AppState>, req: Request) -> ApiResult<Resp
     let token_bytes = random_bytes::<32>().map_err(ApiError::internal)?;
     let token = format!("{SESSION_PREFIX}{}", b64_encode(&token_bytes));
     let cfg = st.cfg.clone();
+    let features = st.features.clone();
     let now = ctx.now;
     let expires_at = now.saturating_add(
         i64::try_from(cfg.session_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX),
@@ -225,6 +226,7 @@ pub async fn session(State(st): State<AppState>, req: Request) -> ApiResult<Resp
                 tx,
                 &cfg,
                 &budget,
+                &features,
                 now,
                 expires_at,
                 &device_id,
@@ -250,6 +252,7 @@ fn open_session(
     tx: &Connection,
     cfg: &Config,
     budget: &Budget,
+    features: &[String],
     now: i64,
     expires_at: i64,
     device_id: &str,
@@ -340,7 +343,7 @@ fn open_session(
            (SELECT rowid FROM sessions WHERE device_id = ?1 ORDER BY created_at DESC, rowid DESC LIMIT ?2)",
         params![device_id, MAX_SESSIONS_PER_DEVICE],
     )?;
-    let space = store::space_state(tx, cfg, now, budget)?;
+    let space = store::space_state(tx, cfg, now, budget, features)?;
     Ok(Tx::Commit(json!({
         "session_token": token,
         "expires_at": ts_format(expires_at),

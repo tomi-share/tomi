@@ -410,6 +410,7 @@ pub fn space_state(
     cfg: &Config,
     now_ms: i64,
     budget: &Budget,
+    features: &[String],
 ) -> Result<Value, ApiError> {
     let sp = require_space(conn)?;
     let members = members(conn)?;
@@ -426,13 +427,28 @@ pub fn space_state(
         "server_time": ts_format(now_ms),
         "quota": { "used_bytes": used, "max_bytes": budget.effective_max(used) },
         "limits": limits_json(cfg),
-        "features": FEATURES,
+        "features": features,
     }))
 }
 
 /// Additive capabilities announced in `hello` and in `SpaceState` (`api-v1.md` §4.2): a client
 /// offers a feature only if its relay lists it. `attachment_tombstones`: `POST /v1/attachment-tombstones`.
-pub const FEATURES: [&str; 1] = ["attachment_tombstones"];
+pub const FEATURE_ATTACHMENT_TOMBSTONES: &str = "attachment_tombstones";
+
+/// Says that the `push_<service>` entries below are the complete list of the push services of this relay: with it, the absence of
+/// `push_unifiedpush` means "not served"; without it (a relay older than the announcement) it means nothing.
+pub const FEATURE_PUSH_LISTED: &str = "push_listed";
+
+/// The capabilities of this relay: the fixed ones, `push_listed`, and `push_fcm`, `push_apns` and `push_unifiedpush` for each push
+/// service that can actually send (`ProviderSenders::services`).
+pub fn features(push_services: &[&str]) -> Vec<String> {
+    let mut list = vec![
+        FEATURE_ATTACHMENT_TOMBSTONES.to_owned(),
+        FEATURE_PUSH_LISTED.to_owned(),
+    ];
+    list.extend(push_services.iter().map(|s| format!("push_{s}")));
+    list
+}
 
 /// `507 relay_full` unless `extra` more bytes fit in the quota of the space (if it has one)
 /// and in the total of the relay (§8.4), and the disk keeps `min_free_disk_bytes` free. The

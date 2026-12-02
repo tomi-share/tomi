@@ -416,6 +416,34 @@ async fn up9_the_health_of_a_database_without_the_new_table_is_read_as_nothing_r
     assert_eq!(v["fcm"]["state"], "unknown");
 }
 
+#[tokio::test]
+async fn up10_the_services_that_can_send_are_announced_in_features() {
+    // A relay with UnifiedPush on says so, in `hello` and in `SpaceState`; `push_listed` says the list is complete.
+    let distributor = FakeDistributor::new(201);
+    let env = env_with_unifiedpush(&distributor).await;
+    let (devs, _) = env.space_of(1).await;
+    let expected = json!(["attachment_tombstones", "push_listed", "push_unifiedpush"]);
+    assert_eq!(
+        env.send("GET", "/v1/hello", &[], None).await.ok(200)["features"],
+        expected
+    );
+    assert_eq!(
+        env.get(&devs[0], "/v1/space").await.ok(200)["features"],
+        expected
+    );
+
+    // The same relay with the service off announces no push service, but still the list: "not served".
+    let env = Env::with(|cfg, opts| {
+        cfg.unifiedpush = false;
+        opts.push = PushChoice::FromConfig;
+    })
+    .await;
+    assert_eq!(
+        env.send("GET", "/v1/hello", &[], None).await.ok(200)["features"],
+        json!(["attachment_tombstones", "push_listed"])
+    );
+}
+
 async fn set_present(env: &Env, d: &Dev) {
     env.put(d, "/v1/me/presence", json!({ "present": true }))
         .await

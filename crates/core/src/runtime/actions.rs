@@ -10,7 +10,9 @@ use crate::envelope::seal_item;
 use crate::error::{CoreError, Result};
 use crate::format::{encrypted_attachment_len, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE};
 use crate::item::{Attachment, Item, ItemText, ReadPolicy, SourceFormat, Thumbnail};
-use crate::runtime::engine::{jitter_i64, lock, Active, Blocked, Crypto, Engine};
+use crate::runtime::engine::{
+    jitter_i64, lock, Active, Blocked, Crypto, Engine, FEATURES_KEY, FEATURE_PUSH_LISTED,
+};
 use crate::runtime::outbox::StepErr;
 use crate::runtime::store::{
     cache_file_name, encrypted_file_name, BlobUpload, DeviceState, FileRow, FileState, ItemOrigin,
@@ -1047,6 +1049,31 @@ impl Engine {
         self.ensure_session()?;
         self.authed(|| self.transport.register_push(provider, token))?;
         Ok(())
+    }
+
+    /// The push services the relay says it can send through (`api-v1.md` §4.2: `push_fcm`, `push_apns`, `push_unifiedpush`, with
+    /// `push_listed` saying that the list is complete), as read at the last session: `["unifiedpush"]`, `[]`, ...
+    ///
+    /// `None` when that is not known: no session yet, or a relay older than the announcement (which may well serve a service without
+    /// saying so). The apps then behave as before and register; with `Some`, an app offers push only through a service in the list.
+    pub fn relay_push_services(&self) -> Option<Vec<String>> {
+        let features: Vec<String> = self
+            .store
+            .read(|db| db.meta_get(FEATURES_KEY))
+            .ok()
+            .flatten()
+            .and_then(|b| serde_json::from_slice(&b).ok())?;
+        if !features.iter().any(|f| f == FEATURE_PUSH_LISTED) {
+            return None;
+        }
+        Some(
+            features
+                .iter()
+                .filter(|f| *f != FEATURE_PUSH_LISTED)
+                .filter_map(|f| f.strip_prefix("push_"))
+                .map(str::to_owned)
+                .collect(),
+        )
     }
 
     /// Takes the push registration of this device back (`DELETE /v1/me/push`).

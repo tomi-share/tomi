@@ -1958,6 +1958,14 @@ impl RustTomiCore {
         Ok(self.engine().register_push(&provider, &token)?)
     }
 
+    /// `relayPushServices`: the push services the relay says it can send through (`"fcm"`, `"apns"`, `"unifiedpush"`), as read at
+    /// the last session. `None`: not known (no session yet, or a relay that does not announce them): register as before. `Some`
+    /// without the service of this device: the relay would keep the registration and never send, so the app does not offer push
+    /// through it. Local read, no network.
+    pub fn relay_push_services(&self) -> Option<Vec<String>> {
+        self.engine().relay_push_services()
+    }
+
     /// `unregisterPush`: this device is no longer woken by a push.
     pub fn unregister_push(&self) -> FfiResult<()> {
         Ok(self.engine().unregister_push()?)

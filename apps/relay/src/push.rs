@@ -100,6 +100,19 @@ impl ProviderSenders {
     pub fn is_empty(&self) -> bool {
         self.fcm.is_none() && self.apns.is_none() && self.unifiedpush.is_none()
     }
+
+    /// The services that can actually send: configured and loaded (a broken credential is not served), by the name of their
+    /// health key. They are announced to the clients in `features` (`push_fcm`, ..., §4.2).
+    pub fn services(&self) -> Vec<&'static str> {
+        [
+            (HEALTH_FCM, self.fcm.is_some()),
+            (HEALTH_APNS, self.apns.is_some()),
+            (HEALTH_UNIFIEDPUSH, self.unifiedpush.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(name, on)| on.then_some(name))
+        .collect()
+    }
 }
 
 #[async_trait]
