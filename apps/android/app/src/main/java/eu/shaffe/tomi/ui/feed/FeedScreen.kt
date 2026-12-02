@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -146,6 +147,9 @@ fun FeedScreen(
     viewModel: FeedViewModel,
     onSend: () -> Unit,
     onDevices: () -> Unit,
+    /** The relay offers contacts (never in the demo): only then does the toolbar have a contacts button. */
+    contactsAvailable: Boolean = false,
+    onContacts: () -> Unit = {},
     onShareHelp: () -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenImage: (itemId: String, slot: Int) -> Unit,
@@ -352,6 +356,13 @@ fun FeedScreen(
                         contentDescription = stringResource(R.string.devices_title),
                         onClick = onDevices,
                     )
+                    if (contactsAvailable) {
+                        ToolbarIconButton(
+                            icon = Icons.Outlined.People,
+                            contentDescription = stringResource(R.string.contacts_title),
+                            onClick = onContacts,
+                        )
+                    }
                 }
             }
 

@@ -1628,6 +1628,11 @@ fn a_finished_offer_is_cleared_from_this_devices_list_and_nothing_else_moves() {
         ]
     );
     assert_eq!(offers_of(e).len(), 4);
+    // The lists say it before the person tries: every finished one (a settled withdrawal too) can go.
+    for (_, id) in &done {
+        assert!(e.outgoing_offer(id).unwrap().dismissable);
+    }
+    assert!(offers_of(e).iter().all(|o| o.dismissable));
     // What must not move: the relay, the recipient's inbox and feed.
     let at_relay: Vec<_> = done
         .iter()
@@ -1701,6 +1706,7 @@ fn an_offer_that_is_not_finished_is_not_cleared_withdraw_it_first() {
         assert_eq!(code_of(e.dismiss_outgoing_offer(id)), "offer_not_finished");
         let still = e.outgoing_offer(id).unwrap();
         assert!(still.withdrawable, "it is still there and still live");
+        assert!(!still.dismissable, "the list does not offer to clear it");
     }
     assert_eq!(offers_of(e).len(), 2);
     assert!(!staged_files(e).is_empty(), "the upload keeps its files");
@@ -1741,6 +1747,11 @@ fn a_withdrawal_still_to_settle_at_the_relay_is_not_cleared_until_it_is() {
         .tx(|db| db.set_outgoing_offer_state(&offer, OfferState::Withdrawn, at))
         .unwrap();
     assert_eq!(hub.offer_state(&b.space_id, &id), Some("pending"));
+    // Withdrawn, but not settled: the list says so ("being withdrawn"), the same case as the refusal.
+    let unsettled = d0.outgoing_offer(&id).unwrap();
+    assert_eq!(unsettled.state, OfferState::Withdrawn);
+    assert!(!unsettled.dismissable);
+    assert!(!offers_of(d0)[0].dismissable);
     assert_eq!(
         code_of(d0.dismiss_outgoing_offer(&id)),
         "offer_not_finished"
@@ -1749,6 +1760,8 @@ fn a_withdrawal_still_to_settle_at_the_relay_is_not_cleared_until_it_is() {
     // The next sync takes the offer back at the relay; then it can be cleared, with no new call.
     d0.sync().unwrap();
     assert_eq!(hub.offer_state(&b.space_id, &id), Some("withdrawn"));
+    assert!(d0.outgoing_offer(&id).unwrap().dismissable);
+    assert!(offers_of(d0)[0].dismissable);
     let calls = relay_calls(&a);
     d0.dismiss_outgoing_offer(&id).unwrap();
     assert!(offers_of(d0).is_empty());
