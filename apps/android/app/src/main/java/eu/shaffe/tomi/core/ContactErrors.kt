@@ -37,6 +37,7 @@ internal object ContactErrors {
         "offer_files_only" to ContactFailure.FilesOnly,
         "offer_claimed" to ContactFailure.Claimed,
         "offer_closed" to ContactFailure.Closed,
+        "offer_not_finished" to ContactFailure.NotFinished,
         "offer_expired" to ContactFailure.OfferExpired,
         "offer_not_found" to ContactFailure.OfferNotFound,
         "offer_file_invalid" to ContactFailure.FileInvalid,

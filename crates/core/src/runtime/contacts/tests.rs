@@ -845,6 +845,7 @@ fn offer_row(peer: &str, id: u8, state: OfferState, at: u64) -> OutgoingOfferRow
         }],
         names: vec!["notes.txt".into()],
         total_bytes: 10,
+        dismissed: false,
     }
 }
 

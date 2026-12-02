@@ -109,6 +109,7 @@ fn outgoing(offer: [u8; 16], names: &[&str]) -> OutgoingOfferRow {
             .collect(),
         names: names.iter().map(|n| (*n).to_owned()).collect(),
         total_bytes: (0..names.len() as u64).map(|i| 1000 + i).sum(),
+        dismissed: false,
     }
 }
 
@@ -1426,4 +1427,180 @@ fn ended_outgoing_offers_are_forgotten_after_the_retention_pending_ones_stay() {
             .1,
         3
     );
+}
+
+// ---------------------------------------------------------------------------
+// Clearing a finished offer sent (a tombstone, local to this device)
+// ---------------------------------------------------------------------------
+
+fn reopen(dir: &tempfile::TempDir) -> Store {
+    Store::open(
+        &dir.path().join("tomi.db"),
+        &dir.path().join("files"),
+        &[7u8; 32],
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_cleared_offer_keeps_a_tombstone_with_nothing_sensitive_and_survives_a_reopen() {
+    const NAME: &[u8] = b"Tombstone-Heron-Invoice-9921.pdf";
+    let (dir, s) = store();
+    let k = lsk();
+    let mut row = outgoing(OFFER_1, &[std::str::from_utf8(NAME).unwrap(), "second.txt"]);
+    row.state = OfferState::Failed;
+    s.tx(|d| {
+        d.put_outgoing_offer_with(
+            &k,
+            &row,
+            Some(&OutgoingStaging {
+                keep_secs: Some(60),
+                files: vec![
+                    StagedKey {
+                        key: Zeroizing::new([9; 32]),
+                        nonce_prefix: [8; 19],
+                    },
+                    StagedKey {
+                        key: Zeroizing::new([7; 32]),
+                        nonce_prefix: [6; 19],
+                    },
+                ],
+                envelope: Some(vec![1, 2, 3]),
+            }),
+        )?;
+        d.set_outgoing_offer_record(
+            &k,
+            &OFFER_1,
+            OfferState::Failed,
+            NOW + 5,
+            b"wire of a record",
+        )
+        .map(|_| ())
+    })
+    .unwrap();
+    // A row an earlier build of this schema wrote has no marker: it is not dismissed.
+    let live = s.read(|d| d.outgoing_offer(&k, &OFFER_1)).unwrap().unwrap();
+    assert!(!live.dismissed);
+    assert_eq!(live.names.len(), 2);
+
+    assert!(!s
+        .tx(|d| d.dismiss_outgoing_offer(&k, &OFFER_2, NOW + 100))
+        .unwrap());
+    assert!(s
+        .tx(|d| d.dismiss_outgoing_offer(&k, &OFFER_1, NOW + 100))
+        .unwrap());
+    // Twice, even at an earlier time, changes nothing: the time never goes back.
+    assert!(s
+        .tx(|d| d.dismiss_outgoing_offer(&k, &OFFER_1, NOW + 50))
+        .unwrap());
+    drop(s);
+    let s = reopen(&dir);
+    let t = s.read(|d| d.outgoing_offer(&k, &OFFER_1)).unwrap().unwrap();
+    assert!(t.dismissed);
+    assert_eq!((t.offer_id, t.peer_space), (OFFER_1, ALEX));
+    assert_eq!(t.state, OfferState::Failed);
+    // The time is the clearing's, so the 30 days of the prune count from it.
+    assert_eq!((t.created_at_ms, t.at_ms), (live.created_at_ms, NOW + 100));
+    assert_eq!(t.names, vec![String::new()]);
+    assert_eq!(t.total_bytes, 0);
+    assert!(t.blobs.is_empty() && t.recipients.is_empty());
+    assert_eq!(s.read(|d| d.outgoing_staging(&k, &OFFER_1)).unwrap(), None);
+    assert_eq!(
+        s.read(|d| d.outgoing_offer_record(&k, &OFFER_1)).unwrap(),
+        None
+    );
+    assert_eq!(
+        s.row_counts()
+            .iter()
+            .find(|(n, _)| n == "outgoing_offer_blobs")
+            .unwrap()
+            .1,
+        0
+    );
+    assert!(!on_disk(dir.path(), NAME));
+    // Later writes of the row (a merged record, a staging change) keep the marker.
+    s.tx(|d| {
+        d.set_outgoing_offer_record(&k, &OFFER_1, OfferState::Accepted, NOW + 9, b"newer")
+            .map(|_| ())
+    })
+    .unwrap();
+    s.tx(|d| d.set_outgoing_staging(&k, &OFFER_1, None).map(|_| ()))
+        .unwrap();
+    assert!(
+        s.read(|d| d.outgoing_offer(&k, &OFFER_1))
+            .unwrap()
+            .unwrap()
+            .dismissed
+    );
+    // Another row is not touched.
+    s.tx(|d| d.put_outgoing_offer(&k, &outgoing(OFFER_2, &["other.txt"])))
+        .unwrap();
+    assert!(
+        !s.read(|d| d.outgoing_offer(&k, &OFFER_2))
+            .unwrap()
+            .unwrap()
+            .dismissed
+    );
+}
+
+#[test]
+fn a_tombstone_is_forgotten_by_the_prune_like_the_offer_it_stands_for() {
+    let (_d, s) = store();
+    let k = lsk();
+    let now = NOW + 40 * DAY;
+    // Both ended long ago; one was cleared 31 days ago, the other 29.
+    for (offer, cleared_at) in [(OFFER_1, now - 31 * DAY), (OFFER_2, now - 29 * DAY)] {
+        let mut row = outgoing(offer, &["a.txt"]);
+        row.state = OfferState::Accepted;
+        row.at_ms = now - 50 * DAY;
+        s.tx(|d| {
+            d.put_outgoing_offer(&k, &row)?;
+            d.dismiss_outgoing_offer(&k, &offer, cleared_at).map(|_| ())
+        })
+        .unwrap();
+    }
+    assert_eq!(
+        s.tx(|d| d.prune_outgoing_offers(now - 30 * DAY)).unwrap(),
+        1
+    );
+    let left = s.read(|d| d.outgoing_offers(&k, None)).unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].offer_id, OFFER_2);
+    assert!(left[0].dismissed);
+}
+
+#[test]
+fn a_summary_made_from_a_record_never_replaces_a_tombstone() {
+    let (_d, s) = store();
+    let k = lsk();
+    let mut row = outgoing(OFFER_1, &["a.txt"]);
+    row.state = OfferState::Accepted;
+    s.tx(|d| {
+        d.put_outgoing_offer(&k, &row)?;
+        d.dismiss_outgoing_offer(&k, &OFFER_1, NOW + 1).map(|_| ())
+    })
+    .unwrap();
+    let created = s
+        .tx(|d| {
+            d.put_outgoing_offer_summary(
+                &k,
+                &OutgoingSummary {
+                    offer_id: OFFER_1,
+                    peer_space: ALEX,
+                    state: OfferState::Accepted,
+                    created_at_ms: NOW,
+                    at_ms: NOW + 1,
+                    expires_at_ms: NOW + 7 * DAY,
+                    n_files: 1,
+                    total_bytes: 5,
+                    first_name: "again.txt".into(),
+                    record: b"wire".to_vec(),
+                },
+            )
+        })
+        .unwrap();
+    assert!(!created);
+    let t = s.read(|d| d.outgoing_offer(&k, &OFFER_1)).unwrap().unwrap();
+    assert!(t.dismissed);
+    assert_eq!(t.names, vec![String::new()]);
 }

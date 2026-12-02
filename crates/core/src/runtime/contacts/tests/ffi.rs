@@ -253,3 +253,39 @@ fn two_people_exchange_and_send_files_through_the_bindings_only() {
         "not_accepted"
     );
 }
+
+#[test]
+fn a_sent_offer_is_cleared_through_the_bindings_once_it_is_finished() {
+    let (_clock, a, b) = world(1, 1);
+    link_up(a.e(0), b.e(0));
+    let alex = RustTomiCore::with_engine(a.e(0).clone());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("devis.pdf");
+    std::fs::write(&path, bytes(2000, 3)).unwrap();
+    let id = alex
+        .send_offer(b.space_id.clone(), one_file(&path, "devis.pdf", None))
+        .unwrap();
+    // Waiting for an answer: it must be withdrawn first, and it is still listed.
+    assert_eq!(
+        crypto_code(alex.dismiss_outgoing_offer(id.clone())),
+        "offer_not_finished"
+    );
+    assert_eq!(alex.list_outgoing_offers(None).unwrap().len(), 1);
+    alex.withdraw_offer(id.clone()).unwrap();
+    alex.dismiss_outgoing_offer(id.clone()).unwrap();
+    // Twice is fine; the offer is gone from every read.
+    alex.dismiss_outgoing_offer(id.clone()).unwrap();
+    assert!(alex.list_outgoing_offers(None).unwrap().is_empty());
+    assert!(alex
+        .list_outgoing_offers(Some(b.space_id.clone()))
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        crypto_code(alex.outgoing_offer(id.clone())),
+        "offer_not_found"
+    );
+    assert_eq!(
+        crypto_code(alex.dismiss_outgoing_offer(crate::crypto::format_uuid(&[9; 16]))),
+        "offer_not_found"
+    );
+}

@@ -57,6 +57,7 @@ fn put_sent(w: &World, offer: u8, state: OfferState) {
         }],
         names: vec!["sent-heron.pdf".into()],
         total_bytes: 10,
+        dismissed: false,
     };
     w.e(1)
         .store
@@ -158,4 +159,53 @@ fn maintenance_expires_requests_releases_lapsed_claims_and_forgets_after_30_days
     assert_eq!(sent_count(&w), 1);
     assert_eq!(state(&w, 1), None);
     assert_eq!(state(&w, 3), None);
+}
+
+#[test]
+fn a_cleared_offer_is_forgotten_by_maintenance_30_days_after_it_was_cleared() {
+    let w = World::new(2, 2);
+    let key = LocalKey::generate().unwrap();
+    let t0 = T0 as u64;
+    let row = |offer: u8| OutgoingOfferRow {
+        offer_id: [offer; 16],
+        peer_space: ALEX,
+        state: OfferState::Accepted,
+        created_at_ms: t0,
+        at_ms: t0,
+        expires_at_ms: t0 + 7 * DAY,
+        recipients: vec![[1; 32]],
+        blobs: vec![OutgoingBlob {
+            blob_id: format!("00000000-0000-4000-8000-00000000b2{offer:02x}"),
+            size: 10,
+        }],
+        names: vec!["cleared-otter.pdf".into()],
+        total_bytes: 10,
+        dismissed: false,
+    };
+    w.e(1)
+        .store
+        .tx(|db| {
+            db.put_outgoing_offer(&key, &row(0xC1))?;
+            db.put_outgoing_offer(&key, &row(0xC2))
+        })
+        .unwrap();
+    // Both ended 20 days ago; the person clears one of them now.
+    w.clock.advance(20 * DAY as i64);
+    let cleared_at = u64::try_from(w.clock.now_ms()).unwrap();
+    w.e(1)
+        .store
+        .tx(|db| db.dismiss_outgoing_offer(&key, &[0xC1; 16], cleared_at))
+        .unwrap();
+    // 31 days after they ended, 11 after the clearing: the other offer goes, the tombstone does not.
+    w.clock.advance(11 * DAY as i64);
+    w.e(1).maintenance().unwrap();
+    assert_eq!(
+        sent_count(&w),
+        1,
+        "the tombstone counts its 30 days from the clearing"
+    );
+    // 30 days after the clearing it goes too.
+    w.clock.advance(20 * DAY as i64);
+    w.e(1).maintenance().unwrap();
+    assert_eq!(sent_count(&w), 0);
 }

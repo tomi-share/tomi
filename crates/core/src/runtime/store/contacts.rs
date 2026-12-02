@@ -542,6 +542,10 @@ pub struct OutgoingOfferRow {
     /// number of files.
     pub names: Vec<String>,
     pub total_bytes: u64,
+    /// The person cleared this offer from the list of this device ([`Db::dismiss_outgoing_offer`]):
+    /// what is left is a tombstone (ids, state, times) that no merge, no sync and no list brings
+    /// back, until the 30-day prune. Local to this device.
+    pub dismissed: bool,
 }
 
 /// An offer another device of the person made, known from its record alone
@@ -586,6 +590,8 @@ struct OutgoingSecrets {
     record: Option<Vec<u8>>,
     /// What the upload needs until the offer is posted ([`OutgoingStaging`]).
     staging: Option<OutgoingStaging>,
+    /// The offer was dismissed on this device (a tombstone: no name, no size, no key, no record).
+    dismissed: bool,
 }
 
 /// The file key and nonce prefix one staged file of an offer was encrypted with (`FK` and the STREAM
@@ -632,6 +638,9 @@ impl std::fmt::Debug for OutgoingStaging {
 /// Section tags after the sizes of the sealed plaintext of an outgoing offer.
 const SEC_RECORD: u8 = 1;
 const SEC_STAGING: u8 = 2;
+/// The offer was dismissed on this device; no payload. It lives in the sealed part so that the
+/// table keeps its columns (an existing v5 database opens as it is: no marker, not dismissed).
+const SEC_DISMISSED: u8 = 3;
 
 fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Result<Vec<u8>> {
     let mut w = Writer::default();
@@ -666,6 +675,9 @@ fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Re
             None => w.u8(0),
         };
     }
+    if s.dismissed {
+        w.u8(SEC_DISMISSED);
+    }
     let plain = Zeroizing::new(w.finish());
     lsk.seal_for(LocalUse::OutgoingOffer, offer_id, &plain)
 }
@@ -696,7 +708,7 @@ fn open_outgoing_secrets(
         sizes.push(r.u64().map_err(bad)?);
     }
     // Optional sections, each at most once (absent in what an earlier build wrote).
-    let (mut record, mut staging) = (None, None);
+    let (mut record, mut staging, mut dismissed) = (None, None, false);
     while r.remaining() > 0 {
         match r.u8().map_err(bad)? {
             SEC_RECORD if record.is_none() => {
@@ -732,6 +744,7 @@ fn open_outgoing_secrets(
                     envelope,
                 });
             }
+            SEC_DISMISSED if !dismissed => dismissed = true,
             _ => return Err(corrupt("offer sealed section")),
         }
     }
@@ -741,6 +754,7 @@ fn open_outgoing_secrets(
         total_bytes,
         record,
         staging,
+        dismissed,
     })
 }
 
@@ -1689,6 +1703,7 @@ impl Db<'_> {
                 total_bytes: row.total_bytes,
                 record: None,
                 staging: staging.cloned(),
+                dismissed: false,
             },
         )?;
         let recipients: Vec<u8> = row.recipients.iter().flatten().copied().collect();
@@ -1765,6 +1780,7 @@ impl Db<'_> {
             blobs,
             names: secrets.names,
             total_bytes: secrets.total_bytes,
+            dismissed: secrets.dismissed,
         })
     }
 
@@ -1965,6 +1981,7 @@ impl Db<'_> {
                 total_bytes: s.total_bytes,
                 record: Some(s.record.clone()),
                 staging: None,
+                dismissed: false,
             },
         )?;
         let changed = self.conn.execute(
@@ -2008,6 +2025,47 @@ impl Db<'_> {
             "DELETE FROM outgoing_offers WHERE offer_id = ?1",
             [offer_id.as_slice()],
         )? > 0)
+    }
+
+    /// Turns the row of an offer sent into a **tombstone** (the person cleared it from the list of
+    /// this device): the file names, sizes, total, last record, staging (keys, envelope), blob ids
+    /// and recipient keys are dropped, and a marker sealed with the row says it was dismissed. The
+    /// id, the link, the state and the times stay, so that a record merged later (another device,
+    /// a replayed event) finds the row and creates nothing. The time of the row becomes the later of
+    /// its own and `now_ms`, so that the prune of ended offers forgets the tombstone 30 days after
+    /// the clearing. Nothing is sent anywhere. `false` if there is no such offer.
+    pub fn dismiss_outgoing_offer(
+        &self,
+        lsk: &LocalKey,
+        offer_id: &[u8; 16],
+        now_ms: u64,
+    ) -> Result<bool> {
+        let now = check_ms(now_ms, "offer at_ms")?;
+        let sealed = seal_outgoing(
+            lsk,
+            offer_id,
+            &OutgoingSecrets {
+                names: vec![String::new()],
+                sizes: vec![0],
+                total_bytes: 0,
+                record: None,
+                staging: None,
+                dismissed: true,
+            },
+        )?;
+        self.atomic(|| {
+            let changed = self.conn.execute(
+                "UPDATE outgoing_offers SET recipients = x'', names_sealed = ?2,
+                   at_ms = MAX(at_ms, ?3)
+                 WHERE offer_id = ?1",
+                params![offer_id.as_slice(), sealed, now],
+            )?;
+            self.conn.execute(
+                "DELETE FROM outgoing_offer_blobs WHERE offer_id = ?1",
+                [offer_id.as_slice()],
+            )?;
+            Ok(changed > 0)
+        })
     }
 
     /// Forgets the offers sent that ended (anything but `uploading` and `pending`) with a last

@@ -996,6 +996,15 @@ impl RustTomiCore {
             .collect())
     }
 
+    /// Clears a finished sent offer (accepted, not accepted, withdrawn, failed) from this device's
+    /// list. **Local only**: nothing is sent to the relay or the recipient, whose copy is never
+    /// touched, and the person's other devices keep their own list. Idempotent. Errors, all
+    /// `Crypto { code }`: `offer_not_finished` (still uploading, waiting for an answer, or a
+    /// withdrawal not settled yet: withdraw first), `offer_not_found`.
+    pub fn dismiss_outgoing_offer(&self, offer_id: String) -> FfiResult<()> {
+        Ok(self.contacts_engine()?.dismiss_outgoing_offer(&offer_id)?)
+    }
+
     /// One offer this person sent (`offer_not_found`).
     pub fn outgoing_offer(&self, offer_id: String) -> FfiResult<FfiOutgoingOffer> {
         Ok(to_outgoing_offer(
@@ -1446,6 +1455,7 @@ mod tests {
             E::OfferClaimed,
             E::OfferClosed,
             E::OfferNotFound,
+            E::OfferNotFinished,
             E::OfferExpired,
             E::OfferFileInvalid,
             E::OfferFilesOnly,
@@ -1486,6 +1496,7 @@ mod tests {
                 | E::OfferClaimed
                 | E::OfferClosed
                 | E::OfferNotFound
+                | E::OfferNotFinished
                 | E::OfferExpired
                 | E::OfferFileInvalid
                 | E::OfferFilesOnly
@@ -1621,6 +1632,7 @@ mod tests {
         assert_eq!(code_of(core.withdraw_offer(peer.clone())), u);
         assert_eq!(code_of(core.list_outgoing_offers(None)), u);
         assert_eq!(code_of(core.outgoing_offer(peer.clone())), u);
+        assert_eq!(code_of(core.dismiss_outgoing_offer(peer.clone())), u);
         assert_eq!(code_of(core.sync_inbox()), u);
         assert_eq!(code_of(core.list_requests()), u);
         assert_eq!(code_of(core.request(peer.clone())), u);

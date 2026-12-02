@@ -98,6 +98,15 @@ interface ContactsCore {
     /** Takes an offer back while the recipient has not accepted it ([ContactFailure.Claimed], [ContactFailure.Closed]). */
     suspend fun withdraw(offerId: String)
 
+    /**
+     * Clears a finished sent offer (accepted, not accepted, withdrawn, failed) from this device's list, so that old cards do not pile up. Local only:
+     * nothing is sent to the relay or the recipient, whose copy is never touched, and the person's other devices keep their own list. Clearing twice is
+     * fine. An offer still uploading or waiting for an answer is [ContactFailure.NotFinished] (withdraw it first); so is a withdrawn one whose
+     * withdrawal the core has not settled at the relay yet (shown as "being withdrawn": it can stay so on a relay without contacts, and clears
+     * after the next sync); an unknown one is [ContactFailure.OfferNotFound].
+     */
+    suspend fun dismissOffer(offerId: String)
+
     /** Reads the inbox and applies it (a "refresh" gesture or a wake). No file is downloaded. An unreachable relay is not an error (`offline`). */
     suspend fun syncInbox(): InboxReport
 
@@ -141,6 +150,7 @@ interface ContactsCore {
         override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?): String = unavailable()
         override suspend fun sendItem(peer: String, itemId: String): String = unavailable()
         override suspend fun withdraw(offerId: String) = unavailable()
+        override suspend fun dismissOffer(offerId: String) = unavailable()
         override suspend fun syncInbox(): InboxReport = unavailable()
         override suspend fun accept(offerId: String, keep: Boolean): String = unavailable()
         override suspend fun refuse(offerId: String) = unavailable()
