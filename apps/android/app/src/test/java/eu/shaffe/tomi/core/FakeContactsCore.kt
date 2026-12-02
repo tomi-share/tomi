@@ -63,6 +63,10 @@ class FakeContactsCore(
 
     private fun enter(call: String) {
         calls += call
+        failIfAsked()
+    }
+
+    private fun failIfAsked() {
         val failure = nextFailure
         if (failure != null) {
             nextFailure = null
@@ -142,13 +146,19 @@ class FakeContactsCore(
         known(peer)
         contactsState.value = contactsState.value.filterNot { it.peerSpaceId == peer }
         outgoingState.value = outgoingState.value.map {
-            if (it.peerSpaceId == peer && it.withdrawable) it.copy(state = OfferState.Withdrawn, withdrawable = false) else it
+            if (it.peerSpaceId == peer && it.withdrawable) it.copy(state = OfferState.Withdrawn, withdrawable = false, dismissable = true) else it
         }
     }
 
+    /**
+     * Like the core: the flag is set first, so it holds when the relay cannot be reached. A failed block (see [nextFailure]) therefore leaves the contact
+     * listed with `blocked = true`; only a block that went through removes it.
+     */
     override suspend fun block(peer: String) {
-        enter("block:$peer")
-        known(peer)
+        calls += "block:$peer"
+        val contact = known(peer)
+        replace(contact.copy(blocked = true))
+        failIfAsked()
         contactsState.value = contactsState.value.filterNot { it.peerSpaceId == peer }
     }
 
@@ -172,7 +182,7 @@ class FakeContactsCore(
         val now = clock.instant()
         val id = "offer-${offerCounter.incrementAndGet()}"
         outgoingState.value = listOf(
-            OutgoingOffer(id, contact.peerSpaceId, OfferState.Pending, now, now, now.plus(Duration.ofDays(7)), names.size, 0L, names, withdrawable = true),
+            OutgoingOffer(id, contact.peerSpaceId, OfferState.Pending, now, now, now.plus(Duration.ofDays(7)), names.size, 0L, names, withdrawable = true, dismissable = false),
         ) + outgoingState.value
         replace(contact.copy(lastUsed = now))
         return id
@@ -182,14 +192,14 @@ class FakeContactsCore(
         enter("withdraw:$offerId")
         val offer = outgoingState.value.firstOrNull { it.offerId == offerId } ?: throw ContactException(ContactFailure.OfferNotFound)
         if (!offer.withdrawable) throw ContactException(ContactFailure.Closed)
-        outgoingState.value = outgoingState.value.map { if (it.offerId == offerId) it.copy(state = OfferState.Withdrawn, withdrawable = false) else it }
+        outgoingState.value = outgoingState.value.map { if (it.offerId == offerId) it.copy(state = OfferState.Withdrawn, withdrawable = false, dismissable = true) else it }
     }
 
-    /** Mirrors the core: a finished offer goes from the list, an unfinished one is [ContactFailure.NotFinished], an unknown one [ContactFailure.OfferNotFound]. */
+    /** Mirrors the core: a [OutgoingOffer.dismissable] offer goes from the list, any other is [ContactFailure.NotFinished], an unknown one [ContactFailure.OfferNotFound]. */
     override suspend fun dismissOffer(offerId: String) {
         enter("dismissOffer:$offerId")
         val offer = outgoingState.value.firstOrNull { it.offerId == offerId } ?: throw ContactException(ContactFailure.OfferNotFound)
-        if (offer.state == OfferState.Uploading || offer.state == OfferState.Pending) throw ContactException(ContactFailure.NotFinished)
+        if (!offer.dismissable) throw ContactException(ContactFailure.NotFinished)
         outgoingState.value = outgoingState.value.filterNot { it.offerId == offerId }
     }
 

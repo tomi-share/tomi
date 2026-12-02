@@ -95,6 +95,18 @@ class FakeContactsCoreTest {
     }
 
     @Test
+    fun aBlockThatFailsLeavesTheContactListedAsBlockedAndABlockThatWorksRemovesIt() = runBlocking {
+        val fake = FakeContactsCore()
+        fake.contactsState.value = listOf(FakeContactsCore.fakeContact())
+        fake.nextFailure = ContactFailure.Network
+        assertEquals(ContactFailure.Network, reasonOf { fake.block(peer) })
+        // Like the core: the flag holds even though the relay was not reached.
+        assertTrue(fake.contactsState.value.single().blocked)
+        fake.block(peer)
+        assertTrue(fake.contactsState.value.isEmpty())
+    }
+
+    @Test
     fun aFinishedSentOfferIsClearedAnUnfinishedOneIsNot() = runBlocking {
         val fake = FakeContactsCore()
         fake.contactsState.value = listOf(FakeContactsCore.fakeContact())

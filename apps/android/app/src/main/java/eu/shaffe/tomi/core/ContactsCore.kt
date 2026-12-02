@@ -78,7 +78,11 @@ interface ContactsCore {
     /** Removes a contact: the link is closed at the relay, its pending offers withdrawn and its open requests closed. Needs the network. */
     suspend fun remove(peer: String)
 
-    /** Removes a contact AND refuses every new exchange with it (a local flag). */
+    /**
+     * Removes a contact AND refuses every new exchange with it (a local flag). The flag is set first, so a block that cannot reach the relay fails with
+     * the contact still listed and [Contact.blocked] true: blocking again retries the removal at the relay (there is no way back through [unblock] from
+     * a screen, which would only undo the block).
+     */
     suspend fun block(peer: String)
 
     /** Lifts the block: a new exchange is allowed again (the link itself is not restored). */
@@ -103,7 +107,8 @@ interface ContactsCore {
      * nothing is sent to the relay or the recipient, whose copy is never touched, and the person's other devices keep their own list. Clearing twice is
      * fine. An offer still uploading or waiting for an answer is [ContactFailure.NotFinished] (withdraw it first); so is a withdrawn one whose
      * withdrawal the core has not settled at the relay yet (shown as "being withdrawn": it can stay so on a relay without contacts, and clears
-     * after the next sync); an unknown one is [ContactFailure.OfferNotFound].
+     * after the next sync); an unknown one is [ContactFailure.OfferNotFound]. [OutgoingOffer.dismissable] says in advance which case an offer is in: a
+     * screen offers "Clear" only when it is true, and shows a withdrawn offer that is not as "being withdrawn".
      */
     suspend fun dismissOffer(offerId: String)
 

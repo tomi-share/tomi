@@ -557,7 +557,7 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
   `RustTomiCore`. No new error variant: every `ContactError` reaches the app as `TomiError.Crypto { code }` with its stable string.
   `FfiOfferDraft` has no `secret` field (the core refuses a hidden item on its own). The demo core answers `contacts_unavailable` to
   every contacts call and `contacts_available()` is false there, with no fake data.
-- **Not started**: the screens of the apps (Android, iOS, macOS, Windows), the CLI, the deployment of the relay (milestone 4). The
+- **Not started** (as of milestone 3; Android has its list and contact sheet since milestone 4, commit 2a, see `docs/FEATURES.md`): the screens of the apps (Android, iOS, macOS, Windows), the CLI, the deployment of the relay (milestone 4). The
   Android adapter (`core/Contacts*.kt`, `RealContacts`, `RealContactExchange`: the model, the errors and the threading, with no screen
   and no string) is the first commit of the Android part.
 
@@ -576,8 +576,11 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
   `ContactFailure.NotFinished` for `offer_not_finished`). `dismiss_outgoing_offer(offer_id)` (engine and bindings) clears one **from the list of this device**:
   - Allowed on a finished offer only (`accepted`, `not_accepted`, `withdrawn`, `failed`). An offer still `uploading` or `pending`
     is `offer_not_finished` (the sender withdraws it first), and so is a `withdrawn` one whose withdrawal this device has not settled at
-    the relay yet (the next sync does it): dropping the marker earlier would leave the offer open at the relay. The app shows that case as "being
-    withdrawn" and offers no clearing yet. The settling runs only on a relay that offers contacts, so on a relay without them such an offer
+    the relay yet (the next sync does it): dropping the marker earlier would leave the offer open at the relay. **The views say it in advance**: the
+    offer carries `dismissable` (`OutgoingOfferView.dismissable`, `FfiOutgoingOffer.dismissable`, `OutgoingOffer.dismissable` in the Android adapter;
+    additive, `true` for a caller built before it), false for `uploading`, `pending` and for a `withdrawn` offer whose staging marker this device still
+    holds, true otherwise: the same rule as the refusal. An app offers "Clear" only when it is true and shows an unsettled withdrawal as "being
+    withdrawn" (Android: "Being withdrawn", no button). The settling runs only on a relay that offers contacts, so on a relay without them such an offer
     stays blocked until the relay does. An unknown id is `offer_not_found`. Clearing twice is `Ok` while the tombstone exists (30 days
     after the clearing), then `offer_not_found`.
   - **It never leaves the device.** No relay call, no record, nothing for the recipient: the recipient's request and item are never

@@ -121,6 +121,7 @@ internal fun FfiOutgoingOffer.toDomain(): OutgoingOffer = OutgoingOffer(
     totalBytes = totalBytes.toLongClamped(),
     names = names,
     withdrawable = withdrawable,
+    dismissable = dismissable,
 )
 
 internal fun FfiInboxReport.toDomain(): InboxReport = InboxReport(

@@ -1,5 +1,6 @@
 package eu.shaffe.tomi.ui
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +23,10 @@ import eu.shaffe.tomi.ui.common.FlagSecureEffect
 import eu.shaffe.tomi.ui.common.appContainer
 import eu.shaffe.tomi.ui.common.containerViewModel
 import eu.shaffe.tomi.ui.code.CodeFileScreen
+import eu.shaffe.tomi.ui.contacts.ContactSheetScreen
+import eu.shaffe.tomi.ui.contacts.ContactSheetViewModel
+import eu.shaffe.tomi.ui.contacts.ContactsScreen
+import eu.shaffe.tomi.ui.contacts.ContactsViewModel
 import eu.shaffe.tomi.ui.devices.DevicesScreen
 import eu.shaffe.tomi.ui.devices.DevicesViewModel
 import eu.shaffe.tomi.ui.feed.FeedScreen
@@ -57,6 +62,13 @@ private object Routes {
     const val SEND = "send"
     const val DEVICES = "devices"
 
+    /** The contacts: other people's spaces on the same relay. Reached from the feed only while the relay offers them. */
+    const val CONTACTS = "contacts"
+
+    /** One contact. The argument is the contact's space id (an identifier, never printed or logged), encoded for the route. */
+    const val CONTACT = "contact/{peer}"
+    fun contact(peer: String) = "contact/${Uri.encode(peer)}"
+
     /** Notifications: the wake-up by push. */
     const val PUSH = "push"
     const val ITEM = "item/{id}"
@@ -80,6 +92,8 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
     val pairingViewModel = containerViewModel { PairingViewModel(it) }
     val devicesViewModel = containerViewModel { DevicesViewModel(it.core) }
     val paired by container.core.isPaired.collectAsStateWithLifecycle()
+    // The contacts button of the feed exists only while the relay offers the feature (never in the demo).
+    val contactsAvailable by container.core.contacts.available.collectAsStateWithLifecycle()
     // Left the space (Feed menu, or a departure settled at start-up): every screen starts again from the welcome screen, by a new task.
     // Saveable: a recreation of the activity (rotation, process death with saved state) must still see that the device was paired when
     // the restored back stack is the feed; otherwise a departure that ends meanwhile would leave an empty feed on an unpaired device.
@@ -162,6 +176,8 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 viewModel = feedViewModel,
                 onSend = { nav.navigate(Routes.SEND) { launchSingleTop = true } },
                 onDevices = { nav.navigate(Routes.DEVICES) { launchSingleTop = true } },
+                contactsAvailable = contactsAvailable,
+                onContacts = { nav.navigate(Routes.CONTACTS) { launchSingleTop = true } },
                 onShareHelp = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } },
                 onPushSettings = { nav.navigate(Routes.PUSH) { launchSingleTop = true } },
                 onOpenItem = { nav.navigate(Routes.item(it)) { launchSingleTop = true } },
@@ -185,6 +201,23 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onBack = { nav.popBackStack() },
                 onAddDevice = { nav.navigate(Routes.INVITE) { launchSingleTop = true } },
             )
+        }
+        composable(Routes.CONTACTS) {
+            // Scoped to this destination: the search and the filter are gone when the list is left.
+            val contactsViewModel = containerViewModel { ContactsViewModel(it.core.contacts) }
+            ContactsScreen(
+                contactsViewModel,
+                onBack = { nav.popBackStack() },
+                onOpenContact = { nav.navigate(Routes.contact(it)) { launchSingleTop = true } },
+                // The Requests screen comes with the next commit of the contacts work: until then the row leads nowhere.
+                onOpenRequests = {},
+            )
+        }
+        composable(Routes.CONTACT, arguments = listOf(navArgument("peer") { type = NavType.StringType })) { entry ->
+            val peer = entry.arguments?.getString("peer").orEmpty()
+            val sheetViewModel = containerViewModel { ContactSheetViewModel(it.core.contacts, peer) }
+            // "Verify again" needs the add-a-contact flow, which is not there yet: the button stays hidden (onVerifyAgain = null).
+            ContactSheetScreen(sheetViewModel, onBack = { nav.popBackStack() })
         }
         composable(Routes.PUSH) {
             PushSettingsScreen(container.push, onBack = { nav.popBackStack() })

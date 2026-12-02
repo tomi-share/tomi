@@ -139,6 +139,11 @@ pub struct OutgoingOfferView {
     pub names: Vec<String>,
     /// Whether [`Engine::withdraw_offer`] can still take it back.
     pub withdrawable: bool,
+    /// Whether [`Engine::dismiss_outgoing_offer`] clears it now: false for an offer still
+    /// `uploading` or `pending`, and for a `withdrawn` one whose withdrawal this device has not
+    /// settled at the relay yet (it still holds the offer's staging marker: the exact case in which
+    /// that call answers `offer_not_finished`). An app shows the last case as "being withdrawn".
+    pub dismissable: bool,
 }
 
 // Names are content (golden rule 3): never in a log.
@@ -152,7 +157,18 @@ impl std::fmt::Debug for OutgoingOfferView {
     }
 }
 
-fn view_of(row: &OutgoingOfferRow) -> OutgoingOfferView {
+/// Whether an offer can be cleared from this device's list: finished, and not a withdrawal this
+/// device still has to settle (`staged`: it holds the offer's staging marker). The same rule as
+/// [`Engine::dismiss_outgoing_offer`], which refuses with `offer_not_finished` otherwise.
+fn dismissable(state: OfferState, staged: bool) -> bool {
+    match state {
+        OfferState::Accepted | OfferState::NotAccepted | OfferState::Failed => true,
+        OfferState::Withdrawn => !staged,
+        OfferState::Uploading | OfferState::Pending => false,
+    }
+}
+
+fn view_of(row: &OutgoingOfferRow, staged: bool) -> OutgoingOfferView {
     OutgoingOfferView {
         offer_id: format_uuid(&row.offer_id),
         peer_space_id: peer_string(&row.peer_space),
@@ -164,6 +180,7 @@ fn view_of(row: &OutgoingOfferRow) -> OutgoingOfferView {
         total_bytes: row.total_bytes,
         names: row.names.clone(),
         withdrawable: matches!(row.state, OfferState::Uploading | OfferState::Pending),
+        dismissable: dismissable(row.state, staged),
     }
 }
 
@@ -1438,18 +1455,11 @@ impl Engine {
             if row.dismissed {
                 return Ok(false);
             }
-            if !matches!(
-                row.state,
-                OfferState::Accepted
-                    | OfferState::NotAccepted
-                    | OfferState::Withdrawn
-                    | OfferState::Failed
-            ) {
-                return Err(contact(ContactError::OfferNotFinished));
-            }
-            // A withdrawal this device still holds the marker of is not settled at the relay yet
-            // (`settle_withdrawn_offers`): dropping the marker now would leave the offer open there.
-            if row.state == OfferState::Withdrawn && db.outgoing_staging(&a.lsk, &id)?.is_some() {
+            // Finished, and not a withdrawal this device still holds the marker of: that one is not
+            // settled at the relay yet (`settle_withdrawn_offers`), and dropping the marker now would
+            // leave the offer open there. `dismissable` is the rule the lists show.
+            let staged = db.outgoing_staging(&a.lsk, &id)?.is_some();
+            if !dismissable(row.state, staged) {
                 return Err(contact(ContactError::OfferNotFinished));
             }
             db.dismiss_outgoing_offer(&a.lsk, &id, now)?;
@@ -1471,11 +1481,19 @@ impl Engine {
     pub fn list_outgoing_offers(&self, peer: Option<&str>) -> Result<Vec<OutgoingOfferView>> {
         let a = self.require_contacts_local()?;
         let peer = peer.map(peer_bytes).transpose()?;
-        let mut rows = self
-            .store
-            .read(|db| db.outgoing_offers(&a.lsk, peer.as_ref()))?;
-        rows.reverse();
-        Ok(rows.iter().filter(|r| !r.dismissed).map(view_of).collect())
+        let mut views = self.store.read(|db| {
+            let mut out = Vec::new();
+            for row in db.outgoing_offers(&a.lsk, peer.as_ref())? {
+                if row.dismissed {
+                    continue;
+                }
+                let staged = db.outgoing_staging(&a.lsk, &row.offer_id)?.is_some();
+                out.push(view_of(&row, staged));
+            }
+            Ok(out)
+        })?;
+        views.reverse();
+        Ok(views)
     }
 
     /// One offer sent (`offer_not_found` if there is none by that id, or if it was cleared).
@@ -1483,9 +1501,13 @@ impl Engine {
         let a = self.require_contacts_local()?;
         let id = parse_uuid(offer_id, "offer id")?;
         self.store
-            .read(|db| db.outgoing_offer(&a.lsk, &id))?
-            .filter(|r| !r.dismissed)
-            .map(|r| view_of(&r))
+            .read(|db| {
+                let Some(row) = db.outgoing_offer(&a.lsk, &id)?.filter(|r| !r.dismissed) else {
+                    return Ok(None);
+                };
+                let staged = db.outgoing_staging(&a.lsk, &id)?.is_some();
+                Ok(Some(view_of(&row, staged)))
+            })?
             .ok_or(contact(ContactError::OfferNotFound))
     }
 }
