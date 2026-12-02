@@ -262,7 +262,8 @@ version refuses this provider: the app keeps working, without push).
 
 ## 5 ter. Android notifications without Google (UnifiedPush)
 
-Nothing to download: no account, no key. Uncomment `unifiedpush = true` in `config.toml`, then:
+Nothing to download: no account, no key. The simplest is the switch in the web panel (Settings, "Notifications push": immediate,
+no restart; what the panel sets wins over `config.toml`). Or uncomment `unifiedpush = true` in `config.toml`, then:
 
 ```bash
 sudo supervisorctl restart tomi-relay: 2>/dev/null || sudo supervisorctl restart tomi-relay

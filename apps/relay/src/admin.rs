@@ -229,7 +229,7 @@ fn push_configured(st: &AppState, provider: &str) -> bool {
     match provider {
         HEALTH_FCM => st.cfg.fcm_service_account_file.is_some(),
         HEALTH_APNS => st.cfg.apns_key_file.is_some(),
-        HEALTH_UNIFIEDPUSH => st.cfg.unifiedpush,
+        HEALTH_UNIFIEDPUSH => st.unifiedpush_on(),
         _ => false,
     }
 }
@@ -418,6 +418,62 @@ pub(crate) fn default_quota_json(st: &AppState) -> Value {
         "max_bytes": crate::config::MAX_DEFAULT_SPACE_QUOTA_BYTES,
         "relay_max_bytes": st.cfg.max_relay_bytes,
     })
+}
+
+/// The push settings the web panel can change, as it and `status` show them. `unifiedpush`:
+/// `enabled` (whether wake-ups are sent through it now), `source` (`panel`: what the panel set;
+/// `config`: `unifiedpush` of the configuration), `configured` (the value of the configuration, what
+/// "back to the configuration" gives) and `switchable` (this relay holds a sender the panel can
+/// switch). A boolean and words: nothing about a device.
+pub(crate) fn push_settings_json(st: &AppState) -> Value {
+    json!({
+        "unifiedpush": {
+            "enabled": st.unifiedpush_on(),
+            "source": st.unifiedpush_source(),
+            "configured": st.cfg.unifiedpush,
+            "switchable": st.unifiedpush_switch,
+        }
+    })
+}
+
+/// Reads the `unifiedpush` of a request of the web panel: `true`, `false`, or `null` (forget what
+/// the panel set: back to the configuration). Anything else is refused with a generic message that
+/// does not repeat the value.
+pub(crate) fn parse_unifiedpush(body: &Value) -> Result<Option<bool>, ApiError> {
+    match body.get("unifiedpush") {
+        Some(Value::Null) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        _ => Err(ApiError::bad_request(
+            "unifiedpush is true, false or null (the configured value).",
+        )),
+    }
+}
+
+/// Switches UnifiedPush from the web panel (`None`: back to the configuration). Applies at once:
+/// the next wake-up and the next `hello` see it. When it goes from off to on, its health starts
+/// again at `unknown`, as at a start with it on (nothing was sent through it yet).
+pub(crate) fn set_unifiedpush(st: &AppState, value: Option<bool>) -> Result<(), ApiError> {
+    if !st.unifiedpush_switch {
+        return Err(ApiError::bad_request(
+            "This relay has no UnifiedPush sender to switch.",
+        ));
+    }
+    let was = st.unifiedpush_on();
+    st.spaces.set_unifiedpush_panel(value, st.now())?;
+    let now_on = st.unifiedpush_on();
+    if now_on && !was {
+        let now = st.now();
+        let _ = st.spaces.routing().write_sync(|tx| {
+            crate::push::set_health(tx, now, HEALTH_UNIFIEDPUSH, "unknown", None, false)?;
+            Ok(crate::db::Tx::Commit(()))
+        });
+    }
+    tracing::info!(
+        enabled = now_on,
+        source = st.unifiedpush_source(),
+        "admin web: UnifiedPush was switched"
+    );
+    Ok(())
 }
 
 /// Reads the `default_bytes` of a request of the web panel: an integer number of bytes between

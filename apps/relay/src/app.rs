@@ -18,7 +18,7 @@ use crate::fcm::{FcmCredentials, FcmSender, HttpPost, UreqPoster};
 use crate::hub::{close, Hub};
 use crate::install;
 use crate::push::{
-    set_health, ProviderSenders, PushDispatcher, PushSender, HEALTH_APNS, HEALTH_FCM,
+    set_health, ProviderSenders, PushDispatcher, PushSender, Switched, HEALTH_APNS, HEALTH_FCM,
     HEALTH_UNIFIEDPUSH,
 };
 use crate::ratelimit::Limiter;
@@ -152,9 +152,11 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
     }
 
     let hub = Arc::new(Hub::new());
-    // The dispatcher, and the services it can send through (announced to the clients in `features`).
-    let (push, push_services) = match opts.push.clone() {
-        PushChoice::Disabled => (PushDispatcher::disabled(), Vec::new()),
+    // The dispatcher, the services it can send through that nothing switches while the relay runs
+    // (announced to the clients in `features`), and whether it holds the UnifiedPush sender that the
+    // web panel switches.
+    let (push, push_services, unifiedpush_switch) = match opts.push.clone() {
+        PushChoice::Disabled => (PushDispatcher::disabled(), Vec::new(), false),
         // A test double: what it serves is not announced.
         PushChoice::Custom(sender) => (
             PushDispatcher::spawn(
@@ -165,6 +167,7 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
                 opts.timing.push_min_interval,
             ),
             Vec::new(),
+            false,
         ),
         PushChoice::FromConfig => {
             let mut senders = ProviderSenders::default();
@@ -227,21 +230,26 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
                     }
                 }
             }
-            if cfg.unifiedpush {
-                // No credential to get wrong: the sender always works.
-                let http: Arc<dyn HttpPost> = opts
-                    .unifiedpush_http
-                    .clone()
-                    .unwrap_or_else(|| Arc::new(UnifiedPushPoster::default()));
-                senders.unifiedpush = Some(Arc::new(UnifiedPushSender::new(http)));
-            }
+            // No credential to get wrong: the sender always works. It always exists, behind a
+            // switch (the configuration, then what the web panel sets), so that the panel can turn
+            // UnifiedPush on without a restart; off, it sends nothing.
+            let up_http: Arc<dyn HttpPost> = opts
+                .unifiedpush_http
+                .clone()
+                .unwrap_or_else(|| Arc::new(UnifiedPushPoster::default()));
+            let (up_spaces, up_config) = (spaces.clone(), cfg.unifiedpush);
+            senders.unifiedpush = Some(Arc::new(Switched::new(
+                Arc::new(UnifiedPushSender::new(up_http)),
+                move || up_spaces.panel_unifiedpush().unwrap_or(up_config),
+            )));
+            let unifiedpush_on = spaces.panel_unifiedpush().unwrap_or(cfg.unifiedpush);
             for &(provider, class) in &broken {
                 write_health(spaces.routing(), now, provider, "auth_error", Some(class));
             }
             let working = [
                 (HEALTH_FCM, senders.fcm.is_some()),
                 (HEALTH_APNS, senders.apns.is_some()),
-                (HEALTH_UNIFIEDPUSH, senders.unifiedpush.is_some()),
+                (HEALTH_UNIFIEDPUSH, unifiedpush_on),
             ];
             for (provider, on) in working {
                 if on {
@@ -249,20 +257,17 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
                 }
             }
             let services = senders.services();
-            if senders.is_empty() {
-                (PushDispatcher::disabled(), services)
-            } else {
-                (
-                    PushDispatcher::spawn(
-                        Arc::new(senders),
-                        spaces.clone(),
-                        hub.clone(),
-                        opts.clock.clone(),
-                        opts.timing.push_min_interval,
-                    ),
-                    services,
-                )
-            }
+            (
+                PushDispatcher::spawn(
+                    Arc::new(senders),
+                    spaces.clone(),
+                    hub.clone(),
+                    opts.clock.clone(),
+                    opts.timing.push_min_interval,
+                ),
+                services,
+                true,
+            )
         }
     };
 
@@ -287,7 +292,8 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
         limiter,
         disk: opts.disk,
         push,
-        features: crate::store::features(&push_services),
+        push_services,
+        unifiedpush_switch,
         trusted,
         pairing: PairingWatch::default(),
         admin_web,

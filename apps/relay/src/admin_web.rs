@@ -22,8 +22,10 @@
 //!   status`, `spaces`, `devices` and `invite`. Metadata only: the relay is blind and the panel
 //!   never shows or carries an item, a file name, a key or a secret. No revoke, no reset, and no
 //!   quota change *of one space* from the web (that stays `tomi-relay admin quota`). The one
-//!   setting it writes besides invitations is the **default quota of a space** (`api/quota`): a
-//!   number of bytes, kept in `routing.db`, applied to every space that has no quota of its own.
+//!   settings it writes besides invitations are the **default quota of a space** (`api/quota`): a
+//!   number of bytes, kept in `routing.db`, applied to every space that has no quota of its own,
+//!   and the **UnifiedPush switch** (`api/push`): a boolean kept in `routing.db`, which wins over
+//!   `unifiedpush` of the configuration and applies at once.
 //! * **Added for the operator** (read-only, additive): `api/about` (version, start and uptime,
 //!   server clock, end of the session, the limits of the configuration) and `api/journal`
 //!   (what was done through the panel since the start: fixed words, dates and counts, in memory
@@ -600,6 +602,12 @@ pub enum JournalKind {
     DefaultQuotaUnlimited,
     /// The default quota of a space went back to the configuration.
     DefaultQuotaConfig,
+    /// UnifiedPush was switched on from the panel.
+    UnifiedPushOn,
+    /// UnifiedPush was switched off from the panel.
+    UnifiedPushOff,
+    /// UnifiedPush went back to the configuration.
+    UnifiedPushConfig,
     /// The quota of one space was set to a number of bytes.
     SpaceQuotaSet,
     /// The quota of one space became "no limit".
@@ -640,6 +648,9 @@ impl JournalKind {
             Self::DefaultQuotaSet => "default_quota_set",
             Self::DefaultQuotaUnlimited => "default_quota_unlimited",
             Self::DefaultQuotaConfig => "default_quota_config",
+            Self::UnifiedPushOn => "unifiedpush_on",
+            Self::UnifiedPushOff => "unifiedpush_off",
+            Self::UnifiedPushConfig => "unifiedpush_config",
             Self::SpaceQuotaSet => "space_quota_set",
             Self::SpaceQuotaUnlimited => "space_quota_unlimited",
             Self::SpaceQuotaDefault => "space_quota_default",
@@ -1181,6 +1192,19 @@ async fn handle(
             throttle(st, &req)?;
             set_default_quota(st, web, req, session_key).await
         }
+        ("GET", "api/push") => {
+            authorize(st, web, req.headers())?;
+            Ok(json_response(
+                StatusCode::OK,
+                &admin::push_settings_json(st),
+            ))
+        }
+        ("POST", "api/push") => {
+            check_origin(web, req.headers())?;
+            let (_, session_key) = crate::admin_actions::identity(st, web, req.headers())?;
+            throttle(st, &req)?;
+            set_push(st, web, req, session_key).await
+        }
         ("GET", "api/about") => about(st, web, req.headers()),
         ("GET", "api/journal") => {
             authorize(st, web, req.headers())?;
@@ -1577,7 +1601,7 @@ fn about(st: &AppState, web: &AdminWeb, headers: &HeaderMap) -> Result<Response,
             "ceilings": web.ceilings.json(now),
             "trash_days": crate::spaces::TRASH_TTL_MS / 86_400_000,
             "max_keys": MAX_KEYS,
-            "push_configured": c.fcm_service_account_file.is_some() || c.apns_key_file.is_some() || c.unifiedpush,
+            "push_configured": c.fcm_service_account_file.is_some() || c.apns_key_file.is_some() || st.unifiedpush_on(),
             "limits": {
                 "max_relay_bytes": c.max_relay_bytes,
                 "max_space_bytes": c.configured_space_quota(),
@@ -1716,6 +1740,43 @@ async fn set_default_quota(
     Ok(json_response(
         StatusCode::OK,
         &json!({ "default": admin::default_quota_json(st) }),
+    ))
+}
+
+/// `POST api/push` `{unifiedpush: true | false | null}`: switches UnifiedPush (`null`: back to the
+/// configuration). Same guards as every write of the panel (the `Origin`, `X-Tomi-Admin`, a live
+/// session, checked by the caller). Session only, like the default quota: it can be undone at once
+/// and it creates no right (the wake-up has a constant content; the endpoints it calls are checked
+/// by `unifiedpush.rs`). Applies at once, no restart: the next wake-up and the next `hello` see
+/// it; a phone learns it at its next session. The registrations are kept either way (§4.5).
+async fn set_push(
+    st: &AppState,
+    web: &AdminWeb,
+    req: Request,
+    session_key: i64,
+) -> Result<Response, ApiError> {
+    let body = read_json(req).await?;
+    let value = admin::parse_unifiedpush(&body)?;
+    blocking(st, move |st| admin::set_unifiedpush(st, value)).await?;
+    let (journal, word) = match value {
+        Some(true) => (
+            JournalKind::UnifiedPushOn,
+            crate::admin_audit::kind::UNIFIEDPUSH_ON,
+        ),
+        Some(false) => (
+            JournalKind::UnifiedPushOff,
+            crate::admin_audit::kind::UNIFIEDPUSH_OFF,
+        ),
+        None => (
+            JournalKind::UnifiedPushConfig,
+            crate::admin_audit::kind::UNIFIEDPUSH_CONFIG,
+        ),
+    };
+    web.record(journal, None, st.now());
+    crate::admin_audit::record(st, word, None, Some(session_key)).await;
+    Ok(json_response(
+        StatusCode::OK,
+        &admin::push_settings_json(st),
     ))
 }
 

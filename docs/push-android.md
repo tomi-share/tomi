@@ -128,8 +128,9 @@ In this order: **the relay first**. A relay older than this version refuses the 
 A current relay with the service switched off accepts and keeps the registration (so that it can be switched on later) but announces
 that it does not send: the app then registers nothing and does not offer the Notifications screen ("What the relay says").
 
-1. **Relay**: `unifiedpush = true` (`TOMI_RELAY_UNIFIEDPUSH=true`), restart, `tomi-relay admin status` lists `unifiedpush`
-   (`infra/README.md`, `infra/forge/recipes.md` 5 ter). For FCM: the service-account file (`infra/forge/recipes.md` 5).
+1. **Relay**: switch UnifiedPush on in the web panel (Settings, "Notifications push": immediate, no restart), or `unifiedpush = true`
+   (`TOMI_RELAY_UNIFIEDPUSH=true`) and a restart; `tomi-relay admin status` lists `unifiedpush`
+   (`infra/README.md`, `infra/forge/recipes.md` 5 ter). The phone learns it at its next session. For FCM: the service-account file (`infra/forge/recipes.md` 5).
 2. **UnifiedPush phone**: install a distributor (ntfy from F-Droid or the Play Store), install the `foss` APK, open Tomi in the
    space. Notifications must say "On, through ntfy". Close Tomi, send from another device: a notification within seconds.
 3. **FCM phone** (`play` build): create a Firebase project **for the application id of the build**, add the Android app, take
@@ -166,7 +167,7 @@ that it does not send: the app then registers nothing and does not offer the Not
   something this code was measured on. The expedited job is out of quota after many wake-ups and then runs as an ordinary
   job (later).
 
-To try UnifiedPush: install ntfy (F-Droid), the `foss` debug APK (`installFossDebug`), set `unifiedpush = true` on the relay,
+To try UnifiedPush: install ntfy (F-Droid), the `foss` debug APK (`installFossDebug`), switch UnifiedPush on on the relay (web panel or `unifiedpush = true`),
 join a space, open Notifications (it must say "On, through ntfy"), close Tomi, send from another device.
 
 ## 9. What is left to do

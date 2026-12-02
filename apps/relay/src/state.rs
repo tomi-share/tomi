@@ -33,8 +33,12 @@ pub struct Inner {
     pub limiter: Limiter,
     pub disk: Arc<dyn DiskProbe>,
     pub push: PushDispatcher,
-    /// The capabilities announced in `hello` and `SpaceState` (`store::features`): fixed for the life of the process.
-    pub features: Vec<String>,
+    /// The push services that are fixed for the life of the process (FCM and APNs: a credential
+    /// loaded at the start). UnifiedPush is not here: see [`Inner::unifiedpush_on`].
+    pub push_services: Vec<&'static str>,
+    /// Whether this relay has a UnifiedPush sender that the web panel may switch (a relay opened
+    /// to serve, with push from its configuration). `false`: it has none, whatever the settings.
+    pub unifiedpush_switch: bool,
     pub trusted: Vec<IpNet>,
     pub pairing: PairingWatch,
     /// The web administration panel; `None` unless `admin_web` is on (and the relay may write).
@@ -51,6 +55,37 @@ pub type AppState = Arc<Inner>;
 impl Inner {
     pub fn now(&self) -> i64 {
         self.clock.now_ms()
+    }
+
+    /// The UnifiedPush setting: what the web panel set, else `unifiedpush` of the configuration.
+    /// It is what `status` and the panel show, also for a process that serves nothing (the
+    /// `admin` commands read it from the same files); whether a sender really honours it is
+    /// [`Inner::unifiedpush_switch`].
+    pub fn unifiedpush_on(&self) -> bool {
+        self.spaces
+            .panel_unifiedpush()
+            .unwrap_or(self.cfg.unifiedpush)
+    }
+
+    /// Where [`Inner::unifiedpush_on`] comes from: `panel` or `config`.
+    pub fn unifiedpush_source(&self) -> &'static str {
+        if self.spaces.panel_unifiedpush().is_some() {
+            "panel"
+        } else {
+            "config"
+        }
+    }
+
+    /// The capabilities announced in `hello` and `SpaceState` (`store::features`): the push
+    /// services that can really send now. FCM and APNs are fixed for the life of the process;
+    /// UnifiedPush follows its switch, so a change of the panel shows at the next `hello`.
+    pub fn features(&self) -> Vec<String> {
+        let mut services = self.push_services.clone();
+        // Only a sender that honours the setting is announced (a test double is not).
+        if self.unifiedpush_switch && self.unifiedpush_on() {
+            services.push(crate::push::HEALTH_UNIFIEDPUSH);
+        }
+        crate::store::features(&services)
     }
 
     /// Free bytes on the filesystem of `data_dir`.

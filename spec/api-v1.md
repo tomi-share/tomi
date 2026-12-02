@@ -822,8 +822,10 @@ service account or key that failed to load is not listed, §6.3, §6.4). `push_l
 **complete** list: a client that sees `push_listed` reads the absence of `push_unifiedpush` as "this relay does not
 send through UnifiedPush"; a client that does not see it (relay older than the announcement) learns nothing and
 behaves as before. New services will be added the same way (`push_<service>`); a client ignores the ones it does not
-know. The list is fixed for the life of the relay process (it changes when the configuration does and the relay is
-restarted), and a client reads it at each session opening (§3.3).
+know. The list is that of the moment of the request: FCM and APNs depend on a credential loaded when the relay starts,
+so they change only with the configuration and a restart; UnifiedPush has no credential and the operator can switch it
+at run time (web panel, §8.6), so it appears or disappears from the next `hello` or `SpaceState`. A client reads the
+list at each session opening (§3.3), so it learns a change at its next session.
 
 #### `GET /v1/space` — B
 
@@ -2063,8 +2065,10 @@ Exact message, `POST <endpoint>`:
   `Transient`. A name that resolves to a forbidden address is `Unregistered`.
 - **Never logged**: the endpoint, the host, the path. The relay logs the class of an error and nothing that
   identifies the registration.
-- Credentials: none. `unifiedpush = true` in the configuration (§8.6) turns the sender on; it is off by default
-  because it makes the relay send requests to addresses that its devices supply.
+- Credentials: none. `unifiedpush = true` in the configuration (§8.6) turns the sender on, and the operator can switch it
+  from the web panel without a restart (the panel's setting, when there is one, wins over the configuration); it is off
+  by default because it makes the relay send requests to addresses that its devices supply. Switched off, the
+  registrations are kept and nothing is sent (the same as a service that is not configured, §4.5).
 - Health (§8.7): `unifiedpush` is a service of its own. A distributor being down or slow is **not** a failure of the
   relay (the endpoint is the person's own choice, often a server they run): temporary failures are retried but are
   not recorded in the health, which therefore only goes from `unknown` to `ok`.
@@ -2954,7 +2958,7 @@ variable `TOMI_RELAY_<KEY IN UPPERCASE>`. Any unknown key makes startup fail (ty
 | `apns_key_file` | absent | `.p8` key of the Apple developer account (§6.4); APNs disabled if absent |
 | `apns_key_id`, `apns_team_id` | absent | identifier of the key and of the team (10 characters); required with `apns_key_file` |
 | `apns_topic` | `eu.shaffe.tomi` | app identifier |
-| `unifiedpush` | `false` | `true`: the relay POSTs wake-ups to the UnifiedPush endpoints its devices registered (§6.5). No credential. Off by default because the relay then sends requests to URLs its devices supply (checked as §6.5 says). Variable: `TOMI_RELAY_UNIFIEDPUSH` |
+| `unifiedpush` | `false` | `true`: the relay POSTs wake-ups to the UnifiedPush endpoints its devices registered (§6.5). No credential. Off by default because the relay then sends requests to URLs its devices supply (checked as §6.5 says). Variable: `TOMI_RELAY_UNIFIEDPUSH`. The web panel can override it at run time (a setting kept in `routing.db`, without a restart; the panel can also go back to this value) |
 | `rl_*` | §8.5 | limits, in the form `{ per_minute = 30, burst = 10 }` |
 | `log_format` | `"json"` | `json` or `text` |
 
@@ -3651,6 +3655,7 @@ clock). "Member" = a device with a valid session, unless stated otherwise.
 - **A79d** Given a `404`, `410` from the endpoint, then its registration is deleted; given `400` or `403`, it is kept; given `503`, it is kept and the health of `unifiedpush` does not degrade.
 - **A79e** Given the real UnifiedPush client, a name or address that is loopback, private, link-local or unspecified gets no connection (the client reports it as blocked), and a plain `http://` endpoint is never sent to.
 - **A79g** Given `unifiedpush = true`, then `hello` and `SpaceState` list `push_unifiedpush` and `push_listed`; given the service off, `push_listed` alone (the list is complete and empty); a service whose credential failed to load is not listed.
+- **A79h** Given UnifiedPush switched on or off from the web panel while the relay runs, then the next `hello` and `SpaceState` list `push_unifiedpush` accordingly, the next wake-up is sent (or not) accordingly, a registration made while it was off is kept and used once it is on, and the setting survives a restart; given the panel sets nothing (or goes back), the configuration applies.
 - **A79f** Given FCM refused (unusable service account) and UnifiedPush working, then `admin status` shows `fcm auth_error` and `unifiedpush ok` separately, with an overall `degraded` and `failing = ["fcm"]`; with only FCM configured and refused, `auth_error`.
 
 ### 11.8 Blobs

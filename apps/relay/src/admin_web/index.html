@@ -443,6 +443,27 @@
           </div>
         </div>
 
+        <!-- Notifications push : l'interrupteur UnifiedPush (FCM et APNs se règlent sur le serveur). -->
+        <div class="card" id="push">
+          <div class="card-head">
+            <h2>Notifications push</h2>
+            <button type="button" class="icon-btn help-btn" aria-expanded="false" aria-controls="help-push" aria-label="Aide : les notifications push"><svg class="ico lg"><use href="#i-help"/></svg></button>
+          </div>
+          <div class="help-text" id="help-push" hidden>
+            <p><strong>UnifiedPush</strong> réveille un téléphone Android sans service Google : le relais envoie un message constant, sans contenu, à l’adresse que l’appareil lui a donnée. Il appelle donc des adresses fournies par les appareils (vérifiées : https public uniquement).</p>
+            <p>Effet immédiat, sans redémarrage. Les adresses déjà enregistrées sont gardées, et un téléphone l’apprend à sa prochaine session. FCM et APNs demandent un fichier de clé : ils se règlent sur le serveur.</p>
+          </div>
+          <div>
+            <p class="error-line" id="push-error" role="alert" hidden></p>
+            <p class="quota-now" id="push-now"></p>
+            <p class="caption" id="push-facts"></p>
+          </div>
+          <div class="actions quiet">
+            <button type="button" class="btn" id="push-toggle">Activer UnifiedPush</button>
+            <button type="button" class="btn ghost" id="push-reset">Revenir à la configuration</button>
+          </div>
+        </div>
+
         <!-- Accès au panneau : lecture seule, tout changement se fait sur le serveur. -->
         <div class="card" id="access">
           <div class="card-head">

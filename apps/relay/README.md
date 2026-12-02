@@ -145,6 +145,13 @@ The effective ceiling announced to a space (`quota.max_bytes`) remains the small
 the remaining room in the `max_relay_bytes` total (which only reveals the sum of the other spaces). Exceeding it
 answers `507 relay_full`.
 
+UnifiedPush is switched from the panel too (Settings, "Notifications push"; `GET`/`POST api/push`, same guard rails as the
+quota, a session is enough: it can be undone at once): body `{"unifiedpush": true | false | null}`, `null` = forget the panel
+setting (back to `unifiedpush` of the configuration). The change applies **immediately**, without restart, and survives a
+restart; the next `hello` lists `push_unifiedpush` accordingly, a phone learns it at its next session, and the endpoints
+registered while it was off are kept. `GET` answers `{"unifiedpush": {"enabled", "source": "panel" | "config",
+"configured", "switchable"}}`. FCM and APNs need a key file: they stay in the configuration.
+
 The default is set from the panel (`GET`/`POST api/quota`, with the same guard rails as the other actions: `__Host-`
 cookie, `Origin` of `public_url`, `X-Tomi-Admin: 1` header): body `{"default_bytes": N}` with `N` an integer between
 1 MiB (`1048576`) and `2^53 - 1`; `0` = no per-space limit (only the total applies); `null` = forget the panel setting

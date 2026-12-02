@@ -376,6 +376,20 @@ CREATE TABLE IF NOT EXISTS default_space_quota (
 );
 ";
 
+/// Whether the UnifiedPush sender is on, as set from the web panel (`admin_web.rs`), in
+/// `routing.db`. An **additive** migration like [`DEFAULT_QUOTA_SCHEMA`]: `CREATE TABLE IF NOT
+/// EXISTS`, `user_version` stays at 1, a relay of the previous version ignores the table, and a
+/// database opened read-only that lacks it is simply one where the panel never set it. At most one
+/// row; **no row** means "nothing was set from the panel" (`unifiedpush` of the configuration
+/// applies). A boolean and a date, nothing about a device.
+pub const PUSH_SETTINGS_SCHEMA: &str = r"
+CREATE TABLE IF NOT EXISTS push_settings (
+  id           INTEGER PRIMARY KEY CHECK (id = 1),
+  unifiedpush  INTEGER NOT NULL CHECK (unifiedpush IN (0, 1)),
+  updated_at   INTEGER NOT NULL
+);
+";
+
 /// The removals of one attachment (`api-v1.md` §4.8 bis, §10.2), in each space database. An
 /// **additive** migration like [`ADMIN_WEB_SCHEMA`]: `CREATE TABLE IF NOT EXISTS`, run at every
 /// writable open of a space database, `user_version` stays at 1. A relay of the previous version
@@ -466,6 +480,7 @@ impl Db {
                 DELETIONS_SCHEMA,
                 DEFAULT_QUOTA_SCHEMA,
                 PUSH_PROVIDER_HEALTH_SCHEMA,
+                PUSH_SETTINGS_SCHEMA,
             ],
             true,
         )?;
@@ -530,6 +545,7 @@ impl Db {
             r.execute_batch(DELETIONS_SCHEMA)?;
             r.execute_batch(DEFAULT_QUOTA_SCHEMA)?;
             r.execute_batch(PUSH_PROVIDER_HEALTH_SCHEMA)?;
+            r.execute_batch(PUSH_SETTINGS_SCHEMA)?;
             readers.push(Mutex::new(Some(r)));
         }
         Ok(Arc::new(Db {
