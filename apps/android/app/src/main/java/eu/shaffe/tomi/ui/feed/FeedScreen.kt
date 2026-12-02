@@ -150,6 +150,8 @@ fun FeedScreen(
     /** The relay offers contacts (never in the demo): only then does the toolbar have a contacts button. */
     contactsAvailable: Boolean = false,
     onContacts: () -> Unit = {},
+    /** The Requests screen (the banner of the requests that wait for an answer). */
+    onOpenRequests: () -> Unit = {},
     onShareHelp: () -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenImage: (itemId: String, slot: Int) -> Unit,
@@ -177,6 +179,8 @@ fun FeedScreen(
     val pushHintViewModel = containerViewModel { PushHintViewModel(it.push.state, it.prefs) }
     val pushHint by pushHintViewModel.visible.collectAsStateWithLifecycle()
     val pushPanelOffered by pushHintViewModel.panelOffered.collectAsStateWithLifecycle()
+    val requestsBannerViewModel = containerViewModel { RequestsBannerViewModel(it.core.contacts) }
+    val pendingRequests by requestsBannerViewModel.pending.collectAsStateWithLifecycle()
     val updateOptInViewModel = containerViewModel { UpdateOptInViewModel(it.updates, it.prefs) }
     val updateOptIn by updateOptInViewModel.visible.collectAsStateWithLifecycle()
     DepartureEventsEffect(leaveViewModel, snackbar)
@@ -251,6 +255,8 @@ fun FeedScreen(
                 val banner: @Composable () -> Unit = {
                     if (inDemo) DemoBanner(onLeave = viewModel::leaveDemo)
                     if (rotationStalled) RotationStalledBanner()
+                    // A contact offered files and waits for an answer: before the suggestions, with the others that need the person.
+                    if (pendingRequests > 0 && contactsAvailable && !inDemo) RequestsBanner(count = pendingRequests, onOpen = onOpenRequests)
                     if (pushHint && !inDemo) PushHintBanner(onSetUp = onPushSettings, onDismiss = pushHintViewModel::dismiss)
                     if (updateOptIn && !inDemo) {
                         UpdateOptInBanner(onTurnOn = updateOptInViewModel::turnOn, onNotNow = updateOptInViewModel::notNow)

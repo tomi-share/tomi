@@ -10,6 +10,7 @@ import eu.shaffe.tomi.core.PairingException
 import eu.shaffe.tomi.core.PairingFailure
 import eu.shaffe.tomi.core.PairingPeer
 import eu.shaffe.tomi.core.SensitiveText
+import eu.shaffe.tomi.core.SyncReport
 import eu.shaffe.tomi.core.TomiCore
 import eu.shaffe.tomi.core.TomiCoreException
 import eu.shaffe.tomi.core.VerificationCode
@@ -72,8 +73,9 @@ class InviteFlowTest {
             }
         }
 
-        override suspend fun sync(pushToken: String?) {
+        override suspend fun sync(pushToken: String?): SyncReport {
             syncs++
+            return SyncReport.None
         }
     }
 
