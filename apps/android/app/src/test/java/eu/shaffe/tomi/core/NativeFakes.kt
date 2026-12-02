@@ -347,6 +347,7 @@ internal open class NativeFake : RustTomiCoreInterface {
     var sendOfferImpl: (String, FfiOfferDraft) -> String = { _, _ -> throw AssertionError("sendOffer was not expected") }
     var sendItemToContactImpl: (String, String) -> String = { _, _ -> throw AssertionError("sendItemToContact was not expected") }
     var withdrawOfferImpl: (String) -> Unit = { throw AssertionError("withdrawOffer was not expected") }
+    var dismissOutgoingOfferImpl: (String) -> Unit = { throw AssertionError("dismissOutgoingOffer was not expected") }
     var listOutgoingOffersImpl: (String?) -> List<FfiOutgoingOffer> = { throw AssertionError("listOutgoingOffers was not expected") }
     var outgoingOfferImpl: (String) -> FfiOutgoingOffer = { throw AssertionError("outgoingOffer was not expected") }
     var syncInboxImpl: () -> FfiInboxReport = { throw AssertionError("syncInbox was not expected") }
@@ -458,6 +459,11 @@ internal open class NativeFake : RustTomiCoreInterface {
     override fun withdrawOffer(offerId: String) {
         record("withdrawOffer:$offerId")
         withdrawOfferImpl(offerId)
+    }
+
+    override fun dismissOutgoingOffer(offerId: String) {
+        record("dismissOutgoingOffer:$offerId")
+        dismissOutgoingOfferImpl(offerId)
     }
 
     override fun listOutgoingOffers(peer: String?): List<FfiOutgoingOffer> {

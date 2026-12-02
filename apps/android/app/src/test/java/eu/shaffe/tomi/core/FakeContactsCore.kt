@@ -185,6 +185,14 @@ class FakeContactsCore(
         outgoingState.value = outgoingState.value.map { if (it.offerId == offerId) it.copy(state = OfferState.Withdrawn, withdrawable = false) else it }
     }
 
+    /** Mirrors the core: a finished offer goes from the list, an unfinished one is [ContactFailure.NotFinished], an unknown one [ContactFailure.OfferNotFound]. */
+    override suspend fun dismissOffer(offerId: String) {
+        enter("dismissOffer:$offerId")
+        val offer = outgoingState.value.firstOrNull { it.offerId == offerId } ?: throw ContactException(ContactFailure.OfferNotFound)
+        if (offer.state == OfferState.Uploading || offer.state == OfferState.Pending) throw ContactException(ContactFailure.NotFinished)
+        outgoingState.value = outgoingState.value.filterNot { it.offerId == offerId }
+    }
+
     override suspend fun syncInbox(): InboxReport {
         enter("syncInbox")
         return InboxReport(newRequests = 0, rejected = 0, replayed = 0, closed = 0, offline = false, failed = 0)

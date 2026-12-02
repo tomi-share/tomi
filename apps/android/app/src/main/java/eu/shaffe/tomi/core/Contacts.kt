@@ -286,6 +286,9 @@ enum class ContactFailure {
     /** The offer already ended. */
     Closed,
 
+    /** A sent offer is not finished: it is still uploading or waiting for an answer, or its withdrawal is not settled yet. Withdraw it first, or wait for the next sync. */
+    NotFinished,
+
     /** The offer reached its 7 days. */
     OfferExpired,
 

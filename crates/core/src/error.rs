@@ -252,6 +252,11 @@ pub enum ContactError {
     OfferClosed,
     /// No such offer: sent from this person's devices, or received on this one.
     OfferNotFound,
+    /// A sent offer cannot be cleared from the list yet: it is still being uploaded, waits for an
+    /// answer, or its withdrawal is not settled at the relay. Withdraw it first, or wait. An app
+    /// shows the last case as "being withdrawn"; the settling is done by a sync on a relay that
+    /// offers contacts, so on a relay without them such an offer stays blocked.
+    OfferNotFinished,
     /// The offer reached its lifetime (7 days) before it was accepted.
     OfferExpired,
     /// A file of the offer does not authenticate under the keys and the size the signed manifest
@@ -302,6 +307,7 @@ impl ContactError {
             ContactError::OfferClaimed => "offer_claimed",
             ContactError::OfferClosed => "offer_closed",
             ContactError::OfferNotFound => "offer_not_found",
+            ContactError::OfferNotFinished => "offer_not_finished",
             ContactError::OfferExpired => "offer_expired",
             ContactError::OfferFileInvalid => "offer_file_invalid",
             ContactError::OfferFilesOnly => "offer_files_only",

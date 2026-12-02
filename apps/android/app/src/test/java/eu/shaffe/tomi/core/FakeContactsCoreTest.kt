@@ -95,6 +95,21 @@ class FakeContactsCoreTest {
     }
 
     @Test
+    fun aFinishedSentOfferIsClearedAnUnfinishedOneIsNot() = runBlocking {
+        val fake = FakeContactsCore()
+        fake.contactsState.value = listOf(FakeContactsCore.fakeContact())
+        val id = fake.sendOffer(peer, listOf(OfferFile("/p/a", "a.pdf")), keep = null)
+        val other = fake.sendOffer(peer, listOf(OfferFile("/p/b", "b.pdf")), keep = null)
+        assertEquals(ContactFailure.NotFinished, reasonOf { fake.dismissOffer(id) })
+        assertEquals(2, fake.outgoingOffers.first().size)
+        fake.withdraw(id)
+        fake.dismissOffer(id)
+        assertEquals(listOf(other), fake.outgoingOffers.first().map { it.offerId })
+        assertEquals(ContactFailure.OfferNotFound, reasonOf { fake.dismissOffer(id) })
+        assertEquals(ContactFailure.OfferNotFound, reasonOf { fake.dismissOffer("nope") })
+    }
+
+    @Test
     fun aContactThatCannotReceiveIsRefusedLikeTheCore() = runBlocking {
         val fake = FakeContactsCore()
         val waiting = ContactDevice(ByteArray(32), "1111 2222 3333 4444", capable = true, confirmed = false)

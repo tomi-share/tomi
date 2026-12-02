@@ -107,6 +107,8 @@ internal class RealContacts(
 
     override suspend fun withdraw(offerId: String) = quickWrite { native.withdrawOffer(offerId) }
 
+    override suspend fun dismissOffer(offerId: String) = quickWrite { native.dismissOutgoingOffer(offerId) }
+
     override suspend fun syncInbox(): InboxReport = quickWrite { native.syncInbox().toDomain() }
 
     override suspend fun refuse(offerId: String) = quickWrite { native.refuseOffer(offerId) }

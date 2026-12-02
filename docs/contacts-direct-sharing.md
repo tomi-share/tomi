@@ -278,7 +278,7 @@ Proposed defaults, **to confirm**:
 1. Spec: contact identity, link, offer lifecycle, inbox routes, new vectors; keep-unknown-fields in the core. **Done (milestone 1).**
 2. Relay: link registration, inbox, adoption, limits, tests; deploy first. **Done, not deployed (milestone 2).**
 3. Core: identity and link storage, contact exchange over the pairing channel, offer send/import, FFI. **Done (milestone 3, §14.7).**
-4. Apps: contacts, requests, recipient chooser, statuses, notifications, `FEATURES.md`. **Not started (milestone 4).**
+4. Apps: contacts, requests, recipient chooser, statuses, notifications, `FEATURES.md`. **Under way (milestone 4: provenance and the Android adapter are in, and so is the core call that clears a finished sent offer from a device's list, §14.7; the screens that will show sent offers in the feed and on the contact's page are not built yet).**
 
 ---
 
@@ -570,6 +570,27 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
   `Debug` of both views prints only whether there is one, never the name. `item_provenance(item_id)` stays, with the same answer, for an
   id alone. The change is additive; the `ItemView` struct literal in the tests of `apps/windows/src-tauri/src/real_core.rs` gets
   `provenance: None`.
+- **Sent offers in the feed, and clearing them** (milestone 4, commit 1b). The apps will show the offers this person sent
+  (`list_outgoing_offers`) in a section of the feed and on the contact's page, each with its state (the screens are not built yet), so
+  finished ones must be clearable or old cards pile up. The Android adapter has it as `ContactsCore.dismissOffer` (a failed call is
+  `ContactFailure.NotFinished` for `offer_not_finished`). `dismiss_outgoing_offer(offer_id)` (engine and bindings) clears one **from the list of this device**:
+  - Allowed on a finished offer only (`accepted`, `not_accepted`, `withdrawn`, `failed`). An offer still `uploading` or `pending`
+    is `offer_not_finished` (the sender withdraws it first), and so is a `withdrawn` one whose withdrawal this device has not settled at
+    the relay yet (the next sync does it): dropping the marker earlier would leave the offer open at the relay. The app shows that case as "being
+    withdrawn" and offers no clearing yet. The settling runs only on a relay that offers contacts, so on a relay without them such an offer
+    stays blocked until the relay does. An unknown id is `offer_not_found`. Clearing twice is `Ok` while the tombstone exists (30 days
+    after the clearing), then `offer_not_found`.
+  - **It never leaves the device.** No relay call, no record, nothing for the recipient: the recipient's request and item are never
+    touched (the sender never deletes the recipient's copy, §7.5 of the spec). What the device still held for the offer (names, sizes, last
+    record, file keys, envelope, blob ids, recipient keys, staged files) is released.
+  - **Multi-device: local, by a tombstone.** `OutgoingOffer` records are item states every device merges, so deleting the row would let
+    the next record of a sibling (or an event replayed) create it again. The row therefore stays, stripped, with a marker sealed with it
+    (a section of the sealed part, so the table and the schema v5 do not change and an existing v5 database opens as it is): ids, link,
+    state in the clear, and the time of the clearing (never earlier than the offer's own), nothing else. A merge finds it and does nothing,
+    whatever the record says; every list and read treats it as absent; the 30-day prune of ended offers forgets it 30 days after the
+    clearing. Each device clears its own list. Syncing the clearing would need a
+    third kind of record (a new item-state type or a state code of `OutgoingOffer`, hence a format change and new vectors); it is not done in
+    v1, and is the way to go if the owner wants a list shared across devices.
 - **Order of the checks in the send calls** (what the engine does, so what an app can see):
   - `send_item_to_contact`: the item is hidden (`secret_not_allowed`, the row and then the sealed item), then not readable
     (`invalid_input`), then not files only (`offer_files_only`); then the relay offers contacts (`contacts_unavailable`); then the contact

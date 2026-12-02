@@ -167,6 +167,7 @@ class RealContactsTest {
             sendOfferImpl = { _, _ -> here(); "offer" }
             sendItemToContactImpl = { _, _ -> here(); "offer" }
             withdrawOfferImpl = { here() }
+            dismissOutgoingOfferImpl = { here() }
             syncInboxImpl = { here(); FfiInboxReport(0u, 0u, 0u, 0u, false, 0u) }
             acceptOfferImpl = { _, _ -> here(); "item" }
             refuseOfferImpl = { here() }
@@ -190,6 +191,7 @@ class RealContactsTest {
         c.sendOffer(PEER, listOf(OfferFile("/p/a", "a")))
         c.sendItem(PEER, "item")
         c.withdraw("offer")
+        c.dismissOffer("offer")
         c.syncInbox()
         c.accept("offer", keep = false)
         c.refuse("offer")
@@ -198,7 +200,7 @@ class RealContactsTest {
         c.setPresentedName("Alex")
         c.startInvite(VerificationLevel.InPerson)
         c.join(SensitiveText("4821-crayon-renard"), VerificationLevel.Remote)
-        assertEquals(21, threads.size)
+        assertEquals(22, threads.size)
         assertTrue("a call ran on the caller's thread", threads.none { it === caller })
     }
 
@@ -231,6 +233,22 @@ class RealContactsTest {
     }
 
     @Test
+    fun clearingASentOfferCallsTheCoreAndTellsTheCollectorsAndNothingElse() = runBlocking {
+        val native = NativeFake().apply { dismissOutgoingOfferImpl = { } }
+        val c = contacts(native)
+        c.dismissOffer("offer-3")
+        assertEquals(listOf("dismissOutgoingOffer:offer-3"), native.calls.filter { it.startsWith("dismiss") })
+        assertEquals("the list of sent offers is read again", 1, notified.get())
+        // Not the call that forgets a request: it is another table of the core.
+        assertTrue(native.calls.none { it.startsWith("dismissRequest") })
+        native.dismissOutgoingOfferImpl = { throw pairingError("offer_not_finished") }
+        assertEquals(ContactFailure.NotFinished, reasonOf { c.dismissOffer("offer-4") })
+        native.dismissOutgoingOfferImpl = { throw pairingError("offer_not_found") }
+        assertEquals(ContactFailure.OfferNotFound, reasonOf { c.dismissOffer("offer-5") })
+        assertEquals("a refused write is still announced, like the others", 3, notified.get())
+    }
+
+    @Test
     fun theCollectorsAreToldAfterAWriteWhateverItsOutcome() = runBlocking {
         val native = NativeFake().apply {
             removeContactImpl = { }
@@ -252,6 +270,7 @@ class RealContactsTest {
             sendOfferImpl = { _, _ -> throw pairingError("offer_limit") }
             acceptOfferImpl = { _, _ -> throw pairingError("offer_claimed") }
             withdrawOfferImpl = { throw pairingError("offer_closed") }
+            dismissOutgoingOfferImpl = { throw pairingError("offer_not_finished") }
             refuseOfferImpl = { throw pairingError("not_accepted") }
             removeContactImpl = { throw relayError(503, "unavailable") }
             renameContactImpl = { _, _ -> throw TomiException.InvalidInput("bad name") }
@@ -261,6 +280,7 @@ class RealContactsTest {
         assertEquals(ContactFailure.OfferLimit, reasonOf { c.sendOffer(PEER, listOf(OfferFile("/p", "a"))) })
         assertEquals(ContactFailure.Claimed, reasonOf { c.accept("o", false) })
         assertEquals(ContactFailure.Closed, reasonOf { c.withdraw("o") })
+        assertEquals(ContactFailure.NotFinished, reasonOf { c.dismissOffer("o") })
         assertEquals(ContactFailure.NotAccepted, reasonOf { c.refuse("o") })
         assertEquals(ContactFailure.Network, reasonOf { c.remove(PEER) })
         assertEquals("an invalid input is unexpected outside a join", ContactFailure.Unexpected, reasonOf { c.rename(PEER, "") })
