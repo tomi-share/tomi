@@ -796,7 +796,7 @@ Any other known method/path combination → `405 method_not_allowed` (with an `A
     "transfer_ttl_secs": 604800,
     "transfer_max_open": 2
   },
-  "features": ["attachment_tombstones"]
+  "features": ["attachment_tombstones", "push_listed", "push_unifiedpush"]
 }
 ```
 
@@ -815,6 +815,15 @@ transfer. `server_time` lets the client estimate the offset of its clock (it tak
 relay: no capability) and ignore unknown strings. Defined capability: `attachment_tombstones`, that is, the
 route `POST /v1/attachment-tombstones` (§4.8 bis). A client offers the function only if the relay lists it;
 **the relay must therefore be deployed before the apps** (§12, B.2). The same list is in SpaceState (§3.3).
+
+The push services of the relay are announced the same way, one capability each: `push_fcm`, `push_apns`,
+`push_unifiedpush`, listed **only for a service that can actually send** (configured, credential loaded: a
+service account or key that failed to load is not listed, §6.3, §6.4). `push_listed` says that these entries are the
+**complete** list: a client that sees `push_listed` reads the absence of `push_unifiedpush` as "this relay does not
+send through UnifiedPush"; a client that does not see it (relay older than the announcement) learns nothing and
+behaves as before. New services will be added the same way (`push_<service>`); a client ignores the ones it does not
+know. The list is fixed for the life of the relay process (it changes when the configuration does and the relay is
+restarted), and a client reads it at each session opening (§3.3).
 
 #### `GET /v1/space` — B
 
@@ -1078,7 +1087,10 @@ never appears in a response or a log; a `422` names the rule that failed, never 
 secret).
 
 A relay that does not serve a provider (no FCM account, no APNs key, `unifiedpush` off, §8.6) still accepts its
-registrations: nothing is sent and the token is kept, so that the provider can be switched on later.
+registrations: nothing is sent and the token is kept, so that the provider can be switched on later. **The answer
+therefore says nothing about whether a wake-up will ever be sent**: a client that wants to know reads the
+`push_<service>` capabilities (§4.2) and does not offer push through a service the relay does not list (the Android app
+registers nothing and does not show its Notifications screen then). A relay that does not announce them is used as before.
 
 #### `DELETE /v1/me/push` — B → `204` (even without a registration).
 
@@ -3638,6 +3650,7 @@ clock). "Member" = a device with a valid session, unless stated otherwise.
 - **A79c** Given `PUT /v1/me/push` with `provider = "unifiedpush"`, then `422` for each of: `http://`, any IP literal (`127.0.0.1`, `127.1`, `2130706433`, `[::1]`, `169.254.169.254`), `localhost`, a name ending in `.local` or `.lan`, user information, a space or `#`, more than 2048 characters; the answer never contains the value received. A public `https` name is accepted.
 - **A79d** Given a `404`, `410` from the endpoint, then its registration is deleted; given `400` or `403`, it is kept; given `503`, it is kept and the health of `unifiedpush` does not degrade.
 - **A79e** Given the real UnifiedPush client, a name or address that is loopback, private, link-local or unspecified gets no connection (the client reports it as blocked), and a plain `http://` endpoint is never sent to.
+- **A79g** Given `unifiedpush = true`, then `hello` and `SpaceState` list `push_unifiedpush` and `push_listed`; given the service off, `push_listed` alone (the list is complete and empty); a service whose credential failed to load is not listed.
 - **A79f** Given FCM refused (unusable service account) and UnifiedPush working, then `admin status` shows `fcm auth_error` and `unifiedpush ok` separately, with an overall `degraded` and `failing = ["fcm"]`; with only FCM configured and refused, `auth_error`.
 
 ### 11.8 Blobs
@@ -3793,7 +3806,7 @@ its devices.
 - **A198** Given a blob well attached to the item but at another position, the blob of another item, another blob at the targeted position, or an unknown `blob_id` while another blob occupies that position, then `422`, and nothing is deleted or recorded.
 - **A199** Given an unknown `item_id` or an absent blob, or an item already purged or tombstoned, then `201` and an `attachment_tombstone` event (no special case: clients ignore the event of a tombstoned item).
 - **A200** Given an item purged from the relay (item tombstone, or delivery), then the `attachment_tombstones` rows of its attachments are kept and a replay answers `200` without a second event; after `event_retention_days`, compaction deletes the event and its row.
-- **A201** Given an up-to-date relay, then `GET /v1/hello` and `SpaceState` (`GET /v1/space`) carry `features = ["attachment_tombstones"]`; given a space database at schema 1 without the table, then opening it for writing creates the table (additive migration, `user_version` unchanged), and a second opening changes nothing.
+- **A201** Given an up-to-date relay, then `GET /v1/hello` and `SpaceState` (`GET /v1/space`) carry `features = ["attachment_tombstones", "push_listed"]`, followed by `push_fcm`, `push_apns` and `push_unifiedpush` for each push service that can send (A79g); given a space database at schema 1 without the table, then opening it for writing creates the table (additive migration, `user_version` unchanged), and a second opening changes nothing.
 - **A202** Given a request without a session token, then `401 unauthorized` and nothing is deleted.
 
 ## 12. Annex B (non-normative): decisions made in this document, trade-offs, open points

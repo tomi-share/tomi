@@ -392,6 +392,8 @@ pub(crate) const FEATURES_KEY: &str = "relay_features";
 
 /// Capability of the relay: `POST /v1/attachment-tombstones` (`api-v1.md` §4.8 bis).
 pub(crate) const FEATURE_ATTACHMENT_TOMBSTONES: &str = "attachment_tombstones";
+/// The relay announces the complete list of its push services as `push_<service>` entries (`api-v1.md` §4.2).
+pub(crate) const FEATURE_PUSH_LISTED: &str = "push_listed";
 /// Upper bound of fetch / drain rounds in one [`Engine::sync`]: what is left (a concurrent
 /// request, a re-issued operation) is done by the next call, so `sync` always returns.
 const MAX_SYNC_ROUNDS: u32 = 8;

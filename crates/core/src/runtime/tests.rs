@@ -6676,3 +6676,38 @@ fn values_written_by_earlier_builds_are_dropped_once_then_replaced_by_the_relay(
     let e = w.nodes[0].reopen(&w.relay, w.clock.clone());
     assert_eq!(last_seen(&e, &other), Some(T0 - 86_400_000));
 }
+
+#[test]
+fn the_push_services_of_the_relay_are_read_from_its_features_at_each_session() {
+    let w = World::new(1, 1);
+    let e = w.e(0);
+    // A relay that does not announce its push services (older than the announcement): not known, so the app registers as before.
+    w.relay
+        .with(|s| s.features = vec!["attachment_tombstones".into()]);
+    w.clock.advance(2 * 3_600_000);
+    e.sync().unwrap();
+    assert_eq!(e.relay_push_services(), None);
+
+    // A relay with the list and no service: nothing to register with.
+    w.relay.with(|s| {
+        s.features = vec!["attachment_tombstones".into(), "push_listed".into()];
+    });
+    w.clock.advance(2 * 3_600_000);
+    e.sync().unwrap();
+    assert_eq!(e.relay_push_services(), Some(Vec::new()));
+
+    // UnifiedPush switched on: the next session says so.
+    w.relay.with(|s| {
+        s.features = vec![
+            "attachment_tombstones".into(),
+            "push_listed".into(),
+            "push_unifiedpush".into(),
+        ];
+    });
+    w.clock.advance(2 * 3_600_000);
+    e.sync().unwrap();
+    assert_eq!(
+        e.relay_push_services(),
+        Some(vec!["unifiedpush".to_owned()])
+    );
+}

@@ -152,14 +152,19 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
     }
 
     let hub = Arc::new(Hub::new());
-    let push = match opts.push.clone() {
-        PushChoice::Disabled => PushDispatcher::disabled(),
-        PushChoice::Custom(sender) => PushDispatcher::spawn(
-            sender,
-            spaces.clone(),
-            hub.clone(),
-            opts.clock.clone(),
-            opts.timing.push_min_interval,
+    // The dispatcher, and the services it can send through (announced to the clients in `features`).
+    let (push, push_services) = match opts.push.clone() {
+        PushChoice::Disabled => (PushDispatcher::disabled(), Vec::new()),
+        // A test double: what it serves is not announced.
+        PushChoice::Custom(sender) => (
+            PushDispatcher::spawn(
+                sender,
+                spaces.clone(),
+                hub.clone(),
+                opts.clock.clone(),
+                opts.timing.push_min_interval,
+            ),
+            Vec::new(),
         ),
         PushChoice::FromConfig => {
             let mut senders = ProviderSenders::default();
@@ -243,15 +248,19 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
                     write_health(spaces.routing(), now, provider, "unknown", None);
                 }
             }
+            let services = senders.services();
             if senders.is_empty() {
-                PushDispatcher::disabled()
+                (PushDispatcher::disabled(), services)
             } else {
-                PushDispatcher::spawn(
-                    Arc::new(senders),
-                    spaces.clone(),
-                    hub.clone(),
-                    opts.clock.clone(),
-                    opts.timing.push_min_interval,
+                (
+                    PushDispatcher::spawn(
+                        Arc::new(senders),
+                        spaces.clone(),
+                        hub.clone(),
+                        opts.clock.clone(),
+                        opts.timing.push_min_interval,
+                    ),
+                    services,
                 )
             }
         }
@@ -278,6 +287,7 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
         limiter,
         disk: opts.disk,
         push,
+        features: crate::store::features(&push_services),
         trusted,
         pairing: PairingWatch::default(),
         admin_web,
