@@ -1,7 +1,8 @@
 //! Where an item came from: the provenance an accepted offer leaves in the item (`contacts-v1.md`
 //! §7.4), read back for the feed ("from Léa").
 
-use crate::contacts::{provenance_of, ItemProvenance};
+use crate::contacts::provenance::provenance_of_item;
+use crate::contacts::ItemProvenance;
 use crate::error::{CoreError, Result};
 use crate::runtime::engine::Engine;
 use crate::runtime::store::ItemStatus;
@@ -27,9 +28,6 @@ impl Engine {
             return Ok(None);
         };
         let item = a.lsk.open_item(sealed, item_id)?;
-        Ok(item
-            .raw_payload
-            .as_ref()
-            .and_then(|raw| provenance_of(raw.as_bytes())))
+        Ok(provenance_of_item(&item))
     }
 }

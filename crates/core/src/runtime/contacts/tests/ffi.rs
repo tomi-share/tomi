@@ -178,6 +178,16 @@ fn two_people_exchange_and_send_files_through_the_bindings_only() {
     assert_eq!(p.petname, "Alex");
     assert_eq!(p.peer_space_id, a.space_id);
     assert_eq!(p.level, VerificationLevelKind::InPerson);
+    // The same answer is already on the item of the feed, by id and in the list.
+    let from_item = lea.get_item(item.clone()).unwrap().unwrap().provenance;
+    assert_eq!(from_item.as_ref(), Some(&p));
+    let in_feed = lea
+        .items()
+        .unwrap()
+        .into_iter()
+        .find(|i| i.id == item)
+        .unwrap();
+    assert_eq!(in_feed.provenance.as_ref(), Some(&p));
     lea.rename_contact(a.space_id.clone(), "Alex B.".into())
         .unwrap();
     assert_eq!(

@@ -30,6 +30,8 @@ class FakeTomiCore(
     private val dispatchLatencyMs: Long = 400,
     private val deliveryLatencyMs: Long = 2_000,
     startPaired: Boolean = false,
+    /** The contacts of this core; none by default ([ContactsCore.Unavailable]), a test hands a `FakeContactsCore` in. */
+    override val contacts: ContactsCore = ContactsCore.Unavailable,
 ) : TomiCore {
 
     private val me = Device(LOCAL_ID, "Pixel 8", DevicePlatform.Android, clock.instant(), isThisDevice = true)

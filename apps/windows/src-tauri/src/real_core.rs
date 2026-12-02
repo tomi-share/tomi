@@ -2161,6 +2161,7 @@ mod tests {
             pinned_at_ms: None,
             archived: false,
             archived_at_ms: None,
+            provenance: None,
         }
     }
 

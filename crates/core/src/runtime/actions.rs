@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::contacts::provenance::provenance_of_item;
 use crate::crypto::{new_blob_id, new_item_id};
 use crate::envelope::seal_item;
 use crate::error::{CoreError, Result};
@@ -225,9 +226,14 @@ pub struct ItemView {
     pub archived: bool,
     /// Time of the decision to archive, null when not archived (or shown pinned).
     pub archived_at_ms: Option<i64>,
+    /// The contact this item came from, when it was made by accepting an offer
+    /// (`spec/contacts-v1.md` §7.4). `None` for every other item, for a hidden one and for one this
+    /// build cannot read. The name is the one the person gave the contact **when they accepted**.
+    pub provenance: Option<crate::contacts::ItemProvenance>,
 }
 
-// `content` is masked by its own Debug; device names are metadata, not content.
+// `content` is masked by its own Debug; device names are metadata, not content. The provenance
+// carries the name of a contact: only whether there is one is printed.
 impl std::fmt::Debug for ItemView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ItemView")
@@ -245,6 +251,7 @@ impl std::fmt::Debug for ItemView {
             .field("pinned_at_ms", &self.pinned_at_ms)
             .field("archived", &self.archived)
             .field("archived_at_ms", &self.archived_at_ms)
+            .field("has_provenance", &self.provenance.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -332,7 +339,7 @@ impl Engine {
                 .find(|d| d.device_id == id)
                 .map_or_else(|| "Appareil".to_owned(), |d| d.name.clone())
         };
-        let (content, expires_at_ms, read_policy) = match (row.status, &row.sealed) {
+        let (content, expires_at_ms, read_policy, provenance) = match (row.status, &row.sealed) {
             (ItemStatus::Readable, Some(sealed)) => {
                 let item = a.lsk.open_item(sealed, &row.item_id)?;
                 let files = db.files(&row.item_id)?;
@@ -375,12 +382,14 @@ impl Engine {
                     },
                     item.expires_at_ms,
                     item.read_policy,
+                    provenance_of_item(&item),
                 )
             }
             (ItemStatus::Unreadable(reason), _) => (
                 ItemContentView::Unreadable { reason },
                 None,
                 ReadPolicy::UntilExpiry,
+                None,
             ),
             _ => {
                 return Err(CoreError::Storage {
@@ -441,6 +450,7 @@ impl Engine {
             pinned_at_ms: pin.map(|p| i64::try_from(p.at_ms).unwrap_or(i64::MAX)),
             archived: archive.is_some(),
             archived_at_ms: archive.map(|a| i64::try_from(a.at_ms).unwrap_or(i64::MAX)),
+            provenance,
         })
     }
 
@@ -1792,7 +1802,8 @@ pub(crate) fn read_full(r: &mut impl Read, buf: &mut [u8]) -> std::io::Result<us
 mod debug_tests {
     use super::*;
 
-    const NEEDLES: [&str; 8] = [
+    const NEEDLES: [&str; 9] = [
+        "SECRET-PETNAME",
         "SECRET-TITLE",
         "SECRET-TEXT",
         "SECRET-HTML",
@@ -1856,6 +1867,12 @@ mod debug_tests {
             pinned_at_ms: None,
             archived: false,
             archived_at_ms: None,
+            provenance: Some(crate::contacts::ItemProvenance {
+                peer_space_id: "11111111-2222-4333-8444-555555555555".into(),
+                petname: "SECRET-PETNAME".into(),
+                level: crate::contacts::VerificationLevel::InPerson,
+                at_ms: 1,
+            }),
         };
         let draft = OutgoingDraft {
             id: None,
@@ -1889,5 +1906,7 @@ mod debug_tests {
             dbg.contains("item-1") && dbg.contains("secret: true"),
             "{dbg}"
         );
+        // Whether the item has a provenance is shown; who it came from is not.
+        assert!(dbg.contains("has_provenance: true"), "{dbg}");
     }
 }
