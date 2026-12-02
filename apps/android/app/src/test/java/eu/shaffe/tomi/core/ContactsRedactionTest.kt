@@ -30,7 +30,7 @@ class ContactsRedactionTest {
     private val sender = RequestSender(PEER, "Léa-PETNAME", VerificationLevel.Remote, fromNewDevice = true)
     private val preview = RequestPreview(listOf(RequestFile("a-SECRET-FILE.pdf", 5)), 5, Duration.ofHours(1))
     private val request = ContactRequest("offer-1", sender, RequestStatus.Pending, Instant.EPOCH, Instant.EPOCH, false, null, null, preview)
-    private val offer = OutgoingOffer("offer-2", PEER, OfferState.Pending, Instant.EPOCH, Instant.EPOCH, Instant.EPOCH, 1, 5, listOf("a-SECRET-FILE.pdf"), true)
+    private val offer = OutgoingOffer("offer-2", PEER, OfferState.Pending, Instant.EPOCH, Instant.EPOCH, Instant.EPOCH, 1, 5, listOf("a-SECRET-FILE.pdf"), true, false)
     private val provenance = Provenance(PEER, "Léa-PETNAME", VerificationLevel.InPerson, Instant.EPOCH)
     private val prompt = ContactExchangePrompt(
         VerificationCode("482 913"), safety, "Léa-DISPLAY", VerificationLevel.InPerson, reverify = false, fullCodeRequired = false,

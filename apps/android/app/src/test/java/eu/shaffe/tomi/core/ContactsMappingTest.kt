@@ -203,6 +203,8 @@ class ContactsMappingTest {
         assertEquals(99L, o.totalBytes)
         assertEquals(listOf("x-SECRET.txt", ""), o.names)
         assertFalse(o.withdrawable)
+        assertTrue(o.dismissable)
+        assertFalse(ffiOutgoingOffer(dismissable = false).toDomain().dismissable)
     }
 
     @Test

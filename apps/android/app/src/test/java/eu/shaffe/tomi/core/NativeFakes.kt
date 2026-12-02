@@ -698,7 +698,7 @@ internal fun ffiRequest(offerId: String = "offer-1", withContact: Boolean = true
     preview = FfiRequestPreview(listOf("a-SECRET.pdf", "b-SECRET.png"), listOf(5uL, 6uL), 2u, 11uL, 3_600uL),
 )
 
-internal fun ffiOutgoingOffer(offerId: String = "offer-2") = FfiOutgoingOffer(
+internal fun ffiOutgoingOffer(offerId: String = "offer-2", dismissable: Boolean = true) = FfiOutgoingOffer(
     offerId = offerId,
     peerSpaceId = PEER,
     state = OfferStateKind.NOT_ACCEPTED,
@@ -709,6 +709,7 @@ internal fun ffiOutgoingOffer(offerId: String = "offer-2") = FfiOutgoingOffer(
     totalBytes = 99uL,
     names = listOf("x-SECRET.txt", ""),
     withdrawable = false,
+    dismissable = dismissable,
 )
 
 /** A contact exchange that the test drives, like [InviteFake]. Every call is recorded in [events]; `cancel()` also releases a blocked wait. */

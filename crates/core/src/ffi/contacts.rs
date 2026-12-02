@@ -323,6 +323,12 @@ pub struct FfiOutgoingOffer {
     pub names: Vec<String>,
     /// [`RustTomiCore::withdraw_offer`] can still take it back.
     pub withdrawable: bool,
+    /// [`RustTomiCore::dismiss_outgoing_offer`] clears it now. False while the offer is
+    /// `uploading` or `pending`, and for a `withdrawn` one whose withdrawal this device has not
+    /// settled at the relay yet ("being withdrawn": the call would answer `offer_not_finished`).
+    /// Additive: a caller built before it sees `true`.
+    #[uniffi(default = true)]
+    pub dismissable: bool,
 }
 
 // File names are content (golden rule 3).
@@ -597,6 +603,7 @@ fn to_outgoing_offer(o: OutgoingOfferView) -> FfiOutgoingOffer {
         total_bytes: o.total_bytes,
         names: o.names,
         withdrawable: o.withdrawable,
+        dismissable: o.dismissable,
     }
 }
 
@@ -1248,12 +1255,14 @@ mod tests {
             total_bytes: 99,
             names: vec!["x.txt".into(), String::new()],
             withdrawable: true,
+            dismissable: false,
         });
         assert_eq!(o.state, OfferStateKind::Pending);
         assert_eq!((o.created_at_ms, o.at_ms, o.expires_at_ms), (1, 2, 3));
         assert_eq!((o.n_files, o.total_bytes), (2, 99));
         assert_eq!(o.names, vec!["x.txt", ""]);
         assert!(o.withdrawable);
+        assert!(!o.dismissable);
 
         let report = to_inbox_report(InboxReport {
             new_requests: 1,
@@ -1361,6 +1370,7 @@ mod tests {
             total_bytes: 1,
             names: vec!["SECRET-FILE.pdf".into()],
             withdrawable: true,
+            dismissable: false,
         };
         let prompt = FfiContactPrompt {
             sas: "482 913".into(),

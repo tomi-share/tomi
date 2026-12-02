@@ -184,6 +184,11 @@ data class OutgoingOffer(
     val names: List<String>,
     /** [ContactsCore.withdraw] can still take it back. */
     val withdrawable: Boolean,
+    /**
+     * [ContactsCore.dismissOffer] clears it now. False while it is uploading or waiting for an answer, and for a withdrawn offer whose withdrawal the
+     * core has not settled at the relay yet (shown as "being withdrawn"): clearing it would be refused with [ContactFailure.NotFinished].
+     */
+    val dismissable: Boolean,
 ) {
     override fun toString(): String = "OutgoingOffer(offerId=$offerId, state=$state, fileCount=$fileCount, <redacted>)"
 }
