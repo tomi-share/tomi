@@ -754,6 +754,44 @@
     <string name="contact_add_failed_title">无法添加联系人</string>
     <string name="contact_add_try_again">重试</string>
     <string name="contact_add_error_other_person">这个代码属于别人，而不是你正在验证的联系人。未做任何更改。</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">请求</string>
+    <string name="requests_intro">在你同意之前，不会向这台设备下载任何内容，也不会显示预览。接受后，文件会重新加密并复制到你的空间。最新的在最前。</string>
+    <string name="requests_sender_unknown">未知发件人</string>
+    <string name="requests_keep_title">仅保留 %1$s</string>
+    <string name="requests_keep_help">%1$s 建议这样做。默认情况下，你的副本永不过期。</string>
+    <string name="requests_accept">接受</string>
+    <string name="requests_refuse">拒绝</string>
+    <string name="requests_block">屏蔽 %1$s</string>
+    <string name="requests_warn_new_device">此请求来自 %1$s 的一台你尚未确认的新设备。接受之前，请确认确实是对方本人。</string>
+    <string name="requests_warn_executable">这些文件中至少有一个是程序或脚本。打开它可能会损害你的设备。只有在你预期会收到它时才接受。</string>
+    <string name="requests_warn_unknown_sender">Tomi 无法确定是谁发来了这个请求。不要接受任何你不认识的内容。</string>
+    <string name="requests_program_tag">程序</string>
+    <string name="requests_has_warning">需要你留意</string>
+    <string name="requests_suspended_note">与 %1$s 的连接已暂停，因此无法接受对方的任何内容。请到对方的页面重新验证。</string>
+    <string name="requests_handled_elsewhere">你的另一台设备正在接受此请求。</string>
+    <string name="requests_accepting">正在接受… 文件正在复制到你的空间。</string>
+    <string name="requests_status_accepted">已接受</string>
+    <string name="requests_status_refused">已拒绝</string>
+    <string name="requests_status_expired">无回应，已过期</string>
+    <string name="requests_rejected">已自动拒绝：无法验证</string>
+    <string name="requests_rejected_hidden">已自动拒绝：已隐藏的内容永远不会被接受</string>
+    <string name="requests_answered_title">已答复</string>
+    <string name="requests_limits">每位联系人最多可以有 %1$d 个待处理请求。未答复的请求会在 %2$d 天后消失。</string>
+    <string name="requests_empty">没有请求。当联系人想给你发文件时，会在这里征求你的同意。</string>
+    <string name="requests_error_claimed">你的另一台设备正在接受此请求。请等它完成。</string>
+    <string name="channel_requests">请求</string>
+    <string name="channel_requests_desc">联系人想给你发文件时提醒。不含姓名、文件或大小：打开 Tomi 查看。</string>
+    <string name="notif_request_title">新请求</string>
+    <string name="notif_request_text">打开 Tomi 查看</string>
+    <string name="source_from_contact">来自 %1$s</string>
+    <string name="detail_from_contact">收到自 %1$s，于 %2$s 接受</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="other">%1$s 想给你发送 %2$d 个文件</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="other">%1$d 个请求在等你答复</item>
+    </plurals>
     <string name="update_banner_title">有可用更新 %1$s</string>
     <string name="update_banner_text">Tomi 会从 GitHub 下载更新，并检查它是否由 Tomi 的密钥签名。安装由你确认。</string>
     <string name="update_action_install">安装</string>

@@ -773,6 +773,46 @@
     <string name="contact_add_failed_title">Couldn’t add the contact</string>
     <string name="contact_add_try_again">Try again</string>
     <string name="contact_add_error_other_person">This code belongs to someone else, not to the contact you are verifying. Nothing was changed.</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">Requests</string>
+    <string name="requests_intro">Nothing is downloaded to this device before you agree, and no preview is shown. Accepting copies the files into your space, encrypted again. Newest first.</string>
+    <string name="requests_sender_unknown">Unknown sender</string>
+    <string name="requests_keep_title">Keep them for %1$s only</string>
+    <string name="requests_keep_help">%1$s suggests it. By default, your copies never expire.</string>
+    <string name="requests_accept">Accept</string>
+    <string name="requests_refuse">Refuse</string>
+    <string name="requests_block">Block %1$s</string>
+    <string name="requests_warn_new_device">This request comes from a new device of %1$s that you haven’t confirmed. Make sure it is really them before you accept.</string>
+    <string name="requests_warn_executable">At least one of these files is a program or a script. Opening it could harm your device. Only accept it if you were expecting it.</string>
+    <string name="requests_warn_unknown_sender">Tomi couldn’t tell who sent this request. Don’t accept anything you don’t recognise.</string>
+    <string name="requests_program_tag">Program</string>
+    <string name="requests_has_warning">Needs your attention</string>
+    <string name="requests_suspended_note">The link with %1$s is suspended, so nothing can be accepted from them. Verify them again from their page.</string>
+    <string name="requests_handled_elsewhere">Another of your devices is accepting this request.</string>
+    <string name="requests_accepting">Accepting… The files are being copied into your space.</string>
+    <string name="requests_status_accepted">Accepted</string>
+    <string name="requests_status_refused">Refused</string>
+    <string name="requests_status_expired">Expired without an answer</string>
+    <string name="requests_rejected">Refused automatically: it could not be verified</string>
+    <string name="requests_rejected_hidden">Refused automatically: hidden content is never accepted</string>
+    <string name="requests_answered_title">Answered</string>
+    <string name="requests_limits">Each contact can have at most %1$d pending requests. A request left unanswered disappears after %2$d days.</string>
+    <string name="requests_empty">No requests. When a contact offers you files, you’ll be asked here.</string>
+    <string name="requests_error_claimed">Another of your devices is accepting this request. Wait for it to finish.</string>
+    <string name="channel_requests">Requests</string>
+    <string name="channel_requests_desc">Alert when a contact wants to send you files. No name, no file, no size: open Tomi to see it.</string>
+    <string name="notif_request_title">New request</string>
+    <string name="notif_request_text">Open Tomi to see it</string>
+    <string name="source_from_contact">From %1$s</string>
+    <string name="detail_from_contact">Received from %1$s, accepted on %2$s</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="one">%1$s wants to send you %2$d file</item>
+        <item quantity="other">%1$s wants to send you %2$d files</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="one">%1$d request is waiting for your answer</item>
+        <item quantity="other">%1$d requests are waiting for your answer</item>
+    </plurals>
     <!-- Updates: the self-update of the `foss` build (GitHub releases). Not in the `play` build. -->
     <string name="update_banner_title">Update %1$s available</string>
     <string name="update_banner_text">Tomi downloads it from GitHub and checks that it is signed with Tomi’s key. You confirm the installation.</string>

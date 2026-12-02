@@ -771,6 +771,46 @@
     <string name="contact_add_failed_title">Kişi eklenemedi</string>
     <string name="contact_add_try_again">Yeniden dene</string>
     <string name="contact_add_error_other_person">Bu kod başka birine ait, doğruladığınız kişiye değil. Hiçbir şey değiştirilmedi.</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">İstekler</string>
+    <string name="requests_intro">Siz onay vermeden bu cihaza hiçbir şey indirilmez ve önizleme gösterilmez. Kabul etmek, dosyaları yeniden şifrelenmiş olarak alanınıza kopyalar. En yeniler önce.</string>
+    <string name="requests_sender_unknown">Bilinmeyen gönderen</string>
+    <string name="requests_keep_title">Yalnızca %1$s boyunca sakla</string>
+    <string name="requests_keep_help">%1$s bunu öneriyor. Varsayılan olarak kopyalarınızın süresi hiç dolmaz.</string>
+    <string name="requests_accept">Kabul et</string>
+    <string name="requests_refuse">Reddet</string>
+    <string name="requests_block">%1$s kişisini engelle</string>
+    <string name="requests_warn_new_device">Bu istek, %1$s kişisinin henüz onaylamadığınız yeni bir cihazından geliyor. Kabul etmeden önce gerçekten o kişi olduğundan emin olun.</string>
+    <string name="requests_warn_executable">Bu dosyalardan en az biri bir program veya betik. Açmak cihazınıza zarar verebilir. Yalnızca beklediğiniz bir dosyaysa kabul edin.</string>
+    <string name="requests_warn_unknown_sender">Tomi bu isteği kimin gönderdiğini belirleyemedi. Tanımadığınız hiçbir şeyi kabul etmeyin.</string>
+    <string name="requests_program_tag">Program</string>
+    <string name="requests_has_warning">Dikkatinizi gerektiriyor</string>
+    <string name="requests_suspended_note">%1$s ile bağlantı askıya alındı, bu yüzden bu kişiden hiçbir şey kabul edilemez. Kişinin sayfasından yeniden doğrulayın.</string>
+    <string name="requests_handled_elsewhere">Cihazlarınızdan biri bu isteği şu anda kabul ediyor.</string>
+    <string name="requests_accepting">Kabul ediliyor… Dosyalar alanınıza kopyalanıyor.</string>
+    <string name="requests_status_accepted">Kabul edildi</string>
+    <string name="requests_status_refused">Reddedildi</string>
+    <string name="requests_status_expired">Yanıtsız süresi doldu</string>
+    <string name="requests_rejected">Otomatik olarak reddedildi: doğrulanamadı</string>
+    <string name="requests_rejected_hidden">Otomatik olarak reddedildi: gizli içerik asla kabul edilmez</string>
+    <string name="requests_answered_title">Yanıtlananlar</string>
+    <string name="requests_limits">Her kişinin en fazla %1$d bekleyen isteği olabilir. Yanıtsız kalan bir istek %2$d gün sonra kaybolur.</string>
+    <string name="requests_empty">İstek yok. Bir kişi size dosya sunduğunda burada sorulur.</string>
+    <string name="requests_error_claimed">Cihazlarınızdan biri bu isteği şu anda kabul ediyor. Bitmesini bekleyin.</string>
+    <string name="channel_requests">İstekler</string>
+    <string name="channel_requests_desc">Bir kişi size dosya göndermek istediğinde uyarır. Ad, dosya veya boyut yok: görmek için Tomi’yi açın.</string>
+    <string name="notif_request_title">Yeni istek</string>
+    <string name="notif_request_text">Görmek için Tomi’yi açın</string>
+    <string name="source_from_contact">%1$s kişisinden</string>
+    <string name="detail_from_contact">%1$s kişisinden alındı, %2$s tarihinde kabul edildi</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="one">%1$s size %2$d dosya göndermek istiyor</item>
+        <item quantity="other">%1$s size %2$d dosya göndermek istiyor</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="one">%1$d istek yanıtınızı bekliyor</item>
+        <item quantity="other">%1$d istek yanıtınızı bekliyor</item>
+    </plurals>
     <string name="update_banner_title">%1$s güncellemesi mevcut</string>
     <string name="update_banner_text">Tomi güncellemeyi GitHub’dan indirir ve Tomi’nin anahtarıyla imzalandığını denetler. Kurulumu siz onaylarsınız.</string>
     <string name="update_action_install">Yükle</string>

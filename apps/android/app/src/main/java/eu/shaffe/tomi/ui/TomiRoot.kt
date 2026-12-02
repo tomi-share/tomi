@@ -31,6 +31,8 @@ import eu.shaffe.tomi.ui.contacts.ContactSheetScreen
 import eu.shaffe.tomi.ui.contacts.ContactSheetViewModel
 import eu.shaffe.tomi.ui.contacts.ContactsScreen
 import eu.shaffe.tomi.ui.contacts.ContactsViewModel
+import eu.shaffe.tomi.ui.contacts.RequestsScreen
+import eu.shaffe.tomi.ui.contacts.RequestsViewModel
 import eu.shaffe.tomi.ui.devices.DevicesScreen
 import eu.shaffe.tomi.ui.devices.DevicesViewModel
 import eu.shaffe.tomi.ui.feed.FeedScreen
@@ -69,6 +71,9 @@ private object Routes {
 
     /** The contacts: other people's spaces on the same relay. Reached from the feed only while the relay offers them. */
     const val CONTACTS = "contacts"
+
+    /** The requests: what contacts offered to send, accepted or refused one by one. Reached from the feed banner, the contacts list and the notification. */
+    const val REQUESTS = "requests"
 
     /** One contact. The argument is the contact's space id (an identifier, never printed or logged), encoded for the route. */
     const val CONTACT = "contact/{peer}"
@@ -198,6 +203,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onDevices = { nav.navigate(Routes.DEVICES) { launchSingleTop = true } },
                 contactsAvailable = contactsAvailable,
                 onContacts = { nav.navigate(Routes.CONTACTS) { launchSingleTop = true } },
+                onOpenRequests = { nav.navigate(Routes.REQUESTS) { launchSingleTop = true } },
                 onShareHelp = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } },
                 onPushSettings = { nav.navigate(Routes.PUSH) { launchSingleTop = true } },
                 updates = container.updates,
@@ -231,8 +237,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 contactsViewModel,
                 onBack = { nav.popBackStack() },
                 onOpenContact = { nav.navigate(Routes.contact(it)) { launchSingleTop = true } },
-                // The Requests screen comes with the next commit of the contacts work: until then the row leads nowhere.
-                onOpenRequests = {},
+                onOpenRequests = { nav.navigate(Routes.REQUESTS) { launchSingleTop = true } },
                 onAddContact = if (contactsAvailable) {
                     { nav.navigate(Routes.addContact()) { launchSingleTop = true } }
                 } else {
@@ -241,6 +246,11 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
             )
         composable(Routes.PUSH) { entry ->
             PushSettingsScreen(container.push, onBack = back(entry))
+        }
+        composable(Routes.REQUESTS) {
+            // Scoped to this destination: the ticked boxes and the open card are gone when the screen is left.
+            val requestsViewModel = containerViewModel { RequestsViewModel(it.core.contacts) }
+            RequestsScreen(requestsViewModel, onBack = { nav.popBackStack() })
         }
         composable(Routes.CONTACT, arguments = listOf(navArgument("peer") { type = NavType.StringType })) { entry ->
             val peer = entry.arguments?.getString("peer").orEmpty()
@@ -378,6 +388,8 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                     nav.navigate(Routes.SEND) { launchSingleTop = true }
                 }
                 is DeepLink.Item -> nav.navigate(Routes.item(pending.id)) { launchSingleTop = true }
+                // The tap on the "New request" notification (an internal intent, never a URI).
+                DeepLink.Requests -> nav.navigate(Routes.REQUESTS) { launchSingleTop = true }
                 is DeepLink.Pair -> Unit
                 is DeepLink.Setup -> Unit
             }

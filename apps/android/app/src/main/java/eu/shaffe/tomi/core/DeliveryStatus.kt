@@ -23,6 +23,9 @@ sealed interface DeliveryStatus {
         fun of(item: TomiItem, localDeviceId: String): DeliveryStatus {
             if (!item.isOutgoing(localDeviceId)) return Received
             val deliveries = item.deliveries
+            // An item accepted from a contact is made by the accepting device, but nothing was sent from it: it was received. A delivery that
+            // failed or expired is still a fact about the item and passes through (the usual states below).
+            if (item.provenance != null && deliveries.all { it.state == DeliveryState.Delivered }) return Received
             if (deliveries.isEmpty()) return Sent
             if (deliveries.any { it.state == DeliveryState.Failed }) return Failed
             if (deliveries.any { it.state == DeliveryState.Queued }) return Queued
