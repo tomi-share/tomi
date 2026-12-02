@@ -754,4 +754,42 @@
     <string name="contact_add_failed_title">連絡先を追加できませんでした</string>
     <string name="contact_add_try_again">もう一度試す</string>
     <string name="contact_add_error_other_person">このコードは再確認中の連絡先ではなく、別の人のものです。何も変更されていません。</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">リクエスト</string>
+    <string name="requests_intro">同意するまで、このデバイスには何もダウンロードされず、プレビューも表示されません。受け入れると、ファイルは再び暗号化されてあなたのスペースにコピーされます。新しいものが先に表示されます。</string>
+    <string name="requests_sender_unknown">不明な送信者</string>
+    <string name="requests_keep_title">%1$sだけ保存する</string>
+    <string name="requests_keep_help">%1$sが提案しています。デフォルトでは、コピーの期限はありません。</string>
+    <string name="requests_accept">受け入れる</string>
+    <string name="requests_refuse">拒否</string>
+    <string name="requests_block">%1$sをブロック</string>
+    <string name="requests_warn_new_device">このリクエストは、まだ確認していない%1$sの新しいデバイスから届いています。受け入れる前に、本人であることを確かめてください。</string>
+    <string name="requests_warn_executable">これらのファイルのうち少なくとも1つはプログラムまたはスクリプトです。開くとデバイスに害が及ぶおそれがあります。届くと分かっていた場合だけ受け入れてください。</string>
+    <string name="requests_warn_unknown_sender">Tomiはこのリクエストの送信者を特定できませんでした。心当たりのないものは受け入れないでください。</string>
+    <string name="requests_program_tag">プログラム</string>
+    <string name="requests_has_warning">要確認</string>
+    <string name="requests_suspended_note">%1$sとの接続は一時停止中のため、相手からは何も受け入れられません。相手のページで再確認してください。</string>
+    <string name="requests_handled_elsewhere">別のデバイスがこのリクエストを受け入れている最中です。</string>
+    <string name="requests_accepting">受け入れ中… ファイルをあなたのスペースにコピーしています。</string>
+    <string name="requests_status_accepted">受け入れ済み</string>
+    <string name="requests_status_refused">拒否済み</string>
+    <string name="requests_status_expired">返答なしで期限切れ</string>
+    <string name="requests_rejected">自動的に拒否しました：確認できませんでした</string>
+    <string name="requests_rejected_hidden">自動的に拒否しました：非表示の内容は受け入れません</string>
+    <string name="requests_answered_title">回答済み</string>
+    <string name="requests_limits">1人の連絡先につき、保留中のリクエストは最大%1$d件です。返答のないリクエストは%2$d日後に消えます。</string>
+    <string name="requests_empty">リクエストはありません。連絡先からファイルが届くと、ここで確認します。</string>
+    <string name="requests_error_claimed">別のデバイスがこのリクエストを受け入れている最中です。完了するまでお待ちください。</string>
+    <string name="channel_requests">リクエスト</string>
+    <string name="channel_requests_desc">連絡先があなたにファイルを送りたいときに通知します。名前、ファイル、サイズは含まれません。Tomiを開いて確認してください。</string>
+    <string name="notif_request_title">新しいリクエスト</string>
+    <string name="notif_request_text">Tomiを開いて確認</string>
+    <string name="source_from_contact">%1$sから</string>
+    <string name="detail_from_contact">%1$sから受信、%2$sに受け入れ</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="other">%1$sがファイル%2$d件を送ろうとしています</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="other">%1$d件のリクエストが返答待ちです</item>
+    </plurals>
 </resources>

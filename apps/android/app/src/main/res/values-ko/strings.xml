@@ -755,4 +755,42 @@
     <string name="contact_add_failed_title">연락처를 추가하지 못했어요</string>
     <string name="contact_add_try_again">다시 시도</string>
     <string name="contact_add_error_other_person">이 코드는 다시 확인 중인 연락처가 아니라 다른 사람의 것이에요. 아무것도 바뀌지 않았어요.</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">요청</string>
+    <string name="requests_intro">동의하기 전에는 이 기기에 아무것도 내려받지 않고, 미리보기도 표시하지 않아요. 수락하면 파일이 다시 암호화되어 내 공간에 복사돼요. 최신순으로 표시돼요.</string>
+    <string name="requests_sender_unknown">알 수 없는 발신자</string>
+    <string name="requests_keep_title">%1$s 동안만 보관</string>
+    <string name="requests_keep_help">%1$s 님이 제안했어요. 기본적으로 내 사본은 만료되지 않아요.</string>
+    <string name="requests_accept">수락</string>
+    <string name="requests_refuse">거절</string>
+    <string name="requests_block">%1$s 차단</string>
+    <string name="requests_warn_new_device">이 요청은 아직 확인하지 않은 %1$s 님의 새 기기에서 왔어요. 수락하기 전에 정말 그 사람인지 확인하세요.</string>
+    <string name="requests_warn_executable">이 파일 중 적어도 하나는 프로그램이나 스크립트예요. 열면 기기에 해로울 수 있어요. 올 것을 알고 있었던 경우에만 수락하세요.</string>
+    <string name="requests_warn_unknown_sender">Tomi가 이 요청을 보낸 사람을 알아내지 못했어요. 모르는 것은 수락하지 마세요.</string>
+    <string name="requests_program_tag">프로그램</string>
+    <string name="requests_has_warning">확인 필요</string>
+    <string name="requests_suspended_note">%1$s 님과의 연결이 일시 중지되어 이 사람에게서는 아무것도 수락할 수 없어요. 상대 페이지에서 다시 확인하세요.</string>
+    <string name="requests_handled_elsewhere">내 다른 기기가 이 요청을 수락하는 중이에요.</string>
+    <string name="requests_accepting">수락하는 중… 파일을 내 공간에 복사하고 있어요.</string>
+    <string name="requests_status_accepted">수락됨</string>
+    <string name="requests_status_refused">거절됨</string>
+    <string name="requests_status_expired">응답 없이 만료됨</string>
+    <string name="requests_rejected">자동으로 거절됨: 확인할 수 없었어요</string>
+    <string name="requests_rejected_hidden">자동으로 거절됨: 숨김 콘텐츠는 절대 수락하지 않아요</string>
+    <string name="requests_answered_title">답변한 요청</string>
+    <string name="requests_limits">연락처 한 명당 대기 중인 요청은 최대 %1$d개예요. 응답하지 않은 요청은 %2$d일 후에 사라져요.</string>
+    <string name="requests_empty">요청이 없어요. 연락처가 파일을 보내면 여기에서 물어봐요.</string>
+    <string name="requests_error_claimed">내 다른 기기가 이 요청을 수락하는 중이에요. 끝날 때까지 기다리세요.</string>
+    <string name="channel_requests">요청</string>
+    <string name="channel_requests_desc">연락처가 파일을 보내려고 하면 알려요. 이름, 파일, 크기는 표시되지 않아요. Tomi를 열어 확인하세요.</string>
+    <string name="notif_request_title">새 요청</string>
+    <string name="notif_request_text">Tomi를 열어 확인하세요</string>
+    <string name="source_from_contact">%1$s 님에게서</string>
+    <string name="detail_from_contact">%1$s 님에게서 받음, %2$s에 수락함</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="other">%1$s 님이 파일 %2$d개를 보내려고 해요</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="other">대기 중인 요청 %1$d개가 답변을 기다려요</item>
+    </plurals>
 </resources>

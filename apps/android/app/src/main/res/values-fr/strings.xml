@@ -773,4 +773,44 @@
     <string name="contact_add_failed_title">Impossible d’ajouter le contact</string>
     <string name="contact_add_try_again">Réessayer</string>
     <string name="contact_add_error_other_person">Ce code est celui de quelqu’un d’autre, pas du contact que tu vérifies. Rien n’a été modifié.</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">Demandes</string>
+    <string name="requests_intro">Rien n’est téléchargé sur cet appareil avant ton accord, et aucun aperçu n’est affiché. Accepter copie les fichiers dans ton espace, chiffrés de nouveau. Les plus récentes d’abord.</string>
+    <string name="requests_sender_unknown">Expéditeur inconnu</string>
+    <string name="requests_keep_title">Les garder %1$s seulement</string>
+    <string name="requests_keep_help">%1$s le suggère. Par défaut, tes copies n’expirent jamais.</string>
+    <string name="requests_accept">Accepter</string>
+    <string name="requests_refuse">Refuser</string>
+    <string name="requests_block">Bloquer %1$s</string>
+    <string name="requests_warn_new_device">Cette demande vient d’un nouvel appareil de %1$s que tu n’as pas confirmé. Assure-toi que c’est bien cette personne avant d’accepter.</string>
+    <string name="requests_warn_executable">L’un au moins de ces fichiers est un programme ou un script. L’ouvrir pourrait endommager ton appareil. N’accepte que si tu l’attendais.</string>
+    <string name="requests_warn_unknown_sender">Tomi n’a pas pu savoir qui a envoyé cette demande. N’accepte rien que tu ne reconnaisses pas.</string>
+    <string name="requests_program_tag">Programme</string>
+    <string name="requests_has_warning">À vérifier</string>
+    <string name="requests_suspended_note">Le lien avec %1$s est suspendu : rien ne peut être accepté de cette personne. Revérifie-la depuis sa fiche.</string>
+    <string name="requests_handled_elsewhere">Un autre de tes appareils est en train d’accepter cette demande.</string>
+    <string name="requests_accepting">Acceptation en cours… Les fichiers sont copiés dans ton espace.</string>
+    <string name="requests_status_accepted">Acceptée</string>
+    <string name="requests_status_refused">Refusée</string>
+    <string name="requests_status_expired">Expirée sans réponse</string>
+    <string name="requests_rejected">Refusée automatiquement : elle n’a pas pu être vérifiée</string>
+    <string name="requests_rejected_hidden">Refusée automatiquement : un contenu masqué n’est jamais accepté</string>
+    <string name="requests_answered_title">Répondues</string>
+    <string name="requests_limits">Chaque contact peut avoir au plus %1$d demandes en attente. Une demande sans réponse disparaît au bout de %2$d jours.</string>
+    <string name="requests_empty">Aucune demande. Si un contact t’offre des fichiers, on te le demandera ici.</string>
+    <string name="requests_error_claimed">Un autre de tes appareils est en train d’accepter cette demande. Attends qu’il ait fini.</string>
+    <string name="channel_requests">Demandes</string>
+    <string name="channel_requests_desc">Alerte quand un contact veut t’envoyer des fichiers. Ni nom, ni fichier, ni taille : ouvre Tomi pour la voir.</string>
+    <string name="notif_request_title">Nouvelle demande</string>
+    <string name="notif_request_text">Ouvre Tomi pour la voir</string>
+    <string name="source_from_contact">De %1$s</string>
+    <string name="detail_from_contact">Reçu de %1$s, accepté le %2$s</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="one">%1$s veut t’envoyer %2$d fichier</item>
+        <item quantity="other">%1$s veut t’envoyer %2$d fichiers</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="one">%1$d demande attend ta réponse</item>
+        <item quantity="other">%1$d demandes attendent ta réponse</item>
+    </plurals>
 </resources>

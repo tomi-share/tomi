@@ -76,7 +76,7 @@ import kotlinx.coroutines.launch
 /**
  * The contacts: a search field, three chips (All, Favourites, To verify again), a row that leads to the pending requests, then the people
  * by letter with sticky headers and, on a long list, an index rail. [onAddContact] opens the exchange that adds one; it is null (no button)
- * while the relay does not offer contacts. [onOpenRequests] leads nowhere until the Requests screen exists.
+ * while the relay does not offer contacts. [onOpenRequests] opens the Requests screen (the row "N pending requests").
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

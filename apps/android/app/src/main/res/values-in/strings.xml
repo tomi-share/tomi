@@ -755,4 +755,42 @@
     <string name="contact_add_failed_title">Tidak dapat menambahkan kontak</string>
     <string name="contact_add_try_again">Coba lagi</string>
     <string name="contact_add_error_other_person">Kode ini milik orang lain, bukan kontak yang sedang Anda verifikasi. Tidak ada yang diubah.</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">Permintaan</string>
+    <string name="requests_intro">Tidak ada yang diunduh ke perangkat ini sebelum Anda setuju, dan tidak ada pratinjau yang ditampilkan. Menerima akan menyalin berkas ke ruang Anda, dienkripsi ulang. Yang terbaru lebih dulu.</string>
+    <string name="requests_sender_unknown">Pengirim tidak dikenal</string>
+    <string name="requests_keep_title">Simpan hanya selama %1$s</string>
+    <string name="requests_keep_help">%1$s menyarankannya. Secara default, salinan Anda tidak pernah kedaluwarsa.</string>
+    <string name="requests_accept">Terima</string>
+    <string name="requests_refuse">Tolak</string>
+    <string name="requests_block">Blokir %1$s</string>
+    <string name="requests_warn_new_device">Permintaan ini berasal dari perangkat baru milik %1$s yang belum Anda konfirmasi. Pastikan itu benar-benar dia sebelum menerima.</string>
+    <string name="requests_warn_executable">Setidaknya satu dari berkas ini adalah program atau skrip. Membukanya dapat membahayakan perangkat Anda. Terima hanya jika Anda memang menantikannya.</string>
+    <string name="requests_warn_unknown_sender">Tomi tidak dapat mengetahui siapa yang mengirim permintaan ini. Jangan terima apa pun yang tidak Anda kenali.</string>
+    <string name="requests_program_tag">Program</string>
+    <string name="requests_has_warning">Perlu perhatian Anda</string>
+    <string name="requests_suspended_note">Tautan dengan %1$s dijeda, sehingga tidak ada yang dapat diterima darinya. Verifikasi lagi dari halamannya.</string>
+    <string name="requests_handled_elsewhere">Perangkat Anda yang lain sedang menerima permintaan ini.</string>
+    <string name="requests_accepting">Sedang menerima… Berkas sedang disalin ke ruang Anda.</string>
+    <string name="requests_status_accepted">Diterima</string>
+    <string name="requests_status_refused">Ditolak</string>
+    <string name="requests_status_expired">Kedaluwarsa tanpa jawaban</string>
+    <string name="requests_rejected">Ditolak otomatis: tidak dapat diverifikasi</string>
+    <string name="requests_rejected_hidden">Ditolak otomatis: konten tersembunyi tidak pernah diterima</string>
+    <string name="requests_answered_title">Sudah dijawab</string>
+    <string name="requests_limits">Setiap kontak dapat memiliki paling banyak %1$d permintaan tertunda. Permintaan yang tidak dijawab akan hilang setelah %2$d hari.</string>
+    <string name="requests_empty">Tidak ada permintaan. Saat kontak menawarkan berkas kepada Anda, Anda akan ditanya di sini.</string>
+    <string name="requests_error_claimed">Perangkat Anda yang lain sedang menerima permintaan ini. Tunggu hingga selesai.</string>
+    <string name="channel_requests">Permintaan</string>
+    <string name="channel_requests_desc">Peringatan saat kontak ingin mengirim berkas kepada Anda. Tanpa nama, berkas, atau ukuran: buka Tomi untuk melihatnya.</string>
+    <string name="notif_request_title">Permintaan baru</string>
+    <string name="notif_request_text">Buka Tomi untuk melihatnya</string>
+    <string name="source_from_contact">Dari %1$s</string>
+    <string name="detail_from_contact">Berasal dari %1$s, diterima pada %2$s</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="other">%1$s ingin mengirim %2$d berkas kepada Anda</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="other">%1$d permintaan menunggu jawaban Anda</item>
+    </plurals>
 </resources>

@@ -259,7 +259,12 @@ fun ItemCard(
                         modifier = Modifier.size(20.dp),
                         tint = if (item.secret) secretColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    val source = if (outgoing) stringResource(R.string.source_this_phone) else item.sourceDevice.name
+                    // An item accepted from a contact reads "From Léa": its device is the one that accepted it, which says nothing.
+                    val source = when (val origin = CardSources.of(item, outgoing)) {
+                        is CardSource.Contact -> stringResource(R.string.source_from_contact, origin.petname)
+                        CardSource.ThisDevice -> stringResource(R.string.source_this_phone)
+                        is CardSource.Device -> origin.name
+                    }
                     Text(
                         "$source · ${formatTimestamp(context, item.createdAt)}",
                         style = MaterialTheme.typography.bodySmall,

@@ -77,8 +77,13 @@ class FakeTomiCore(
         itemsState.update { listOf(item) + it.filterNot { existing -> existing.id == item.id } }
     }
 
-    override suspend fun sync(pushToken: String?) {
+    /** What the next [sync] reports (tests: a push wake-up that brought requests). Read once, then back to [SyncReport.None]. */
+    @Volatile
+    var nextSyncReport: SyncReport = SyncReport.None
+
+    override suspend fun sync(pushToken: String?): SyncReport {
         // There is no relay. The real core fetches pending items and registers [pushToken] here.
+        return nextSyncReport.also { nextSyncReport = SyncReport.None }
     }
 
     override suspend fun dispatch(id: String): DispatchResult {

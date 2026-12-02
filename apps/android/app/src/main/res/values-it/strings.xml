@@ -788,4 +788,46 @@
     <string name="contact_add_failed_title">Impossibile aggiungere il contatto</string>
     <string name="contact_add_try_again">Riprova</string>
     <string name="contact_add_error_other_person">Questo codice appartiene a un’altra persona, non al contatto che stai verificando. Non è stato modificato nulla.</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">Richieste</string>
+    <string name="requests_intro">Niente viene scaricato su questo dispositivo prima del tuo consenso e non viene mostrata alcuna anteprima. Accettare copia i file nel tuo spazio, cifrati di nuovo. Le più recenti per prime.</string>
+    <string name="requests_sender_unknown">Mittente sconosciuto</string>
+    <string name="requests_keep_title">Conservali solo %1$s</string>
+    <string name="requests_keep_help">%1$s lo suggerisce. Per impostazione predefinita, le tue copie non scadono mai.</string>
+    <string name="requests_accept">Accetta</string>
+    <string name="requests_refuse">Rifiuta</string>
+    <string name="requests_block">Blocca %1$s</string>
+    <string name="requests_warn_new_device">Questa richiesta arriva da un nuovo dispositivo di %1$s che non hai confermato. Assicurati che sia davvero questa persona prima di accettare.</string>
+    <string name="requests_warn_executable">Almeno uno di questi file è un programma o uno script. Aprirlo potrebbe danneggiare il tuo dispositivo. Accettalo solo se te lo aspettavi.</string>
+    <string name="requests_warn_unknown_sender">Tomi non è riuscito a capire chi ha inviato questa richiesta. Non accettare nulla che non riconosci.</string>
+    <string name="requests_program_tag">Programma</string>
+    <string name="requests_has_warning">Richiede la tua attenzione</string>
+    <string name="requests_suspended_note">Il collegamento con %1$s è sospeso, quindi non si può accettare nulla da questa persona. Verificala di nuovo dalla sua scheda.</string>
+    <string name="requests_handled_elsewhere">Un altro dei tuoi dispositivi sta accettando questa richiesta.</string>
+    <string name="requests_accepting">Accettazione in corso… I file vengono copiati nel tuo spazio.</string>
+    <string name="requests_status_accepted">Accettata</string>
+    <string name="requests_status_refused">Rifiutata</string>
+    <string name="requests_status_expired">Scaduta senza risposta</string>
+    <string name="requests_rejected">Rifiutata automaticamente: non è stato possibile verificarla</string>
+    <string name="requests_rejected_hidden">Rifiutata automaticamente: i contenuti nascosti non vengono mai accettati</string>
+    <string name="requests_answered_title">Con risposta</string>
+    <string name="requests_limits">Ogni contatto può avere al massimo %1$d richieste in sospeso. Una richiesta senza risposta scompare dopo %2$d giorni.</string>
+    <string name="requests_empty">Nessuna richiesta. Quando un contatto ti offre dei file, te lo chiederemo qui.</string>
+    <string name="requests_error_claimed">Un altro dei tuoi dispositivi sta accettando questa richiesta. Aspetta che finisca.</string>
+    <string name="channel_requests">Richieste</string>
+    <string name="channel_requests_desc">Avviso quando un contatto vuole inviarti dei file. Nessun nome, nessun file, nessuna dimensione: apri Tomi per vederla.</string>
+    <string name="notif_request_title">Nuova richiesta</string>
+    <string name="notif_request_text">Apri Tomi per vederla</string>
+    <string name="source_from_contact">Da %1$s</string>
+    <string name="detail_from_contact">Ricevuto da %1$s, accettato il %2$s</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="one">%1$s vuole inviarti %2$d file</item>
+        <item quantity="many">%1$s vuole inviarti %2$d di file</item>
+        <item quantity="other">%1$s vuole inviarti %2$d file</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="one">%1$d richiesta attende la tua risposta</item>
+        <item quantity="many">%1$d di richieste attendono la tua risposta</item>
+        <item quantity="other">%1$d richieste attendono la tua risposta</item>
+    </plurals>
 </resources>

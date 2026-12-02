@@ -21,6 +21,8 @@ import eu.shaffe.tomi.notify.IncomingNotifications
 import eu.shaffe.tomi.notify.IncomingNotifier
 import eu.shaffe.tomi.notify.NewDeviceNotifier
 import eu.shaffe.tomi.notify.NotificationChannels
+import eu.shaffe.tomi.notify.RequestNotifications
+import eu.shaffe.tomi.notify.RequestNotifier
 import eu.shaffe.tomi.push.FlavorPush
 import eu.shaffe.tomi.push.PushManager
 import eu.shaffe.tomi.push.PushPreference
@@ -141,6 +143,19 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
     private val incomingNotifier = IncomingNotifier(core = core, notifications = notifications, scope = scope, isAppVisible = ::appVisible)
 
     /**
+     * The generic "New request" notification, from the requests the core holds ([RequestNotifier]). Not in the demo, which has no relay and so no
+     * request: its flow is empty there, and nothing is posted whatever it says.
+     */
+    private val requestNotifier = RequestNotifier(
+        contacts = core.contacts,
+        sink = RequestNotifications(app),
+        scope = scope,
+        isAppVisible = ::appVisible,
+        enabled = { !core.isDemo.value },
+        visibility = foreground,
+    )
+
+    /**
      * The address at which this phone is woken while the app is closed, and its registration with the relay (UnifiedPush or FCM, whichever
      * the phone can use). Started in [start]; the receivers of the services and the Notifications screen talk to it.
      */
@@ -166,12 +181,17 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
 
     /**
      * What a push wake-up does: one sync, with no screen. The notifications are the app's own and come from the feed that the sync fills
-     * ([IncomingNotifier]); it waits for the notifier to have taken the existing history first, or the new items would be part of it.
+     * ([IncomingNotifier]); it waits for the notifier to have taken the existing history first, or the new items would be part of it. The same
+     * goes for the requests ([RequestNotifier]), and the report of the sync (how many requests it brought) is handed to it too: a process that a
+     * wake-up just started may have no collector of the requests yet.
      */
     suspend fun syncAfterWake() {
         if (!core.isPaired.value) return
-        withTimeoutOrNull(PRIME_TIMEOUT_MS) { incomingNotifier.awaitPrimed() }
-        core.sync()
+        withTimeoutOrNull(PRIME_TIMEOUT_MS) {
+            incomingNotifier.awaitPrimed()
+            requestNotifier.awaitPrimed()
+        }
+        requestNotifier.onSynced(core.sync())
     }
 
     /** The automatic attempts of a pending departure (spec/api-v1.md 7.9.4). */
@@ -217,6 +237,7 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
         cleanUpAfterLeaving()
         departureRetrier.start()
         incomingNotifier.start()
+        requestNotifier.start()
         NewDeviceNotifier(
             core = core,
             notifications = notifications,

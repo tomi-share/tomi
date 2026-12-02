@@ -3,6 +3,7 @@ package eu.shaffe.tomi.deeplink
 import eu.shaffe.tomi.core.CoreLinkReader
 import eu.shaffe.tomi.core.LinkReader
 import eu.shaffe.tomi.core.SensitiveText
+import eu.shaffe.tomi.notify.RequestNotificationContent
 import eu.shaffe.tomi.share.LinkExtractor
 import eu.shaffe.tomi.share.TextSanitizer
 import java.net.URI
@@ -34,6 +35,13 @@ sealed interface DeepLink {
     data class Item(val id: String) : DeepLink
 
     /**
+     * Opens the Requests screen. It comes only from the intent of the "New request" notification (an internal command: see
+     * [eu.shaffe.tomi.notify.RequestNotificationContent.ACTION_OPEN_REQUESTS]), never from a URI: [DeepLinkParser] has no word for it, so no
+     * web page or other app can name it through `tomi-share://` or an App Link. All it does is navigate.
+     */
+    data object Requests : DeepLink
+
+    /**
      * `https://<relay>/l/pair#<code>` (App Link, QR code) or `tomi-share://pair#<code>`: opens the pairing screen with the payload; never joins by
      * itself, the user presses "Rejoindre" (spec/pairing-v1.md 4.4). The payload is rebuilt from what the core read: the https form on
      * [relayUrl], or `tomi-share://pair#<code>` when the link names no relay (the device then uses its own).
@@ -54,6 +62,15 @@ sealed interface DeepLink {
         /** The token is a secret: never printed. */
         override fun toString(): String = "Setup(<redacted>)"
     }
+}
+
+/**
+ * The commands that arrive as the ACTION of an intent the app made itself (a notification), not as a URI. There is exactly one, and it only
+ * navigates. Kept apart from [DeepLinkParser] so that nothing a web page or another app can write in a link reaches it.
+ */
+object InternalLinks {
+    fun fromAction(action: String?): DeepLink? =
+        if (action == RequestNotificationContent.ACTION_OPEN_REQUESTS) DeepLink.Requests else null
 }
 
 object DeepLinkParser {

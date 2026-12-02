@@ -771,4 +771,44 @@
     <string name="contact_add_failed_title">संपर्क नहीं जोड़ा जा सका</string>
     <string name="contact_add_try_again">फिर कोशिश करें</string>
     <string name="contact_add_error_other_person">यह कोड किसी और का है, उस संपर्क का नहीं जिसे आप सत्यापित कर रहे हैं। कुछ नहीं बदला गया।</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">अनुरोध</string>
+    <string name="requests_intro">आपके सहमत होने से पहले इस डिवाइस पर कुछ भी डाउनलोड नहीं होता, और कोई पूर्वावलोकन नहीं दिखता। स्वीकार करने पर फ़ाइलें दोबारा एन्क्रिप्ट होकर आपके स्पेस में कॉपी हो जाती हैं। सबसे नए पहले।</string>
+    <string name="requests_sender_unknown">अज्ञात प्रेषक</string>
+    <string name="requests_keep_title">सिर्फ़ %1$s रखें</string>
+    <string name="requests_keep_help">%1$s ने यह सुझाव दिया है। डिफ़ॉल्ट रूप से आपकी कॉपियाँ कभी समाप्त नहीं होतीं।</string>
+    <string name="requests_accept">स्वीकार करें</string>
+    <string name="requests_refuse">अस्वीकार करें</string>
+    <string name="requests_block">%1$s को ब्लॉक करें</string>
+    <string name="requests_warn_new_device">यह अनुरोध %1$s के एक नए डिवाइस से आया है, जिसकी आपने अभी पुष्टि नहीं की है। स्वीकार करने से पहले पक्का कर लें कि वह सचमुच वही व्यक्ति है।</string>
+    <string name="requests_warn_executable">इनमें से कम से कम एक फ़ाइल प्रोग्राम या स्क्रिप्ट है। इसे खोलने से आपके डिवाइस को नुकसान हो सकता है। इसे तभी स्वीकार करें जब आप इसकी उम्मीद कर रहे थे।</string>
+    <string name="requests_warn_unknown_sender">Tomi यह नहीं जान सका कि यह अनुरोध किसने भेजा। जिसे आप पहचानते नहीं, उसे स्वीकार न करें।</string>
+    <string name="requests_program_tag">प्रोग्राम</string>
+    <string name="requests_has_warning">ध्यान देने की ज़रूरत</string>
+    <string name="requests_suspended_note">%1$s के साथ कनेक्शन निलंबित है, इसलिए उनसे कुछ भी स्वीकार नहीं किया जा सकता। उनके पेज से उन्हें दोबारा सत्यापित करें।</string>
+    <string name="requests_handled_elsewhere">आपका कोई दूसरा डिवाइस यह अनुरोध स्वीकार कर रहा है।</string>
+    <string name="requests_accepting">स्वीकार किया जा रहा है… फ़ाइलें आपके स्पेस में कॉपी हो रही हैं।</string>
+    <string name="requests_status_accepted">स्वीकार किया गया</string>
+    <string name="requests_status_refused">अस्वीकार किया गया</string>
+    <string name="requests_status_expired">बिना जवाब के समाप्त</string>
+    <string name="requests_rejected">अपने-आप अस्वीकार किया गया: इसकी पुष्टि नहीं हो सकी</string>
+    <string name="requests_rejected_hidden">अपने-आप अस्वीकार किया गया: छिपा हुआ कॉन्टेंट कभी स्वीकार नहीं किया जाता</string>
+    <string name="requests_answered_title">जवाब दिए गए</string>
+    <string name="requests_limits">हर संपर्क के अधिकतम %1$d अनुरोध लंबित हो सकते हैं। बिना जवाब वाला अनुरोध %2$d दिन बाद गायब हो जाता है।</string>
+    <string name="requests_empty">कोई अनुरोध नहीं। जब कोई संपर्क आपको फ़ाइलें देना चाहेगा, तो यहीं पूछा जाएगा।</string>
+    <string name="requests_error_claimed">आपका कोई दूसरा डिवाइस यह अनुरोध स्वीकार कर रहा है। उसके पूरा होने तक रुकें।</string>
+    <string name="channel_requests">अनुरोध</string>
+    <string name="channel_requests_desc">जब कोई संपर्क आपको फ़ाइलें भेजना चाहे तो सूचना। कोई नाम, फ़ाइल या आकार नहीं: देखने के लिए Tomi खोलें।</string>
+    <string name="notif_request_title">नया अनुरोध</string>
+    <string name="notif_request_text">देखने के लिए Tomi खोलें</string>
+    <string name="source_from_contact">%1$s की ओर से</string>
+    <string name="detail_from_contact">%1$s से प्राप्त, %2$s को स्वीकार किया गया</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="one">%1$s आपको %2$d फ़ाइल भेजना चाहता है</item>
+        <item quantity="other">%1$s आपको %2$d फ़ाइलें भेजना चाहता है</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="one">%1$d अनुरोध आपके जवाब का इंतज़ार कर रहा है</item>
+        <item quantity="other">%1$d अनुरोध आपके जवाब का इंतज़ार कर रहे हैं</item>
+    </plurals>
 </resources>

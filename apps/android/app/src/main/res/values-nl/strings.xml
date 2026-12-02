@@ -771,4 +771,44 @@
     <string name="contact_add_failed_title">Contact toevoegen is niet gelukt</string>
     <string name="contact_add_try_again">Opnieuw proberen</string>
     <string name="contact_add_error_other_person">Deze code is van iemand anders, niet van het contact dat je verifieert. Er is niets gewijzigd.</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">Verzoeken</string>
+    <string name="requests_intro">Er wordt niets naar dit apparaat gedownload voordat je akkoord gaat, en er wordt geen voorbeeld getoond. Accepteren kopieert de bestanden opnieuw versleuteld naar je ruimte. Nieuwste eerst.</string>
+    <string name="requests_sender_unknown">Onbekende afzender</string>
+    <string name="requests_keep_title">Slechts %1$s bewaren</string>
+    <string name="requests_keep_help">%1$s stelt dit voor. Standaard verlopen je kopieën nooit.</string>
+    <string name="requests_accept">Accepteren</string>
+    <string name="requests_refuse">Weigeren</string>
+    <string name="requests_block">%1$s blokkeren</string>
+    <string name="requests_warn_new_device">Dit verzoek komt van een nieuw apparaat van %1$s dat je nog niet hebt bevestigd. Controleer of het echt die persoon is voordat je accepteert.</string>
+    <string name="requests_warn_executable">Minstens een van deze bestanden is een programma of script. Openen kan je apparaat beschadigen. Accepteer het alleen als je het verwachtte.</string>
+    <string name="requests_warn_unknown_sender">Tomi kon niet achterhalen wie dit verzoek heeft gestuurd. Accepteer niets wat je niet herkent.</string>
+    <string name="requests_program_tag">Programma</string>
+    <string name="requests_has_warning">Vraagt je aandacht</string>
+    <string name="requests_suspended_note">De koppeling met %1$s is opgeschort, dus er kan niets van dit contact worden geaccepteerd. Verifieer het opnieuw via de pagina van het contact.</string>
+    <string name="requests_handled_elsewhere">Een ander apparaat van jou accepteert dit verzoek al.</string>
+    <string name="requests_accepting">Bezig met accepteren… De bestanden worden naar je ruimte gekopieerd.</string>
+    <string name="requests_status_accepted">Geaccepteerd</string>
+    <string name="requests_status_refused">Geweigerd</string>
+    <string name="requests_status_expired">Verlopen zonder antwoord</string>
+    <string name="requests_rejected">Automatisch geweigerd: het kon niet worden geverifieerd</string>
+    <string name="requests_rejected_hidden">Automatisch geweigerd: verborgen inhoud wordt nooit geaccepteerd</string>
+    <string name="requests_answered_title">Beantwoord</string>
+    <string name="requests_limits">Elk contact kan maximaal %1$d openstaande verzoeken hebben. Een verzoek zonder antwoord verdwijnt na %2$d dagen.</string>
+    <string name="requests_empty">Geen verzoeken. Als een contact je bestanden aanbiedt, word je het hier gevraagd.</string>
+    <string name="requests_error_claimed">Een ander apparaat van jou accepteert dit verzoek al. Wacht tot het klaar is.</string>
+    <string name="channel_requests">Verzoeken</string>
+    <string name="channel_requests_desc">Melding wanneer een contact je bestanden wil sturen. Geen naam, geen bestand, geen grootte: open Tomi om het te zien.</string>
+    <string name="notif_request_title">Nieuw verzoek</string>
+    <string name="notif_request_text">Open Tomi om het te zien</string>
+    <string name="source_from_contact">Van %1$s</string>
+    <string name="detail_from_contact">Ontvangen van %1$s, geaccepteerd op %2$s</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="one">%1$s wil je %2$d bestand sturen</item>
+        <item quantity="other">%1$s wil je %2$d bestanden sturen</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="one">%1$d verzoek wacht op je antwoord</item>
+        <item quantity="other">%1$d verzoeken wachten op je antwoord</item>
+    </plurals>
 </resources>

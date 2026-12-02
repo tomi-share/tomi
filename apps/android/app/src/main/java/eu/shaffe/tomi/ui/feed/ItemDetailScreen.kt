@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.shaffe.tomi.R
 import eu.shaffe.tomi.core.DeliveryStatus
+import eu.shaffe.tomi.core.Provenance
 import eu.shaffe.tomi.core.ReadPolicy
 import eu.shaffe.tomi.core.TomiItem
 import eu.shaffe.tomi.core.kind
@@ -61,6 +62,7 @@ import eu.shaffe.tomi.share.FileDownloads
 import eu.shaffe.tomi.share.FileSharing
 import eu.shaffe.tomi.share.ItemSharing
 import eu.shaffe.tomi.ui.common.TomiSnackbarHost
+import eu.shaffe.tomi.ui.contacts.LevelBadge
 import eu.shaffe.tomi.ui.common.TomiFloatingToolbar
 import eu.shaffe.tomi.ui.common.ToolbarClearanceState
 import eu.shaffe.tomi.ui.common.ToolbarFab
@@ -151,6 +153,8 @@ fun ItemDetailScreen(
                         expanded = true,
                         showMenu = false,
                     )
+                    // An item accepted from a contact: who, how that link was verified, and when it was accepted.
+                    CardSources.provenance(item)?.let { ProvenanceBlock(it) }
                     if (item.secret) {
                         Text(
                             stringResource(if (revealed) R.string.detail_revealed_hint else R.string.detail_masked_hint),
@@ -307,6 +311,22 @@ private fun DetailToolbar(
             },
             onDismiss = { confirmDelete = false },
         )
+    }
+}
+
+/**
+ * Where an accepted item came from: the name this person gave the contact when they accepted it, the date, and the level of the link at
+ * that moment (always spelled out, like everywhere else). The item itself is an ordinary one: nothing here changes what can be done with it.
+ */
+@Composable
+private fun ProvenanceBlock(provenance: Provenance) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.detail_from_contact, provenance.petname, formatDateTime(provenance.acceptedAt)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        LevelBadge(provenance.level)
     }
 }
 

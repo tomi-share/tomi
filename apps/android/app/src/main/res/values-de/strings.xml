@@ -771,4 +771,44 @@
     <string name="contact_add_failed_title">Kontakt konnte nicht hinzugefügt werden</string>
     <string name="contact_add_try_again">Erneut versuchen</string>
     <string name="contact_add_error_other_person">Dieser Code gehört jemand anderem, nicht dem Kontakt, den du prüfst. Es wurde nichts geändert.</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">Anfragen</string>
+    <string name="requests_intro">Vor deiner Zustimmung wird nichts auf dieses Gerät geladen, und es gibt keine Vorschau. Beim Annehmen werden die Dateien erneut verschlüsselt in deinen Raum kopiert. Die neuesten zuerst.</string>
+    <string name="requests_sender_unknown">Unbekannter Absender</string>
+    <string name="requests_keep_title">Nur %1$s behalten</string>
+    <string name="requests_keep_help">%1$s schlägt das vor. Standardmäßig laufen deine Kopien nie ab.</string>
+    <string name="requests_accept">Annehmen</string>
+    <string name="requests_refuse">Ablehnen</string>
+    <string name="requests_block">%1$s blockieren</string>
+    <string name="requests_warn_new_device">Diese Anfrage kommt von einem neuen Gerät von %1$s, das du nicht bestätigt hast. Vergewissere dich, dass es wirklich diese Person ist, bevor du annimmst.</string>
+    <string name="requests_warn_executable">Mindestens eine dieser Dateien ist ein Programm oder ein Skript. Es zu öffnen könnte dein Gerät beschädigen. Nimm sie nur an, wenn du sie erwartet hast.</string>
+    <string name="requests_warn_unknown_sender">Tomi konnte nicht feststellen, wer diese Anfrage gesendet hat. Nimm nichts an, was du nicht kennst.</string>
+    <string name="requests_program_tag">Programm</string>
+    <string name="requests_has_warning">Braucht deine Aufmerksamkeit</string>
+    <string name="requests_suspended_note">Die Verbindung zu %1$s ist ausgesetzt, daher kann nichts von dieser Person angenommen werden. Prüfe sie auf ihrer Seite erneut.</string>
+    <string name="requests_handled_elsewhere">Ein anderes deiner Geräte nimmt diese Anfrage gerade an.</string>
+    <string name="requests_accepting">Wird angenommen … Die Dateien werden in deinen Raum kopiert.</string>
+    <string name="requests_status_accepted">Angenommen</string>
+    <string name="requests_status_refused">Abgelehnt</string>
+    <string name="requests_status_expired">Ohne Antwort abgelaufen</string>
+    <string name="requests_rejected">Automatisch abgelehnt: Die Anfrage konnte nicht überprüft werden</string>
+    <string name="requests_rejected_hidden">Automatisch abgelehnt: Verborgene Inhalte werden nie angenommen</string>
+    <string name="requests_answered_title">Beantwortet</string>
+    <string name="requests_limits">Jeder Kontakt kann höchstens %1$d offene Anfragen haben. Eine unbeantwortete Anfrage verschwindet nach %2$d Tagen.</string>
+    <string name="requests_empty">Keine Anfragen. Wenn dir ein Kontakt Dateien anbietet, wirst du hier gefragt.</string>
+    <string name="requests_error_claimed">Ein anderes deiner Geräte nimmt diese Anfrage gerade an. Warte, bis es fertig ist.</string>
+    <string name="channel_requests">Anfragen</string>
+    <string name="channel_requests_desc">Hinweis, wenn ein Kontakt dir Dateien senden möchte. Kein Name, keine Datei, keine Größe: Öffne Tomi, um sie zu sehen.</string>
+    <string name="notif_request_title">Neue Anfrage</string>
+    <string name="notif_request_text">Öffne Tomi, um sie zu sehen</string>
+    <string name="source_from_contact">Von %1$s</string>
+    <string name="detail_from_contact">Von %1$s erhalten, angenommen am %2$s</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="one">%1$s möchte dir %2$d Datei senden</item>
+        <item quantity="other">%1$s möchte dir %2$d Dateien senden</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="one">%1$d Anfrage wartet auf deine Antwort</item>
+        <item quantity="other">%1$d Anfragen warten auf deine Antwort</item>
+    </plurals>
 </resources>

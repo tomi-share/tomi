@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import eu.shaffe.tomi.deeplink.DeepLink
 import eu.shaffe.tomi.deeplink.DeepLinkParser
+import eu.shaffe.tomi.deeplink.InternalLinks
 import eu.shaffe.tomi.ui.StartupGate
 import eu.shaffe.tomi.ui.TomiRoot
 import eu.shaffe.tomi.ui.theme.TomiTheme
@@ -23,10 +24,16 @@ class MainViewModel : ViewModel() {
     private val mutableLink = MutableStateFlow<DeepLink?>(null)
     val link: StateFlow<DeepLink?> = mutableLink.asStateFlow()
 
-    /** Only parses; the parser is strict and every command only pre-fills or navigates. */
+    /**
+     * Only parses; the parser is strict and every command only pre-fills or navigates. The one other command is the tap on the "New request"
+     * notification: its action opens the Requests screen. It carries no data and reads none, and it is not a URI (nothing can name it through
+     * `tomi-share://`).
+     */
     fun onIntent(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_VIEW) return
-        DeepLinkParser.parse(intent.dataString)?.let { mutableLink.value = it }
+        when (intent?.action) {
+            Intent.ACTION_VIEW -> DeepLinkParser.parse(intent.dataString)?.let { mutableLink.value = it }
+            else -> InternalLinks.fromAction(intent?.action)?.let { mutableLink.value = it }
+        }
     }
 
     fun consume() {

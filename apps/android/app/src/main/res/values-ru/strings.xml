@@ -805,4 +805,48 @@
     <string name="contact_add_failed_title">Не удалось добавить контакт</string>
     <string name="contact_add_try_again">Повторить</string>
     <string name="contact_add_error_other_person">Этот код принадлежит другому человеку, а не контакту, которого вы проверяете. Ничего не изменено.</string>
+    <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
+    <string name="requests_title">Запросы</string>
+    <string name="requests_intro">Пока вы не согласитесь, на это устройство ничего не загружается, а предпросмотр не показывается. Принятие копирует файлы в ваше пространство, зашифрованными заново. Сначала новые.</string>
+    <string name="requests_sender_unknown">Неизвестный отправитель</string>
+    <string name="requests_keep_title">Хранить только %1$s</string>
+    <string name="requests_keep_help">%1$s предлагает так сделать. По умолчанию ваши копии не истекают.</string>
+    <string name="requests_accept">Принять</string>
+    <string name="requests_refuse">Отклонить</string>
+    <string name="requests_block">Заблокировать: %1$s</string>
+    <string name="requests_warn_new_device">Этот запрос пришёл с нового устройства контакта %1$s, которое вы не подтвердили. Прежде чем принять, убедитесь, что это действительно он.</string>
+    <string name="requests_warn_executable">Как минимум один из этих файлов — программа или скрипт. Его открытие может навредить вашему устройству. Принимайте его, только если вы его ждали.</string>
+    <string name="requests_warn_unknown_sender">Tomi не смог определить, кто отправил этот запрос. Не принимайте ничего, что вы не узнаёте.</string>
+    <string name="requests_program_tag">Программа</string>
+    <string name="requests_has_warning">Требует внимания</string>
+    <string name="requests_suspended_note">Связь с контактом %1$s приостановлена, поэтому от него ничего нельзя принять. Проверьте его заново на его странице.</string>
+    <string name="requests_handled_elsewhere">Другое ваше устройство уже принимает этот запрос.</string>
+    <string name="requests_accepting">Принимаем… Файлы копируются в ваше пространство.</string>
+    <string name="requests_status_accepted">Принят</string>
+    <string name="requests_status_refused">Отклонён</string>
+    <string name="requests_status_expired">Истёк без ответа</string>
+    <string name="requests_rejected">Отклонён автоматически: его не удалось проверить</string>
+    <string name="requests_rejected_hidden">Отклонён автоматически: скрытое содержимое никогда не принимается</string>
+    <string name="requests_answered_title">Обработанные</string>
+    <string name="requests_limits">У каждого контакта может быть не более %1$d ожидающих запросов. Запрос без ответа исчезает через %2$d дн.</string>
+    <string name="requests_empty">Запросов нет. Когда контакт предложит вам файлы, вас спросят здесь.</string>
+    <string name="requests_error_claimed">Другое ваше устройство уже принимает этот запрос. Дождитесь, пока оно закончит.</string>
+    <string name="channel_requests">Запросы</string>
+    <string name="channel_requests_desc">Оповещение, когда контакт хочет отправить вам файлы. Без имени, файла и размера: откройте Tomi, чтобы увидеть.</string>
+    <string name="notif_request_title">Новый запрос</string>
+    <string name="notif_request_text">Откройте Tomi, чтобы увидеть</string>
+    <string name="source_from_contact">От %1$s</string>
+    <string name="detail_from_contact">Получено от %1$s, принято %2$s</string>
+    <plurals name="requests_wants_to_send">
+        <item quantity="one">%1$s хочет отправить вам %2$d файл</item>
+        <item quantity="few">%1$s хочет отправить вам %2$d файла</item>
+        <item quantity="many">%1$s хочет отправить вам %2$d файлов</item>
+        <item quantity="other">%1$s хочет отправить вам %2$d файла</item>
+    </plurals>
+    <plurals name="requests_banner_text">
+        <item quantity="one">%1$d запрос ждёт вашего ответа</item>
+        <item quantity="few">%1$d запроса ждут вашего ответа</item>
+        <item quantity="many">%1$d запросов ждут вашего ответа</item>
+        <item quantity="other">%1$d запроса ждут вашего ответа</item>
+    </plurals>
 </resources>
