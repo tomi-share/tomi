@@ -594,6 +594,12 @@ image/webp; `txt` text/plain; `md` text/markdown; `csv` text/csv; `json` applica
 - The sender sees one of: waiting, accepted, not accepted, withdrawn. **Refused, expired, removed and blocked all read "not
   accepted"** (§8.4).
 - Removing a contact withdraws my pending offers to it (§8.5).
+- A sender may **clear a finished offer** (accepted, not accepted, withdrawn or failed) from the list of one of its devices, never
+  one that is still `uploading` or `pending`. Clearing is **local to that device** and is neither a record (§5) nor a relay call: nothing
+  is sent, the recipient's request and copy are untouched, and the sender's other devices keep their own list. A device that cleared an
+  offer keeps a stripped tombstone (ids, state, times; no name, size or key) that no `OutgoingOffer` record, replayed or newer,
+  revives or changes, until it is forgotten (30 days after it was cleared). Local behaviour only: no wire format and no
+  vector changes.
 
 ## 8. Relay contract (summary; normative text in `api-v1.md` §4.15, §8)
 

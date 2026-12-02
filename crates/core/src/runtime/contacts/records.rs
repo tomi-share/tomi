@@ -18,7 +18,9 @@
 //! * An outcome fills the ledger and closes the request it answers on this device (§5.3, §7.3).
 //! * A status of an offer converges by `(at_ms, wire bytes)` (§5). For an offer this device did not
 //!   make, a row is created from the record alone (state, number of files, first name, total,
-//!   times; no file and no blob), so that its status shows and it can be withdrawn by its id.
+//!   times; no file and no blob), so that its status shows and it can be withdrawn by its id. An offer
+//!   the person **cleared** on this device (`dismiss_outgoing_offer`) is a tombstone no record
+//!   revives or changes: clearing is local and is not a record.
 
 use std::cmp::Ordering;
 
@@ -186,6 +188,9 @@ impl Engine {
         }
         let r = &s.record;
         match db.outgoing_offer(&a.lsk, &r.offer_id)? {
+            // Cleared on this device: the tombstone stays as it is. A record never revives the row
+            // (the record of another device, or an event replayed), never changes it.
+            Some(row) if row.dismissed => {}
             Some(row) if row.peer_space == r.peer_space => {
                 // Last writer wins on `(at_ms, wire bytes)` (§5): the bytes of the record that set
                 // the state are kept for that. A state set here without a record has none.

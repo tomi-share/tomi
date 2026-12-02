@@ -1567,3 +1567,320 @@ fn the_reason_an_offer_ended_is_kept_in_the_diagnostic_only() {
     let log = e.store.read(|db| db.diagnostics()).unwrap();
     assert!(format!("{log:?}").contains("staging_lost"), "{log:?}");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Clearing a finished offer from the sender's list (`dismiss_outgoing_offer`)
+// ---------------------------------------------------------------------------------------------
+
+/// Every call this person's relay has seen, whatever its name.
+fn relay_calls(p: &Person) -> usize {
+    p.relay.with(|s| s.calls.len())
+}
+
+fn net_cut() -> RelayError {
+    RelayError::Network("connection lost".into())
+}
+
+/// One finished offer of each kind, from Alex's first device to Léa: accepted, not accepted (she
+/// refused), withdrawn, failed (the upload was given up after a day).
+fn finished_offers(
+    a: &Person,
+    b: &Person,
+    clock: &Arc<TestClock>,
+    dir: &Path,
+) -> Vec<(OfferState, String)> {
+    let e = a.e(0);
+    let send = |name: &str| {
+        e.send_offer(&b.space_id, draft(vec![file(dir, name, b"payload")]))
+            .unwrap()
+    };
+    let accepted = send("one.txt");
+    accept(b, 0, &accepted);
+    let refused = send("two.txt");
+    b.e(0).transport.contact_refuse(&refused).unwrap();
+    e.refresh_outgoing_offers().unwrap();
+    let withdrawn = send("three.txt");
+    e.withdraw_offer(&withdrawn).unwrap();
+    a.relay.fail_next("contact_put_blob_part", net_cut());
+    let failed = send("four.txt");
+    clock.advance(25 * 3_600_000);
+    e.resume_outgoing_offers().unwrap();
+    [accepted, refused, withdrawn, failed]
+        .into_iter()
+        .map(|id| (state_of(e, &id), id))
+        .collect()
+}
+
+#[test]
+fn a_finished_offer_is_cleared_from_this_devices_list_and_nothing_else_moves() {
+    let (clock, a, b) = link_with_fresh_state();
+    let dir = tempfile::tempdir().unwrap();
+    let (e, hub) = (a.e(0), hub_of(&a));
+    let done = finished_offers(&a, &b, &clock, dir.path());
+    let states: Vec<OfferState> = done.iter().map(|(s, _)| *s).collect();
+    assert_eq!(
+        states,
+        [
+            OfferState::Accepted,
+            OfferState::NotAccepted,
+            OfferState::Withdrawn,
+            OfferState::Failed
+        ]
+    );
+    assert_eq!(offers_of(e).len(), 4);
+    // What must not move: the relay, the recipient's inbox and feed.
+    let at_relay: Vec<_> = done
+        .iter()
+        .map(|(_, id)| hub.offer_state(&b.space_id, id))
+        .collect();
+    let received = b.e(0).list_items().unwrap().len();
+    let inbox = b.e(0).transport.contact_inbox().unwrap().offers.len();
+    let calls = relay_calls(&a);
+
+    for (n, (_, id)) in done.iter().enumerate() {
+        e.dismiss_outgoing_offer(id).unwrap();
+        assert_eq!(offers_of(e).len(), 3 - n);
+        assert_eq!(code_of(e.outgoing_offer(id)), "offer_not_found");
+        assert_eq!(code_of(e.withdraw_offer(id)), "offer_not_found");
+        // Twice is harmless.
+        e.dismiss_outgoing_offer(id).unwrap();
+        assert_eq!(offers_of(e).len(), 3 - n);
+    }
+    assert!(e
+        .list_outgoing_offers(Some(&b.space_id))
+        .unwrap()
+        .is_empty());
+    assert_eq!(relay_calls(&a), calls, "no call of any kind was made");
+    assert_eq!(
+        done.iter()
+            .map(|(_, id)| hub.offer_state(&b.space_id, id))
+            .collect::<Vec<_>>(),
+        at_relay
+    );
+    assert_eq!(b.e(0).list_items().unwrap().len(), received);
+    assert_eq!(
+        b.e(0).transport.contact_inbox().unwrap().offers.len(),
+        inbox
+    );
+    assert!(staged_files(e).is_empty());
+    // A sync (the relay is asked again about what is waiting) does not bring them back.
+    e.sync().unwrap();
+    assert!(offers_of(e).is_empty());
+    // Each one is still a tombstone, dated by the clearing (the 30 days count from it), and the sweep
+    // of the staging left them alone.
+    let now = u64::try_from(clock.now_ms()).unwrap();
+    e.with_crypto(|_c, db, act| {
+        let rows = db.outgoing_offers(&act.lsk, None)?;
+        assert_eq!(rows.len(), 4);
+        for r in rows {
+            assert!(r.dismissed);
+            assert!(r.at_ms >= now, "dated by the clearing");
+            assert!(db.outgoing_staging(&act.lsk, &r.offer_id)?.is_none());
+        }
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn an_offer_that_is_not_finished_is_not_cleared_withdraw_it_first() {
+    let (_clock, a, b) = link_with_fresh_state();
+    let dir = tempfile::tempdir().unwrap();
+    let e = a.e(0);
+    a.relay.fail_next("contact_put_blob_part", net_cut());
+    let uploading = e
+        .send_offer(&b.space_id, draft(vec![file(dir.path(), "u.txt", b"u")]))
+        .unwrap();
+    let pending = e
+        .send_offer(&b.space_id, draft(vec![file(dir.path(), "p.txt", b"p")]))
+        .unwrap();
+    assert_eq!(state_of(e, &uploading), OfferState::Uploading);
+    assert_eq!(state_of(e, &pending), OfferState::Pending);
+    let calls = relay_calls(&a);
+    for id in [&uploading, &pending] {
+        assert_eq!(code_of(e.dismiss_outgoing_offer(id)), "offer_not_finished");
+        let still = e.outgoing_offer(id).unwrap();
+        assert!(still.withdrawable, "it is still there and still live");
+    }
+    assert_eq!(offers_of(e).len(), 2);
+    assert!(!staged_files(e).is_empty(), "the upload keeps its files");
+    assert_eq!(relay_calls(&a), calls);
+    assert_eq!(
+        code_of(e.dismiss_outgoing_offer(&format_uuid(&[7; 16]))),
+        "offer_not_found"
+    );
+    assert_eq!(
+        code_of(e.dismiss_outgoing_offer("nonsense")),
+        "invalid_input"
+    );
+    // Taken back, both can go.
+    e.withdraw_offer(&uploading).unwrap();
+    e.withdraw_offer(&pending).unwrap();
+    e.dismiss_outgoing_offer(&uploading).unwrap();
+    e.dismiss_outgoing_offer(&pending).unwrap();
+    assert!(offers_of(e).is_empty());
+    assert!(staged_files(e).is_empty());
+}
+
+#[test]
+fn a_withdrawal_still_to_settle_at_the_relay_is_not_cleared_until_it_is() {
+    let (_clock, a, b) = {
+        let (clock, a, b) = world(2, 1);
+        link_up(a.e(0), b.e(0));
+        (clock, a, b)
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (d0, hub) = (a.e(0), hub_of(&a));
+    let id = d0
+        .send_offer(&b.space_id, draft(vec![file(dir.path(), "a.txt", b"x")]))
+        .unwrap();
+    // The withdrawal of another device was merged here, the relay has not been told yet.
+    let offer = parse_uuid(&id, "id").unwrap();
+    let at = u64::try_from(d0.clock.now_ms()).unwrap() + 1000;
+    d0.store
+        .tx(|db| db.set_outgoing_offer_state(&offer, OfferState::Withdrawn, at))
+        .unwrap();
+    assert_eq!(hub.offer_state(&b.space_id, &id), Some("pending"));
+    assert_eq!(
+        code_of(d0.dismiss_outgoing_offer(&id)),
+        "offer_not_finished"
+    );
+    assert_eq!(offers_of(d0).len(), 1);
+    // The next sync takes the offer back at the relay; then it can be cleared, with no new call.
+    d0.sync().unwrap();
+    assert_eq!(hub.offer_state(&b.space_id, &id), Some("withdrawn"));
+    let calls = relay_calls(&a);
+    d0.dismiss_outgoing_offer(&id).unwrap();
+    assert!(offers_of(d0).is_empty());
+    assert_eq!(relay_calls(&a), calls);
+    assert_eq!(hub.offer_state(&b.space_id, &id), Some("withdrawn"));
+}
+
+#[test]
+fn clearing_releases_what_the_offer_still_held() {
+    let (_clock, a, b) = link_with_fresh_state();
+    let dir = tempfile::tempdir().unwrap();
+    let e = a.e(0);
+    a.relay.fail_next("contact_put_blob_part", net_cut());
+    let id = e
+        .send_offer(
+            &b.space_id,
+            draft(vec![file(dir.path(), "keys.txt", b"abcdef")]),
+        )
+        .unwrap();
+    let offer = parse_uuid(&id, "id").unwrap();
+    assert!(!staged_files(e).is_empty());
+    // An offer that ended while its keys and its encrypted copy were still here (a crash between
+    // the two writes): what a sweep would drop later is gone with the offer.
+    let at = u64::try_from(e.clock.now_ms()).unwrap() + 1000;
+    e.store
+        .tx(|db| db.set_outgoing_offer_state(&offer, OfferState::Failed, at))
+        .unwrap();
+    e.with_crypto(|_c, db, act| {
+        assert!(!db
+            .outgoing_staging(&act.lsk, &offer)?
+            .unwrap()
+            .files
+            .is_empty());
+        Ok(())
+    })
+    .unwrap();
+    e.dismiss_outgoing_offer(&id).unwrap();
+    assert!(staged_files(e).is_empty());
+    e.with_crypto(|_c, db, act| {
+        let row = db.outgoing_offer(&act.lsk, &offer)?.unwrap();
+        assert!(row.dismissed);
+        assert_eq!(row.state, OfferState::Failed, "the state stays");
+        assert_eq!(row.names, vec![String::new()], "no name");
+        assert_eq!(row.total_bytes, 0, "no size");
+        assert!(row.blobs.is_empty() && row.recipients.is_empty());
+        assert!(db.outgoing_staging(&act.lsk, &offer)?.is_none(), "no key");
+        assert!(db.outgoing_offer_record(&act.lsk, &offer)?.is_none());
+        Ok(())
+    })
+    .unwrap();
+}
+
+#[test]
+fn clearing_is_local_and_nothing_from_a_sibling_brings_the_offer_back() {
+    let (clock, a, b) = {
+        let (clock, a, b) = world(2, 1);
+        link_up(a.e(0), b.e(0));
+        (clock, a, b)
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (d0, d1) = (a.e(0), a.e(1));
+    let id = d0
+        .send_offer(&b.space_id, draft(vec![file(dir.path(), "a.txt", b"x")]))
+        .unwrap();
+    d0.sync().unwrap();
+    d1.sync().unwrap();
+    accept(&b, 0, &id);
+    clock.advance(31_000);
+    d0.sync().unwrap();
+    d1.sync().unwrap();
+    assert_eq!(state_of(d1, &id), OfferState::Accepted);
+
+    // The other device clears it. Its sibling keeps its own list: clearing is not a record.
+    d1.dismiss_outgoing_offer(&id).unwrap();
+    assert!(offers_of(d1).is_empty());
+    d0.sync().unwrap();
+    d1.sync().unwrap();
+    assert_eq!(offers_of(d0).len(), 1);
+    assert!(offers_of(d1).is_empty());
+
+    // The record of the sibling arrives again (an event replayed), then a newer one: the row of
+    // the device that cleared it neither comes back nor changes.
+    let offer = parse_uuid(&id, "id").unwrap();
+    let wire = d0
+        .with_crypto(|_c, db, act| db.outgoing_offer_record(&act.lsk, &offer))
+        .unwrap()
+        .expect("the sending device kept the record it signed");
+    let now = d1.clock.now_ms();
+    let replay = |wire: &[u8]| {
+        let st = OutgoingOffer::from_bytes(wire).unwrap();
+        d1.with_crypto(|c, db, act| {
+            d1.apply_contact_state(c, db, act, &ItemStateKind::OutgoingOffer(Box::new(st)), now)
+        })
+        .unwrap();
+    };
+    replay(&wire);
+    clock.advance(1_000);
+    let at_before = d1
+        .with_crypto(|_c, db, act| Ok(db.outgoing_offer(&act.lsk, &offer)?.unwrap().at_ms))
+        .unwrap();
+    let newer = {
+        let now = clock.now_ms();
+        d0.with_crypto(|c, db, act| {
+            let o = db.outgoing_offer(&act.lsk, &offer)?.unwrap();
+            super::super::offers::write_offer_state(c, db, act, &o, OfferState::Accepted, now)?;
+            db.outgoing_offer_record(&act.lsk, &offer)
+        })
+        .unwrap()
+        .unwrap()
+    };
+    replay(&newer);
+    d0.sync().unwrap();
+    d1.sync().unwrap();
+    assert!(offers_of(d1).is_empty());
+    assert_eq!(code_of(d1.outgoing_offer(&id)), "offer_not_found");
+    let (kept, record) = d1
+        .with_crypto(|_c, db, act| {
+            Ok((
+                db.outgoing_offer(&act.lsk, &offer)?,
+                db.outgoing_offer_record(&act.lsk, &offer)?,
+            ))
+        })
+        .unwrap();
+    let kept = kept.expect("the tombstone is still the row that stops a record from creating one");
+    assert!(kept.dismissed);
+    assert_eq!(kept.at_ms, at_before, "no record changes it");
+    assert!(
+        record.is_none(),
+        "no record was kept on it, replayed or newer"
+    );
+    // The other device clears its own copy when it wants.
+    assert_eq!(offers_of(d0).len(), 1);
+    d0.dismiss_outgoing_offer(&id).unwrap();
+    assert!(offers_of(d0).is_empty());
+}

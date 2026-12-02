@@ -6,6 +6,7 @@
 //! | forward the files of an item of the feed | [`Engine::send_item_to_contact`] |
 //! | what was sent, one offer or all | [`Engine::outgoing_offer`], [`Engine::list_outgoing_offers`] |
 //! | take an offer back | [`Engine::withdraw_offer`] |
+//! | clear a finished offer from this device's list | [`Engine::dismiss_outgoing_offer`] |
 //! | go on with what a restart or the network cut | [`Engine::resume_outgoing_offers`] (also after every sync) |
 //! | read the answers again | [`Engine::refresh_outgoing_offers`] (also after every sync, at most every 30 s) |
 //!
@@ -559,6 +560,7 @@ impl Engine {
             blobs,
             names: wanted.iter().map(|w| w.name.clone()).collect(),
             total_bytes: total,
+            dismissed: false,
         };
         let staging = OutgoingStaging {
             keep_secs,
@@ -1259,7 +1261,11 @@ impl Engine {
         drop(running);
         // An offer that is over keeps no key and no envelope; the empty staging that says "this device
         // made it" stays (a withdrawal merged from another device is settled at the relay with it).
-        for o in rows.iter().filter(|o| o.state != OfferState::Uploading) {
+        // A cleared offer (a tombstone) holds nothing and is left alone.
+        for o in rows
+            .iter()
+            .filter(|o| o.state != OfferState::Uploading && !o.dismissed)
+        {
             let holds = self
                 .store
                 .read(|db| db.outgoing_staging(&a.lsk, &o.offer_id))?
@@ -1302,6 +1308,7 @@ impl Engine {
             let row = self
                 .store
                 .read(|db| db.outgoing_offer(&a.lsk, &id))?
+                .filter(|r| !r.dismissed)
                 .ok_or(contact(ContactError::OfferNotFound))?;
             let now = self.clock.now_ms();
             // An offer still uploading is cancelled here only if this device holds it (its staging); the
@@ -1398,8 +1405,69 @@ impl Engine {
         Err(CoreError::input("the offer keeps changing"))
     }
 
+    /// Clears a **finished** sent offer (`accepted`, `not_accepted`, `withdrawn`, `failed`) from the
+    /// list of this device, so that old cards do not pile up. Needs no relay.
+    ///
+    /// * **Only the sender's own record goes.** Nothing is sent to the relay for the offer, the
+    ///   recipient's copy and request are never touched, and no item is deleted (the sender never
+    ///   deletes what the recipient holds). What this device still kept for the offer (names, sizes,
+    ///   last record, keys, envelope, blob ids, staged files) is released.
+    /// * **Local to this device in v1.** The row stays as a tombstone (ids, state, times: nothing
+    ///   sensitive) that the person's other devices' records, a replayed event or a sync cannot
+    ///   bring back; its time is set to the clearing, so the 30-day prune forgets it 30 days after
+    ///   the person cleared it. The other devices keep their own list and clear it themselves.
+    /// * `offer_not_finished` for an offer still `uploading` or `pending` (withdraw it first), and
+    ///   for a `withdrawn` one whose withdrawal this device still has to settle at the relay (the
+    ///   next sync does it); `offer_not_found` for an unknown id. An app shows the second case as
+    ///   "being withdrawn". That settling runs only on a relay that offers contacts, so on a relay
+    ///   without them such an offer stays blocked until the relay does.
+    /// * Idempotent: clearing an offer already cleared is `Ok` (until the tombstone is pruned, then
+    ///   `offer_not_found`).
+    pub fn dismiss_outgoing_offer(&self, offer_id: &str) -> Result<()> {
+        let a = self.require_contacts_local()?;
+        let id = parse_uuid(offer_id, "offer id")?;
+        // No thread works on a finished offer; if one does (a settlement of a withdrawal), the files
+        // are left to the sweep rather than removed under it.
+        let guard = self.take_offer(&id);
+        let now = u64::try_from(self.clock.now_ms()).unwrap_or(0);
+        // The check and the write are one transaction: the state cannot change in between.
+        let released = self.store.tx(|db| {
+            let row = db
+                .outgoing_offer(&a.lsk, &id)?
+                .ok_or(contact(ContactError::OfferNotFound))?;
+            if row.dismissed {
+                return Ok(false);
+            }
+            if !matches!(
+                row.state,
+                OfferState::Accepted
+                    | OfferState::NotAccepted
+                    | OfferState::Withdrawn
+                    | OfferState::Failed
+            ) {
+                return Err(contact(ContactError::OfferNotFinished));
+            }
+            // A withdrawal this device still holds the marker of is not settled at the relay yet
+            // (`settle_withdrawn_offers`): dropping the marker now would leave the offer open there.
+            if row.state == OfferState::Withdrawn && db.outgoing_staging(&a.lsk, &id)?.is_some() {
+                return Err(contact(ContactError::OfferNotFinished));
+            }
+            db.dismiss_outgoing_offer(&a.lsk, &id, now)?;
+            Ok(true)
+        })?;
+        if released {
+            if guard.is_some() {
+                // Normally gone already when an offer ends; best effort, and the sweep catches the rest.
+                self.discard_staged_files(&id, MAX_OFFER_FILES);
+            }
+            self.notify();
+        }
+        Ok(())
+    }
+
     /// The offers this person sent, from any of their devices, newest first; of one contact when
-    /// `peer` is given.
+    /// `peer` is given. An offer cleared on this device ([`dismiss_outgoing_offer`]
+    /// (Self::dismiss_outgoing_offer)) is not listed.
     pub fn list_outgoing_offers(&self, peer: Option<&str>) -> Result<Vec<OutgoingOfferView>> {
         let a = self.require_contacts_local()?;
         let peer = peer.map(peer_bytes).transpose()?;
@@ -1407,15 +1475,16 @@ impl Engine {
             .store
             .read(|db| db.outgoing_offers(&a.lsk, peer.as_ref()))?;
         rows.reverse();
-        Ok(rows.iter().map(view_of).collect())
+        Ok(rows.iter().filter(|r| !r.dismissed).map(view_of).collect())
     }
 
-    /// One offer sent (`offer_not_found` if there is none by that id).
+    /// One offer sent (`offer_not_found` if there is none by that id, or if it was cleared).
     pub fn outgoing_offer(&self, offer_id: &str) -> Result<OutgoingOfferView> {
         let a = self.require_contacts_local()?;
         let id = parse_uuid(offer_id, "offer id")?;
         self.store
             .read(|db| db.outgoing_offer(&a.lsk, &id))?
+            .filter(|r| !r.dismissed)
             .map(|r| view_of(&r))
             .ok_or(contact(ContactError::OfferNotFound))
     }

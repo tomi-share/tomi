@@ -1087,6 +1087,7 @@ fn core_contact_error_codes_are_stable() {
         (OfferClaimed, "offer_claimed"),
         (OfferClosed, "offer_closed"),
         (OfferNotFound, "offer_not_found"),
+        (OfferNotFinished, "offer_not_finished"),
         (OfferExpired, "offer_expired"),
         (OfferFileInvalid, "offer_file_invalid"),
         (OfferFilesOnly, "offer_files_only"),
