@@ -384,6 +384,8 @@ class MarkdownChunksTest {
         val md = bigDocument()
         val parts = checked(md)
         assertEquals(md, rebuilt(md, parts))
+        // The feature matrix of the repository is the document and grows with every feature: the bound follows its size (about one chunk per 2.8 KB today).
+        assertTrue("chunks: ${parts.size}", parts.size in 4..maxOf(40, md.length / 1_500))
         // The real document grows with the project (41 chunks in December 2026): the bound only says "not hundreds".
         assertTrue("chunks: ${parts.size}", parts.size in 4..60)
         assertTrue(parts.all { it.markdown.length <= 12_000 })

@@ -29,8 +29,10 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -73,8 +75,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The contacts: a search field, three chips (All, Favourites, To verify again), a row that leads to the pending requests, then the people
- * by letter with sticky headers and, on a long list, an index rail. Adding a contact is not here yet ([onOpenRequests] leads nowhere
- * until the Requests screen exists).
+ * by letter with sticky headers and, on a long list, an index rail. [onAddContact] opens the exchange that adds one; it is null (no button)
+ * while the relay does not offer contacts. [onOpenRequests] leads nowhere until the Requests screen exists.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,6 +85,7 @@ fun ContactsScreen(
     onBack: () -> Unit,
     onOpenContact: (peer: String) -> Unit,
     onOpenRequests: () -> Unit,
+    onAddContact: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -97,6 +100,13 @@ fun ContactsScreen(
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },
+                actions = {
+                    if (onAddContact != null) {
+                        IconButton(onClick = onAddContact) {
+                            Icon(Icons.Outlined.PersonAdd, contentDescription = stringResource(R.string.contacts_add))
+                        }
+                    }
+                },
             )
         },
         contentWindowInsets = tomiContentInsets,
@@ -109,7 +119,7 @@ fun ContactsScreen(
                     if (state.pendingRequests > 0) {
                         RequestsRow(state.pendingRequests, onOpenRequests, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp))
                     }
-                    EmptyContacts()
+                    EmptyContacts(onAddContact)
                 }
                 else -> {
                     SearchField(state.query, viewModel::setQuery)
@@ -122,14 +132,19 @@ fun ContactsScreen(
 }
 
 @Composable
-private fun EmptyContacts() {
+private fun EmptyContacts(onAddContact: (() -> Unit)?) {
     Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-        Text(
-            stringResource(R.string.contacts_empty),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text(
+                stringResource(R.string.contacts_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (onAddContact != null) {
+                Button(onClick = onAddContact) { Text(stringResource(R.string.contacts_add)) }
+            }
+        }
     }
 }
 
