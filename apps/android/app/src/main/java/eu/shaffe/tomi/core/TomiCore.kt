@@ -53,6 +53,12 @@ interface TomiCore {
     /** Items sent and received, newest first. */
     val items: Flow<List<TomiItem>>
 
+    /**
+     * Contacts and direct sharing (spec/contacts-v1.md): the other people this person exchanges files with. Defaults to a core without
+     * contacts ([ContactsCore.Unavailable]: not available, every call fails), which is the demo's and the tests' case.
+     */
+    val contacts: ContactsCore get() = ContactsCore.Unavailable
+
     suspend fun getItem(id: String): TomiItem?
 
     /**

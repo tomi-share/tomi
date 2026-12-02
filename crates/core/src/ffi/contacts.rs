@@ -644,7 +644,7 @@ fn to_inbox_report(r: InboxReport) -> FfiInboxReport {
     }
 }
 
-fn to_provenance(p: ItemProvenance) -> FfiProvenance {
+pub(super) fn to_provenance(p: ItemProvenance) -> FfiProvenance {
     FfiProvenance {
         peer_space_id: p.peer_space_id,
         petname: p.petname,
@@ -1052,6 +1052,9 @@ impl RustTomiCore {
     /// other item, and on the demo core. The name is the one the person gave the contact **when they
     /// accepted**. One decryption: ask for the rows on screen. Needs neither the relay nor the
     /// feature. `InvalidInput` for an unknown item.
+    ///
+    /// The same answer is also on every item of the feed, [`FfiItem::provenance`](super::FfiItem):
+    /// read it there when the item is already in hand, and keep this call for an id alone.
     pub fn item_provenance(&self, item_id: String) -> FfiResult<Option<FfiProvenance>> {
         Ok(self.engine().item_provenance(&item_id)?.map(to_provenance))
     }
