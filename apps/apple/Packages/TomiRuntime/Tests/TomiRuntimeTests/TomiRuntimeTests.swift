@@ -338,6 +338,42 @@ final class TomiRuntimeTests: XCTestCase {
         XCTAssertEqual(try leftover.load(), key)
     }
 
+    /// Contacts and the demo: the demo core has no relay, so it offers none, whatever the adapter reads, and every call says so (nothing
+    /// is made up). A sync of the demo reports no request.
+    func testTheDemoOffersNoContactsAndEveryCallSaysSo() async throws {
+        let core = try await open(.demo(startPaired: true, assets: nil))
+        await eventually("first reading") { core.state.loaded && core.contacts.state.loaded }
+        XCTAssertFalse(core.contacts.state.available)
+        XCTAssertTrue(core.contacts.state.contacts.isEmpty)
+        XCTAssertTrue(core.contacts.state.requests.isEmpty)
+        XCTAssertTrue(core.contacts.state.outgoingOffers.isEmpty)
+        do {
+            _ = try await core.contacts.contact(peer: "11111111-2222-4333-8444-555555555555")
+            XCTFail("the demo has no contact")
+        } catch let failure as ContactFailure {
+            XCTAssertEqual(failure, .unavailable)
+        }
+        do {
+            _ = try await core.contacts.syncInbox()
+            XCTFail("the demo has no inbox")
+        } catch let failure as ContactFailure {
+            XCTAssertEqual(failure, .unavailable)
+        }
+        let report = try await core.syncReport(pushToken: nil)
+        XCTAssertEqual(report, .none)
+        core.shutdown()
+    }
+
+    /// A real core in no space offers no contacts either, and nothing is asked of the relay to know it.
+    func testARealCoreInNoSpaceOffersNoContactsAndItsSyncReportsNothing() async throws {
+        let core = try await open(.real(relayURL: URL(string: "https://relay.example.org")!), keyStore: MemoryKeyStore())
+        await eventually("first reading") { core.state.loaded && core.contacts.state.loaded }
+        XCTAssertFalse(core.contacts.state.available)
+        let report = try await core.syncReport(pushToken: nil)
+        XCTAssertEqual(report, .none)
+        core.shutdown()
+    }
+
     func testThePathsAreExcludedFromBackups() throws {
         let paths = try tempPaths()
         let values = try paths.root.resourceValues(forKeys: [.isExcludedFromBackupKey])

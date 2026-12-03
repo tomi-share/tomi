@@ -77,6 +77,15 @@ public protocol TomiCore: AnyObject {
     /// the device is not paired.
     func sync(pushToken: String?) async throws
 
+    /// `sync`, and what it brought that a caller with no screen acts on: a sync started by a push wake-up has nobody looking at the
+    /// feed, so it is where a "new request" notification comes from (Android `TomiCore.sync` returns a `SyncReport`). `.none` when
+    /// the device is not in a space, on the demo and for a core that does not report (the default).
+    func syncReport(pushToken: String?) async throws -> SyncReport
+
+    /// Contacts and direct sharing (spec/contacts-v1.md): the other people this person exchanges files with. Defaults to a core
+    /// without contacts (`UnavailableContacts`: not available, every call fails), which is the demo's and the tests' case.
+    var contacts: any ContactsCore { get }
+
     /// Stores the draft in the core's persistent outbox; it shows in `items` as queued. Attachment
     /// files are read before this returns. Nothing is sent yet: the app calls `dispatch` after the
     /// 3 s undo window.
@@ -193,6 +202,18 @@ public extension TomiCore {
     var canLeaveDemo: Bool { false }
     func enterDemo() async throws { throw TomiCoreError(.invalidInput, reason: "demo entry not supported") }
     func leaveDemo() async {}
+}
+
+@MainActor
+public extension TomiCore {
+    /// A core with no contacts (test doubles, previews): none is offered and every call says so.
+    var contacts: any ContactsCore { UnavailableContacts.shared }
+
+    /// A core that does not report what its sync brought: the sync, and nothing to tell.
+    func syncReport(pushToken: String?) async throws -> SyncReport {
+        try await sync(pushToken: pushToken)
+        return .none
+    }
 }
 
 extension TomiCore {
