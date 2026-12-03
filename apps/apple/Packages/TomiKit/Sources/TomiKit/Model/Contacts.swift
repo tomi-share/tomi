@@ -255,7 +255,7 @@ public struct ContactRequest: Hashable, Sendable, Identifiable {
 
 /// Status of an offer this person sent. `notAccepted` is one answer for a refusal and for an offer that ended: the sender never learns
 /// which.
-public enum OfferState: Sendable, Hashable {
+public enum OfferState: Sendable, Hashable, CaseIterable {
     case uploading, pending, accepted, notAccepted, withdrawn, failed
 }
 

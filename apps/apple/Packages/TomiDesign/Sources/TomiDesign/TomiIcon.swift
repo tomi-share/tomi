@@ -28,6 +28,7 @@ public enum TomiIcon: String, CaseIterable, Sendable {
     case search
     case filter
     case devices
+    case contacts
     case send
     case pin
     case pinned
@@ -69,6 +70,7 @@ public enum TomiIcon: String, CaseIterable, Sendable {
         case .search: "magnifyingglass"
         case .filter: "line.3.horizontal.decrease"
         case .devices: "laptopcomputer.and.iphone"
+        case .contacts: "person.2"
         case .send: "paperplane.fill"
         case .pin: "pin"
         case .pinned: "pin.fill"
