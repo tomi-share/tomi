@@ -24,6 +24,12 @@ public struct CorePaths: Sendable {
     /// Files chosen on the send screen and not sent yet (`files/picked/<id>`): a picked file must be
     /// copied at once, the system only lends it for the moment of the choice.
     public var picked: URL { files.appendingPathComponent("picked", isDirectory: true) }
+    /// The files offered to a contact while they wait for the end of the undo window and for the job that hands them to the core
+    /// (`offer-staging/<draftId>/`, with a manifest): clear copies, kept apart. **Not under `files/`**: that tree is the core's own, and a path
+    /// into it is never handed to the core as a file to send (`OfferFile`). The app's private folder, out of backups, readable after the
+    /// first unlock (a background task sends from it); emptied at every start of what was handed over or is stale, and when the device
+    /// leaves its space (`OfferStagingPurge`).
+    public var offerStaging: URL { root.appendingPathComponent("offer-staging", isDirectory: true) }
 
     /// Erases what a previous run left in the send directories (a draft copy is never needed after a
     /// restart: the core keeps its own copy of queued items).

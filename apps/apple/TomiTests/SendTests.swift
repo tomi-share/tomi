@@ -360,7 +360,10 @@ final class SendViewModelTests: XCTestCase {
             core: core, scheduler: FakeScheduler(), staging: FakeStaging(), newId: { "draft" }
         )
         addTeardownBlock { [root] in try? FileManager.default.removeItem(at: root!) }
-        return SendViewModel(core: core, coordinator: coordinator, picked: picked)
+        let offers = ContactOfferCoordinator(
+            contacts: core.contacts, scheduler: RecordingOfferScheduler(), staging: MemoryOfferStaging(), outcomes: ContactSendOutcomes()
+        )
+        return SendViewModel(core: core, coordinator: coordinator, contactOffers: offers, picked: picked)
     }
 
     // MARK: What was just copied is offered, never typed

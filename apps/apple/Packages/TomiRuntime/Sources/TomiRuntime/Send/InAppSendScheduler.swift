@@ -49,7 +49,7 @@ public final class InAppSendScheduler: SendScheduling {
     }
 
     /// A background task of UIKit (about 30 s): enough for the window and one dispatch.
-    private static func backgroundTime() -> (@MainActor () -> Void) {
+    public static func backgroundTime() -> (@MainActor () -> Void) {
         #if canImport(UIKit)
         var id = UIBackgroundTaskIdentifier.invalid
         id = UIApplication.shared.beginBackgroundTask(withName: "tomi.send") {

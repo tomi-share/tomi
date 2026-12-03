@@ -39,6 +39,11 @@ final class AppContainer {
     private(set) var send: SendViewModel?
     private(set) var picked: PickedFiles?
     private var scheduler: InAppSendScheduler?
+    /// What a send to a contact tells the person when the job could not hand it to the core (shown once by the feed).
+    let contactSendOutcomes = ContactSendOutcomes()
+    /// The offers to contacts: staged files and their job (`ContactOfferCoordinator`, `InAppContactOfferScheduler`).
+    private(set) var contactOffers: ContactOfferCoordinator?
+    private var contactOfferScheduler: InAppContactOfferScheduler?
     /// The automatic attempts of a pending departure, and the dialogs and banner of the departure (per core).
     private(set) var retrier: DepartureRetrier?
     private(set) var leave: LeaveSpaceModel?
@@ -583,6 +588,9 @@ final class AppContainer {
         do {
             let paths = try self.paths()
             try paths.prepareSendDirectories()
+            // What a process that died left of the offers to contacts: the clear copies of what was handed over go whatever their age,
+            // the ones that wait are kept for 24 h (their job is resumed below), the older ones are told once as "interrupted".
+            contactSendOutcomes.publishInterrupted(drafts: OfferStagingPurge.purgeAll(root: paths.offerStaging))
             FeedViewModel.sweepShareCopies()
             let core = try await CoreFactory.open(
                 mode: mode,
@@ -595,6 +603,21 @@ final class AppContainer {
             picked.wipe()
             let scheduler = InAppSendScheduler(core: core)
             let coordinator = SendCoordinator(core: core, scheduler: scheduler, staging: FileAttachmentStaging(root: paths.outgoing))
+            // The job of the offers to contacts: no WorkManager here. A task per draft waits out the undo window and the network while
+            // the app runs; the next launch resumes what is left (`resumeContactOffers`); with the app closed, the processing task of
+            // `BackgroundWork` (iOS) does it. All of them end in `ContactOfferCoordinator.dispatch`, which is idempotent.
+            let offerScheduler = InAppContactOfferScheduler(keepAlive: InAppSendScheduler.backgroundTime)
+            offerScheduler.isOnline = { [weak self] in self?.network.isOnline ?? true }
+            let contactOffers = ContactOfferCoordinator(
+                contacts: core.contacts, scheduler: offerScheduler, staging: FileOfferStaging(root: paths.offerStaging),
+                outcomes: contactSendOutcomes
+            )
+            offerScheduler.dispatch = { [weak self, weak contactOffers] id in
+                guard let self, let contactOffers else { return .gone }
+                return await self.dispatchOffer(id, using: contactOffers, core: core)
+            }
+            self.contactOfferScheduler = offerScheduler
+            self.contactOffers = contactOffers
             self.picked = picked
             self.scheduler = scheduler
             self.coordinator = coordinator
@@ -617,7 +640,7 @@ final class AppContainer {
                 intake.onExpired = { [weak self] in self?.noteExpiredShares($0) }
                 shareIntake = intake
             }
-            send = SendViewModel(core: core, coordinator: coordinator, picked: picked)
+            send = SendViewModel(core: core, coordinator: coordinator, contactOffers: contactOffers, picked: picked)
             let retrier = DepartureRetrier(core: core)
             self.retrier = retrier
             leave = LeaveSpaceModel(core: core, followUp: retrier)
@@ -722,6 +745,7 @@ final class AppContainer {
             _ = await core.resumePairing()
         }
         resumeQueuedSends()
+        resumeContactOffers()
         drainShares()
     }
 
@@ -765,7 +789,9 @@ final class AppContainer {
             let retrier = DepartureRetrier(core: core)
             self.retrier = retrier
             leave = LeaveSpaceModel(core: core, followUp: retrier)
-            if let coordinator, let picked { send = SendViewModel(core: core, coordinator: coordinator, picked: picked) }
+            if let coordinator, let contactOffers, let picked {
+                send = SendViewModel(core: core, coordinator: coordinator, contactOffers: contactOffers, picked: picked)
+            }
         }
         #if DEBUG || TOMI_DEV_TOOLS
         // The isolated demo core (the app hosting the tests, the previews) has no space to come back to.
@@ -788,6 +814,10 @@ final class AppContainer {
             try? paths().prepareSendDirectories()
         }
         notifications.cancelAll()
+        // The offers to contacts that wait for their job go with the space: no job, no clear copy.
+        contactOfferScheduler?.cancelAll()
+        if let staging = try? paths().offerStaging { OfferStagingPurge.wipe(root: staging) }
+        contactSendOutcomes.shown()
         // Shares not sent yet go with the space.
         ShareInbox.shared()?.removeAll()
         AppGroup.defaults?.set(false, forKey: AppGroup.isPairedKey)
@@ -803,6 +833,7 @@ final class AppContainer {
     /// The network came back: a send that waits for its next try (up to 15 minutes away) leaves now.
     func retryWaitingSends() {
         scheduler?.retryNow()
+        contactOfferScheduler?.retryNow()
     }
 
     /// Leaves the pairing screen, through the first-launch explanation the first time.
@@ -829,8 +860,40 @@ final class AppContainer {
 
     // MARK: Background
 
-    /// Items of this device still waiting for the relay.
+    /// Offers to contacts that were staged and not handed to the core yet (the app was closed during the undo window, or offline):
+    /// their job starts again, at once (the window is long over after a launch).
+    func resumeContactOffers() {
+        guard let contactOffers, let contactOfferScheduler, let core, !core.isDemo else { return }
+        for id in contactOffers.stagedDrafts() { contactOfferScheduler.ensureScheduled(draftId: id) }
+    }
+
+    /// The job of an offer, once its window is over: waits for the core to have read its state (a job can be the first thing that runs
+    /// in a new process), then hands the draft over. A device that is not in a space any more sends nothing and keeps nothing.
+    private func dispatchOffer(_ id: String, using contactOffers: ContactOfferCoordinator, core: any TomiCore) async -> OfferDispatch {
+        for _ in 0..<50 where !core.state.loaded && !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard core.state.loaded else { return .gone }
+        guard core.state.isPaired, !core.isDemo else {
+            contactOffers.discard(id)
+            return .gone
+        }
+        return await contactOffers.dispatch(id)
+    }
+
+    /// The offers that wait for their job and that no task of this run is already on (what a background task of iOS finds): handed over
+    /// now, then the tasks that are running are waited for.
+    private func dispatchStagedOffers(_ core: any TomiCore) async {
+        guard let contactOffers, let contactOfferScheduler else { return }
+        for id in contactOffers.stagedDrafts() where !contactOfferScheduler.isScheduled(id) && !Task.isCancelled {
+            _ = await dispatchOffer(id, using: contactOffers, core: core)
+        }
+        await contactOfferScheduler.waitUntilIdle()
+    }
+
+    /// Items of this device still waiting for the relay, and offers to contacts that wait for their job.
     var hasQueuedSends: Bool {
+        if contactOffers?.hasStaged == true { return true }
         guard let core, let id = core.state.localDevice?.id else { return false }
         return core.state.items.contains { $0.isOutgoing(localDeviceId: id) && $0.deliveries.contains { $0.state == .queued } }
     }
@@ -904,6 +967,8 @@ final class AppContainer {
             // Sending what waits is the work of the refresh and of the sending task: a push has 30 seconds.
             return !Task.isCancelled
         }
+        // The offers to contacts that wait (the processing task of iOS asked for for them): their undo window is long over.
+        await dispatchStagedOffers(core)
         guard let id = core.state.localDevice?.id else { return true }
         let queued = core.state.items.filter { $0.isOutgoing(localDeviceId: id) && $0.deliveries.contains { $0.state == .queued } }
         for item in queued where !Task.isCancelled && Date().timeIntervalSince(item.createdAt) * 1000 >= Double(SendCoordinator.undoWindowMs) {

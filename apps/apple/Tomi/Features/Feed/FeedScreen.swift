@@ -395,6 +395,9 @@ struct FeedScreen: View {
         let band = layout.topBand
         // While searching, the results are one flat list (no section titles): pinned first, then the others.
         let flat = FeedSearchDisplay.isFlat(query: model.query)
+        // Not an item of the feed: the files this person offered to contacts, with where each one stands. Not while filtering or searching.
+        let sent = model.sentOffers
+        let showsSent = SentOffersLogic.showsSection(filter: model.filter, query: model.query, rows: sent)
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
@@ -435,13 +438,22 @@ struct FeedScreen: View {
                             .frame(maxWidth: TomiLayout.readableWidth)
                             .frame(maxWidth: .infinity)
                     }
-                    if model.loaded && sections.isEmpty {
+                    if model.loaded && sections.isEmpty && !showsSent {
                         emptyState
                     } else {
                         LazyVStack(alignment: .leading, spacing: TomiSpace.s3) {
                             if !sections.pinned.isEmpty {
                                 if !flat { sectionHeader("section_pinned", count: sections.pinned.count, icon: .pinned) }
                                 ForEach(sections.pinned) { item in card(item, swipe: false) }
+                            }
+                            if showsSent {
+                                sectionHeader("feed_sent_title", count: sent.count, icon: nil)
+                                ForEach(sent) { row in
+                                    SentOfferCard(
+                                        offer: row.offer, recipientName: row.recipientName, showRecipient: true, busy: false,
+                                        onWithdraw: { model.withdrawOffer($0) }, onDismiss: { model.dismissOffer($0) }
+                                    )
+                                }
                             }
                             if !sections.recent.isEmpty {
                                 if !flat {
