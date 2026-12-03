@@ -219,6 +219,20 @@ private struct ReadyRoot: View {
                 path.append(.item(id))
             }
         }
+        // "Send to a contact" of the menu of a card: only contacts here (no "My devices" row). A tap on a row sends and closes it, with no
+        // confirm button and no undo window; "Withdraw" on the card of the feed takes it back while the contact has not answered.
+        .sheet(item: Binding(get: { feed.contactPickerItem }, set: { feed.contactPickerItem = $0 })) { item in
+            RecipientPicker(
+                contacts: feed.contactChoices, selected: nil, deviceNames: [], includeMyDevices: false, contactsEnabled: true,
+                onPick: { recipient in
+                    if case let .contact(peer, _) = recipient { feed.sendItemToContact(item, peer: peer) }
+                }
+            )
+        }
+        // A send to a contact that the job could not hand to the core: said once, with its reason (never a name, a file or a path), when
+        // the feed is in front (Android collects it only while the feed is started).
+        .onChange(of: container.contactSendOutcomes.pending, initial: true) { _, _ in showSendFailure() }
+        .onChange(of: path.isEmpty) { _, _ in showSendFailure() }
         // A code file: pushed on the stack.
         .onChange(of: feed.codeRequest) { _, request in
             guard let request else { return }
@@ -286,6 +300,12 @@ private struct ReadyRoot: View {
                 if path.last == .onboarding { path.removeLast() }
             }
         }
+    }
+
+    private func showSendFailure() {
+        guard path.isEmpty, let failure = container.contactSendOutcomes.pending else { return }
+        container.contactSendOutcomes.shown()
+        container.feedback.show(L10n.text("snackbar_offer_not_sent", L10n.text(ContactMessages.key(of: failure))))
     }
 
     private func takePendingRoute() {

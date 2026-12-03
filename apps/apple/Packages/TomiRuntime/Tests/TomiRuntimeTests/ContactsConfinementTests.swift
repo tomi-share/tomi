@@ -104,6 +104,15 @@ final class ContactsConfinementTests: XCTestCase {
             "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/RequestLogic.swift",
             "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/RequestsViewModel.swift",
             "Tomi/Features/Contacts/RequestsScreen.swift",
+            // Sending to a contact: the names of the files and of the contact travel through these.
+            "Packages/TomiKit/Sources/TomiKit/Logic/Send/ContactOfferCoordinator.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Send/InAppContactOfferScheduler.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Send/OfferManifest.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Send/OfferStaging.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Send/RecipientLogic.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Send/ContactSendOutcomes.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Feed/SentOffersLogic.swift",
+            "Tomi/Features/Send/RecipientViews.swift",
             "Packages/TomiKit/Sources/TomiKit/Testing/FakeContactsCore.swift",
             runtime + "ContactsMapping.swift", runtime + "RustContacts.swift", runtime + "RustContactExchange.swift",
         ]
@@ -247,6 +256,41 @@ final class ContactsConfinementTests: XCTestCase {
         // The link parser has no word for it: nothing outside the app can open the screen.
         let links = try text(of: "Packages/TomiKit/Sources/TomiKit/Logic/DeepLink/DeepLink.swift")
         XCTAssertFalse(links.lowercased().contains("requests"))
+    }
+
+    // MARK: Sending to a contact (port of ContactOfferCoordinatorTest.kt's source checks)
+
+    func testTheJobOfAnOfferKnowsNothingButADraftIdAndADeadline() throws {
+        // The job gets a draft id and the end of the undo window, and reads the staging for everything else: who the offer is for, how long
+        // to keep it and the names of the files are in the manifest of the staging, never in what the job is given.
+        let scheduler = try text(of: "Packages/TomiKit/Sources/TomiKit/Logic/Send/InAppContactOfferScheduler.swift")
+        for word in ["peer", "petname", "manifest", "OfferManifest", "OfferFile", "SharedFile", "keepSecs", "UserDefaults", "ContactsCore"] {
+            XCTAssertFalse(scheduler.contains(word), "the job knows \(word)")
+        }
+        let coordinator = try text(of: "Packages/TomiKit/Sources/TomiKit/Logic/Send/ContactOfferCoordinator.swift")
+        XCTAssertTrue(coordinator.contains("func schedule(draftId: String, deadline: UndoDeadline)"))
+        XCTAssertTrue(coordinator.contains("scheduler.schedule(draftId: id, deadline: deadline)"))
+    }
+
+    func testTheOffersAreStagedInAFolderOfTheirOwnOutsideTheCoresFiles() throws {
+        // `OfferFile` is never a path into the core's own `files/` tree (the contacts contract).
+        let paths = try text(of: "Packages/TomiRuntime/Sources/TomiRuntime/CoreStorage.swift")
+        XCTAssertTrue(paths.contains(#"public var offerStaging: URL { root.appendingPathComponent("offer-staging", isDirectory: true) }"#))
+        XCTAssertFalse(paths.contains(#"files.appendingPathComponent("offer-staging""#))
+        // Nothing else puts a file there, and nothing reads it but the staging: the container only gives the path.
+        let users = try appSources().filter { $0.text.contains("offerStaging") }.map(\.path).sorted()
+        XCTAssertEqual(users, ["Packages/TomiRuntime/Sources/TomiRuntime/CoreStorage.swift", "Tomi/App/AppContainer.swift"])
+    }
+
+    func testAnOfferIsOnlyEverHandedToTheCoreByTheCoordinator() throws {
+        // One place calls `sendOffer`: the coordinator, after its marker. The screens and the view models never do.
+        // (The adapter's own call on the generated bindings is the implementation of the contract, not a caller of it.)
+        let callers = try appSources().filter { $0.text.contains(".sendOffer(") && !$0.path.hasSuffix("RustContacts.swift") }.map(\.path)
+        XCTAssertEqual(callers, ["Packages/TomiKit/Sources/TomiKit/Logic/Send/ContactOfferCoordinator.swift"])
+        let coordinator = try text(of: "Packages/TomiKit/Sources/TomiKit/Logic/Send/ContactOfferCoordinator.swift")
+        let marker = try XCTUnwrap(coordinator.range(of: "marked.started = true"))
+        let call = try XCTUnwrap(coordinator.range(of: "contacts.sendOffer("))
+        XCTAssertLessThan(marker.lowerBound, call.lowerBound, "the marker is written before the call")
     }
 
     func testTheModelOfTheContactsImportsNothingButFoundationAndObservation() throws {
