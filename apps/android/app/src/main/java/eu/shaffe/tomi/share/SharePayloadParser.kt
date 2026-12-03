@@ -39,6 +39,10 @@ data class ParsedShare(
     val url: String?,
     val streams: List<SharedStream>,
     val looksSecret: Boolean,
+    /**
+     * How many of the shared files were left out before this item was built (not readable by Tomi, or beyond the first [StreamPolicy.MAX_STREAMS]).
+     * The item for the person's own devices goes without them as it always did; an offer to a contact is all or nothing, so it is not sent.
+     */
     /** Files left out because one item holds [StreamPolicy.MAX_STREAMS] of them at most: counted with the skipped ones. */
     val droppedStreams: Int = 0,
 ) {
@@ -99,6 +103,10 @@ object SharePayloadParser {
             SecretDetector.isPasswordManager(input.sourcePackage) ||
             (url == null && streams.isEmpty() && body != null && SecretDetector.looksLikeSecret(body))
 
+        return ParsedShare(
+            title = title, text = text, url = url, streams = streams, looksSecret = secret,
+            droppedStreams = input.streams.size - streams.size,
+        )
         return ParsedShare(title = title, text = text, url = url, streams = streams, looksSecret = secret, droppedStreams = dropped)
     }
 

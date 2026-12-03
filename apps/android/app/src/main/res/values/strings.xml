@@ -693,7 +693,7 @@
     <string name="contacts_error_suspended">The link is suspended. Verify this contact again first.</string>
     <string name="contacts_error_no_confirmed_device">Confirm one of this contact’s devices first.</string>
     <string name="contacts_error_not_capable">None of this contact’s devices can receive files yet. They need to update Tomi.</string>
-    <string name="contacts_error_too_large">Too large: at most 32 files, 25 MiB each and 100 MiB in all.</string>
+    <string name="contacts_error_too_large">Too many files, or too large. Send fewer or smaller files.</string>
     <string name="contacts_error_offer_limit">Too many transfers are already waiting for this contact. Wait for an answer or withdraw one.</string>
     <string name="contacts_error_inbox_full">This contact’s inbox is full. Try again later.</string>
     <string name="contacts_error_files_only">Only files can be sent to a contact, never a hidden item.</string>
@@ -813,6 +813,46 @@
         <item quantity="one">%1$d request is waiting for your answer</item>
         <item quantity="other">%1$d requests are waiting for your answer</item>
     </plurals>
+
+    <!-- Send: the recipient (RecipientSection, RecipientPicker) -->
+    <string name="recipient_label">Recipient</string>
+    <string name="recipient_my_devices">My devices</string>
+    <string name="recipient_to_contact">To %1$s, after their approval</string>
+    <string name="recipient_hint_approval">%1$s has to accept before receiving. You can withdraw the transfer until they answer.</string>
+    <string name="recipient_hint_files_only">Only files can be sent to a contact. Remove the title, text or link, or choose My devices.</string>
+    <string name="recipient_hint_attach_files">Attach the files to send to this contact.</string>
+    <string name="recipient_hint_hidden">Hidden content can’t be sent to a contact. Turn off “Hide content” to choose one.</string>
+    <string name="label_secret_contact">Not possible with a contact: hidden content stays on your devices.</string>
+    <string name="expiry_hint_contact">%1$s decides whether to apply this expiry.</string>
+    <string name="recipient_contact_blocked">Blocked on this device</string>
+    <string name="recipient_contact_not_ready">Can’t receive files yet</string>
+    <string name="recipient_picker_title">Send to</string>
+    <plurals name="recipient_picker_search">
+        <item quantity="one">Search %1$d contact</item>
+        <item quantity="other">Search %1$d contacts</item>
+    </plurals>
+    <string name="recipient_picker_all">All contacts · %1$d</string>
+    <string name="recipient_picker_default">Default</string>
+    <string name="recipient_picker_devices_default">%1$s · default</string>
+    <string name="notice_recipient_gone">That contact can’t receive right now. The recipient is back to My devices and nothing was sent.</string>
+    <string name="notice_recipient_hidden">Hidden content can’t go to a contact. The recipient is back to My devices.</string>
+    <string name="notice_too_late_contact">Too late: the transfer has already left. Withdraw it from “Sent to contacts” while they haven’t answered.</string>
+    <string name="share_too_late_contact">Too late: the transfer has already left. Open Tomi and withdraw it from “Sent to contacts” while they haven’t answered.</string>
+    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <string name="action_send_to_contact">Send to a contact</string>
+    <string name="feed_sent_title">Sent to contacts</string>
+    <string name="sent_offer_to">to %1$s</string>
+    <string name="sent_offer_unknown_contact">This contact</string>
+    <string name="sent_offer_clear_title">Clear this card?</string>
+    <string name="sent_offer_clear_body">The card only disappears from this device. Nothing changes for the other person: they keep what they accepted.</string>
+    <string name="snackbar_offer_sent">Sent. Waiting for their answer.</string>
+    <string name="snackbar_offer_withdrawn">Transfer withdrawn.</string>
+    <string name="snackbar_offer_cleared">Card cleared.</string>
+    <string name="snackbar_offer_not_sent">The files weren’t sent. %1$s</string>
+
+    <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
+    <string name="recipient_hint_files_incomplete">Some of the shared files can’t be sent to a contact (too many, or not readable). Share fewer files, or choose My devices.</string>
+    <string name="recipient_hint_subject_dropped">Only the files are sent; the subject stays here.</string>
     <!-- Updates: the self-update of the `foss` build (GitHub releases). Not in the `play` build. -->
     <string name="update_banner_title">Update %1$s available</string>
     <string name="update_banner_text">Tomi downloads it from GitHub and checks that it is signed with Tomi’s key. You confirm the installation.</string>

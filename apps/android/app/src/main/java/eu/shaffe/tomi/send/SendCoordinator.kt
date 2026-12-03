@@ -24,7 +24,8 @@ interface SendScheduling {
     fun cancel(itemId: String)
 }
 
-data class StagedAttachments(val attachments: List<DraftAttachment>, val skipped: Int)
+/** [skipped] files were left out; [unreadable] of them could not be read at all (the others were over the limits). */
+data class StagedAttachments(val attachments: List<DraftAttachment>, val skipped: Int, val unreadable: Int = 0)
 
 /** The share held only files and none of them could be kept ([skipped] of them): there is nothing to send. */
 class NothingLeftToSend(val skipped: Int) : java.io.IOException("every file was skipped")

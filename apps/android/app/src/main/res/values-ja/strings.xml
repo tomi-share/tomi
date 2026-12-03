@@ -674,7 +674,7 @@
     <string name="contacts_error_suspended">接続が一時停止中です。先にこの連絡先を再確認してください。</string>
     <string name="contacts_error_no_confirmed_device">先にこの連絡先のデバイスを1台確認してください。</string>
     <string name="contacts_error_not_capable">この連絡先のデバイスはどれもまだファイルを受信できません。相手がTomiを更新する必要があります。</string>
-    <string name="contacts_error_too_large">大きすぎます。最大32ファイル、1ファイル25 MiBまで、合計100 MiBまでです。</string>
+    <string name="contacts_error_too_large">ファイルが多すぎるか、大きすぎます。ファイルの数を減らすか、小さいものを送ってください。</string>
     <string name="contacts_error_offer_limit">この連絡先宛てに、返答待ちの送信がすでに多すぎます。返答を待つか、どれかを取り下げてください。</string>
     <string name="contacts_error_inbox_full">この連絡先の受信ボックスがいっぱいです。後でもう一度お試しください。</string>
     <string name="contacts_error_files_only">連絡先に送れるのはファイルだけで、非表示の項目は送れません。</string>
@@ -792,6 +792,45 @@
     <plurals name="requests_banner_text">
         <item quantity="other">%1$d件のリクエストが返答待ちです</item>
     </plurals>
+
+    <!-- Send: the recipient (RecipientSection, RecipientPicker) -->
+    <string name="recipient_label">送信先</string>
+    <string name="recipient_my_devices">自分のデバイス</string>
+    <string name="recipient_to_contact">送信先：%1$s（承認後）</string>
+    <string name="recipient_hint_approval">%1$sが受け入れるまで、ファイルは届きません。返答があるまでは送信を取り下げられます。</string>
+    <string name="recipient_hint_files_only">連絡先に送れるのはファイルだけです。タイトル、テキスト、リンクを取り除くか、「自分のデバイス」を選んでください。</string>
+    <string name="recipient_hint_attach_files">この連絡先に送るファイルを添付してください。</string>
+    <string name="recipient_hint_hidden">非表示にした内容は連絡先に送れません。連絡先を選ぶには「内容を非表示にする」をオフにしてください。</string>
+    <string name="label_secret_contact">連絡先宛てでは使えません。非表示の内容は自分のデバイスにとどまります。</string>
+    <string name="expiry_hint_contact">この有効期限を適用するかどうかは、%1$sが決めます。</string>
+    <string name="recipient_contact_blocked">このデバイスでブロック中</string>
+    <string name="recipient_contact_not_ready">まだファイルを受け取れません</string>
+    <string name="recipient_picker_title">送信先を選ぶ</string>
+    <plurals name="recipient_picker_search">
+        <item quantity="other">%1$d件の連絡先を検索</item>
+    </plurals>
+    <string name="recipient_picker_all">すべての連絡先 · %1$d</string>
+    <string name="recipient_picker_default">既定</string>
+    <string name="recipient_picker_devices_default">%1$s · 既定</string>
+    <string name="notice_recipient_gone">この連絡先は現在受け取れません。送信先は「自分のデバイス」に戻り、何も送信されていません。</string>
+    <string name="notice_recipient_hidden">非表示にした内容は連絡先に送れません。送信先は「自分のデバイス」に戻りました。</string>
+    <string name="notice_too_late_contact">手遅れです。送信はすでに行われました。返答があるまでは「連絡先に送信済み」から取り下げられます。</string>
+    <string name="share_too_late_contact">手遅れです。送信はすでに行われました。Tomiを開き、返答があるまでは「連絡先に送信済み」から取り下げてください。</string>
+    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <string name="action_send_to_contact">連絡先に送信</string>
+    <string name="feed_sent_title">連絡先に送信済み</string>
+    <string name="sent_offer_to">送信先：%1$s</string>
+    <string name="sent_offer_unknown_contact">この連絡先</string>
+    <string name="sent_offer_clear_title">このカードを消去しますか？</string>
+    <string name="sent_offer_clear_body">カードはこのデバイスから消えるだけです。相手には何も変わりません。受け入れたものはそのまま残ります。</string>
+    <string name="snackbar_offer_sent">送信しました。返答をお待ちください。</string>
+    <string name="snackbar_offer_withdrawn">送信を取り下げました。</string>
+    <string name="snackbar_offer_cleared">カードを消去しました。</string>
+    <string name="snackbar_offer_not_sent">ファイルを送信できませんでした。%1$s</string>
+
+    <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
+    <string name="recipient_hint_files_incomplete">共有されたファイルの一部は連絡先に送れません（数が多すぎるか、読み取れません）。共有するファイルを減らすか、「自分のデバイス」を選んでください。</string>
+    <string name="recipient_hint_subject_dropped">送られるのはファイルだけです。件名はここに残ります。</string>
     <string name="update_banner_title">アップデート %1$s を利用できます</string>
     <string name="update_banner_text">TomiがGitHubからダウンロードし、Tomiの鍵で署名されているかを確認します。インストールはあなたが確定します。</string>
     <string name="update_action_install">インストール</string>
