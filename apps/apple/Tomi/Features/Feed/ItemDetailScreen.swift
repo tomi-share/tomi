@@ -25,6 +25,8 @@ struct ItemDetailScreen: View {
                                 Text(L10n.text(model.isRevealed(item) ? "detail_revealed_hint" : "detail_masked_hint"))
                                     .tomiText(.caption).foregroundStyle(TomiColor.textMuted)
                             }
+                            // Where an accepted item came from: the name given then, the day, and the level of the link at that moment.
+                            if let provenance = CardSources.provenance(item) { provenanceBlock(provenance) }
                             metadata(item)
                         }
                         .padding(.horizontal, TomiSpace.screen)
@@ -65,6 +67,17 @@ struct ItemDetailScreen: View {
     }
 
     // MARK: Metadata
+
+    private func provenanceBlock(_ provenance: Provenance) -> some View {
+        VStack(alignment: .leading, spacing: TomiSpace.s2) {
+            Text(verbatim: L10n.text("detail_from_contact", provenance.petname, formatDateTime(provenance.acceptedAt)))
+                .tomiText(.body)
+                .foregroundStyle(TomiColor.textMuted)
+            LevelBadge(level: provenance.level)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
 
     private func metadata(_ item: TomiItem) -> some View {
         VStack(spacing: 0) {
