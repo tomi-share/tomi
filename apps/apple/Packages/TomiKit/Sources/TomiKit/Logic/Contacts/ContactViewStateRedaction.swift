@@ -67,3 +67,43 @@ extension ContactSheetViewModel: CustomStringConvertible, CustomDebugStringConve
     public nonisolated var debugDescription: String { description }
     public nonisolated var customMirror: Mirror { Mirror(self, children: [], displayStyle: .class) }
 }
+
+// "Add a contact": the codes, the safety code and the names live in these states. Only the shape is printed.
+
+extension AddContactVerify: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        "AddContactVerify(mode=\(mode), level=\(level), reverify=\(reverify), fullCodeRequired=\(fullCodeRequired), <redacted>)"
+    }
+
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { redactedMirror(self) }
+}
+
+extension AddContactState: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        switch self {
+        case let .chooseMode(selected, checking): "AddContactState.chooseMode(selected=\(selected), checking=\(checking))"
+        case let .presentedName(mode, invalid, saving, failure):
+            "AddContactState.presentedName(mode=\(mode), invalid=\(invalid), saving=\(saving), failure=\(failure.map { "\($0)" } ?? "none"))"
+        case let .liveCall(mode): "AddContactState.liveCall(mode=\(mode))"
+        case let .chooseRole(mode): "AddContactState.chooseRole(mode=\(mode))"
+        case let .enterCode(mode, invalid, joining): "AddContactState.enterCode(mode=\(mode), invalid=\(invalid), joining=\(joining))"
+        case let .starting(mode): "AddContactState.starting(mode=\(mode))"
+        case let .showCode(mode, _, qr, _): "AddContactState.showCode(mode=\(mode), hasQr=\(qr != nil), <redacted>)"
+        case let .connecting(mode): "AddContactState.connecting(mode=\(mode))"
+        case let .verify(verify): "AddContactState.verify(\(verify))"
+        case let .confirming(mode): "AddContactState.confirming(mode=\(mode))"
+        case let .done(_, reverified): "AddContactState.done(reverified=\(reverified), <redacted>)"
+        case let .failed(reason, otherPerson): "AddContactState.failed(reason=\(reason), otherPerson=\(otherPerson))"
+        }
+    }
+
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: [], displayStyle: .enum) }
+}
+
+extension ContactExchangeFlow: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public nonisolated var description: String { "ContactExchangeFlow(<redacted>)" }
+    public nonisolated var debugDescription: String { description }
+    public nonisolated var customMirror: Mirror { Mirror(self, children: [], displayStyle: .class) }
+}
