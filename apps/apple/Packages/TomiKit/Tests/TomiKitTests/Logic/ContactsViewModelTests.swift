@@ -4,48 +4,6 @@ import XCTest
 // Port of ContactsViewModelTest.kt and ContactSheetViewModelTest.kt (apps/android/app/src/test/java/eu/shaffe/tomi/ui/contacts/): the state
 // of the contact list and the actions of a contact's page, over `FakeContactsCore`.
 
-/// A core that forwards every call to `inner`, except `remove`, which a test can slow down or make throw anything.
-@MainActor
-private final class WrappedContacts: ContactsCore {
-    let inner: FakeContactsCore
-    var onRemove: (() async throws -> Void)?
-    var state: ContactsState { inner.state }
-
-    init(_ inner: FakeContactsCore) { self.inner = inner }
-
-    func presentedName() async throws -> String? { try await inner.presentedName() }
-    func setPresentedName(_ name: String) async throws { try await inner.setPresentedName(name) }
-    func startInvite(mode: VerificationLevel) async throws -> any ContactExchangeSession { try await inner.startInvite(mode: mode) }
-    func join(codeOrLink: SensitiveText, mode: VerificationLevel) async throws -> any ContactExchangeSession {
-        try await inner.join(codeOrLink: codeOrLink, mode: mode)
-    }
-    func contact(peer: String) async throws -> Contact { try await inner.contact(peer: peer) }
-    func recent(limit: Int) async throws -> [Contact] { try await inner.recent(limit: limit) }
-    func rename(peer: String, petname: String) async throws -> Contact { try await inner.rename(peer: peer, petname: petname) }
-    func setFavourite(peer: String, favourite: Bool) async throws -> Contact {
-        try await inner.setFavourite(peer: peer, favourite: favourite)
-    }
-    func confirmDevice(peer: String, key: Data) async throws -> Contact { try await inner.confirmDevice(peer: peer, key: key) }
-    func refreshAll() async throws { try await inner.refreshAll() }
-    func refreshDevices(peer: String) async throws -> Contact { try await inner.refreshDevices(peer: peer) }
-    func remove(peer: String) async throws {
-        if let onRemove { try await onRemove() }
-        try await inner.remove(peer: peer)
-    }
-    func block(peer: String) async throws { try await inner.block(peer: peer) }
-    func unblock(peer: String) async throws { try await inner.unblock(peer: peer) }
-    func sendOffer(peer: String, files: [OfferFile], keep: Duration?) async throws -> String {
-        try await inner.sendOffer(peer: peer, files: files, keep: keep)
-    }
-    func sendItem(peer: String, itemId: String) async throws -> String { try await inner.sendItem(peer: peer, itemId: itemId) }
-    func withdraw(offerId: String) async throws { try await inner.withdraw(offerId: offerId) }
-    func dismissOffer(offerId: String) async throws { try await inner.dismissOffer(offerId: offerId) }
-    func syncInbox() async throws -> InboxReport { try await inner.syncInbox() }
-    func accept(offerId: String, keep: Bool) async throws -> String { try await inner.accept(offerId: offerId, keep: keep) }
-    func refuse(offerId: String) async throws { try await inner.refuse(offerId: offerId) }
-    func dismiss(offerId: String) async throws { try await inner.dismiss(offerId: offerId) }
-}
-
 @MainActor
 final class ContactsViewModelTests: XCTestCase {
     private let lea = "00000000-0000-4000-8000-000000000001"

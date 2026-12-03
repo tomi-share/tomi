@@ -78,6 +78,8 @@ final class ContactsConfinementTests: XCTestCase {
             runtime + "ContactsMapping.swift", runtime + "RustContactExchange.swift",
             "Packages/TomiKit/Sources/TomiKit/Model/Contacts.swift", "Packages/TomiKit/Sources/TomiKit/Testing/FakeContactsCore.swift",
             "Tomi/Features/Contacts/ContactSheetScreen.swift",
+            // "Add a contact": the flow carries the prompt, the comparison screen draws the 20 digits of a remote re-verification.
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactExchangeFlow.swift", "Tomi/Features/Contacts/AddContactScreen.swift",
         ]
         XCTAssertTrue(allowed.isSuperset(of: readers), "these files read a safety code: \(readers)")
     }
@@ -96,6 +98,8 @@ final class ContactsConfinementTests: XCTestCase {
             "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactViewStateRedaction.swift",
             "Tomi/Features/Contacts/ContactComponents.swift", "Tomi/Features/Contacts/ContactsScreen.swift",
             "Tomi/Features/Contacts/ContactSheetScreen.swift", "Tomi/Features/Contacts/SentOfferCard.swift",
+            "Tomi/Features/Contacts/AddContactScreen.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactExchangeFlow.swift",
             "Packages/TomiKit/Sources/TomiKit/Testing/FakeContactsCore.swift",
             runtime + "ContactsMapping.swift", runtime + "RustContacts.swift", runtime + "RustContactExchange.swift",
         ]
@@ -114,12 +118,34 @@ final class ContactsConfinementTests: XCTestCase {
         let screens = try appSources().filter { $0.path.hasPrefix("Tomi/Features/Contacts/") }
         XCTAssertFalse(screens.isEmpty)
         let leaks = try NSRegularExpression(
-            pattern: #"UIPasteboard|NSPasteboard|SensitiveClipboard|\.textSelection|ShareLink|UIActivityViewController|NSSharingService|SystemShare|@AppStorage|@SceneStorage|UserDefaults"#
+            pattern: #"UIPasteboard|NSPasteboard|SensitiveClipboard|\.textSelection\(\.enabled|ShareLink|UIActivityViewController|NSSharingService|SystemShare|@AppStorage|@SceneStorage|UserDefaults|UNUserNotificationCenter|UNMutableNotificationContent|tomi-share://|NSUserActivity|onOpenURL|URL\(string"#
         )
         let offenders = screens.filter { file in
             leaks.firstMatch(in: file.text, range: NSRange(file.text.startIndex..., in: file.text)) != nil
         }.map(\.path)
         XCTAssertEqual(offenders, [], "these screens can copy, share or keep what they show")
+    }
+
+    func testTheAddContactScreenIsASecureScreenAndScansOnlyThroughTheSharedScanner() throws {
+        // A secure screen from the first step to the last, the codes themselves out of captures, no text of a code selectable.
+        let screen = try XCTUnwrap(try appSources().first { $0.path == "Tomi/Features/Contacts/AddContactScreen.swift" }).text
+        XCTAssertTrue(screen.contains(".sensitiveScreen()"))
+        XCTAssertTrue(screen.contains(".captureProtected()"))
+        XCTAssertTrue(screen.contains(".textSelection(.disabled)"))
+        // The camera is read through the scanner view the pairing screen already uses (`ScannerPreview`, on the iPhone, the iPad and the
+        // Mac): no camera or vision API of its own, and the scanner is only asked its two shared answers.
+        let own = try NSRegularExpression(
+            pattern: #"AVFoundation|AVCapture|VisionKit|import Vision|DataScannerViewController|NSViewRepresentable|UIViewControllerRepresentable|QRDecoder"#
+        )
+        XCTAssertNil(own.firstMatch(in: screen, range: NSRange(screen.startIndex..., in: screen)), "the screen reads the camera itself")
+        let uses = try NSRegularExpression(pattern: #"QRScanner[^\n]*"#)
+        for match in uses.matches(in: screen, range: NSRange(screen.startIndex..., in: screen)) {
+            let use = String(screen[Range(match.range, in: screen)!])
+            XCTAssertTrue(use.hasPrefix("QRScanner.requestAccess()") || use.hasPrefix("QRScanner.isAvailable"), "unexpected use of the scanner: \(use)")
+        }
+        // A scan is only offered in person, and only after the person tapped for it.
+        XCTAssertTrue(screen.contains("mode == .inPerson && scanning && !joining"))
+        XCTAssertTrue(screen.contains("mode == .inPerson && !scanning"))
     }
 
     func testTheModelOfTheContactsImportsNothingButFoundationAndObservation() throws {
