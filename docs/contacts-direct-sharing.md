@@ -537,7 +537,7 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
    transfer only). Options: send the link records to a new device in a transfer of their own, whatever the history answer.
 2. A device-set statement is bounded at 64 devices on the wire and 32 in a link record; with `max_devices = 20` this is never reached.
 3. After a crash, a **different** device that re-imports an offer can create a second copy of the files (the first one is not lost).
-4. The relay's push constants: APNs gains a third fixed text key ("New request"); FCM is unchanged.
+4. The relay's push constants: APNs gains a third fixed text key ("New request", `ios_push_request_body`); FCM is unchanged. **Done** (milestone 4, Apple commit 1: `Urgency::Request` in `apps/relay/src/push.rs`, used by the ring of a new offer, `apns.rs` and the Apple strings).
 5. Sending text or links to a contact is out of v1.
 
 ### 14.7 Status after milestone 3 (core and bindings, 2026-12-01)
@@ -615,9 +615,10 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
 3. **History transfer**: the `{"kind":"contact", …}` lines of `contacts-v1.md` §5 are **not** written or read by the core yet, so a device
    paired with or without history starts without contacts (§14.6 item 1). Decide whether a transfer of its own carries them.
 4. **Text and links to a contact** stay out of v1 (§14.6 item 5): offers carry files only (`offer_files_only`).
-5. **APNs "New request" text** (§14.6 item 4, `ios_push_request_body`): the third fixed text of the relay is wanted after PR #37
-   is merged; until then an iPhone shows the generic item text for a request. A change to `strings.xml` or the Apple generated files needs the
-   regenerated files in the same commit (`AGENTS.md`).
+5. **APNs "New request" text** (§14.6 item 4, `ios_push_request_body`): **done**. PR #37 was merged on 2026-12-01 and the relay now asks
+   APNs for its own fixed body when a new offer rings (`Urgency::Request`; the payload is otherwise the one of an item, with no name, size or
+   count; FCM and UnifiedPush treat it as `HIGH`). The key is in the 15 `tools/strings-apple/<lang>.json` and in the catalog (the same text as the
+   Android `notif_request_title`). Not tried against Apple (no APNs key on a deployed relay yet).
 
 ### 14.8 Android: adding a contact, receiving and sending (milestone 4, commits 2b, 3 and 4, 2026-12-03)
 

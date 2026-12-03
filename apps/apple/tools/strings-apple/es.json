@@ -103,6 +103,7 @@
   "macos_menu_feed": "Hilo",
   "ios_push_title": "Tomi",
   "ios_push_body": "Nuevo elemento",
+  "ios_push_request_body": "Nueva solicitud",
   "_mac_comment": "La versión para Mac de los textos compartidos con los teléfonos (strings-from-android.py): _mac_replacements se aplica a todos los textos; _mac da un texto completo.",
   "_mac_replacements": [
     [

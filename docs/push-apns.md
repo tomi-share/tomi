@@ -19,12 +19,13 @@ UnifiedPush and FCM (`docs/push-android.md`).
 
 ## 2. The choice: a generic alert, then the real notification
 
-The relay is blind: it sees neither the content nor the type of an item. It can only ask Apple for two things, both
+The relay is blind: it sees neither the content nor the type of an item. It can only ask Apple for these things, all
 **with constant content**:
 
 | Case | What the relay sends | What the person sees |
 |---|---|---|
 | The item must ring on this device (`ring = true`, §6.1) | an **alert** whose two texts are app keys (`ios_push_title` = "Tomi", `ios_push_body` = "New item"), with `content-available` | the notification "Tomi · New item", immediately, even if iOS has stopped the app |
+| A contact's offer must ring on this device (a new request, `docs/contacts-direct-sharing.md`) | the same **alert**, with the body key `ios_push_request_body` = "New request" (the relay's `Urgency::Request`; priority, headers and `content-available` are those of an item) | the notification "Tomi · New request", immediately; it carries no name, file or count |
 | Other wake-up (item received silently, update) | a `background` push (`content-available` only) | nothing; the app is woken when iOS decides to |
 
 When iOS wakes the app (it is not obliged to), the app syncs, shows **its own** notifications (type, sender,
@@ -119,7 +120,7 @@ leaves the space (`revoke.rs`).
 | `Packages/TomiKit/.../TomiCore.swift`, `Packages/TomiRuntime/.../RustTomiCoreAdapter.swift` | `registerPush(provider:token:)` (nothing on the demo core). |
 | `project.yml`, `Tomi/Tomi.entitlements` | `aps-environment` entitlement. |
 | `Tomi/Info.plist` | `remote-notification` background mode. |
-| `tools/strings-apple/<lang>.json` | The two fixed texts `ios_push_title` and `ios_push_body`. |
+| `tools/strings-apple/<lang>.json` | The three fixed texts `ios_push_title`, `ios_push_body` and `ios_push_request_body` (the last is the Android `notif_request_title` of each language). |
 
 Things to know:
 
