@@ -329,6 +329,7 @@ mod tests {
             pinned_at: None,
             archived: false,
             archived_at: None,
+            provenance: None,
         }
     }
 

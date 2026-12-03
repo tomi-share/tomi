@@ -8,6 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::contacts::Provenance;
+
 pub type ItemId = String;
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -174,6 +176,11 @@ pub struct Item {
     /// when not archived.
     #[serde(default)]
     pub archived_at: Option<i64>,
+    /// Which contact the item came from, when the files of an accepted offer became this item
+    /// (`spec/contacts-v1.md` §7.4). Never present on a hidden item: an accepted offer is an
+    /// ordinary one.
+    #[serde(default)]
+    pub provenance: Option<Provenance>,
 }
 
 /// What `delete_attachment` did. Sent to the page, which words the confirmation.
@@ -265,6 +272,8 @@ impl std::fmt::Debug for Item {
             .field("unreadable_reason", &self.unreadable_reason)
             .field("pinned", &self.pinned)
             .field("archived", &self.archived)
+            // Whether there is one is shown; who it came from is not (a name is content).
+            .field("has_provenance", &self.provenance.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -386,6 +395,7 @@ mod tests {
             pinned_at: None,
             archived: false,
             archived_at: None,
+            provenance: None,
         }
     }
 

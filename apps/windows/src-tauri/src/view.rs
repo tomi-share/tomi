@@ -10,7 +10,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::detect::ContentKind;
-use crate::model::{Delivery, DeviceRef, Item, ReadPolicy, SourceFormat, UnreadableReason};
+use crate::model::{
+    Delivery, DeviceRef, Item, Provenance, ReadPolicy, SourceFormat, UnreadableReason,
+};
 
 pub const PREVIEW_CHARS: usize = 400;
 
@@ -69,6 +71,11 @@ pub struct ItemView {
     pub archived: bool,
     /// Time of the decision to archive (ms), `null` when not (shown) archived.
     pub archived_at: Option<i64>,
+    /// The contact the files of this item came from (an accepted offer), `null` for any other
+    /// item. Never set for a hidden item. The name is the one this person gave the contact WHEN
+    /// they accepted: it does not follow a later rename. Its `Debug` is redacted (a name is
+    /// content).
+    pub provenance: Option<Provenance>,
 }
 
 pub fn item_kind(item: &Item) -> ContentKind {
@@ -181,6 +188,13 @@ impl ItemView {
                 .is_shown_archived()
                 .then_some(item.archived_at)
                 .flatten(),
+            // An accepted offer is an ordinary item: a hidden one never carries a provenance, and
+            // if one ever did, it is not shown.
+            provenance: if secret {
+                None
+            } else {
+                item.provenance.clone()
+            },
         }
     }
 }
@@ -296,6 +310,7 @@ mod tests {
             pinned_at: None,
             archived: false,
             archived_at: None,
+            provenance: None,
         }
     }
 
