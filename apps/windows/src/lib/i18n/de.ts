@@ -29,7 +29,7 @@ export const de: Dictionary = {
   // Next to the counter, only when a search has a hidden item among its results.
   searchMaskedNote: "verborgene Einträge werden ohne Titel und Inhalt durchsucht",
   sections: { pinned: "Angeheftet", recent: "Neueste", archives: "Archiv" },
-  tabs: { history: "Verlauf", settings: "Einstellungen", devices: "Geräte", onboarding: "Willkommen" },
+  tabs: { history: "Verlauf", settings: "Einstellungen", devices: "Geräte", contacts: "Kontakte", onboarding: "Willkommen" },
   sectionsLabel: "Bereiche",
   filtersLabel: "Filter",
   filters: {
@@ -441,6 +441,79 @@ export const de: Dictionary = {
     // Nothing waits for the network here (unlike a send). A timeout after the relay accepted the
     // call is also reported as offline, so the text does not claim that nothing happened.
     offline: "Offline: Der Vorgang wurde möglicherweise nicht abgeschlossen. Versuche es erneut, wenn das Netzwerk wieder da ist.",
+  },
+  contacts: {
+    title: "Kontakte",
+    searchPlaceholder: "Kontakte suchen",
+    chipCount: "{label} · {count}",
+    filterFavourites: "Favoriten",
+    filterToVerify: "Erneut prüfen",
+    requestsPending: { one: "{n} offene Anfrage", other: "{n} offene Anfragen" },
+    empty: "Noch keine Kontakte. Personen, die du hinzufügst, erscheinen hier.",
+    emptyFiltered: "Kein Kontakt passt.",
+    statusSuspended: "Verbindung ausgesetzt · erneut prüfen",
+    statusNeedsVerification: "Muss erneut geprüft werden",
+    statusNewDevice: "Neues Gerät zu bestätigen",
+    favouriteMark: "Favorit",
+    levelInPerson: "Persönlich verifiziert",
+    levelRemote: "Aus der Ferne verifiziert",
+    favouriteAdd: "Zu Favoriten hinzufügen",
+    favouriteRemove: "Aus Favoriten entfernen",
+    rename: "Umbenennen",
+    nameLabel: "Name",
+    presentsAs: "Stellt sich als {name} vor",
+    suspendedTitle: "Verbindung ausgesetzt",
+    suspendedBody:
+      "An den Geräten oder Schlüsseln dieses Kontakts stimmt etwas nicht mehr. Vorsichtshalber wird nichts an ihn gesendet und nichts von ihm angenommen, bis du ihn erneut geprüft hast.",
+    needsVerificationTitle: "Prüfung nötig",
+    needsVerificationBody: "Prüfe diesen Kontakt erneut, um sicherzugehen, dass die Verbindung noch zu ihm gehört.",
+    safetyCode: "Sicherheitscode",
+    safetyCodeHint:
+      "Vergleiche diese 20 Ziffern mit der Person, persönlich oder in einem Live-Gespräch. Weicht eine Ziffer ab, vertraue der Verbindung nicht.",
+    devicesNone: "Noch kein Gerät bekannt.",
+    deviceConfirmed: "Bestätigt",
+    deviceUnconfirmed: "Neues Gerät, noch nicht bestätigt",
+    deviceNotCapable: "Kann noch keine Dateien empfangen (ältere App)",
+    deviceConfirm: "Dieses Gerät bestätigen",
+    deviceConfirmHelp:
+      "Frage die Person, ob dieses Gerät ihr gehört, persönlich oder in einem Live-Gespräch. Solange du es nicht bestätigst, werden Dateien nicht für es verschlüsselt und es sieht nichts.",
+    confirmDeviceTitle: "Dieses Gerät bestätigen?",
+    confirmDeviceBody:
+      "Bestätige es nur, wenn {name} dir gesagt hat, dass es ihm oder ihr gehört. Ab dann werden Dateien, die du sendest, auch für dieses Gerät verschlüsselt.",
+    actionConfirm: "Bestätigen",
+    sentTitle: "Gesendet",
+    sentHint:
+      "Das Entfernen einer Karte löscht sie nur von diesem Gerät. Die andere Person behält, was sie angenommen hat.",
+    offerTitleMore: "{first} + {more}",
+    offerStateDetail: "{state} · {detail}",
+    offerUploading: "Wird gesendet",
+    offerPending: "Wartet auf Antwort",
+    offerAccepted: "Angenommen",
+    offerNotAccepted: "Nicht angenommen",
+    offerWithdrawn: "Vor der Antwort zurückgezogen",
+    offerWithdrawing: "Wird zurückgezogen",
+    offerFailed: "Konnte nicht gesendet werden",
+    offerWithdraw: "Zurückziehen",
+    offerDismiss: "Entfernen",
+    withdrawTitle: "Diese Sendung zurückziehen?",
+    withdrawBody:
+      "{name} hat noch nicht geantwortet. Die Dateien werden vom Relay entfernt und die Anfrage verschwindet auf der anderen Seite.",
+    clearTitle: "Diese Karte entfernen?",
+    clearBody:
+      "Die Karte verschwindet nur von diesem Gerät. Für die andere Person ändert sich nichts: Sie behält, was sie angenommen hat.",
+    unknownContact: "Dieser Kontakt",
+    block: "Blockieren",
+    blockTitle: "{name} blockieren?",
+    blockBody:
+      "Die Verbindung wird geschlossen wie bei einer Entfernung, und Tomi lehnt auf diesem Gerät außerdem jeden neuen Austausch mit dieser Person ab. Sie sieht nur, dass ihre Dateien nicht angenommen werden.",
+    blockedPending:
+      "Auf diesem Gerät blockiert, auf dem Relay noch nicht geschlossen. Blockiere erneut, um es noch einmal zu versuchen.",
+    remove: "Kontakt entfernen",
+    removeTitle: "{name} entfernen?",
+    removeBody:
+      "Die Verbindung wird geschlossen. Gesendete Dateien ohne Antwort werden zurückgezogen und die offenen Anfragen dieser Person geschlossen. Was sie schon angenommen hat, behält sie. Dafür ist eine Verbindung nötig.",
+    moreFiles: { one: "{n} weitere Datei", other: "{n} weitere Dateien" },
+    filesSummary: { one: "{n} Datei · {size}", other: "{n} Dateien · {size}" },
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

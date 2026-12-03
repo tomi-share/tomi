@@ -17,7 +17,7 @@ use crate::state::AppState;
 pub const POPOVER: &str = "popover";
 pub const HISTORY: &str = "history";
 
-const TABS: &[&str] = &["history", "settings", "devices", "onboarding"];
+const TABS: &[&str] = &["history", "settings", "devices", "contacts", "onboarding"];
 
 fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())

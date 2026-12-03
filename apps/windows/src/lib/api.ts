@@ -352,7 +352,7 @@ export interface Contact {
   blocked: boolean;
   /** When this PC last sent to the contact (ms); null if never. */
   lastUsed: number | null;
-  /** The 20 digits of the two pins, in five groups of four, compared by the two people. */
+  /** Always empty here: the code is read on its own with `contactsSafetyCode` (big window only). */
   safetyCode: string[];
   devices: ContactDevice[];
   /** The link shows "needs verification": offer a new exchange. */
@@ -458,6 +458,82 @@ export interface InboxReport {
   offline: boolean;
   failed: number;
 }
+// What the window draws of the contacts: the rules (search, filters, letters, recents, the status
+// line, what a sent offer offers) are in Rust (`contact_view.rs`), with their tests. Neither the list
+// nor the page carries a code or a key: the safety code is read on its own, by this window only.
+export type ContactFilter = "all" | "favourites" | "toVerify";
+export type ContactStatus = "suspended" | "needsVerification" | "newDevice" | "inPerson" | "remote" | "none";
+/** A line of the list. */
+export interface ContactRow {
+  peerSpaceId: string;
+  petname: string;
+  /** What the round avatar shows. */
+  initial: string;
+  status: ContactStatus;
+  favourite: boolean;
+  level: VerificationLevel | null;
+}
+export interface ContactSection {
+  /** A letter without its accent, or `#` for a name that starts with no letter (always last). */
+  letter: string;
+  contacts: ContactRow[];
+}
+export interface ContactListView {
+  /** The relay offers contacts and this PC can use them; when false everything else is empty. */
+  available: boolean;
+  /** Always over every contact, whatever the search says. */
+  counts: { all: number; favourites: number; toVerify: number };
+  /** The three contacts last sent to: only on the full list of a long address book, with no search. */
+  recents: ContactRow[];
+  sections: ContactSection[];
+  /** How many contacts match (the recents are not counted twice). */
+  matching: number;
+  /** The letters rail is only worth its width on a long list. */
+  showsIndex: boolean;
+  /** Requests that wait for an answer: a count, until the requests screen exists. */
+  pendingRequests: number;
+}
+export type DeviceKind = "notCapable" | "confirmed" | "toConfirm";
+export interface SheetDevice {
+  fingerprint: string;
+  kind: DeviceKind;
+}
+export interface SheetContact {
+  peerSpaceId: string;
+  petname: string;
+  initial: string;
+  /** What the contact says they are called, only when it adds something: nothing verifies it. */
+  presentsAs: string | null;
+  level: VerificationLevel | null;
+  favourite: boolean;
+  /** Set on this device, the link may not be closed at the relay yet: blocking again is the retry. */
+  blocked: boolean;
+  suspended: boolean;
+  attention: "none" | "suspended" | "needsVerification";
+  devices: SheetDevice[];
+  /** A device can be confirmed: not while the link is suspended. */
+  canConfirm: boolean;
+}
+export type OfferLabel = "uploading" | "pending" | "accepted" | "notAccepted" | "withdrawn" | "withdrawing" | "failed";
+export interface OfferCard {
+  offerId: string;
+  /** `null` for an offer another device made. */
+  firstName: string | null;
+  fileCount: number;
+  totalBytes: number;
+  label: OfferLabel;
+  /** What the card offers: take the offer back, clear it from this device, or nothing. */
+  action: "withdraw" | "dismiss" | "none";
+  /** What follows the state: how long the offer waits, when it ended, or nothing. */
+  detail: "expiresIn" | "changedAt" | "none";
+  expiresAt: number;
+  changedAt: number;
+}
+export interface ContactSheet {
+  contact: SheetContact;
+  offers: OfferCard[];
+}
+
 /** Where an accepted item came from; the name is the one given WHEN it was accepted. Never on a hidden item. */
 export interface Provenance {
   peerSpaceId: string;
@@ -684,6 +760,13 @@ export const api = {
   // ---- contacts ----
   /** The relay offers contacts and this PC can use them. No network. Hide the contacts when false. */
   contactsAvailable: () => invoke<boolean>("contacts_available"),
+  /** The list of the window for a filter and a search. No code, no key. */
+  contactsListView: (filter: ContactFilter, query: string) =>
+    invoke<ContactListView>("contacts_list_view", { filter, query }),
+  /** The page of one contact. Rejects with `error.contact_not_found` once the contact is gone. */
+  contactsSheet: (peer: string) => invoke<ContactSheet>("contacts_sheet", { peer }),
+  /** The 20 digits in five groups, for "Show". Big window only; hold them only while they are shown. */
+  contactsSafetyCode: (peer: string) => invoke<string[]>("contacts_safety_code", { peer }),
   contactsList: () => invoke<Contact[]>("contacts_list"),
   contactsRecent: (limit: number) => invoke<Contact[]>("contacts_recent", { limit }),
   contactsGet: (peer: string) => invoke<Contact>("contacts_get", { peer }),

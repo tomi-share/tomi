@@ -29,7 +29,7 @@ export const nl: Dictionary = {
   // Next to the counter, only when a search has a hidden item among its results.
   searchMaskedNote: "verborgen items worden doorzocht zonder titel of inhoud",
   sections: { pinned: "Vastgezet", recent: "Recent", archives: "Archief" },
-  tabs: { history: "Geschiedenis", settings: "Instellingen", devices: "Apparaten", onboarding: "Welkom" },
+  tabs: { history: "Geschiedenis", settings: "Instellingen", devices: "Apparaten", contacts: "Contacten", onboarding: "Welkom" },
   sectionsLabel: "Secties",
   filtersLabel: "Filters",
   filters: {
@@ -441,6 +441,78 @@ export const nl: Dictionary = {
     // Nothing waits for the network here (unlike a send). A timeout after the relay accepted the
     // call is also reported as offline, so the text does not claim that nothing happened.
     offline: "Offline: de bewerking is misschien niet voltooid. Probeer het opnieuw als het netwerk terug is.",
+  },
+  contacts: {
+    title: "Contacten",
+    searchPlaceholder: "Contacten zoeken",
+    chipCount: "{label} · {count}",
+    filterFavourites: "Favorieten",
+    filterToVerify: "Opnieuw te verifiëren",
+    requestsPending: { one: "{n} openstaand verzoek", other: "{n} openstaande verzoeken" },
+    empty: "Nog geen contacten. De mensen die je toevoegt, verschijnen hier.",
+    emptyFiltered: "Geen contact gevonden.",
+    statusSuspended: "Koppeling opgeschort · opnieuw verifiëren",
+    statusNeedsVerification: "Moet opnieuw worden geverifieerd",
+    statusNewDevice: "Nieuw apparaat om te bevestigen",
+    favouriteMark: "Favoriet",
+    levelInPerson: "Persoonlijk geverifieerd",
+    levelRemote: "Op afstand geverifieerd",
+    favouriteAdd: "Toevoegen aan favorieten",
+    favouriteRemove: "Verwijderen uit favorieten",
+    rename: "Naam wijzigen",
+    nameLabel: "Naam",
+    presentsAs: "Stelt zich voor als {name}",
+    suspendedTitle: "Koppeling opgeschort",
+    suspendedBody:
+      "Er klopt iets niet meer met de apparaten of sleutels van dit contact. Voor de zekerheid wordt er niets naar het contact gestuurd en niets van het contact geaccepteerd, totdat je het opnieuw hebt geverifieerd.",
+    needsVerificationTitle: "Verificatie nodig",
+    needsVerificationBody: "Verifieer dit contact opnieuw om zeker te zijn dat de koppeling nog van hem of haar is.",
+    safetyCode: "Beveiligingscode",
+    safetyCodeHint:
+      "Vergelijk deze 20 cijfers met die persoon, persoonlijk of tijdens een live gesprek. Verschilt er één cijfer, vertrouw de koppeling dan niet.",
+    devicesNone: "Nog geen apparaat bekend.",
+    deviceConfirmed: "Bevestigd",
+    deviceUnconfirmed: "Nieuw apparaat, nog niet bevestigd",
+    deviceNotCapable: "Kan nog geen bestanden ontvangen (oudere app)",
+    deviceConfirm: "Dit apparaat bevestigen",
+    deviceConfirmHelp:
+      "Vraag de persoon of dit apparaat van hem of haar is, persoonlijk of tijdens een live gesprek. Zolang je het niet bevestigt, worden bestanden er niet voor versleuteld en ziet het niets.",
+    confirmDeviceTitle: "Dit apparaat bevestigen?",
+    confirmDeviceBody:
+      "Bevestig het alleen als {name} je heeft gezegd dat het van hem of haar is. Vanaf dan worden bestanden die je verstuurt ook voor dit apparaat versleuteld.",
+    actionConfirm: "Bevestigen",
+    sentTitle: "Verzonden",
+    sentHint: "Een kaart wissen haalt hem alleen van dit apparaat. De ander houdt wat die heeft geaccepteerd.",
+    offerTitleMore: "{first} + {more}",
+    offerStateDetail: "{state} · {detail}",
+    offerUploading: "Wordt verzonden",
+    offerPending: "Wacht op antwoord",
+    offerAccepted: "Geaccepteerd",
+    offerNotAccepted: "Niet geaccepteerd",
+    offerWithdrawn: "Ingetrokken vóór antwoord",
+    offerWithdrawing: "Wordt ingetrokken",
+    offerFailed: "Kon niet worden verzonden",
+    offerWithdraw: "Intrekken",
+    offerDismiss: "Wissen",
+    withdrawTitle: "Deze verzending intrekken?",
+    withdrawBody:
+      "{name} heeft nog niet geantwoord. De bestanden worden van de relay verwijderd en het verzoek verdwijnt aan de andere kant.",
+    clearTitle: "Deze kaart wissen?",
+    clearBody:
+      "De kaart verdwijnt alleen van dit apparaat. Voor de ander verandert er niets: die houdt wat is geaccepteerd.",
+    unknownContact: "Dit contact",
+    block: "Blokkeren",
+    blockTitle: "{name} blokkeren?",
+    blockBody:
+      "De koppeling wordt gesloten, zoals bij verwijderen, en Tomi weigert op dit apparaat ook elke nieuwe uitwisseling met deze persoon. Die ziet alleen dat de bestanden niet worden geaccepteerd.",
+    blockedPending:
+      "Op dit apparaat geblokkeerd, nog niet gesloten op de relay. Blokkeer opnieuw om het nog eens te proberen.",
+    remove: "Contact verwijderen",
+    removeTitle: "{name} verwijderen?",
+    removeBody:
+      "De koppeling wordt gesloten. Bestanden die je hebt verstuurd en waarop nog geen antwoord is, worden ingetrokken en de openstaande verzoeken van deze persoon worden gesloten. Wat die al heeft geaccepteerd, blijft bij die persoon. Hiervoor is een verbinding nodig.",
+    moreFiles: { one: "Nog {n} bestand", other: "Nog {n} bestanden" },
+    filesSummary: { one: "{n} bestand · {size}", other: "{n} bestanden · {size}" },
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
