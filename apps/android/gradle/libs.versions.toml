@@ -27,10 +27,10 @@ jna = "5.19.1"
 coroutines = "1.11.0"
 # UnifiedPush connector (Apache 2.0, https://codeberg.org/UnifiedPush/android-connector). 3.3.5 = August 2026. It pulls kotlin-stdlib and Tink
 # (offline cryptography for Web Push messages, unused by Tomi: the relay sends a plain constant message): nothing from Google Play services.
-unifiedpush = "3.3.5"
+unifiedpush = "3.3.6"
 # Firebase Cloud Messaging, `play` flavor only. The BOM fixes the versions of every Firebase library; only firebase-messaging is used.
 # 35.1.0 = October 2026.
-firebaseBom = "35.1.0"
+firebaseBom = "35.2.0"
 junit = "4.13.2"
 
 [libraries]
