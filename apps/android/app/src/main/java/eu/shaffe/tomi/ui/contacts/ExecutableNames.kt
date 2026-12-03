@@ -10,9 +10,10 @@ import java.util.Locale
  * the system acts on: `invoice.pdf.exe` is a program, `archive.tar.gz` is not. Trailing spaces and dots are dropped here too, so that a name
  * that reaches this function unsanitised (`invoice.exe .`) cannot hide its extension.
  *
- * This list exists once per platform on purpose (AGENTS.md, "Duplicated on purpose"). It is on Android only for now: Windows
- * (`apps/windows`) and Apple (`apps/apple/Packages/TomiKit`) do not have it yet. The three must be aligned, with the same cases in the
- * three test suites, before the feature ships there (`docs/contacts-direct-sharing.md` 14.8).
+ * This list exists once per platform on purpose (AGENTS.md, "Duplicated on purpose"): here, in Apple's `ExecutableNames.swift`
+ * (`apps/apple/Packages/TomiKit`, same cases in `ExecutableNamesTests.swift`) and, to come, in Windows (`apps/windows`). The three must stay
+ * aligned, with the same cases in the three test suites: a change to the list is made in all of them in the same commit
+ * (`docs/contacts-direct-sharing.md` 14.8, 14.9).
  */
 object ExecutableNames {
     /** Lower case, without the dot. Installers, scripts, shortcuts, disk images and packages of the desktop and mobile systems. */

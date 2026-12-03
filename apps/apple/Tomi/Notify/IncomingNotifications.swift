@@ -15,11 +15,15 @@ final class IncomingNotifications {
     static let categoryCopy = "eu.shaffe.tomi.incoming.copy"
     static let categoryView = "eu.shaffe.tomi.incoming.view"
     static let categoryPlain = "eu.shaffe.tomi.incoming"
+    /// The generic "New request" notification: no button of any kind (`RequestNotificationContent`).
+    static let categoryRequest = "eu.shaffe.tomi.incoming.request"
     static let actionCopy = "copy"
     static let actionView = "view"
     static let itemIdKey = "itemId"
     /// `userInfo` key of the "Nouvel appareil" notification: its tap opens the devices screen.
     static let opensDevicesKey = "opensDevices"
+    /// `userInfo` key of the "New request" notification: its tap opens the Requests screen (an internal route).
+    static let opensRequestsKey = RequestNotificationContent.opensRequestsKey
 
     private let center = UNUserNotificationCenter.current()
     /// Runs for which the notifications are shown without their sound (the generic notification of a push just rang
@@ -38,6 +42,9 @@ final class IncomingNotifications {
                                    hiddenPreviewsBodyPlaceholder: placeholder, options: []),
             UNNotificationCategory(identifier: Self.categoryPlain, actions: [], intentIdentifiers: [],
                                    hiddenPreviewsBodyPlaceholder: placeholder, options: []),
+            // No action at all, not even "Refuse": a request is answered on its screen, with its warnings, never from the lock screen.
+            UNNotificationCategory(identifier: Self.categoryRequest, actions: [], intentIdentifiers: [],
+                                   hiddenPreviewsBodyPlaceholder: L10n.text(RequestNotificationContent.publicTextKey), options: []),
         ])
     }
 
@@ -77,6 +84,28 @@ final class IncomingNotifications {
         center.add(UNNotificationRequest(identifier: "device-added-\(device.id)", content: notification, trigger: nil))
     }
 
+    /// "New request": a contact offered files. Generic and fixed, with no parameter on purpose: the title and the text are two keys of the
+    /// catalog, the same on the lock screen, with no name, no file, no size and no count, and no button. One identifier: the next one replaces
+    /// it instead of stacking. A tap opens the Requests screen (`NotificationRouter`).
+    func showRequest() {
+        let notification = UNMutableNotificationContent()
+        notification.title = L10n.text(RequestNotificationContent.titleKey)
+        notification.body = L10n.text(RequestNotificationContent.textKey)
+        notification.categoryIdentifier = Self.categoryRequest
+        notification.threadIdentifier = RequestNotificationContent.thread
+        notification.userInfo = [Self.opensRequestsKey: true]
+        notification.sound = quietRuns > 0 ? nil : .default
+        notification.interruptionLevel = .active
+        center.add(UNNotificationRequest(identifier: RequestNotificationContent.identifier, content: notification, trigger: nil))
+    }
+
+    /// Nothing waits for an answer any more, or the person is looking: the notification goes.
+    func cancelRequest() {
+        let ids = [RequestNotificationContent.identifier]
+        center.removeDeliveredNotifications(withIdentifiers: ids)
+        center.removePendingNotificationRequests(withIdentifiers: ids)
+    }
+
     func cancel(_ itemIds: [String]) {
         guard !itemIds.isEmpty else { return }
         center.removeDeliveredNotifications(withIdentifiers: itemIds)
@@ -114,6 +143,8 @@ struct NotificationResponse: Equatable {
     let action: String?
     /// The "Nouvel appareil" notification (no item): opens the devices screen.
     var opensDevices = false
+    /// The "New request" notification, or the alert the relay asked APNs for (no item): opens the Requests screen.
+    var opensRequests = false
 }
 
 /// The delegate of the notification center: set at launch (a tap may start the app), it hands the response to the app
@@ -140,6 +171,10 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, @unc
             // A dismissal is not a tap.
             guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
             routed = NotificationResponse(itemId: "", action: nil, opensDevices: true)
+        } else if userInfo[IncomingNotifications.opensRequestsKey] as? Bool == true || Self.isRequestAlert(response.notification) {
+            // Only a tap: no button exists on this notification, and a dismissal is not a tap.
+            guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+            routed = NotificationResponse(itemId: "", action: nil, opensRequests: true)
         } else {
             guard let itemId = userInfo[IncomingNotifications.itemIdKey] as? String else { return }
             let action: String? = switch response.actionIdentifier {
@@ -151,6 +186,15 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, @unc
         await MainActor.run {
             if let handler { handler(routed) } else { pending = routed }
         }
+    }
+
+    /// The alert the relay asks APNs for when a contact's offer arrives ("Tomi · New request", `ios_push_request_body`) carries nothing but
+    /// its fixed text: a push, whose body is that text. Recognised by it, so that its tap opens the Requests screen too. If the language
+    /// changed since it was delivered the text differs and the tap simply opens the app (the banner of the feed says the rest).
+    private static func isRequestAlert(_ notification: UNNotification) -> Bool {
+        let request = notification.request
+        return request.trigger is UNPushNotificationTrigger
+            && request.content.body == L10n.text(RequestNotificationContent.pushAlertBodyKey)
     }
 
     func userNotificationCenter(

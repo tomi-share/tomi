@@ -14,6 +14,8 @@ enum Route: Hashable {
     /// "Add a contact", and "Verify again" for the contact it is given (its space id).
     case addContact
     case verifyAgain(String)
+    /// The requests of the contacts (what they offered to send): from the banner of the feed, the contacts row and the notification.
+    case requests
     case onboarding
     /// The code file reader.
     case code(ViewerRequest)
@@ -180,6 +182,9 @@ private struct ReadyRoot: View {
                 onSend: { path.append(.send) },
                 // Only on a relay that offers contacts (never in the demo).
                 onContacts: core.contacts.state.available ? { path.append(.contacts) } : nil,
+                // How many requests wait for an answer, and nothing else (never in the demo, nor while the relay offers no contacts).
+                pendingRequests: core.isDemo ? 0 : RequestLogic.bannerCount(available: core.contacts.state.available, requests: core.contacts.state.requests),
+                onOpenRequests: { path.append(.requests) },
                 onShareHelp: { path.append(.onboarding) },
                 leave: container.leave,
                 gate: container.gate,
@@ -241,8 +246,11 @@ private struct ReadyRoot: View {
             ContactsScreen(
                 contacts: core.contacts,
                 onOpenContact: { path.append(.contact($0)) },
+                onOpenRequests: { path.append(.requests) },
                 onAddContact: core.contacts.state.available ? { path.append(.addContact) } : nil
             )
+        case .requests:
+            RequestsScreen(contacts: core.contacts, feedback: container.feedback)
         case let .contact(peer):
             ContactSheetScreen(
                 contacts: core.contacts, peer: peer, feedback: container.feedback,

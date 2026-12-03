@@ -4,12 +4,13 @@ import Foundation
 // What several tests of the contacts share: a core that forwards every call to `FakeContactsCore` and lets a test change a few of them
 // (Android: `object : ContactsCore by core { override ... }`).
 
-/// A core that forwards every call to `inner`, except the ones a test hooks: `remove` (slow, or throwing anything), `startInvite` and
-/// `join` (slow, or giving another session).
+/// A core that forwards every call to `inner`, except the ones a test hooks: `remove` and `accept` (slow, or throwing anything),
+/// `startInvite` and `join` (slow, or giving another session).
 @MainActor
 final class WrappedContacts: ContactsCore {
     let inner: FakeContactsCore
     var onRemove: (() async throws -> Void)?
+    var onAccept: ((String, Bool) async throws -> Void)?
     var onStartInvite: ((VerificationLevel) async throws -> any ContactExchangeSession)?
     var onJoin: ((SensitiveText, VerificationLevel) async throws -> any ContactExchangeSession)?
     var state: ContactsState { inner.state }
@@ -48,7 +49,10 @@ final class WrappedContacts: ContactsCore {
     func withdraw(offerId: String) async throws { try await inner.withdraw(offerId: offerId) }
     func dismissOffer(offerId: String) async throws { try await inner.dismissOffer(offerId: offerId) }
     func syncInbox() async throws -> InboxReport { try await inner.syncInbox() }
-    func accept(offerId: String, keep: Bool) async throws -> String { try await inner.accept(offerId: offerId, keep: keep) }
+    func accept(offerId: String, keep: Bool) async throws -> String {
+        if let onAccept { try await onAccept(offerId, keep) }
+        return try await inner.accept(offerId: offerId, keep: keep)
+    }
     func refuse(offerId: String) async throws { try await inner.refuse(offerId: offerId) }
     func dismiss(offerId: String) async throws { try await inner.dismiss(offerId: offerId) }
 }

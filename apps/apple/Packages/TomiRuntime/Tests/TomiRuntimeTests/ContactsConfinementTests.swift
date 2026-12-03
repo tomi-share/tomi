@@ -100,6 +100,10 @@ final class ContactsConfinementTests: XCTestCase {
             "Tomi/Features/Contacts/ContactSheetScreen.swift", "Tomi/Features/Contacts/SentOfferCard.swift",
             "Tomi/Features/Contacts/AddContactScreen.swift",
             "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactExchangeFlow.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ExecutableNames.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/RequestLogic.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/RequestsViewModel.swift",
+            "Tomi/Features/Contacts/RequestsScreen.swift",
             "Packages/TomiKit/Sources/TomiKit/Testing/FakeContactsCore.swift",
             runtime + "ContactsMapping.swift", runtime + "RustContacts.swift", runtime + "RustContactExchange.swift",
         ]
@@ -146,6 +150,103 @@ final class ContactsConfinementTests: XCTestCase {
         // A scan is only offered in person, and only after the person tapped for it.
         XCTAssertTrue(screen.contains("mode == .inPerson && scanning && !joining"))
         XCTAssertTrue(screen.contains("mode == .inPerson && !scanning"))
+    }
+
+    // MARK: Requests (port of RequestsSourceTest.kt and RequestNotificationContentTest.kt)
+
+    private let requestFiles = [
+        "Tomi/Features/Contacts/RequestsScreen.swift",
+        "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/RequestsViewModel.swift",
+        "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/RequestLogic.swift",
+    ]
+
+    private func text(of path: String) throws -> String {
+        // Normalised: a checkout with CRLF line endings must read the same text.
+        try XCTUnwrap(try appSources().first { $0.path == path }, path).text.replacingOccurrences(of: "\r\n", with: "\n")
+    }
+
+    func testTheRequestsScreenShowsNoPreviewNoThumbnailAndDecodesNothing() throws {
+        // Nothing was downloaded, and an untrusted file is not decoded for somebody who has not agreed (docs/contacts-direct-sharing.md 5).
+        let forbidden = [
+            "UIImage", "NSImage", "platformImage", "AsyncImage", "CGImageSource", "QuickLook", "QLPreview", "WKWebView", "WebKit",
+            "MarkdownBlocks", "HtmlSanitizer", "ImageViewer", "thumbnail", "attachmentPath", "FileManager",
+        ]
+        for path in requestFiles {
+            let source = try text(of: path)
+            for word in forbidden { XCTAssertFalse(source.contains(word), "\(path) mentions \(word)") }
+        }
+    }
+
+    func testThereIsNoAcceptAllAndNoAutoAccept() throws {
+        // Acceptance is per transfer, by rule: one call per request, none that takes the list, and the only call that imports something is
+        // the one of a button, from a function that takes one id.
+        let model = try text(of: "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/RequestsViewModel.swift")
+        XCTAssertNil(model.range(of: #"func accept\w*\(\s*_?\s*\w*\s*:\s*[\[\(]"#, options: .regularExpression))
+        XCTAssertFalse(model.contains("acceptAll") || model.contains("AcceptAll"))
+        XCTAssertEqual(model.components(separatedBy: "core.accept(").count - 1, 1, "one call that imports")
+        XCTAssertTrue(model.contains("public func accept(_ offerId: String) async"))
+        XCTAssertNil(model.range(of: #"\bfor\s+\w+\s+in\s"#, options: .regularExpression), "no loop in the view model, so none around the import")
+        XCTAssertNil(model.range(of: #"\binit\([^)]*\)[^{]*\{[^}]*(accept|refuse)"#, options: .regularExpression), "nothing answered when it opens")
+        let screen = try text(of: "Tomi/Features/Contacts/RequestsScreen.swift")
+        XCTAssertFalse(screen.contains("accept_all") || screen.contains("acceptAll"))
+        // The keep box is a choice that is never on by itself: no default of true anywhere.
+        XCTAssertNil(model.range(of: #"kept\s*(:[^=\n]*)?=\s*\[[^\]\s]"#, options: .regularExpression), "nothing is ticked by default")
+    }
+
+    func testTheWarningsOfARequestHaveNoDismissAndNoSkip() throws {
+        let screen = try text(of: "Tomi/Features/Contacts/RequestsScreen.swift")
+        let start = try XCTUnwrap(screen.range(of: "private struct WarningCard"))
+        let end = try XCTUnwrap(screen.range(of: "private struct AnsweredRequest"))
+        let warning = String(screen[start.lowerBound ..< end.lowerBound])
+        XCTAssertFalse(warning.isEmpty)
+        for word in ["Button(", "onTapGesture", "onDismiss", "swipeActions", "contextMenu"] {
+            XCTAssertFalse(warning.contains(word), "a warning offers \(word)")
+        }
+    }
+
+    func testTheRequestsScreenNeverCopiesSharesOrKeepsAName() throws {
+        let leaving = ["UIPasteboard", "NSPasteboard", "SensitiveClipboard", "ShareLink", "UIActivityViewController", "NSSharingService", "SystemShare"]
+        let keeping = try NSRegularExpression(pattern: #"@SceneStorage|@AppStorage|UserDefaults|\b(print|debugPrint|dump|NSLog|os_log)\("#)
+        for path in requestFiles {
+            let source = try text(of: path)
+            for word in leaving { XCTAssertFalse(source.contains(word), "\(path) mentions \(word)") }
+            XCTAssertNil(keeping.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)), "\(path) keeps or prints")
+        }
+    }
+
+    func testTheRequestNotificationIsFixedWithNoParameterAndNoButton() throws {
+        let source = try text(of: "Tomi/Notify/IncomingNotifications.swift")
+        // No parameter: there is nothing to leak into the notification.
+        XCTAssertTrue(source.contains("func showRequest() {"))
+        let start = try XCTUnwrap(source.range(of: "func showRequest() {"))
+        let end = try XCTUnwrap(source.range(of: "func cancelRequest() {"))
+        let body = String(source[start.lowerBound ..< end.lowerBound])
+        // Every text goes through the fixed keys: no other key, no argument, nothing of a request.
+        let texts = try NSRegularExpression(pattern: #"L10n\.text\(([^)]*)\)"#)
+        let found = texts.matches(in: body, range: NSRange(body.startIndex..., in: body)).map { String(body[Range($0.range(at: 1), in: body)!]) }
+        XCTAssertEqual(Set(found), ["RequestNotificationContent.titleKey", "RequestNotificationContent.textKey"])
+        for word in ["ContactRequest", "RequestPreview", "attachments", "badge", "UNNotificationAction", "subtitle", "summaryArgument"] {
+            XCTAssertFalse(body.contains(word), "the request notification mentions \(word)")
+        }
+        // The only thing it carries is the internal route, as a flag.
+        XCTAssertTrue(body.contains("[Self.opensRequestsKey: true]"))
+        // Registered with no action at all: not "Accept", not "Refuse".
+        XCTAssertTrue(source.contains("UNNotificationCategory(identifier: Self.categoryRequest, actions: []"))
+        // Posted from the container only, which hands it nothing.
+        let callers = try appSources().filter { $0.text.contains("showRequest(") && !$0.path.hasSuffix("IncomingNotifications.swift") }.map(\.path)
+        XCTAssertEqual(callers, ["Tomi/App/AppContainer.swift"])
+    }
+
+    func testTheTapOnARequestNotificationOnlyOpensTheRequestsScreenThroughAnInternalRoute() throws {
+        let container = try text(of: "Tomi/App/AppContainer.swift")
+        let start = try XCTUnwrap(container.range(of: "if response.opensRequests {"))
+        let tail = String(container[start.lowerBound...])
+        let branch = String(tail[..<(try XCTUnwrap(tail.range(of: "return\n")).upperBound)])
+        XCTAssertTrue(branch.contains("pendingRoute = .requests"))
+        for word in ["open(", "URL(", "accept", "refuse", "block"] { XCTAssertFalse(branch.contains(word), "the tap does \(word)") }
+        // The link parser has no word for it: nothing outside the app can open the screen.
+        let links = try text(of: "Packages/TomiKit/Sources/TomiKit/Logic/DeepLink/DeepLink.swift")
+        XCTAssertFalse(links.lowercased().contains("requests"))
     }
 
     func testTheModelOfTheContactsImportsNothingButFoundationAndObservation() throws {
