@@ -28,7 +28,7 @@ export const hi: Dictionary = {
   // Next to the counter, only when a search has a hidden item among its results.
   searchMaskedNote: "छिपे हुए आइटम उनके शीर्षक या कॉन्टेंट के बिना खोजे जाते हैं",
   sections: { pinned: "पिन किए गए", recent: "हाल के", archives: "आर्काइव" },
-  tabs: { history: "इतिहास", settings: "सेटिंग", devices: "डिवाइस", onboarding: "स्वागत है" },
+  tabs: { history: "इतिहास", settings: "सेटिंग", devices: "डिवाइस", contacts: "संपर्क", onboarding: "स्वागत है" },
   sectionsLabel: "सेक्शन",
   filtersLabel: "फ़िल्टर",
   filters: {
@@ -411,6 +411,79 @@ export const hi: Dictionary = {
     // Nothing waits for the network here (unlike a send). A timeout after the relay accepted the
     // call is also reported as offline, so the text does not claim that nothing happened.
     offline: "ऑफ़लाइन: हो सकता है कि कार्रवाई पूरी न हुई हो। नेटवर्क वापस आने पर फिर से कोशिश करें।",
+  },
+  contacts: {
+    title: "संपर्क",
+    searchPlaceholder: "संपर्क खोजें",
+    chipCount: "{label} · {count}",
+    filterFavourites: "पसंदीदा",
+    filterToVerify: "दोबारा सत्यापित करें",
+    requestsPending: { one: "{n} लंबित अनुरोध", other: "{n} लंबित अनुरोध" },
+    empty: "अभी कोई संपर्क नहीं है। आप जिन्हें जोड़ेंगे वे यहाँ दिखेंगे।",
+    emptyFiltered: "कोई संपर्क मेल नहीं खाता।",
+    statusSuspended: "कनेक्शन निलंबित · दोबारा सत्यापित करें",
+    statusNeedsVerification: "दोबारा सत्यापन ज़रूरी है",
+    statusNewDevice: "पुष्टि के लिए नया डिवाइस",
+    favouriteMark: "पसंदीदा",
+    levelInPerson: "आमने-सामने सत्यापित",
+    levelRemote: "दूर से सत्यापित",
+    favouriteAdd: "पसंदीदा में जोड़ें",
+    favouriteRemove: "पसंदीदा से हटाएँ",
+    rename: "नाम बदलें",
+    nameLabel: "नाम",
+    presentsAs: "{name} के रूप में अपना परिचय देते हैं",
+    suspendedTitle: "कनेक्शन निलंबित",
+    suspendedBody:
+      "इस संपर्क के डिवाइस या कुंजियों में कुछ मेल नहीं खा रहा। सावधानी के तौर पर, जब तक आप दोबारा सत्यापित नहीं करते, उन्हें कुछ नहीं भेजा जाएगा और उनसे कुछ स्वीकार नहीं किया जाएगा।",
+    needsVerificationTitle: "सत्यापन ज़रूरी है",
+    needsVerificationBody: "यह पक्का करने के लिए कि कनेक्शन अब भी उन्हीं का है, इस संपर्क को दोबारा सत्यापित करें।",
+    safetyCode: "सुरक्षा कोड",
+    safetyCodeHint:
+      "इन 20 अंकों को इस व्यक्ति से आमने-सामने या लाइव कॉल पर मिलाएँ। एक भी अंक अलग हो तो कनेक्शन पर भरोसा न करें।",
+    devicesNone: "अभी कोई डिवाइस ज्ञात नहीं है।",
+    deviceConfirmed: "पुष्टि हो चुकी",
+    deviceUnconfirmed: "नया डिवाइस, अभी पुष्टि नहीं हुई",
+    deviceNotCapable: "अभी फ़ाइलें नहीं पा सकता (पुराना ऐप)",
+    deviceConfirm: "इस डिवाइस की पुष्टि करें",
+    deviceConfirmHelp:
+      "इस व्यक्ति से आमने-सामने या लाइव कॉल पर पूछें कि क्या यह डिवाइस उनका है। जब तक आप पुष्टि नहीं करते, फ़ाइलें इसके लिए एन्क्रिप्ट नहीं होतीं और यह कुछ नहीं देख पाता।",
+    confirmDeviceTitle: "इस डिवाइस की पुष्टि करें?",
+    confirmDeviceBody:
+      "केवल तभी पुष्टि करें जब {name} ने बताया हो कि यह उनका डिवाइस है। इसके बाद आपकी भेजी फ़ाइलें इस डिवाइस के लिए भी एन्क्रिप्ट होंगी।",
+    actionConfirm: "पुष्टि करें",
+    sentTitle: "भेजा गया",
+    sentHint:
+      "कार्ड साफ़ करने पर वह केवल इस डिवाइस से हटता है। दूसरे व्यक्ति के पास वही रहता है जो उसने स्वीकार किया था।",
+    offerTitleMore: "{first} + {more}",
+    offerStateDetail: "{state} · {detail}",
+    offerUploading: "भेजा जा रहा है",
+    offerPending: "जवाब की प्रतीक्षा",
+    offerAccepted: "स्वीकार किया गया",
+    offerNotAccepted: "स्वीकार नहीं किया गया",
+    offerWithdrawn: "जवाब से पहले वापस लिया गया",
+    offerWithdrawing: "वापस लिया जा रहा है",
+    offerFailed: "भेजा नहीं जा सका",
+    offerWithdraw: "वापस लें",
+    offerDismiss: "साफ़ करें",
+    withdrawTitle: "इस भेजने को वापस लें?",
+    withdrawBody:
+      "{name} ने अभी जवाब नहीं दिया है। फ़ाइलें रिले से हटा दी जाती हैं और अनुरोध उनकी ओर से गायब हो जाता है।",
+    clearTitle: "इस कार्ड को साफ़ करें?",
+    clearBody:
+      "कार्ड केवल इस डिवाइस से हटेगा। दूसरे व्यक्ति के लिए कुछ नहीं बदलता: उसने जो स्वीकार किया था वह उसके पास रहेगा।",
+    unknownContact: "यह संपर्क",
+    block: "ब्लॉक करें",
+    blockTitle: "{name} को ब्लॉक करें?",
+    blockBody:
+      "कनेक्शन हटाने की तरह बंद हो जाता है, और Tomi इस डिवाइस पर इस व्यक्ति के साथ किसी भी नए आदान-प्रदान को भी अस्वीकार करता है। उन्हें सिर्फ़ यह दिखता है कि उनकी फ़ाइलें स्वीकार नहीं हुईं।",
+    blockedPending:
+      "इस डिवाइस पर ब्लॉक है, पर रिले पर कनेक्शन अभी बंद नहीं हुआ। दोबारा कोशिश के लिए फिर से ब्लॉक करें।",
+    remove: "संपर्क हटाएँ",
+    removeTitle: "{name} को हटाएँ?",
+    removeBody:
+      "कनेक्शन बंद हो जाता है। आपकी भेजी जिन फ़ाइलों का अभी जवाब नहीं आया है वे वापस ले ली जाती हैं और इस व्यक्ति के खुले अनुरोध बंद हो जाते हैं। जो उन्होंने पहले ही स्वीकार कर लिया है वह उन्हीं के पास रहता है। इसके लिए कनेक्शन चाहिए।",
+    moreFiles: { one: "{n} और फ़ाइल", other: "{n} और फ़ाइलें" },
+    filesSummary: { one: "{n} फ़ाइल · {size}", other: "{n} फ़ाइलें · {size}" },
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

@@ -3,6 +3,7 @@ mod actions;
 mod clip_clears;
 mod clipboard;
 mod commands;
+mod contact_view;
 mod contacts;
 mod core_api;
 mod deeplink;
@@ -182,6 +183,9 @@ pub fn run() {
             commands::pairing_complete_word,
             commands::pairing_read_input,
             commands::contacts_available,
+            commands::contacts_list_view,
+            commands::contacts_sheet,
+            commands::contacts_safety_code,
             commands::contacts_list,
             commands::contacts_recent,
             commands::contacts_get,

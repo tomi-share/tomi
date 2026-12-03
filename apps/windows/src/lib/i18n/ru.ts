@@ -31,7 +31,7 @@ export const ru: Dictionary = {
   // Next to the counter, only when a search has a hidden item among its results.
   searchMaskedNote: "скрытые элементы ищутся без названия и содержимого",
   sections: { pinned: "Закреплённые", recent: "Недавние", archives: "Архив" },
-  tabs: { history: "История", settings: "Настройки", devices: "Устройства", onboarding: "Начало" },
+  tabs: { history: "История", settings: "Настройки", devices: "Устройства", contacts: "Контакты", onboarding: "Начало" },
   sectionsLabel: "Разделы",
   filtersLabel: "Фильтры",
   filters: {
@@ -419,6 +419,87 @@ export const ru: Dictionary = {
     // Nothing waits for the network here (unlike a send). A timeout after the relay accepted the
     // call is also reported as offline, so the text does not claim that nothing happened.
     offline: "Нет сети: операция могла не завершиться. Повторите попытку, когда появится сеть.",
+  },
+  contacts: {
+    title: "Контакты",
+    searchPlaceholder: "Поиск контактов",
+    chipCount: "{label} · {count}",
+    filterFavourites: "Избранные",
+    filterToVerify: "Нужна повторная проверка",
+    requestsPending: {
+      one: "{n} ожидающий запрос",
+      few: "{n} ожидающих запроса",
+      many: "{n} ожидающих запросов",
+      other: "{n} ожидающего запроса",
+    },
+    empty: "Пока нет контактов. Здесь появятся люди, которых вы добавите.",
+    emptyFiltered: "Подходящих контактов нет.",
+    statusSuspended: "Связь приостановлена · нужна повторная проверка",
+    statusNeedsVerification: "Нужна повторная проверка",
+    statusNewDevice: "Новое устройство нужно подтвердить",
+    favouriteMark: "Избранный",
+    levelInPerson: "Проверено лично",
+    levelRemote: "Проверено удалённо",
+    favouriteAdd: "Добавить в избранное",
+    favouriteRemove: "Убрать из избранного",
+    rename: "Переименовать",
+    nameLabel: "Имя",
+    presentsAs: "Представляется как {name}",
+    suspendedTitle: "Связь приостановлена",
+    suspendedBody:
+      "С устройствами или ключами этого контакта что-то перестало сходиться. В целях безопасности ему ничего не отправляется и от него ничего не принимается, пока вы не проверите его заново.",
+    needsVerificationTitle: "Требуется проверка",
+    needsVerificationBody: "Проверьте этот контакт заново, чтобы убедиться, что связь по-прежнему принадлежит ему.",
+    safetyCode: "Код безопасности",
+    safetyCodeHint:
+      "Сверьте эти 20 цифр с этим человеком — лично или во время звонка в реальном времени. Если хоть одна цифра отличается, не доверяйте связи.",
+    devicesNone: "Устройства пока не известны.",
+    deviceConfirmed: "Подтверждено",
+    deviceUnconfirmed: "Новое устройство, ещё не подтверждено",
+    deviceNotCapable: "Пока не может получать файлы (старая версия приложения)",
+    deviceConfirm: "Подтвердить это устройство",
+    deviceConfirmHelp:
+      "Спросите этого человека, его ли это устройство, лично или во время звонка в реальном времени. Пока вы не подтвердите его, файлы для него не шифруются, и оно ничего не увидит.",
+    confirmDeviceTitle: "Подтвердить это устройство?",
+    confirmDeviceBody:
+      "Подтверждайте, только если {name} сказал(а) вам, что это его (её) устройство. С этого момента отправляемые вами файлы будут шифроваться и для этого устройства.",
+    actionConfirm: "Подтвердить",
+    sentTitle: "Отправленное",
+    sentHint: "Очистка карточки убирает её только с этого устройства. Другой человек сохраняет то, что принял.",
+    offerTitleMore: "{first} + {more}",
+    offerStateDetail: "{state} · {detail}",
+    offerUploading: "Отправляется",
+    offerPending: "Ждёт ответа",
+    offerAccepted: "Принято",
+    offerNotAccepted: "Не принято",
+    offerWithdrawn: "Отозвано до ответа",
+    offerWithdrawing: "Отзывается",
+    offerFailed: "Не удалось отправить",
+    offerWithdraw: "Отозвать",
+    offerDismiss: "Очистить",
+    withdrawTitle: "Отозвать эту отправку?",
+    withdrawBody: "{name} ещё не ответил(а). Файлы будут удалены с ретранслятора, а запрос исчезнет у получателя.",
+    clearTitle: "Очистить эту карточку?",
+    clearBody:
+      "Карточка исчезнет только с этого устройства. Для другого человека ничего не изменится: у него останется то, что он принял.",
+    unknownContact: "Этот контакт",
+    block: "Заблокировать",
+    blockTitle: "Заблокировать {name}?",
+    blockBody:
+      "Связь закрывается, как при удалении, а Tomi дополнительно отклоняет на этом устройстве любой новый обмен с этим человеком. Он увидит только, что его файлы не приняты.",
+    blockedPending:
+      "Заблокировано на этом устройстве, но ещё не закрыто на ретрансляторе. Заблокируйте снова, чтобы повторить попытку.",
+    remove: "Удалить контакт",
+    removeTitle: "Удалить {name}?",
+    removeBody:
+      "Связь закрывается. Отправленные вами файлы, на которые ещё нет ответа, будут отозваны, а открытые запросы этого человека — закрыты. То, что он уже принял, остаётся у него. Нужно подключение.",
+    moreFiles: { one: "Ещё {n} файл", few: "Ещё {n} файла", many: "Ещё {n} файлов", other: "Ещё {n} файла" },
+    filesSummary: {
+      one: "{n} файл · {size}",
+      few: "{n} файла · {size}",
+      many: "{n} файлов · {size}",
+      other: "{n} файла · {size}",
+    },
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

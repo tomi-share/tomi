@@ -30,7 +30,7 @@ export const pl: Dictionary = {
   // Next to the counter, only when a search has a hidden item among its results.
   searchMaskedNote: "ukryte elementy są przeszukiwane bez tytułu i treści",
   sections: { pinned: "Przypięte", recent: "Ostatnie", archives: "Archiwum" },
-  tabs: { history: "Historia", settings: "Ustawienia", devices: "Urządzenia", onboarding: "Witaj" },
+  tabs: { history: "Historia", settings: "Ustawienia", devices: "Urządzenia", contacts: "Kontakty", onboarding: "Witaj" },
   sectionsLabel: "Sekcje",
   filtersLabel: "Filtry",
   filters: {
@@ -413,6 +413,92 @@ export const pl: Dictionary = {
     // Nothing waits for the network here (unlike a send). A timeout after the relay accepted the
     // call is also reported as offline, so the text does not claim that nothing happened.
     offline: "Offline: operacja mogła nie zostać ukończona. Spróbuj ponownie, gdy wróci sieć.",
+  },
+  contacts: {
+    title: "Kontakty",
+    searchPlaceholder: "Szukaj kontaktów",
+    chipCount: "{label} · {count}",
+    filterFavourites: "Ulubione",
+    filterToVerify: "Do ponownej weryfikacji",
+    requestsPending: {
+      one: "{n} oczekująca prośba",
+      few: "{n} oczekujące prośby",
+      many: "{n} oczekujących próśb",
+      other: "{n} oczekujących próśb",
+    },
+    empty: "Nie ma jeszcze kontaktów. Osoby, które dodasz, pojawią się tutaj.",
+    emptyFiltered: "Żaden kontakt nie pasuje.",
+    statusSuspended: "Połączenie zawieszone · zweryfikuj ponownie",
+    statusNeedsVerification: "Wymaga ponownej weryfikacji",
+    statusNewDevice: "Nowe urządzenie do potwierdzenia",
+    favouriteMark: "Ulubiony",
+    levelInPerson: "Zweryfikowano osobiście",
+    levelRemote: "Zweryfikowano zdalnie",
+    favouriteAdd: "Dodaj do ulubionych",
+    favouriteRemove: "Usuń z ulubionych",
+    rename: "Zmień nazwę",
+    nameLabel: "Nazwa",
+    presentsAs: "Przedstawia się jako {name}",
+    suspendedTitle: "Połączenie zawieszone",
+    suspendedBody:
+      "Coś w urządzeniach lub kluczach tego kontaktu przestało się zgadzać. Dla bezpieczeństwa nic do niego nie jest wysyłane i nic od niego nie jest przyjmowane, dopóki nie zweryfikujesz go ponownie.",
+    needsVerificationTitle: "Wymagana weryfikacja",
+    needsVerificationBody: "Zweryfikuj ten kontakt ponownie, aby mieć pewność, że połączenie nadal należy do niego.",
+    safetyCode: "Kod bezpieczeństwa",
+    safetyCodeHint:
+      "Porównaj te 20 cyfr z tą osobą, osobiście lub podczas rozmowy na żywo. Jeśli choć jedna cyfra się różni, nie ufaj połączeniu.",
+    devicesNone: "Nie znamy jeszcze żadnego urządzenia.",
+    deviceConfirmed: "Potwierdzone",
+    deviceUnconfirmed: "Nowe urządzenie, jeszcze niepotwierdzone",
+    deviceNotCapable: "Nie może jeszcze odbierać plików (starsza aplikacja)",
+    deviceConfirm: "Potwierdź to urządzenie",
+    deviceConfirmHelp:
+      "Zapytaj tę osobę, czy to jej urządzenie, osobiście lub podczas rozmowy na żywo. Dopóki go nie potwierdzisz, pliki nie są dla niego szyfrowane i nic nie zobaczy.",
+    confirmDeviceTitle: "Potwierdzić to urządzenie?",
+    confirmDeviceBody:
+      "Potwierdź je tylko wtedy, gdy {name} powiedział(a) ci, że jest jego (jej). Odtąd pliki, które wysyłasz, będą szyfrowane także dla tego urządzenia.",
+    actionConfirm: "Potwierdź",
+    sentTitle: "Wysłane",
+    sentHint: "Wyczyszczenie karty usuwa ją tylko z tego urządzenia. Druga osoba zachowuje to, co przyjęła.",
+    offerTitleMore: "{first} + {more}",
+    offerStateDetail: "{state} · {detail}",
+    offerUploading: "Wysyłanie",
+    offerPending: "Czeka na odpowiedź",
+    offerAccepted: "Przyjęte",
+    offerNotAccepted: "Nieprzyjęte",
+    offerWithdrawn: "Wycofane przed odpowiedzią",
+    offerWithdrawing: "Wycofywanie",
+    offerFailed: "Nie udało się wysłać",
+    offerWithdraw: "Wycofaj",
+    offerDismiss: "Wyczyść",
+    withdrawTitle: "Wycofać tę wysyłkę?",
+    withdrawBody:
+      "{name} jeszcze nie odpowiedział(a). Pliki zostaną usunięte z przekaźnika, a prośba zniknie po drugiej stronie.",
+    clearTitle: "Wyczyścić tę kartę?",
+    clearBody: "Karta znika tylko z tego urządzenia. Dla drugiej osoby nic się nie zmienia: zachowuje to, co przyjęła.",
+    unknownContact: "Ten kontakt",
+    block: "Zablokuj",
+    blockTitle: "Zablokować {name}?",
+    blockBody:
+      "Połączenie zostaje zamknięte, tak jak przy usunięciu, a Tomi dodatkowo odrzuca na tym urządzeniu każdą nową wymianę z tą osobą. Zobaczy ona tylko, że jej pliki nie są przyjmowane.",
+    blockedPending:
+      "Zablokowano na tym urządzeniu, ale jeszcze nie zamknięto na przekaźniku. Zablokuj ponownie, aby spróbować jeszcze raz.",
+    remove: "Usuń kontakt",
+    removeTitle: "Usunąć {name}?",
+    removeBody:
+      "Połączenie zostaje zamknięte. Pliki wysłane przez ciebie, na które nie ma jeszcze odpowiedzi, zostaną wycofane, a otwarte prośby tej osoby zamknięte. To, co już przyjęła, zostaje u niej. Potrzebne jest połączenie z internetem.",
+    moreFiles: {
+      one: "Jeszcze {n} plik",
+      few: "Jeszcze {n} pliki",
+      many: "Jeszcze {n} plików",
+      other: "Jeszcze {n} plików",
+    },
+    filesSummary: {
+      one: "{n} plik · {size}",
+      few: "{n} pliki · {size}",
+      many: "{n} plików · {size}",
+      other: "{n} plików · {size}",
+    },
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

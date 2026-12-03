@@ -28,7 +28,7 @@ export const tr: Dictionary = {
   // Next to the counter, only when a search has a hidden item among its results.
   searchMaskedNote: "gizli öğelerde başlık ve içerik aranmaz",
   sections: { pinned: "Sabitlenenler", recent: "Son öğeler", archives: "Arşiv" },
-  tabs: { history: "Geçmiş", settings: "Ayarlar", devices: "Cihazlar", onboarding: "Hoş geldiniz" },
+  tabs: { history: "Geçmiş", settings: "Ayarlar", devices: "Cihazlar", contacts: "Kişiler", onboarding: "Hoş geldiniz" },
   sectionsLabel: "Bölümler",
   filtersLabel: "Filtreler",
   filters: {
@@ -411,6 +411,77 @@ export const tr: Dictionary = {
     // Nothing waits for the network here (unlike a send). A timeout after the relay accepted the
     // call is also reported as offline, so the text does not claim that nothing happened.
     offline: "Çevrimdışı: işlem tamamlanmamış olabilir. Ağ geri geldiğinde tekrar deneyin.",
+  },
+  contacts: {
+    title: "Kişiler",
+    searchPlaceholder: "Kişilerde ara",
+    chipCount: "{label} · {count}",
+    filterFavourites: "Favoriler",
+    filterToVerify: "Yeniden doğrulanacak",
+    requestsPending: { one: "{n} bekleyen istek", other: "{n} bekleyen istek" },
+    empty: "Henüz kişi yok. Eklediğiniz kişiler burada görünecek.",
+    emptyFiltered: "Eşleşen kişi yok.",
+    statusSuspended: "Bağlantı askıda · yeniden doğrulayın",
+    statusNeedsVerification: "Yeniden doğrulanmalı",
+    statusNewDevice: "Onaylanacak yeni cihaz",
+    favouriteMark: "Favori",
+    levelInPerson: "Yüz yüze doğrulandı",
+    levelRemote: "Uzaktan doğrulandı",
+    favouriteAdd: "Favorilere ekle",
+    favouriteRemove: "Favorilerden çıkar",
+    rename: "Yeniden adlandır",
+    nameLabel: "Ad",
+    presentsAs: "Kendini {name} olarak tanıtıyor",
+    suspendedTitle: "Bağlantı askıya alındı",
+    suspendedBody:
+      "Bu kişinin cihazlarında veya anahtarlarında artık tutarsızlık var. Önlem olarak, onu yeniden doğrulayana kadar ona hiçbir şey gönderilmez ve ondan hiçbir şey kabul edilmez.",
+    needsVerificationTitle: "Doğrulama gerekli",
+    needsVerificationBody: "Bağlantının hâlâ bu kişiye ait olduğundan emin olmak için kişiyi yeniden doğrulayın.",
+    safetyCode: "Güvenlik kodu",
+    safetyCodeHint:
+      "Bu 20 haneyi bu kişiyle yüz yüze ya da canlı bir görüşme sırasında karşılaştırın. Tek bir hane bile farklıysa bağlantıya güvenmeyin.",
+    devicesNone: "Henüz bilinen cihaz yok.",
+    deviceConfirmed: "Onaylandı",
+    deviceUnconfirmed: "Yeni cihaz, henüz onaylanmadı",
+    deviceNotCapable: "Henüz dosya alamıyor (eski uygulama)",
+    deviceConfirm: "Bu cihazı onayla",
+    deviceConfirmHelp:
+      "Bu cihazın kişiye ait olup olmadığını yüz yüze ya da canlı bir görüşmede sorun. Onaylayana kadar dosyalar bu cihaz için şifrelenmez ve cihaz hiçbir şey göremez.",
+    confirmDeviceTitle: "Bu cihaz onaylansın mı?",
+    confirmDeviceBody:
+      "Yalnızca {name} size bunun kendi cihazı olduğunu söylediyse onaylayın. Bundan sonra gönderdiğiniz dosyalar bu cihaz için de şifrelenir.",
+    actionConfirm: "Onayla",
+    sentTitle: "Gönderilenler",
+    sentHint:
+      "Bir kartı temizlemek onu yalnızca bu cihazdan kaldırır. Diğer kişi kabul ettiklerini saklamaya devam eder.",
+    offerTitleMore: "{first} + {more}",
+    offerStateDetail: "{state} · {detail}",
+    offerUploading: "Gönderiliyor",
+    offerPending: "Yanıt bekleniyor",
+    offerAccepted: "Kabul edildi",
+    offerNotAccepted: "Kabul edilmedi",
+    offerWithdrawn: "Yanıttan önce geri çekildi",
+    offerWithdrawing: "Geri çekiliyor",
+    offerFailed: "Gönderilemedi",
+    offerWithdraw: "Geri çek",
+    offerDismiss: "Temizle",
+    withdrawTitle: "Bu gönderim geri çekilsin mi?",
+    withdrawBody: "{name} henüz yanıt vermedi. Dosyalar aktarıcıdan kaldırılır ve istek karşı tarafta ortadan kalkar.",
+    clearTitle: "Bu kart temizlensin mi?",
+    clearBody:
+      "Kart yalnızca bu cihazdan kaybolur. Diğer kişi için hiçbir şey değişmez: kabul ettiklerini saklamaya devam eder.",
+    unknownContact: "Bu kişi",
+    block: "Engelle",
+    blockTitle: "{name} engellensin mi?",
+    blockBody:
+      "Bağlantı, kaldırmada olduğu gibi kapatılır ve Tomi bu cihazda bu kişiyle yeni bir değişimi de reddeder. Kişi yalnızca dosyalarının kabul edilmediğini görür.",
+    blockedPending: "Bu cihazda engellendi, aktarıcıda henüz kapatılmadı. Yeniden denemek için tekrar engelleyin.",
+    remove: "Kişiyi kaldır",
+    removeTitle: "{name} kaldırılsın mı?",
+    removeBody:
+      "Bağlantı kapatılır. Gönderdiğiniz ve henüz yanıt almamış dosyalar geri çekilir, bu kişinin açık istekleri kapatılır. Kişinin zaten kabul ettikleri kendisinde kalır. Bunun için bağlantı gerekir.",
+    moreFiles: { one: "{n} dosya daha", other: "{n} dosya daha" },
+    filesSummary: { one: "{n} dosya · {size}", other: "{n} dosya · {size}" },
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

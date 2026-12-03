@@ -111,6 +111,11 @@ export function plural(forms: PluralForms, n: number): string {
   return format(forms[PLURAL_RULES.select(n)] ?? forms.other, { n });
 }
 
+/** [`plural`] with more to put in the sentence: `pluralWith(forms, 2, { size: "4 MB" })` fills `{n}` and `{size}`. */
+export function pluralWith(forms: PluralForms, n: number, params: Record<string, unknown>): string {
+  return format(forms[PLURAL_RULES.select(n)] ?? forms.other, { ...params, n });
+}
+
 export function errorMessage(err: AppError | string): string {
   const code = typeof err === "string" ? err : err.code;
   const params = typeof err === "string" ? {} : err.params;

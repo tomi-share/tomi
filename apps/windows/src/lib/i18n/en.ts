@@ -27,7 +27,7 @@ export const en = {
   // Next to the counter, only when a search has a hidden item among its results.
   searchMaskedNote: "hidden items are searched without their title or content",
   sections: { pinned: "Pinned", recent: "Recent", archives: "Archives" },
-  tabs: { history: "History", settings: "Settings", devices: "Devices", onboarding: "Welcome" },
+  tabs: { history: "History", settings: "Settings", devices: "Devices", contacts: "Contacts", onboarding: "Welcome" },
   sectionsLabel: "Sections",
   filtersLabel: "Filters",
   filters: {
@@ -420,6 +420,77 @@ export const en = {
     // Nothing waits for the network here (unlike a send). A timeout after the relay accepted the
     // call is also reported as offline, so the text does not claim that nothing happened.
     offline: "Offline: the operation may not have completed. Try again when the network is back.",
+  },
+  contacts: {
+    title: "Contacts",
+    searchPlaceholder: "Search contacts",
+    chipCount: "{label} · {count}",
+    filterFavourites: "Favourites",
+    filterToVerify: "To verify again",
+    requestsPending: { one: "{n} pending request", other: "{n} pending requests" },
+    empty: "No contacts yet. The people you add will appear here.",
+    emptyFiltered: "No contact matches.",
+    statusSuspended: "Link suspended · verify again",
+    statusNeedsVerification: "Needs to be verified again",
+    statusNewDevice: "New device to confirm",
+    favouriteMark: "Favourite",
+    levelInPerson: "Verified in person",
+    levelRemote: "Verified remotely",
+    favouriteAdd: "Add to favourites",
+    favouriteRemove: "Remove from favourites",
+    rename: "Rename",
+    nameLabel: "Name",
+    presentsAs: "Presents themselves as {name}",
+    suspendedTitle: "Link suspended",
+    suspendedBody:
+      "Something about this contact's devices or keys no longer adds up. As a precaution, nothing is sent to them and nothing is accepted from them until you verify them again.",
+    needsVerificationTitle: "Verification needed",
+    needsVerificationBody: "Verify this contact again to be sure the link is still theirs.",
+    safetyCode: "Safety code",
+    safetyCodeHint:
+      "Compare these 20 digits with this person, in person or during a live call. If one digit differs, don't trust the link.",
+    devicesNone: "No device known yet.",
+    deviceConfirmed: "Confirmed",
+    deviceUnconfirmed: "New device, not confirmed yet",
+    deviceNotCapable: "Can't receive files yet (older app)",
+    deviceConfirm: "Confirm this device",
+    deviceConfirmHelp:
+      "Ask this person whether this device is theirs, in person or during a live call. Until you confirm it, files are not encrypted for it and it sees nothing.",
+    confirmDeviceTitle: "Confirm this device?",
+    confirmDeviceBody:
+      "Only confirm it if {name} told you it is theirs. From then on, the files you send them are also encrypted for this device.",
+    actionConfirm: "Confirm",
+    sentTitle: "Sent",
+    sentHint: "Clearing a card only removes it from this device. The other person keeps what they accepted.",
+    offerTitleMore: "{first} + {more}",
+    offerStateDetail: "{state} · {detail}",
+    offerUploading: "Sending",
+    offerPending: "Waiting for an answer",
+    offerAccepted: "Accepted",
+    offerNotAccepted: "Not accepted",
+    offerWithdrawn: "Withdrawn before an answer",
+    offerWithdrawing: "Being withdrawn",
+    offerFailed: "Could not be sent",
+    offerWithdraw: "Withdraw",
+    offerDismiss: "Clear",
+    withdrawTitle: "Withdraw this transfer?",
+    withdrawBody:
+      "{name} hasn't answered yet. The files are removed from the relay and the request disappears for them.",
+    clearTitle: "Clear this card?",
+    clearBody:
+      "The card only disappears from this device. Nothing changes for the other person: they keep what they accepted.",
+    unknownContact: "This contact",
+    block: "Block",
+    blockTitle: "Block {name}?",
+    blockBody:
+      "The link is closed, like a removal, and Tomi also refuses any new exchange with this person on this device. They only see that their files are not accepted.",
+    blockedPending: "Blocked on this device, not closed at the relay yet. Block again to retry.",
+    remove: "Remove contact",
+    removeTitle: "Remove {name}?",
+    removeBody:
+      "The link is closed. Files you sent that have no answer yet are withdrawn and this person's open requests are closed. What they already accepted stays with them. This needs a connection.",
+    moreFiles: { one: "{n} more file", other: "{n} more files" },
+    filesSummary: { one: "{n} file · {size}", other: "{n} files · {size}" },
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
