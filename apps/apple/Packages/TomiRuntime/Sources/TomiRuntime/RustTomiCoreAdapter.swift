@@ -55,6 +55,9 @@ private struct Snapshot: Sendable {
     var rotationStalled = false
     /// What `take_relay_revocations()` handed over in this read (each entry comes out once).
     var relayRevocations: [RelayRevocation] = []
+    /// The contacts, the requests and the sent offers (nothing to show when the device is in no space, in the demo, or the relay has
+    /// no contacts).
+    var contacts = ContactsSnapshot.empty
 }
 
 /// `TomiKit.TomiCore` over the Rust core, real or demo.
@@ -75,8 +78,11 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     public var canEnterDemo: Bool { demoEntry != nil && supportsDemoEntry && state.loaded && !state.isPaired && !state.isDemo }
     /// The demo on screen was entered from the real core.
     public var canLeaveDemo: Bool { supportsDemoEntry && state.isDemo }
+    /// Contacts and direct sharing, read with the rest of the feed (`refresh`).
+    public var contacts: any ContactsCore { contactsAdapter }
 
     private let core: RustTomiCore
+    private let contactsAdapter: RustContacts
     private let local = CoreQueue(label: "eu.shaffe.tomi.core.local", qos: .userInitiated)
     private let network = CoreQueue(label: "eu.shaffe.tomi.core.network", qos: .utility)
     /// Departure: an attempt blocks for minutes on a bad network. `cancelDeparture` and `canEraseWithoutProof` go
@@ -120,12 +126,14 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
         self.deviceName = deviceName
         self.demoEntry = demoEntry
         self.supportsDemoEntry = core.supportsDemoEntry()
+        self.contactsAdapter = RustContacts(core: core, local: local)
         state.isDemo = core.isDemo()
         let listener = ChangeListener { [weak self] in
             Task { @MainActor in self?.scheduleRefresh() }
         }
         core.setListener(listener: listener)
         self.listener = listener
+        contactsAdapter.onChange = { [weak self] in self?.scheduleRefresh() }
         scheduleRefresh(delay: .zero)
     }
 
@@ -174,6 +182,7 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
         if let items = snapshot.items, items != state.items { state.items = items }
         state.departure = snapshot.departure
         if snapshot.rotationStalled != state.rotationStalled { state.rotationStalled = snapshot.rotationStalled }
+        contactsAdapter.apply(snapshot.contacts)
         state.addRelayRevocations(snapshot.relayRevocations)
         state.loaded = true
         startDoorbellIfNeeded()
@@ -201,6 +210,7 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
         // taken only while the app is on screen (`takeNotices`).
         if !snapshot.isDemo {
             snapshot.rotationStalled = core.rotationStalled()
+            snapshot.contacts = RustContacts.read(core)
         }
         if !snapshot.isDemo, takeNotices {
             snapshot.relayRevocations = ((try? core.takeRelayRevocations()) ?? []).map(CoreMapping.relayRevocation)
@@ -229,10 +239,16 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
 
     /// Without a space the core does nothing (no error), so it is always safe to call.
     public func sync(pushToken: String?) async throws {
-        _ = try await call(on: network) { core -> Bool in
-            guard core.isPaired() else { return false }
-            _ = try core.sync(pushToken: pushToken)
-            return true
+        _ = try await syncReport(pushToken: pushToken)
+    }
+
+    /// `sync`, and the number of contact requests it brought (a count, nothing else): what a wake-up with no screen acts on.
+    public func syncReport(pushToken: String?) async throws -> SyncReport {
+        try await call(on: network) { core -> SyncReport in
+            guard core.isPaired() else { return .none }
+            let report = try core.sync(pushToken: pushToken)
+            // The demo has no relay, so no request, whatever its sync says.
+            return core.isDemo() ? .none : CoreMapping.syncReport(report)
         }
     }
 

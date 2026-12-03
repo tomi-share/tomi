@@ -132,6 +132,14 @@ final class InviteFlowTests: XCTestCase {
         XCTAssertFalse(session.cancelled)
     }
 
+    func testACoreThatSaysNothingOfContactsHasNoneAndItsSyncReportsNoRequest() async throws {
+        // The defaults of the contract (every double of the tests, the previews and the demo take them).
+        XCTAssertFalse(core.contacts.state.available)
+        let report = try await core.syncReport(pushToken: nil)
+        XCTAssertEqual(report, .none)
+        XCTAssertEqual(core.calls, ["sync"], "the report is the sync, with nothing to add")
+    }
+
     func testAnExpiredCodeIsRenewedQuietlyAndAWrongCodeWithANotice() async {
         core.sessions = [
             FakeInviteSession(peer: .failure(.expired)),
