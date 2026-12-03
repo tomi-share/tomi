@@ -72,10 +72,12 @@ final class ContactsConfinementTests: XCTestCase {
 
     func testTheSafetyCodeIsReadWhereThePromptIsConvertedAndInTheContactMapping() throws {
         let readers = try appSources().filter { $0.text.range(of: #"\.safetyCode\b"#, options: .regularExpression) != nil }.map(\.path)
-        // The contact record (ContactsMapping.swift) and the prompt (RustContactExchange.swift) carry it; the UI reads `SafetyCode.groups()`.
+        // The contact record (ContactsMapping.swift) and the prompt (RustContactExchange.swift) carry it; the UI reads `SafetyCode.groups()`:
+        // the contact page (behind "Show") is the one screen that draws it.
         let allowed: Set<String> = [
             runtime + "ContactsMapping.swift", runtime + "RustContactExchange.swift",
             "Packages/TomiKit/Sources/TomiKit/Model/Contacts.swift", "Packages/TomiKit/Sources/TomiKit/Testing/FakeContactsCore.swift",
+            "Tomi/Features/Contacts/ContactSheetScreen.swift",
         ]
         XCTAssertTrue(allowed.isSuperset(of: readers), "these files read a safety code: \(readers)")
     }
@@ -87,6 +89,13 @@ final class ContactsConfinementTests: XCTestCase {
             "Packages/TomiKit/Sources/TomiKit/Model/Contacts.swift",
             "Packages/TomiKit/Sources/TomiKit/Model/ContactsCore.swift",
             "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactErrors.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactListLogic.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactSheetLogic.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactMessages.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactsViewModel.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactViewStateRedaction.swift",
+            "Tomi/Features/Contacts/ContactComponents.swift", "Tomi/Features/Contacts/ContactsScreen.swift",
+            "Tomi/Features/Contacts/ContactSheetScreen.swift", "Tomi/Features/Contacts/SentOfferCard.swift",
             "Packages/TomiKit/Sources/TomiKit/Testing/FakeContactsCore.swift",
             runtime + "ContactsMapping.swift", runtime + "RustContacts.swift", runtime + "RustContactExchange.swift",
         ]
@@ -98,6 +107,19 @@ final class ContactsConfinementTests: XCTestCase {
             logging.firstMatch(in: file.text, range: NSRange(file.text.startIndex..., in: file.text)) != nil
         }.map(\.path)
         XCTAssertEqual(offenders, [], "these files log")
+    }
+
+    func testTheContactScreensNeverCopyOrShareACode() throws {
+        // The safety code is compared by eye or read aloud: never put on the clipboard, shared, selectable or kept in a state that is saved.
+        let screens = try appSources().filter { $0.path.hasPrefix("Tomi/Features/Contacts/") }
+        XCTAssertFalse(screens.isEmpty)
+        let leaks = try NSRegularExpression(
+            pattern: #"UIPasteboard|NSPasteboard|SensitiveClipboard|\.textSelection|ShareLink|UIActivityViewController|NSSharingService|SystemShare|@AppStorage|@SceneStorage|UserDefaults"#
+        )
+        let offenders = screens.filter { file in
+            leaks.firstMatch(in: file.text, range: NSRange(file.text.startIndex..., in: file.text)) != nil
+        }.map(\.path)
+        XCTAssertEqual(offenders, [], "these screens can copy, share or keep what they show")
     }
 
     func testTheModelOfTheContactsImportsNothingButFoundationAndObservation() throws {

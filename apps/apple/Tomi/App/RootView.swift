@@ -8,6 +8,9 @@ enum Route: Hashable {
     case send
     case devices
     case invite
+    /// The contacts of this person (other people's spaces they send files to), and one of them by its space id.
+    case contacts
+    case contact(String)
     case onboarding
     /// The code file reader.
     case code(ViewerRequest)
@@ -169,6 +172,8 @@ private struct ReadyRoot: View {
                 onOpenItem: { path.append(.item($0)) },
                 onDevices: { path.append(.devices) },
                 onSend: { path.append(.send) },
+                // Only on a relay that offers contacts (never in the demo).
+                onContacts: core.contacts.state.available ? { path.append(.contacts) } : nil,
                 onShareHelp: { path.append(.onboarding) },
                 leave: container.leave,
                 gate: container.gate,
@@ -226,6 +231,12 @@ private struct ReadyRoot: View {
             DevicesScreen(core: core, gate: container.gate, feedback: container.feedback) { path.append(.invite) }
         case .invite:
             InviteScreen(core: core)
+        case .contacts:
+            ContactsScreen(contacts: core.contacts, onOpenContact: { path.append(.contact($0)) })
+        case let .contact(peer):
+            ContactSheetScreen(contacts: core.contacts, peer: peer, feedback: container.feedback) {
+                if path.last == .contact(peer) { path.removeLast() }
+            }
         case let .code(request):
             CodeFileScreen(request: request, model: feed, prefs: container.prefs, onClose: {
                 // With what was opened from it (its details): nothing of a hidden file stays a "back" away.

@@ -11,6 +11,8 @@ struct FloatingToolbar: View {
     let axis: Axis
     let onDevices: () -> Void
     let onSend: () -> Void
+    /// Nil hides the button: the relay does not offer contacts (or this is the demo).
+    var onContacts: (() -> Void)?
 
     var body: some View {
         FloatingActionBar(axis: axis) {
@@ -25,6 +27,9 @@ struct FloatingToolbar: View {
             // While searching, the chips under the field do the filtering: no filter button (the filter stays active).
             if !searching { filterMenu }
             FloatingBarButton(icon: .devices, label: "devices_title", action: onDevices)
+            if let onContacts {
+                FloatingBarButton(icon: .contacts, label: "contacts_title", action: onContacts)
+            }
         } primary: {
             FloatingPrimaryButton(icon: .send, label: "action_send", action: onSend)
         }
