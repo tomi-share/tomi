@@ -407,6 +407,7 @@ impl TomiCore for FakeCore {
             pinned_at: None,
             archived: false,
             archived_at: None,
+            provenance: None,
         };
         self.lock().push(item.clone());
         self.emit(CoreEvent::ItemAdded(item));

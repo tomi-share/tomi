@@ -3,6 +3,7 @@ mod actions;
 mod clip_clears;
 mod clipboard;
 mod commands;
+mod contacts;
 mod core_api;
 mod deeplink;
 mod departure;
@@ -180,6 +181,38 @@ pub fn run() {
             commands::pairing_dismiss,
             commands::pairing_complete_word,
             commands::pairing_read_input,
+            commands::contacts_available,
+            commands::contacts_list,
+            commands::contacts_recent,
+            commands::contacts_get,
+            commands::contacts_requests,
+            commands::contacts_outgoing_offers,
+            commands::contacts_presented_name,
+            commands::contacts_set_presented_name,
+            commands::contacts_start_invite,
+            commands::contacts_join,
+            commands::contacts_exchange_view,
+            commands::contacts_exchange_await_peer,
+            commands::contacts_exchange_confirm,
+            commands::contacts_exchange_await_done,
+            commands::contacts_exchange_cancel,
+            commands::contacts_rename,
+            commands::contacts_set_favourite,
+            commands::contacts_confirm_device,
+            commands::contacts_refresh_all,
+            commands::contacts_refresh_devices,
+            commands::contacts_remove,
+            commands::contacts_block,
+            commands::contacts_unblock,
+            commands::contacts_send_offer,
+            commands::contacts_send_item,
+            commands::contacts_withdraw_offer,
+            commands::contacts_dismiss_offer,
+            commands::contacts_sync_inbox,
+            commands::contacts_accept,
+            commands::contacts_refuse,
+            commands::contacts_dismiss_request,
+            commands::contacts_item_provenance,
             commands::take_pair_link,
             commands::take_setup_link,
             commands::set_shortcut,

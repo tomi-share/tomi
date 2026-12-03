@@ -160,6 +160,12 @@ fn departure_changed(app: &AppHandle) {
 async fn space_changed(app: &AppHandle) {
     let _ = app.emit("space-changed", ());
     let state = app.state::<AppState>();
+    // The contacts, the requests received and the offers sent travel with the state of the space
+    // (a sync reads the inbox, an acceptance or a rename here ends in a change): the windows that
+    // show them read them again. Nothing to tell when the relay offers none.
+    if state.core.contacts().available() {
+        let _ = app.emit("contacts-changed", ());
+    }
     announce_new_devices(app, state.core.as_ref()).await;
     ring_for_relay_revocations(app, state.core.as_ref());
     if !may_notify(state.core.as_ref()) {

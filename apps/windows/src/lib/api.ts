@@ -91,6 +91,8 @@ export interface ItemView {
   archived: boolean;
   /** Time of the decision to archive (ms); null if not archived. */
   archivedAt: number | null;
+  /** The contact the files of this item came from (an accepted offer); null for any other item. */
+  provenance: Provenance | null;
 }
 /** What an explicit "Afficher" shows of a hidden item. */
 export interface RevealedSecret {
@@ -297,6 +299,148 @@ export interface SetupLinkIn {
 export type PairingView =
   | { role: "none" }
   | ({ role: "invite" | "join" } & PairingSession);
+
+// ---- contacts (spec/contacts-v1.md) ----
+// A contact is ANOTHER person's space: what is sent to one is a file offer the recipient accepts or
+// not. Every name here (a contact's, a file's) is content; the codes of an exchange are secrets
+// shown on this window only, never copied, logged or sent anywhere. The rules live in Rust.
+
+/** How a link was verified: face to face, or by a live call. */
+export type VerificationLevel = "inPerson" | "remote";
+export interface ContactDevice {
+  /** The short name of the device, four groups of four hexadecimal digits. No key crosses to the page. */
+  fingerprint: string;
+  capable: boolean;
+  confirmed: boolean;
+}
+export interface Contact {
+  /** What every call about a contact names it by. */
+  peerSpaceId: string;
+  /** What this person calls the contact. */
+  petname: string;
+  /** What the contact presented itself as: not verified by anything. */
+  presentedName: string;
+  /** A suspended link sends and accepts nothing until a new exchange cures it. */
+  state: "active" | "suspended";
+  level: VerificationLevel | null;
+  favourite: boolean;
+  /** Local only: a new exchange with this contact is refused. */
+  blocked: boolean;
+  /** When this PC last sent to the contact (ms); null if never. */
+  lastUsed: number | null;
+  /** The 20 digits of the two pins, in five groups of four, compared by the two people. */
+  safetyCode: string[];
+  devices: ContactDevice[];
+  /** The link shows "needs verification": offer a new exchange. */
+  needsVerification: boolean;
+  /** Files can be sent right now: active, with a confirmed device that can receive them. */
+  canSend: boolean;
+}
+export type ExchangePhase =
+  | "awaitPeer"
+  | "verify"
+  | "awaitConfirmation"
+  | "completing"
+  | "done"
+  | "cancelled"
+  | "failed";
+/** What the person who started an exchange sees. `id` names the session in every call that follows. */
+export interface ExchangeView {
+  id: string;
+  mode: VerificationLevel;
+  phase: ExchangePhase;
+  /** The code to show (`4821-crayon-renard`): the inviter only. Read aloud in a remote exchange. */
+  code: string | null;
+  /** In person only, never in a remote exchange. */
+  qr: Qr | null;
+  /** When the code stops being valid (ms, the clock of this PC). */
+  expiresAt: number | null;
+}
+/** What the user compares and decides on, once the other person said hello. */
+export interface ExchangePrompt {
+  /** The 6 digits of this session, `482 913`. */
+  verificationCode: string;
+  safetyCode: string[];
+  /** What they CLAIM to be called: checked with the person, not verified by anything. */
+  displayName: string;
+  /** The level the link will have if confirmed: the weaker of the two declared modes. */
+  level: VerificationLevel;
+  /** One side re-verifies an existing link. */
+  reverify: boolean;
+  /** All 20 digits of `safetyCode` must be compared, and `fullCodeCompared` sent. */
+  fullCodeRequired: boolean;
+  peerSpaceId: string;
+  peerDeviceCount: number;
+}
+export interface RequestFile {
+  name: string;
+  size: number;
+}
+export interface RequestPreview {
+  files: RequestFile[];
+  totalBytes: number;
+  /** The sender's suggestion to keep the files, in seconds; applied only if the user accepts with `keep`. */
+  keepSuggestionSecs: number | null;
+}
+export interface RequestSender {
+  peerSpaceId: string;
+  /** What this person calls the contact, now. */
+  petname: string;
+  level: VerificationLevel | null;
+  /** Signed by a device of the contact that nobody confirmed yet: a warning that cannot be skipped. */
+  fromNewDevice: boolean;
+}
+export type RequestStatus = "pending" | "accepting" | "accepted" | "refused" | "rejected" | "expired";
+export interface ContactRequest {
+  offerId: string;
+  /** `null`: refused before its signature verified, shown as an unknown sender. */
+  from: RequestSender | null;
+  status: RequestStatus;
+  receivedAt: number;
+  expiresAt: number;
+  /** Another device of the person is accepting it. */
+  handledElsewhere: boolean;
+  /** A stable code: why this PC refused it without asking, or how the relay closed it. */
+  reason: string | null;
+  /** The item the files became, once accepted. */
+  itemId: string | null;
+  /** Present while the request is open. */
+  preview: RequestPreview | null;
+}
+/** `notAccepted` is one answer for a refusal and for an offer that ended: the sender never learns which. */
+export type OfferState = "uploading" | "pending" | "accepted" | "notAccepted" | "withdrawn" | "failed";
+export interface OutgoingOffer {
+  offerId: string;
+  peerSpaceId: string;
+  state: OfferState;
+  createdAt: number;
+  /** Time of the last change of state. */
+  changedAt: number;
+  expiresAt: number;
+  fileCount: number;
+  totalBytes: number;
+  /** For an offer another device made, only the first name is known (the others are empty). */
+  names: string[];
+  withdrawable: boolean;
+  /** `dismissOffer` clears it now. */
+  dismissable: boolean;
+}
+export interface InboxReport {
+  newRequests: number;
+  rejected: number;
+  replayed: number;
+  closed: number;
+  /** The relay could not be reached: nothing changed. */
+  offline: boolean;
+  failed: number;
+}
+/** Where an accepted item came from; the name is the one given WHEN it was accepted. Never on a hidden item. */
+export interface Provenance {
+  peerSpaceId: string;
+  petname: string;
+  level: VerificationLevel;
+  acceptedAt: number;
+}
 
 // ---- departure (spec/api-v1.md 7.9) ----
 // The rules (Windows Hello, the 2 s anti-tap, the back-off) live in Rust; the window only draws
@@ -510,6 +654,64 @@ export const api = {
   hidePopover: () => invoke<void>("hide_popover"),
   openWindow: (tab?: string) => invoke<void>("open_window", { tab }),
   quitApp: () => invoke<void>("quit_app"),
+
+  // ---- contacts ----
+  /** The relay offers contacts and this PC can use them. No network. Hide the contacts when false. */
+  contactsAvailable: () => invoke<boolean>("contacts_available"),
+  contactsList: () => invoke<Contact[]>("contacts_list"),
+  contactsRecent: (limit: number) => invoke<Contact[]>("contacts_recent", { limit }),
+  contactsGet: (peer: string) => invoke<Contact>("contacts_get", { peer }),
+  contactsRequests: () => invoke<ContactRequest[]>("contacts_requests"),
+  contactsOutgoingOffers: () => invoke<OutgoingOffer[]>("contacts_outgoing_offers"),
+  /** `null` until one is set: an exchange does not start without it. */
+  contactsPresentedName: () => invoke<string | null>("contacts_presented_name"),
+  contactsSetPresentedName: (name: string) => invoke<void>("contacts_set_presented_name", { name }),
+  /** Starts an exchange as the inviter. Ends the one that was still open. */
+  contactsStartInvite: (mode: VerificationLevel) => invoke<ExchangeView>("contacts_start_invite", { mode }),
+  /** A typed code or a pasted link, once the user pressed "Ajouter" (a link never starts anything by itself). */
+  contactsJoin: (codeOrLink: string, mode: VerificationLevel) =>
+    invoke<ExchangeView>("contacts_join", { codeOrLink, mode }),
+  contactsExchangeView: (id: string) => invoke<ExchangeView>("contacts_exchange_view", { id }),
+  /** Waits (minutes at most) until the codes can be compared. */
+  contactsExchangeAwaitPeer: (id: string) => invoke<ExchangePrompt>("contacts_exchange_await_peer", { id }),
+  /** The codes are the same. `fullCodeCompared`: all 20 digits were compared (required when `fullCodeRequired`). */
+  contactsExchangeConfirm: (id: string, petname: string | null, fullCodeCompared = false) =>
+    invoke<void>("contacts_exchange_confirm", { id, petname, fullCodeCompared }),
+  /** Waits until the link is stored. */
+  contactsExchangeAwaitDone: (id: string) => invoke<Contact>("contacts_exchange_await_done", { id }),
+  /** The user refuses or leaves the screen. Safe at any time. */
+  contactsExchangeCancel: (id: string) => invoke<void>("contacts_exchange_cancel", { id }),
+  contactsRename: (peer: string, petname: string) => invoke<Contact>("contacts_rename", { peer, petname }),
+  contactsSetFavourite: (peer: string, favourite: boolean) =>
+    invoke<Contact>("contacts_set_favourite", { peer, favourite }),
+  /** Confirms a new device of a contact, named by its fingerprint. */
+  contactsConfirmDevice: (peer: string, fingerprint: string) =>
+    invoke<Contact>("contacts_confirm_device", { peer, fingerprint }),
+  contactsRefreshAll: () => invoke<void>("contacts_refresh_all"),
+  contactsRefreshDevices: (peer: string) => invoke<Contact>("contacts_refresh_devices", { peer }),
+  contactsRemove: (peer: string) => invoke<void>("contacts_remove", { peer }),
+  /** Removes the contact AND refuses every new exchange with it; blocking again retries the removal. */
+  contactsBlock: (peer: string) => invoke<void>("contacts_block", { peer }),
+  contactsUnblock: (peer: string) => invoke<void>("contacts_unblock", { peer }),
+  /**
+   * Sends files to a contact; returns the id of the offer. Every path must be one Rust vouches for (dropped,
+   * picked, staged, sent to): the names and sizes are read again from the disk. `keepSecs` (1 s to 30 days)
+   * is only a suggestion the recipient may follow.
+   */
+  contactsSendOffer: (peer: string, files: Attachment[], keepSecs: number | null = null) =>
+    invoke<string>("contacts_send_offer", { peer, files, keepSecs }),
+  /** Forwards the files of an item of the feed to a contact; a hidden item is refused. */
+  contactsSendItem: (peer: string, itemId: string) => invoke<string>("contacts_send_item", { peer, itemId }),
+  contactsWithdrawOffer: (offerId: string) => invoke<void>("contacts_withdraw_offer", { offerId }),
+  /** Clears a finished sent offer from the list (local only). */
+  contactsDismissOffer: (offerId: string) => invoke<void>("contacts_dismiss_offer", { offerId }),
+  /** Reads the inbox (a "refresh" gesture). No file is downloaded. */
+  contactsSyncInbox: () => invoke<InboxReport>("contacts_sync_inbox"),
+  /** Imports the files of a request as an item of this space; returns the id of the item. */
+  contactsAccept: (offerId: string, keep: boolean) => invoke<string>("contacts_accept", { offerId, keep }),
+  contactsRefuse: (offerId: string) => invoke<void>("contacts_refuse", { offerId }),
+  contactsDismissRequest: (offerId: string) => invoke<void>("contacts_dismiss_request", { offerId }),
+  contactsItemProvenance: (itemId: string) => invoke<Provenance | null>("contacts_item_provenance", { itemId }),
 };
 
 /** Events emitted by the Rust side. */
@@ -518,6 +720,8 @@ export const events = {
     listen<number>("items-changed", (e) => cb(e.payload)),
   /** The devices, a history transfer or the state of the space changed. */
   spaceChanged: (cb: () => void): Promise<UnlistenFn> => listen("space-changed", () => cb()),
+  /** The contacts, the requests received or the offers sent changed: read them again. Only sent when the relay offers contacts. */
+  contactsChanged: (cb: () => void): Promise<UnlistenFn> => listen("contacts-changed", () => cb()),
   /** A relay removal is waiting: read it with `takeRelayNotices` (only a visible window does). */
   relayRevocations: (cb: () => void): Promise<UnlistenFn> => listen("relay-revocations", () => cb()),
   /** The session was locked, disconnected or put to sleep: mask every revealed or typed secret. */

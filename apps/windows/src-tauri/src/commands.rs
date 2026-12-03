@@ -8,6 +8,10 @@ use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
 use crate::actions::{self, blocking, DeleteScope, RevealedSecret, SaveResult};
+use crate::contacts::{
+    self, Contact, ContactRequest, ExchangePrompt, ExchangeView, InboxReport, OutgoingOffer,
+    Provenance, VerificationLevel,
+};
 use crate::core_api::{CoreStatus, PairingOptions, PairingView, RelayRevocation, SpaceState};
 use crate::departure::{Cancelled, DepartureSnapshot};
 use crate::detect::{self, ContentKind};
@@ -1098,6 +1102,279 @@ pub async fn complete_onboarding(state: State<'_, AppState>) -> AppResult<Settin
     state.update_settings(|s| s.onboarding_done = true)
 }
 
+// ---------------------------------------------------------------- contacts
+
+// Contacts and direct sharing (`crate::contacts`, `spec/contacts-v1.md`): thin wrappers over
+// `TomiCore::contacts`. A name or a code is content: these commands never log one, and an error
+// carries the name of the failure only. The window drives an exchange with the id it was given.
+// The files of an offer are paths the app vouches for (`contacts::offer_files`), never ones the
+// window names.
+
+/// Whether the relay offers contacts (and this PC can use them). No network: hide the contacts
+/// when it is `false`.
+#[tauri::command]
+pub async fn contacts_available(state: State<'_, AppState>) -> AppResult<bool> {
+    Ok(state.core.contacts().available())
+}
+
+/// The contacts. Empty while they are not available.
+#[tauri::command]
+pub async fn contacts_list(state: State<'_, AppState>) -> AppResult<Vec<Contact>> {
+    Ok(state.core.contacts().list().await?)
+}
+
+/// The contacts last sent to, most recent first.
+#[tauri::command]
+pub async fn contacts_recent(state: State<'_, AppState>, limit: usize) -> AppResult<Vec<Contact>> {
+    Ok(state.core.contacts().recent(limit).await?)
+}
+
+/// One contact.
+#[tauri::command]
+pub async fn contacts_get(state: State<'_, AppState>, peer: String) -> AppResult<Contact> {
+    Ok(state.core.contacts().contact(&peer).await?)
+}
+
+/// The offers received, newest first. Empty while the contacts are not available.
+#[tauri::command]
+pub async fn contacts_requests(state: State<'_, AppState>) -> AppResult<Vec<ContactRequest>> {
+    Ok(state.core.contacts().requests().await?)
+}
+
+/// The offers sent, newest first. Empty while the contacts are not available.
+#[tauri::command]
+pub async fn contacts_outgoing_offers(state: State<'_, AppState>) -> AppResult<Vec<OutgoingOffer>> {
+    Ok(state.core.contacts().outgoing_offers().await?)
+}
+
+/// The name this person presents in an exchange, `null` until one is set.
+#[tauri::command]
+pub async fn contacts_presented_name(state: State<'_, AppState>) -> AppResult<Option<String>> {
+    Ok(state.core.contacts().presented_name().await?)
+}
+
+#[tauri::command]
+pub async fn contacts_set_presented_name(
+    state: State<'_, AppState>,
+    name: String,
+) -> AppResult<()> {
+    Ok(state.core.contacts().set_presented_name(&name).await?)
+}
+
+/// Starts an exchange as the inviter: the view holds the code and, in person, the QR code.
+#[tauri::command]
+pub async fn contacts_start_invite(
+    state: State<'_, AppState>,
+    mode: VerificationLevel,
+) -> AppResult<ExchangeView> {
+    Ok(state.core.contacts().start_invite(mode).await?)
+}
+
+/// Joins the exchange of the person who shows a typed code or a pasted link (never a link that
+/// opened by itself: the user pressed "Ajouter"). The input is wiped once read.
+#[tauri::command]
+pub async fn contacts_join(
+    state: State<'_, AppState>,
+    code_or_link: String,
+    mode: VerificationLevel,
+) -> AppResult<ExchangeView> {
+    let input = Zeroizing::new(code_or_link);
+    Ok(state.core.contacts().join(&input, mode).await?)
+}
+
+/// The exchange as it is now. No network.
+#[tauri::command]
+pub async fn contacts_exchange_view(
+    state: State<'_, AppState>,
+    id: String,
+) -> AppResult<ExchangeView> {
+    Ok(state.core.contacts().exchange_view(&id)?)
+}
+
+/// Waits (minutes at most) until the codes can be compared.
+#[tauri::command]
+pub async fn contacts_exchange_await_peer(
+    state: State<'_, AppState>,
+    id: String,
+) -> AppResult<ExchangePrompt> {
+    Ok(state.core.contacts().exchange_await_peer(&id).await?)
+}
+
+/// The user compared the codes and confirmed.
+#[tauri::command]
+pub async fn contacts_exchange_confirm(
+    state: State<'_, AppState>,
+    id: String,
+    petname: Option<String>,
+    full_code_compared: Option<bool>,
+) -> AppResult<()> {
+    Ok(state
+        .core
+        .contacts()
+        .exchange_confirm(&id, petname.as_deref(), full_code_compared.unwrap_or(false))
+        .await?)
+}
+
+/// Waits until the link is stored, and returns the contact.
+#[tauri::command]
+pub async fn contacts_exchange_await_done(
+    state: State<'_, AppState>,
+    id: String,
+) -> AppResult<Contact> {
+    Ok(state.core.contacts().exchange_await_done(&id).await?)
+}
+
+/// The user refused or left the screen. Safe at any time, with an id that is not there.
+#[tauri::command]
+pub async fn contacts_exchange_cancel(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    state.core.contacts().exchange_cancel(&id).await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_rename(
+    state: State<'_, AppState>,
+    peer: String,
+    petname: String,
+) -> AppResult<Contact> {
+    Ok(state.core.contacts().rename(&peer, &petname).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_set_favourite(
+    state: State<'_, AppState>,
+    peer: String,
+    favourite: bool,
+) -> AppResult<Contact> {
+    Ok(state
+        .core
+        .contacts()
+        .set_favourite(&peer, favourite)
+        .await?)
+}
+
+/// Confirms a new device of a contact, named by its fingerprint.
+#[tauri::command]
+pub async fn contacts_confirm_device(
+    state: State<'_, AppState>,
+    peer: String,
+    fingerprint: String,
+) -> AppResult<Contact> {
+    Ok(state
+        .core
+        .contacts()
+        .confirm_device(&peer, &fingerprint)
+        .await?)
+}
+
+#[tauri::command]
+pub async fn contacts_refresh_all(state: State<'_, AppState>) -> AppResult<()> {
+    Ok(state.core.contacts().refresh_all().await?)
+}
+
+#[tauri::command]
+pub async fn contacts_refresh_devices(
+    state: State<'_, AppState>,
+    peer: String,
+) -> AppResult<Contact> {
+    Ok(state.core.contacts().refresh_devices(&peer).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_remove(state: State<'_, AppState>, peer: String) -> AppResult<()> {
+    Ok(state.core.contacts().remove(&peer).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_block(state: State<'_, AppState>, peer: String) -> AppResult<()> {
+    Ok(state.core.contacts().block(&peer).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_unblock(state: State<'_, AppState>, peer: String) -> AppResult<()> {
+    Ok(state.core.contacts().unblock(&peer).await?)
+}
+
+/// Sends files to a contact. Every path must be one Rust vouches for (staged, dropped, picked, sent
+/// to), is read again from the disk and checked against the limits; the names are the ones of the
+/// files. Returns the id of the offer.
+#[tauri::command]
+pub async fn contacts_send_offer(
+    state: State<'_, AppState>,
+    peer: String,
+    files: Vec<Attachment>,
+    keep_secs: Option<u64>,
+) -> AppResult<String> {
+    let registry = state.paths.clone();
+    let files = blocking(move || contacts::offer_files(&registry, &files)).await??;
+    Ok(state
+        .core
+        .contacts()
+        .send_offer(&peer, files, keep_secs)
+        .await?)
+}
+
+/// Forwards the files of an item of the feed to a contact. A hidden item is refused.
+#[tauri::command]
+pub async fn contacts_send_item(
+    state: State<'_, AppState>,
+    peer: String,
+    item_id: String,
+) -> AppResult<String> {
+    Ok(state.core.contacts().forward_item(&peer, &item_id).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_withdraw_offer(
+    state: State<'_, AppState>,
+    offer_id: String,
+) -> AppResult<()> {
+    Ok(state.core.contacts().withdraw(&offer_id).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_dismiss_offer(state: State<'_, AppState>, offer_id: String) -> AppResult<()> {
+    Ok(state.core.contacts().dismiss_offer(&offer_id).await?)
+}
+
+/// Reads the inbox (a "refresh" gesture). No file is downloaded.
+#[tauri::command]
+pub async fn contacts_sync_inbox(state: State<'_, AppState>) -> AppResult<InboxReport> {
+    Ok(state.core.contacts().sync_inbox().await?)
+}
+
+/// Accepts a request: its files become an item. Returns the id of the item.
+#[tauri::command]
+pub async fn contacts_accept(
+    state: State<'_, AppState>,
+    offer_id: String,
+    keep: bool,
+) -> AppResult<String> {
+    Ok(state.core.contacts().accept(&offer_id, keep).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_refuse(state: State<'_, AppState>, offer_id: String) -> AppResult<()> {
+    Ok(state.core.contacts().refuse(&offer_id).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_dismiss_request(
+    state: State<'_, AppState>,
+    offer_id: String,
+) -> AppResult<()> {
+    Ok(state.core.contacts().dismiss_request(&offer_id).await?)
+}
+
+/// Where an item came from, `null` for an item that came from no contact.
+#[tauri::command]
+pub async fn contacts_item_provenance(
+    state: State<'_, AppState>,
+    item_id: String,
+) -> AppResult<Option<Provenance>> {
+    Ok(state.core.contacts().item_provenance(&item_id).await?)
+}
+
 // ---------------------------------------------------------------- windows
 
 #[tauri::command]
@@ -1167,6 +1444,7 @@ pub fn demo_item(source: crate::model::DeviceRef, kind: &str) -> AppResult<Item>
         pinned_at: None,
         archived: false,
         archived_at: None,
+        provenance: None,
     };
     let text = |plain: &str, md: Option<&str>| TextBody {
         plain: plain.to_string(),
