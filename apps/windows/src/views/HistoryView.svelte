@@ -10,20 +10,22 @@
   import RotationBanner from "../lib/RotationBanner.svelte";
   import UpdateBanner from "../lib/UpdateBanner.svelte";
   import StatusBanner from "../lib/StatusBanner.svelte";
+  import { contacts } from "../lib/contacts.svelte";
   import { feed } from "../lib/feed.svelte";
   import { msg } from "../lib/i18n";
+  import ContactsPanel from "./ContactsPanel.svelte";
   import DevicesPanel from "./DevicesPanel.svelte";
   import OnboardingPanel from "./OnboardingPanel.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
 
-  type Tab = "history" | "settings" | "devices" | "onboarding";
-  const TABS: Tab[] = ["history", "settings", "devices"];
+  type Tab = "history" | "settings" | "devices" | "contacts" | "onboarding";
+  const TABS: Tab[] = ["history", "contacts", "settings", "devices"];
   const FILTERS: ItemFilter[] = ["all", "links", "text", "files", "secrets", "archives"];
 
   let { initialTab = null }: { initialTab?: string | null } = $props();
 
   const isTab = (t: string | null | undefined): t is Tab =>
-    t === "history" || t === "settings" || t === "devices" || t === "onboarding";
+    t === "history" || t === "settings" || t === "devices" || t === "contacts" || t === "onboarding";
 
   // The URL only picks the first tab; later changes come from the "navigate" event.
   /** The composer is open above the feed (Android's "Envoyer" button). */
@@ -31,24 +33,36 @@
 
   let tab = $state<Tab>(untrack(() => (isTab(initialTab) ? initialTab : "history")));
 
+  /** "Contacts" is only a tab when the relay offers them (and this PC can use them): never a dead end. */
+  const shownTabs = $derived(TABS.filter((t) => t !== "contacts" || contacts.available));
+  // The tab was asked for (a deep link, a notification) but there are no contacts here: the history.
+  $effect(() => {
+    if (tab === "contacts" && contacts.loaded && !contacts.available) tab = "history";
+  });
+
   onMount(() => {
     let stop: (() => void) | undefined;
     let unNavigate: (() => void) | undefined;
+    let stopContacts: (() => void) | undefined;
     let gone = false;
     void (async () => {
       stop = await feed.start();
       unNavigate = await events.navigate((t) => {
         if (isTab(t)) tab = t;
       });
+      // Whether there are contacts decides if their tab is there: asked whatever the tab.
+      stopContacts = await contacts.start();
       if (gone) {
         stop();
         unNavigate();
+        stopContacts();
       }
     })();
     return () => {
       gone = true;
       stop?.();
       unNavigate?.();
+      stopContacts?.();
     };
   });
 </script>
@@ -61,7 +75,7 @@
         <span class="name">{msg.appName}</span>
       </div>
       <nav class="tabs row" aria-label={msg.sectionsLabel}>
-        {#each TABS as t (t)}
+        {#each shownTabs as t (t)}
           <button
             class="tab"
             class:active={tab === t}
@@ -135,6 +149,8 @@
     </div>
     {#if tab === "settings"}
       <SettingsPanel />
+    {:else if tab === "contacts"}
+      <ContactsPanel />
     {:else if tab === "devices"}
       <DevicesPanel />
     {:else if tab === "onboarding"}

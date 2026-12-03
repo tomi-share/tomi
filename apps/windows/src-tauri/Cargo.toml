@@ -56,6 +56,9 @@ tokio = { version = "1", features = ["time", "sync", "rt", "macros", "net", "io-
 # The wire contract of the `tomi` command-line tool, shared with crates/cli so the two sides cannot drift.
 tomi-cli-protocol = { path = "../../../crates/cli-protocol" }
 url = "2"
+# Accents of the contact search: the canonical decomposition (NFD) of a name. Already in the tree through
+# `url` (idna), at the same version: the lock only gains an edge.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 ammonia = "4"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 base64 = "0.23"

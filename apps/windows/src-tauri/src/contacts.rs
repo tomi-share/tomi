@@ -146,6 +146,15 @@ pub struct Contact {
     pub can_send: bool,
 }
 
+impl Contact {
+    /// The contact without its safety code (it serialises as `[]`): what every call that is not "Show"
+    /// hands to a window. The code is read on its own, by the big window only.
+    pub fn without_code(mut self) -> Self {
+        self.safety_code = SafetyCode::new("");
+        self
+    }
+}
+
 impl std::fmt::Debug for Contact {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Contact")
@@ -1411,7 +1420,7 @@ mod tests {
             .filter_map(|l| l.trim().strip_prefix("commands::contacts_"))
             .map(|l| l.trim_end_matches(','))
             .collect();
-        assert_eq!(registered.len(), 32, "{registered:?}");
+        assert_eq!(registered.len(), 35, "{registered:?}");
         for name in registered {
             let command = format!("contacts_{name}");
             assert!(
@@ -1426,6 +1435,58 @@ mod tests {
         // The event the bridge sends is the one the page listens to.
         assert!(include_str!("events.rs").contains("emit(\"contacts-changed\""));
         assert!(api.contains("listen(\"contacts-changed\""));
+    }
+
+    #[test]
+    fn a_code_of_the_contacts_goes_to_the_big_window_only_and_no_contact_carries_one() {
+        let commands = include_str!("commands.rs");
+        let heading = "// ---------------------------------------------------------------- ";
+        let start = commands.find(&format!("{heading}contacts")).unwrap();
+        let end = commands[start + heading.len()..].find(heading).unwrap() + start + heading.len();
+        let section = &commands[start..end];
+        // One function per command, up to the next one.
+        let body = |name: &str| -> &str {
+            let from = section.find(&format!("pub async fn {name}(")).unwrap();
+            let rest = &section[from + 1..];
+            let to = rest.find("#[tauri::command]").unwrap_or(rest.len());
+            &rest[..to]
+        };
+        // What shows a code (the safety code, the exchange: the code, the QR code, the 6 digits).
+        for name in [
+            "contacts_safety_code",
+            "contacts_start_invite",
+            "contacts_join",
+            "contacts_exchange_view",
+            "contacts_exchange_await_peer",
+        ] {
+            let text = body(name);
+            assert!(
+                text.contains("history_only(&window)"),
+                "{name} answers the popover"
+            );
+        }
+        // Every command that hands a contact to a window strips its safety code first.
+        for name in [
+            "contacts_list",
+            "contacts_recent",
+            "contacts_get",
+            "contacts_rename",
+            "contacts_set_favourite",
+            "contacts_confirm_device",
+            "contacts_refresh_devices",
+            "contacts_exchange_await_done",
+        ] {
+            assert!(
+                body(name).contains("without_code"),
+                "{name} sends a safety code"
+            );
+        }
+        // The list and the page are built from views that have no code at all.
+        for name in ["contacts_list_view", "contacts_sheet"] {
+            assert!(!body(name).contains("safety_code"), "{name}");
+        }
+        // The one command that reads a code protects the window against capture first.
+        assert!(body("contacts_safety_code").contains("set_content_protected(true)"));
     }
 
     #[test]

@@ -5155,6 +5155,7 @@ dependencies = [
  "clipboard-win",
  "drag",
  "getrandom 0.4.3",
+ "icu_normalizer",
  "image",
  "mime_guess",
  "mslnk",

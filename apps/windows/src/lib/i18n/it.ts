@@ -30,7 +30,7 @@ export const it: Dictionary = {
   // Next to the counter, only when a search has a hidden item among its results.
   searchMaskedNote: "gli elementi nascosti vengono cercati senza titolo né contenuto",
   sections: { pinned: "Fissati", recent: "Recenti", archives: "Archivio" },
-  tabs: { history: "Cronologia", settings: "Impostazioni", devices: "Dispositivi", onboarding: "Benvenuto" },
+  tabs: { history: "Cronologia", settings: "Impostazioni", devices: "Dispositivi", contacts: "Contatti", onboarding: "Benvenuto" },
   sectionsLabel: "Sezioni",
   filtersLabel: "Filtri",
   filters: {
@@ -442,6 +442,82 @@ export const it: Dictionary = {
     // Nothing waits for the network here (unlike a send). A timeout after the relay accepted the
     // call is also reported as offline, so the text does not claim that nothing happened.
     offline: "Offline: l’operazione potrebbe non essere stata completata. Riprova quando torna la rete.",
+  },
+  contacts: {
+    title: "Contatti",
+    searchPlaceholder: "Cerca contatti",
+    chipCount: "{label} · {count}",
+    filterFavourites: "Preferiti",
+    filterToVerify: "Da verificare di nuovo",
+    requestsPending: {
+      one: "{n} richiesta in sospeso",
+      many: "{n} di richieste in sospeso",
+      other: "{n} richieste in sospeso",
+    },
+    empty: "Ancora nessun contatto. Le persone che aggiungerai appariranno qui.",
+    emptyFiltered: "Nessun contatto corrisponde.",
+    statusSuspended: "Collegamento sospeso · da verificare di nuovo",
+    statusNeedsVerification: "Da verificare di nuovo",
+    statusNewDevice: "Nuovo dispositivo da confermare",
+    favouriteMark: "Preferito",
+    levelInPerson: "Verificato di persona",
+    levelRemote: "Verificato a distanza",
+    favouriteAdd: "Aggiungi ai preferiti",
+    favouriteRemove: "Rimuovi dai preferiti",
+    rename: "Rinomina",
+    nameLabel: "Nome",
+    presentsAs: "Si presenta come {name}",
+    suspendedTitle: "Collegamento sospeso",
+    suspendedBody:
+      "Qualcosa nei dispositivi o nelle chiavi di questo contatto non torna più. Per precauzione, non gli viene inviato nulla e non viene accettato nulla da lui finché non lo verifichi di nuovo.",
+    needsVerificationTitle: "Verifica necessaria",
+    needsVerificationBody: "Verifica di nuovo questo contatto per essere sicuro che il collegamento sia ancora suo.",
+    safetyCode: "Codice di sicurezza",
+    safetyCodeHint:
+      "Confronta queste 20 cifre con la persona, di persona o durante una chiamata in diretta. Se una sola cifra è diversa, non fidarti del collegamento.",
+    devicesNone: "Nessun dispositivo noto per ora.",
+    deviceConfirmed: "Confermato",
+    deviceUnconfirmed: "Nuovo dispositivo, non ancora confermato",
+    deviceNotCapable: "Non può ancora ricevere file (app meno recente)",
+    deviceConfirm: "Conferma questo dispositivo",
+    deviceConfirmHelp:
+      "Chiedi alla persona se questo dispositivo è il suo, di persona o durante una chiamata in diretta. Finché non lo confermi, i file non vengono cifrati per lui e non vede nulla.",
+    confirmDeviceTitle: "Confermare questo dispositivo?",
+    confirmDeviceBody:
+      "Confermalo solo se {name} ti ha detto che è suo. Da quel momento, i file che gli invii vengono cifrati anche per questo dispositivo.",
+    actionConfirm: "Conferma",
+    sentTitle: "Inviati",
+    sentHint:
+      "Cancellare una scheda la rimuove solo da questo dispositivo. L’altra persona conserva ciò che ha accettato.",
+    offerTitleMore: "{first} + {more}",
+    offerStateDetail: "{state} · {detail}",
+    offerUploading: "Invio in corso",
+    offerPending: "In attesa di risposta",
+    offerAccepted: "Accettato",
+    offerNotAccepted: "Non accettato",
+    offerWithdrawn: "Ritirato prima della risposta",
+    offerWithdrawing: "Ritiro in corso",
+    offerFailed: "Impossibile inviare",
+    offerWithdraw: "Ritira",
+    offerDismiss: "Cancella",
+    withdrawTitle: "Ritirare questo invio?",
+    withdrawBody:
+      "{name} non ha ancora risposto. I file vengono rimossi dal relay e la richiesta scompare dal suo lato.",
+    clearTitle: "Cancellare questa scheda?",
+    clearBody:
+      "La scheda scompare solo da questo dispositivo. Per l’altra persona non cambia nulla: conserva ciò che ha accettato.",
+    unknownContact: "Questo contatto",
+    block: "Blocca",
+    blockTitle: "Bloccare {name}?",
+    blockBody:
+      "Il collegamento viene chiuso, come per una rimozione, e Tomi rifiuta anche qualsiasi nuovo scambio con questa persona su questo dispositivo. Vedrà solo che i suoi file non vengono accettati.",
+    blockedPending: "Bloccato su questo dispositivo, non ancora chiuso sul relay. Blocca di nuovo per riprovare.",
+    remove: "Rimuovi contatto",
+    removeTitle: "Rimuovere {name}?",
+    removeBody:
+      "Il collegamento viene chiuso. I file che hai inviato e che non hanno ancora una risposta vengono ritirati e le richieste aperte di questa persona vengono chiuse. Ciò che ha già accettato resta a lei. Serve una connessione.",
+    moreFiles: { one: "{n} altro file", many: "Altri {n} di file", other: "Altri {n} file" },
+    filesSummary: { one: "{n} file · {size}", many: "{n} di file · {size}", other: "{n} file · {size}" },
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

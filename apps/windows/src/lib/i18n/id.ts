@@ -29,7 +29,7 @@ export const id: Dictionary = {
   // Next to the counter, only when a search has a hidden item among its results.
   searchMaskedNote: "item tersembunyi dicari tanpa judul atau isinya",
   sections: { pinned: "Disematkan", recent: "Terbaru", archives: "Arsip" },
-  tabs: { history: "Riwayat", settings: "Pengaturan", devices: "Perangkat", onboarding: "Selamat datang" },
+  tabs: { history: "Riwayat", settings: "Pengaturan", devices: "Perangkat", contacts: "Kontak", onboarding: "Selamat datang" },
   sectionsLabel: "Bagian",
   filtersLabel: "Filter",
   filters: {
@@ -441,6 +441,77 @@ export const id: Dictionary = {
     // Nothing waits for the network here (unlike a send). A timeout after the relay accepted the
     // call is also reported as offline, so the text does not claim that nothing happened.
     offline: "Offline: operasi mungkin belum selesai. Coba lagi saat jaringan kembali.",
+  },
+  contacts: {
+    title: "Kontak",
+    searchPlaceholder: "Cari kontak",
+    chipCount: "{label} · {count}",
+    filterFavourites: "Favorit",
+    filterToVerify: "Perlu diverifikasi ulang",
+    requestsPending: { one: "{n} permintaan tertunda", other: "{n} permintaan tertunda" },
+    empty: "Belum ada kontak. Orang yang Anda tambahkan akan muncul di sini.",
+    emptyFiltered: "Tidak ada kontak yang cocok.",
+    statusSuspended: "Koneksi dijeda · verifikasi ulang",
+    statusNeedsVerification: "Perlu diverifikasi ulang",
+    statusNewDevice: "Perangkat baru perlu dikonfirmasi",
+    favouriteMark: "Favorit",
+    levelInPerson: "Diverifikasi langsung",
+    levelRemote: "Diverifikasi jarak jauh",
+    favouriteAdd: "Tambahkan ke favorit",
+    favouriteRemove: "Hapus dari favorit",
+    rename: "Ganti nama",
+    nameLabel: "Nama",
+    presentsAs: "Memperkenalkan diri sebagai {name}",
+    suspendedTitle: "Koneksi dijeda",
+    suspendedBody:
+      "Ada ketidakcocokan pada perangkat atau kunci kontak ini. Sebagai langkah pencegahan, tidak ada yang dikirim kepadanya dan tidak ada yang diterima darinya sampai Anda memverifikasinya lagi.",
+    needsVerificationTitle: "Verifikasi diperlukan",
+    needsVerificationBody: "Verifikasi kontak ini lagi untuk memastikan koneksinya masih milik mereka.",
+    safetyCode: "Kode keamanan",
+    safetyCodeHint:
+      "Bandingkan 20 digit ini dengan orangnya, secara langsung atau saat panggilan langsung. Jika satu digit saja berbeda, jangan percayai koneksinya.",
+    devicesNone: "Belum ada perangkat yang diketahui.",
+    deviceConfirmed: "Terkonfirmasi",
+    deviceUnconfirmed: "Perangkat baru, belum dikonfirmasi",
+    deviceNotCapable: "Belum dapat menerima berkas (aplikasi lama)",
+    deviceConfirm: "Konfirmasi perangkat ini",
+    deviceConfirmHelp:
+      "Tanyakan kepada orangnya apakah perangkat ini miliknya, secara langsung atau saat panggilan langsung. Sampai Anda mengonfirmasinya, berkas tidak dienkripsi untuknya dan perangkat itu tidak melihat apa pun.",
+    confirmDeviceTitle: "Konfirmasi perangkat ini?",
+    confirmDeviceBody:
+      "Konfirmasi hanya jika {name} memberi tahu Anda bahwa itu miliknya. Setelah itu, berkas yang Anda kirim juga dienkripsi untuk perangkat ini.",
+    actionConfirm: "Konfirmasi",
+    sentTitle: "Terkirim",
+    sentHint:
+      "Menghapus kartu hanya menghilangkannya dari perangkat ini. Orang lain tetap menyimpan apa yang telah diterimanya.",
+    offerTitleMore: "{first} + {more}",
+    offerStateDetail: "{state} · {detail}",
+    offerUploading: "Mengirim",
+    offerPending: "Menunggu jawaban",
+    offerAccepted: "Diterima",
+    offerNotAccepted: "Tidak diterima",
+    offerWithdrawn: "Ditarik sebelum dijawab",
+    offerWithdrawing: "Sedang ditarik kembali",
+    offerFailed: "Tidak dapat dikirim",
+    offerWithdraw: "Tarik kembali",
+    offerDismiss: "Hapus",
+    withdrawTitle: "Tarik kembali pengiriman ini?",
+    withdrawBody: "{name} belum menjawab. Berkas dihapus dari relai dan permintaan menghilang di sisi mereka.",
+    clearTitle: "Hapus kartu ini?",
+    clearBody:
+      "Kartu hanya hilang dari perangkat ini. Bagi orang lain tidak ada yang berubah: mereka tetap menyimpan apa yang telah diterima.",
+    unknownContact: "Kontak ini",
+    block: "Blokir",
+    blockTitle: "Blokir {name}?",
+    blockBody:
+      "Koneksi ditutup, seperti saat penghapusan, dan Tomi juga menolak setiap pertukaran baru dengan orang ini di perangkat ini. Mereka hanya melihat bahwa berkas mereka tidak diterima.",
+    blockedPending: "Diblokir di perangkat ini, belum ditutup di relai. Blokir lagi untuk mencoba ulang.",
+    remove: "Hapus kontak",
+    removeTitle: "Hapus {name}?",
+    removeBody:
+      "Koneksi ditutup. Berkas yang Anda kirim dan belum dijawab ditarik kembali, dan permintaan terbuka dari orang ini ditutup. Apa yang sudah mereka terima tetap bersama mereka. Ini memerlukan koneksi internet.",
+    moreFiles: { one: "{n} file lagi", other: "{n} file lagi" },
+    filesSummary: { one: "{n} file · {size}", other: "{n} file · {size}" },
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
