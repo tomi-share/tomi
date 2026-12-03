@@ -11,6 +11,9 @@ enum Route: Hashable {
     /// The contacts of this person (other people's spaces they send files to), and one of them by its space id.
     case contacts
     case contact(String)
+    /// "Add a contact", and "Verify again" for the contact it is given (its space id).
+    case addContact
+    case verifyAgain(String)
     case onboarding
     /// The code file reader.
     case code(ViewerRequest)
@@ -141,11 +144,12 @@ private struct ReadyRoot: View {
             }
             #if os(macOS)
             // Escape on the Mac goes back one screen (`MacSurfaces.escape`). Not from a screen whose way back does
-            // more than leave (an invitation being shown, the first-launch page): they keep their own button.
+            // more than leave (an invitation being shown, the first-launch page, an exchange of contacts that goes back one step
+            // at a time): they keep their own button.
             .onChange(of: path.count, initial: true) { _, depth in container.stackDepth = depth }
             .onChange(of: container.backRequests) { _, _ in
                 switch path.last {
-                case .invite?, .onboarding?, nil: break
+                case .invite?, .onboarding?, .addContact?, .verifyAgain?, nil: break
                 default: path.removeLast()
                 }
             }
@@ -234,11 +238,35 @@ private struct ReadyRoot: View {
         case .invite:
             InviteScreen(core: core)
         case .contacts:
-            ContactsScreen(contacts: core.contacts, onOpenContact: { path.append(.contact($0)) })
+            ContactsScreen(
+                contacts: core.contacts,
+                onOpenContact: { path.append(.contact($0)) },
+                onAddContact: core.contacts.state.available ? { path.append(.addContact) } : nil
+            )
         case let .contact(peer):
-            ContactSheetScreen(contacts: core.contacts, peer: peer, feedback: container.feedback) {
-                if path.last == .contact(peer) { path.removeLast() }
-            }
+            ContactSheetScreen(
+                contacts: core.contacts, peer: peer, feedback: container.feedback,
+                onBack: { if path.last == .contact(peer) { path.removeLast() } },
+                // Only while the relay offers contacts; the page shows the button for a suspended contact or one to verify again.
+                onVerifyAgain: core.contacts.state.available ? { path.append(.verifyAgain(peer)) } : nil
+            )
+        case .addContact:
+            AddContactScreen(
+                core: core,
+                onBack: { if path.last == .addContact { path.removeLast() } },
+                onFinished: { added in
+                    // The new contact's page replaces this screen.
+                    if let index = path.lastIndex(of: .addContact) { path.removeSubrange(index...) }
+                    path.append(.contact(added))
+                }
+            )
+        case let .verifyAgain(peer):
+            AddContactScreen(
+                core: core, reverifyPeer: peer,
+                onBack: { if path.last == .verifyAgain(peer) { path.removeLast() } },
+                // Back to the page that asked for it.
+                onFinished: { _ in if path.last == .verifyAgain(peer) { path.removeLast() } }
+            )
         case let .code(request):
             CodeFileScreen(request: request, model: feed, prefs: container.prefs, onClose: {
                 // With what was opened from it (its details): nothing of a hidden file stays a "back" away.

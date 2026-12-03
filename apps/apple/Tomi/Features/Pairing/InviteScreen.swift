@@ -210,8 +210,8 @@ private struct Failed: View {
 }
 
 /// A QR code of `content`, black on white whatever the theme (scanners read it best), with its quiet zone. Rendered once
-/// per content, at a whole number of pixels per module so that every module has the same size.
-private struct QRCodeImage: View {
+/// per content, at a whole number of pixels per module so that every module has the same size. Also drawn by "Add a contact".
+struct QRCodeImage: View {
     let content: String
     @State private var rendered: (content: String, image: PlatformImage?)?
 

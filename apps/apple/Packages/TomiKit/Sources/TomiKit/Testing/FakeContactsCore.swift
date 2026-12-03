@@ -52,6 +52,11 @@ public final class FakeContactsCore: ContactsCore {
 
     /// The next call (any) fails once with this reason.
     public var nextFailure: ContactFailure?
+    /// While set and not opened, `awaitPeer` of an exchange waits for it: the other person has not said hello yet (a test opens it to let
+    /// the comparison start). Port of Android's `peerGate`.
+    public var peerGate: FakeGate?
+    /// While set and not opened, `awaitDone` waits for it: the other person has not confirmed yet. Port of Android's `doneGate`.
+    public var doneGate: FakeGate?
     public var presented: String?
     /// What the next exchange shows when the other person said hello.
     public var nextPrompt = FakeContactsCore.defaultPrompt
@@ -298,6 +303,36 @@ public final class FakeContactsCore: ContactsCore {
     }
 }
 
+/// A door a test holds shut and opens later (Android's `CompletableDeferred<Unit>`): whoever waits on it stays suspended until `open()`.
+public final class FakeGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var isOpen = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    public init() {}
+
+    public func wait() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let passes = lock.withLock { () -> Bool in
+                if isOpen { return true }
+                waiters.append(continuation)
+                return false
+            }
+            if passes { continuation.resume() }
+        }
+    }
+
+    public func open() {
+        let released = lock.withLock { () -> [CheckedContinuation<Void, Never>] in
+            isOpen = true
+            let all = waiters
+            waiters = []
+            return all
+        }
+        for waiter in released { waiter.resume() }
+    }
+}
+
 /// One exchange that the test drives: `awaitPeer` gives `FakeContactsCore.nextPrompt`, `awaitDone` adds `FakeContactsCore.nextContact`
 /// to the list.
 public final class FakeContactExchange: ContactExchangeSession, @unchecked Sendable {
@@ -337,6 +372,8 @@ public final class FakeContactExchange: ContactExchangeSession, @unchecked Senda
     public func phase() -> ExchangePhase { lock.withLock { currentPhase } }
 
     public func awaitPeer() async throws -> ContactExchangePrompt {
+        let peerGate = await MainActor.run { [core] in core.peerGate }
+        await peerGate?.wait()
         let prompt = try await MainActor.run { [core] () throws -> ContactExchangePrompt in
             try core.enter("awaitPeer")
             return core.nextPrompt
@@ -359,6 +396,8 @@ public final class FakeContactExchange: ContactExchangeSession, @unchecked Senda
     }
 
     public func awaitDone() async throws -> Contact {
+        let doneGate = await MainActor.run { [core] in core.doneGate }
+        await doneGate?.wait()
         let contact = try await MainActor.run { [core] () throws -> Contact in
             try core.enter("awaitDone")
             let contact = core.nextContact
