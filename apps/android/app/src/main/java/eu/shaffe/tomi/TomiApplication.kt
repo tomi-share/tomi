@@ -30,9 +30,13 @@ import eu.shaffe.tomi.security.AuthWindow
 import eu.shaffe.tomi.security.BiometricGate
 import eu.shaffe.tomi.security.PlaintextPurgeWorker
 import eu.shaffe.tomi.security.SensitiveClipboard
+import eu.shaffe.tomi.send.ContactOfferCoordinator
+import eu.shaffe.tomi.send.ContactSendOutcomes
 import eu.shaffe.tomi.send.FileAttachmentStaging
+import eu.shaffe.tomi.send.FileOfferStaging
 import eu.shaffe.tomi.send.SendCoordinator
 import eu.shaffe.tomi.send.SendScheduling
+import eu.shaffe.tomi.send.WorkManagerOfferScheduler
 import eu.shaffe.tomi.send.WorkManagerSendScheduler
 import eu.shaffe.tomi.share.OwnAuthorityCheck
 import eu.shaffe.tomi.share.PackageManagerOwnAuthorityCheck
@@ -68,8 +72,9 @@ class TomiApplication : Application() {
         io = Dispatchers.IO,
         main = Dispatchers.Main,
         open = {
-            // Clear copies of shared files left by a process that died mid-send: gone before anything can stage a new one.
-            FileAttachmentStaging.purgeAll(cacheDir)
+            // Clear copies of shared files left by a process that died mid-send: gone before anything can stage a new one. Offers that
+            // were never handed to the core and waited too long are counted: the person is told once (AppContainer.start).
+            staleOfferDrafts = FileAttachmentStaging.purgeAll(cacheDir)
             // Only a failure of the opening itself is "unreadable data". Once the core is open, a failure of the container's
             // constructor is a bug of the code: StartupBug crashes instead of offering a retry next to a core that is still open.
             val core = CoreFactory.real(this, appScope)
@@ -84,6 +89,17 @@ class TomiApplication : Application() {
         onReady = { it.start() },
         wipe = { CoreFactory.wipeCoreData(this) },
     )
+
+    /** Offers queued for a contact and deleted by the start-up purge without having been handed to the core (read once by [AppContainer.start]). */
+    @Volatile
+    private var staleOfferDrafts = 0
+
+    /** How many queued offers the start-up purge deleted, once: zero afterwards. */
+    fun takeStaleOfferDrafts(): Int {
+        val count = staleOfferDrafts
+        staleOfferDrafts = 0
+        return count
+    }
 
     /** The container, once the core is open. Only call it from a screen that [startup] has declared ready. */
     val container: AppContainer
@@ -133,6 +149,17 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
     val networkMonitor = NetworkMonitor(app, scope)
     val scheduler: SendScheduling = WorkManagerSendScheduler(app)
     val sendCoordinator = SendCoordinator(core, scheduler, FileAttachmentStaging(app))
+
+    /** How the sends to a contact that the background job could not hand to the core ended: told by the feed, never with a name. */
+    val contactSendOutcomes = ContactSendOutcomes()
+
+    /** Files offered to a contact: staged, then handed to the core by a background job after the undo window ([ContactOfferCoordinator]). */
+    val contactOffers = ContactOfferCoordinator(
+        contacts = core.contacts,
+        scheduler = WorkManagerOfferScheduler(app),
+        staging = FileOfferStaging(app.cacheDir, FileAttachmentStaging(app, FileAttachmentStaging.OFFER_ROOT)),
+        outcomes = contactSendOutcomes,
+    )
     private val notifications = IncomingNotifications(app)
 
     /** Whether the app is in the foreground (ON_START .. ON_STOP of the process), set from [start]. */
@@ -210,11 +237,15 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
         closeBiometricWindow = { authWindow.invalidate() },
         deleteFiles = {
             File(app.cacheDir, FileAttachmentStaging.ROOT).deleteRecursively()
+            FileAttachmentStaging.wipeOffers(app.cacheDir)
             TomiCodeHighlightPlugin.clearCache()
             // What the screens keep in memory about the items of the space that was left: decoded thumbnails, laid out heights.
             clearRenderCaches()
         },
-        cancelSends = { WorkManagerSendScheduler.cancelAll(app) },
+        cancelSends = {
+            WorkManagerSendScheduler.cancelAll(app)
+            WorkManagerOfferScheduler.cancelAll(app)
+        },
     )
 
     /** The name this phone proposes for itself when it creates a space (the core's rule decides which candidate is valid). */
@@ -230,6 +261,8 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
     }
 
     fun start() {
+        // Files that waited for a contact until the purge of this start deleted them: told once, with no name.
+        contactSendOutcomes.publishInterrupted((app as? TomiApplication)?.takeStaleOfferDrafts() ?: 0)
         invalidateBiometricWindowWhenScreenTurnsOff()
         NotificationChannels.create(app)
         trackForeground()

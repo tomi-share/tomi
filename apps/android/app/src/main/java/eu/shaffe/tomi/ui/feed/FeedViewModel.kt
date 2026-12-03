@@ -2,7 +2,10 @@ package eu.shaffe.tomi.ui.feed
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.annotation.StringRes
 import eu.shaffe.tomi.AppContainer
+import eu.shaffe.tomi.core.Contact
+import eu.shaffe.tomi.core.ContactFailure
 import eu.shaffe.tomi.core.RelayRevocation
 import eu.shaffe.tomi.core.TomiItem
 import eu.shaffe.tomi.core.ReadPolicy
@@ -23,8 +26,10 @@ import eu.shaffe.tomi.share.ItemSharing
 import eu.shaffe.tomi.share.ShareOutcome
 import eu.shaffe.tomi.share.SharePayload
 import eu.shaffe.tomi.share.SharedFile
+import eu.shaffe.tomi.ui.contacts.ContactMessages
 import eu.shaffe.tomi.ui.render.RenderMode
 import eu.shaffe.tomi.ui.render.RenderModes
+import eu.shaffe.tomi.ui.send.selectable
 import eu.shaffe.tomi.ui.viewer.ViewerActions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -70,6 +75,18 @@ sealed interface FeedEvent {
 
     /** The relay alone removed [revocation]'s device from the space: a one-time, non-blocking notice. */
 
+    /** The files of an item were handed to a contact ("Send to a contact"): the offer waits for their answer, in "Sent to contacts". */
+    data object OfferSent : FeedEvent
+
+    /** A sent offer was taken back: the recipient had not answered. */
+    data object OfferWithdrawn : FeedEvent
+
+    /** A finished sent offer was cleared from this device's list. */
+    data object OfferCleared : FeedEvent
+
+    /** A call about a contact's offer failed ([message] is one of [ContactMessages], never a name). Nothing happened. */
+    data class OfferFailed(@StringRes val message: Int) : FeedEvent
+
     /** A call on the core failed (network, storage...). The action did not happen; nothing is fatal. */
     data object ActionFailed : FeedEvent
 
@@ -110,6 +127,27 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
     fun leaveDemo() {
         container.scope.launch { safeCore { core.leaveDemo() } }
     }
+
+    /** The relay offers contacts (never in the demo): only then does the menu of a card offer "Send to a contact". */
+    val contactsAvailable: StateFlow<Boolean> = core.contacts.available
+
+    /** The contacts the picker of "Send to a contact" lists: none while the relay does not offer contacts. */
+    val contactChoices: StateFlow<List<Contact>> = core.contacts.selectable()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    /** The files sent to contacts, newest first, for the "Sent to contacts" section: none while the relay does not offer contacts. */
+    val sentOffers: StateFlow<List<SentOfferRow>> =
+        combine(core.contacts.available, core.contacts.outgoingOffers, core.contacts.contacts) { available, offers, contacts ->
+            SentOffersLogic.rows(available, offers, contacts)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    /**
+     * Sends that the background job could not hand to the core ([eu.shaffe.tomi.send.ContactSendOutcomes]). Collected only while the screen is
+     * started, and [sendFailureShown] says one was shown, so that it is not shown again.
+     */
+    val sendFailures: Flow<ContactFailure> = container.contactSendOutcomes.failures
+
+    fun sendFailureShown() = container.contactSendOutcomes.shown()
 
     private val filter = MutableStateFlow(FeedFilter.All)
     private val query = MutableStateFlow("")
@@ -389,6 +427,52 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
                 FileDownloadResult.Unavailable -> eventChannel.send(FeedEvent.FileUnavailable)
                 FileDownloadResult.Failed -> eventChannel.send(FeedEvent.FileDownloadFailed)
                 FileDownloadResult.Forbidden -> Unit
+            }
+        }
+    }
+
+    /**
+     * "Send to a contact": the files of [item] go to [peer], who accepts first. The core checks everything again (a hidden item, anything but files,
+     * a contact that cannot receive...): a refusal is a message that never names the contact, and nothing was sent. [ContactsCore.sendItem] marks the
+     * contact as used itself.
+     */
+    fun sendItemToContact(item: TomiItem, peer: String) {
+        viewModelScope.launch {
+            try {
+                core.contacts.sendItem(peer, item.id)
+                eventChannel.send(FeedEvent.OfferSent)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                eventChannel.send(FeedEvent.OfferFailed(ContactMessages.of(e)))
+            }
+        }
+    }
+
+    /** "Withdraw" on a sent offer (the recipient has not answered): the files leave the relay. Confirmed by the card. */
+    fun withdrawOffer(offerId: String) {
+        viewModelScope.launch {
+            try {
+                core.contacts.withdraw(offerId)
+                eventChannel.send(FeedEvent.OfferWithdrawn)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                eventChannel.send(FeedEvent.OfferFailed(ContactMessages.of(e)))
+            }
+        }
+    }
+
+    /** "Clear" on a finished sent offer: removed from this device's list only, the recipient's copy is never touched. Confirmed by the card. */
+    fun dismissOffer(offerId: String) {
+        viewModelScope.launch {
+            try {
+                core.contacts.dismissOffer(offerId)
+                eventChannel.send(FeedEvent.OfferCleared)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                eventChannel.send(FeedEvent.OfferFailed(ContactMessages.of(e)))
             }
         }
     }

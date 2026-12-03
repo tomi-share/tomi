@@ -691,7 +691,7 @@
     <string name="contacts_error_suspended">De koppeling is opgeschort. Verifieer dit contact eerst opnieuw.</string>
     <string name="contacts_error_no_confirmed_device">Bevestig eerst een van de apparaten van dit contact.</string>
     <string name="contacts_error_not_capable">Geen van de apparaten van dit contact kan al bestanden ontvangen. Die persoon moet Tomi bijwerken.</string>
-    <string name="contacts_error_too_large">Te groot: maximaal 32 bestanden, elk 25 MiB en samen 100 MiB.</string>
+    <string name="contacts_error_too_large">Te veel bestanden, of te groot. Stuur minder of kleinere bestanden.</string>
     <string name="contacts_error_offer_limit">Er wachten al te veel verzendingen op dit contact. Wacht op een antwoord of trek er een in.</string>
     <string name="contacts_error_inbox_full">De inbox van dit contact is vol. Probeer het later opnieuw.</string>
     <string name="contacts_error_files_only">Aan een contact kun je alleen bestanden sturen, nooit een verborgen item.</string>
@@ -811,4 +811,44 @@
         <item quantity="one">%1$d verzoek wacht op je antwoord</item>
         <item quantity="other">%1$d verzoeken wachten op je antwoord</item>
     </plurals>
+
+    <!-- Send: the recipient (RecipientSection, RecipientPicker) -->
+    <string name="recipient_label">Ontvanger</string>
+    <string name="recipient_my_devices">Mijn apparaten</string>
+    <string name="recipient_to_contact">Naar %1$s, na goedkeuring</string>
+    <string name="recipient_hint_approval">%1$s moet eerst accepteren voordat de bestanden aankomen. Je kunt de verzending intrekken zolang er geen antwoord is.</string>
+    <string name="recipient_hint_files_only">Naar een contact kun je alleen bestanden sturen. Verwijder de titel, tekst of link, of kies Mijn apparaten.</string>
+    <string name="recipient_hint_attach_files">Voeg de bestanden toe die je naar dit contact wilt sturen.</string>
+    <string name="recipient_hint_hidden">Verborgen inhoud kan niet naar een contact worden gestuurd. Zet “Inhoud verbergen” uit om er een te kiezen.</string>
+    <string name="label_secret_contact">Niet mogelijk met een contact: verborgen inhoud blijft op je apparaten.</string>
+    <string name="expiry_hint_contact">%1$s bepaalt of deze vervaltijd wordt toegepast.</string>
+    <string name="recipient_contact_blocked">Geblokkeerd op dit apparaat</string>
+    <string name="recipient_contact_not_ready">Kan nog geen bestanden ontvangen</string>
+    <string name="recipient_picker_title">Versturen naar</string>
+    <plurals name="recipient_picker_search">
+        <item quantity="one">Zoeken in %1$d contact</item>
+        <item quantity="other">Zoeken in %1$d contacten</item>
+    </plurals>
+    <string name="recipient_picker_all">Alle contacten · %1$d</string>
+    <string name="recipient_picker_default">Standaard</string>
+    <string name="recipient_picker_devices_default">%1$s · standaard</string>
+    <string name="notice_recipient_gone">Dit contact kan nu niets ontvangen. De ontvanger is weer Mijn apparaten en er is niets verstuurd.</string>
+    <string name="notice_recipient_hidden">Verborgen inhoud kan niet naar een contact. De ontvanger is weer Mijn apparaten.</string>
+    <string name="notice_too_late_contact">Te laat: de verzending is al vertrokken. Trek hem in via “Naar contacten verstuurd” zolang er geen antwoord is.</string>
+    <string name="share_too_late_contact">Te laat: de verzending is al vertrokken. Open Tomi en trek hem in via “Naar contacten verstuurd” zolang er geen antwoord is.</string>
+    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <string name="action_send_to_contact">Naar een contact sturen</string>
+    <string name="feed_sent_title">Naar contacten verstuurd</string>
+    <string name="sent_offer_to">naar %1$s</string>
+    <string name="sent_offer_unknown_contact">Dit contact</string>
+    <string name="sent_offer_clear_title">Deze kaart wissen?</string>
+    <string name="sent_offer_clear_body">De kaart verdwijnt alleen van dit apparaat. Voor de ander verandert er niets: die houdt wat is geaccepteerd.</string>
+    <string name="snackbar_offer_sent">Verstuurd. Wacht op antwoord.</string>
+    <string name="snackbar_offer_withdrawn">Verzending ingetrokken.</string>
+    <string name="snackbar_offer_cleared">Kaart gewist.</string>
+    <string name="snackbar_offer_not_sent">De bestanden zijn niet verstuurd. %1$s</string>
+
+    <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
+    <string name="recipient_hint_files_incomplete">Een deel van de gedeelde bestanden kan niet naar een contact worden gestuurd (te veel of onleesbaar). Deel minder bestanden of kies Mijn apparaten.</string>
+    <string name="recipient_hint_subject_dropped">Alleen de bestanden worden verstuurd; het onderwerp blijft hier.</string>
 </resources>

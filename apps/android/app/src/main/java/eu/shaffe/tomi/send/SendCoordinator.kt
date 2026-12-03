@@ -24,7 +24,8 @@ interface SendScheduling {
     fun cancel(itemId: String)
 }
 
-data class StagedAttachments(val attachments: List<DraftAttachment>, val skipped: Int)
+/** [skipped] files were left out; [unreadable] of them could not be read at all (the others were over the limits). */
+data class StagedAttachments(val attachments: List<DraftAttachment>, val skipped: Int, val unreadable: Int = 0)
 
 /** Copies shared streams to private storage so the core can read them from a plain path. */
 interface AttachmentStaging {

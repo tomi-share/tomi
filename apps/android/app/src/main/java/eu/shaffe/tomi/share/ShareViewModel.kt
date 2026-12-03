@@ -3,12 +3,27 @@ package eu.shaffe.tomi.share
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.shaffe.tomi.AppContainer
+import eu.shaffe.tomi.core.Contact
+import eu.shaffe.tomi.core.ContactException
+import eu.shaffe.tomi.core.ContactFailure
+import eu.shaffe.tomi.core.TomiCore
 import eu.shaffe.tomi.send.CancelOutcome
+import eu.shaffe.tomi.send.ContactOfferCoordinator
+import eu.shaffe.tomi.send.ContactSubmission
+import eu.shaffe.tomi.send.SendCoordinator
 import eu.shaffe.tomi.send.Submission
+import eu.shaffe.tomi.ui.send.Recipient
+import eu.shaffe.tomi.ui.send.RecipientLogic
+import eu.shaffe.tomi.ui.send.RecipientRules
+import eu.shaffe.tomi.ui.send.selectable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed interface ShareUiState {
@@ -20,24 +35,76 @@ sealed interface ShareUiState {
     /** The undo came too late: the item already left, nothing was deleted. */
     data object TooLate : ShareUiState
 
+    /** The undo of a send to a contact came too late: the transfer already left, and its card in Tomi withdraws it. */
+    data object TooLateContact : ShareUiState
+
     /** The intent carried nothing usable. */
     data object NothingToShare : ShareUiState
 
-    /** Confirmation for content that looks like a secret (instead of the immediate send). */
+    /**
+     * Confirmation for content that looks like a secret (instead of the immediate send). It has no recipient: this path only ever goes to the
+     * person's own devices, and a hidden item never goes to a contact.
+     */
     data class Confirm(val parsed: ParsedShare, val secret: Boolean, val secretLocked: Boolean, val expiry: ExpiryChoice) : ShareUiState
 
-    /** Queued; the item really leaves after the undo window. */
-    data class Sent(val submission: Submission) : ShareUiState
+    /**
+     * Queued; the item really leaves after the undo window. [secretLocked]: the sending app flagged the content as sensitive, so the switch of the
+     * options sheet cannot be turned off (it came from the confirmation, which had it locked).
+     */
+    data class Sent(val submission: Submission, val secretLocked: Boolean = false) : ShareUiState
 
-    /** Options sheet opened from the "Sent" banner. The previous send has been cancelled. */
-    data class Options(val parsed: ParsedShare, val secret: Boolean, val expiry: ExpiryChoice) : ShareUiState
+    /** Files offered to a contact, staged; they are handed to the core after the undo window. */
+    data class SentToContact(
+        val submission: ContactSubmission,
+        val parsed: ParsedShare,
+        val expiry: ExpiryChoice,
+        val recipient: Recipient.Contact,
+    ) : ShareUiState
+
+    /**
+     * Options sheet opened from the "Sent" banner. The previous send has been cancelled. The only state with a [recipient]: the quick path above
+     * is "My devices", and this sheet is where a contact can be chosen. [secretLocked]: the sending app flagged the content as sensitive; as in the
+     * confirmation the switch stays on, and no contact can be chosen while it is (nor when the content only looks like a secret).
+     */
+    data class Options(
+        val parsed: ParsedShare,
+        val secret: Boolean,
+        val expiry: ExpiryChoice,
+        val recipient: Recipient = Recipient.MyDevices,
+        val secretLocked: Boolean = false,
+    ) : ShareUiState
 
     data object Failed : ShareUiState
+
+    /** A send to a contact was refused before anything was staged (too large...): [failure] says why, without any name. */
+    data class ContactFailed(val failure: ContactFailure) : ShareUiState
 }
 
-class ShareViewModel(private val container: AppContainer) : ViewModel() {
+class ShareViewModel(
+    private val core: TomiCore,
+    private val ownAuthorities: OwnAuthorityCheck,
+    private val sendCoordinator: SendCoordinator,
+    private val contactOffers: ContactOfferCoordinator,
+) : ViewModel() {
+
+    constructor(container: AppContainer) : this(container.core, container.ownAuthorities, container.sendCoordinator, container.contactOffers)
+
     private val mutableState = MutableStateFlow<ShareUiState>(ShareUiState.Loading)
     val state: StateFlow<ShareUiState> = mutableState.asStateFlow()
+
+    /** The contacts the options sheet offers: none (the section is hidden) while the relay does not offer contacts. */
+    val contactChoices: StateFlow<List<Contact>> = core.contacts.selectable()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    /** Names of the other devices of the space (the caption of "My devices" in the picker). */
+    val deviceNames: StateFlow<List<String>> = core.devices
+        .map { devices -> devices.filterNot { it.isThisDevice }.map { it.name } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    private val busyState = MutableStateFlow(false)
+
+    /** A send is being staged or queued: "Send" does nothing (a second tap never makes a second send) and the sheets disable their button. */
+    val busy: StateFlow<Boolean> = busyState.asStateFlow()
 
     private var started = false
 
@@ -51,7 +118,7 @@ class ShareViewModel(private val container: AppContainer) : ViewModel() {
     fun start(loadInput: suspend () -> ShareInput) {
         if (started) return
         started = true
-        if (!container.core.isPaired.value) {
+        if (!core.isPaired.value) {
             mutableState.value = ShareUiState.NotPaired
             return
         }
@@ -64,7 +131,7 @@ class ShareViewModel(private val container: AppContainer) : ViewModel() {
                 mutableState.value = ShareUiState.Failed
                 return@launch
             }
-            val parsed = SharePayloadParser.parse(input, container.ownAuthorities)
+            val parsed = SharePayloadParser.parse(input, ownAuthorities)
             when {
                 parsed.isEmpty -> mutableState.value = ShareUiState.NothingToShare
                 // Secret-looking content never goes out on a single tap: ask first.
@@ -74,10 +141,30 @@ class ShareViewModel(private val container: AppContainer) : ViewModel() {
                     secretLocked = input.markedSensitive,
                     expiry = ExpiryPolicy.DEFAULT,
                 )
-                // Immediate send with the default settings; the banner offers Undo / Options.
+                // Immediate send with the default settings (the person's own devices, never a contact); the banner offers Undo / Options.
                 else -> submit(parsed, secret = false, expiry = ExpiryPolicy.DEFAULT)
             }
         }
+    }
+
+    /**
+     * What the options sheet does for its recipient and its content (null in the other states). A title that came with files and is all the text
+     * there is (the subject of the share) is not text for a contact: it is left out, and the sheet says so ([RecipientRules.subjectDropped]).
+     * Hidden content, a sensitive flag of the sending app or content that looks like a secret never goes to a contact, and files that were
+     * left out before this screen saw them (too many, not readable) make the offer incomplete: all or nothing.
+     */
+    fun rulesOf(state: ShareUiState): RecipientRules? = (state as? ShareUiState.Options)?.let { options ->
+        val parsed = options.parsed
+        val subjectOnly = parsed.title != null && parsed.text == null && parsed.url == null && parsed.streams.isNotEmpty()
+        RecipientLogic.rules(
+            options.recipient,
+            hasText = parsed.text != null || parsed.url != null || (parsed.title != null && !subjectOnly),
+            hasFiles = parsed.streams.isNotEmpty(),
+            secret = options.secret,
+            contactsBlocked = options.secretLocked || parsed.looksSecret,
+            filesIncomplete = parsed.droppedStreams > 0,
+            subjectOnly = subjectOnly,
+        )
     }
 
     fun onSecretChange(value: Boolean) {
@@ -89,10 +176,13 @@ class ShareViewModel(private val container: AppContainer) : ViewModel() {
                 )
             }
             is ShareUiState.Options ->
-                mutableState.value = current.copy(
-                    secret = value,
-                    expiry = ExpiryPolicy.onContentChanged(current.expiry, value, current.parsed.streams.isNotEmpty()),
-                )
+                // Off while a contact is chosen: hidden content stays on the person's own devices. Locked on when the sending app flagged it.
+                if (!(value && current.recipient is Recipient.Contact) && !(current.secretLocked && !value)) {
+                    mutableState.value = current.copy(
+                        secret = value,
+                        expiry = ExpiryPolicy.onContentChanged(current.expiry, value, current.parsed.streams.isNotEmpty()),
+                    )
+                }
             else -> Unit
         }
     }
@@ -102,16 +192,35 @@ class ShareViewModel(private val container: AppContainer) : ViewModel() {
             is ShareUiState.Confirm ->
                 if (ExpiryPolicy.isAllowed(choice, current.secret, current.parsed.streams.isNotEmpty())) mutableState.value = current.copy(expiry = choice)
             is ShareUiState.Options ->
-                if (ExpiryPolicy.isAllowed(choice, current.secret, current.parsed.streams.isNotEmpty())) mutableState.value = current.copy(expiry = choice)
+                if (choice in rulesOf(current)!!.expiryOptions) mutableState.value = current.copy(expiry = choice)
             else -> Unit
         }
     }
 
+    /** The person chose a recipient in the options sheet. A contact cannot be chosen while the content is hidden. */
+    fun onRecipientChange(value: Recipient) {
+        val current = mutableState.value as? ShareUiState.Options ?: return
+        if (value is Recipient.Contact && !rulesOf(current)!!.contactsEnabled) return
+        mutableState.value = current.copy(
+            recipient = value,
+            expiry = if (value is Recipient.Contact) {
+                ExpiryPolicy.onRecipientIsContact(current.expiry)
+            } else {
+                ExpiryPolicy.onContentChanged(current.expiry, current.secret, current.parsed.streams.isNotEmpty())
+            },
+        )
+    }
+
     /** "Send" in the confirmation or options sheet. */
     fun confirm() {
+        // A second tap while the first is still staging: one send.
+        if (busyState.value) return
         when (val current = mutableState.value) {
-            is ShareUiState.Confirm -> submit(current.parsed, current.secret, current.expiry)
-            is ShareUiState.Options -> submit(current.parsed, current.secret, current.expiry)
+            is ShareUiState.Confirm -> submit(current.parsed, current.secret, current.expiry, current.secretLocked)
+            is ShareUiState.Options -> when (val target = current.recipient) {
+                Recipient.MyDevices -> submit(current.parsed, current.secret, current.expiry, current.secretLocked)
+                is Recipient.Contact -> if (rulesOf(current)!!.canSend) submitToContact(current, target)
+            }
             else -> Unit
         }
     }
@@ -121,24 +230,34 @@ class ShareViewModel(private val container: AppContainer) : ViewModel() {
         val current = mutableState.value
         viewModelScope.launch {
             if (current is ShareUiState.Sent && !cancelSucceeded(current.submission)) return@launch
+            if (current is ShareUiState.SentToContact && !contactCancelSucceeded(current.submission)) return@launch
             onDone()
         }
     }
 
     /** "Options" in the banner: cancel the queued send and edit its settings. */
     fun openOptions() {
-        val current = mutableState.value as? ShareUiState.Sent ?: return
+        val current = mutableState.value
         viewModelScope.launch {
-            if (!cancelSucceeded(current.submission)) return@launch
-            val sub = current.submission
-            mutableState.value = ShareUiState.Options(sub.parsed, sub.secret, sub.expiry)
+            when (current) {
+                is ShareUiState.Sent -> {
+                    if (!cancelSucceeded(current.submission)) return@launch
+                    val sub = current.submission
+                    mutableState.value = ShareUiState.Options(sub.parsed, sub.secret, sub.expiry, secretLocked = current.secretLocked)
+                }
+                is ShareUiState.SentToContact -> {
+                    if (!contactCancelSucceeded(current.submission)) return@launch
+                    mutableState.value = ShareUiState.Options(current.parsed, secret = false, expiry = current.expiry, recipient = current.recipient)
+                }
+                else -> Unit
+            }
         }
     }
 
     /** Cancels the send; if the item already left (or the core failed) the state becomes [ShareUiState.TooLate] / [ShareUiState.Failed]. */
     private suspend fun cancelSucceeded(submission: Submission): Boolean {
         val outcome = try {
-            container.sendCoordinator.cancel(submission)
+            sendCoordinator.cancel(submission)
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -152,16 +271,69 @@ class ShareViewModel(private val container: AppContainer) : ViewModel() {
         return true
     }
 
-    private fun submit(parsed: ParsedShare, secret: Boolean, expiry: ExpiryChoice) {
+    /** Same for a send to a contact: after the undo window the offer is the core's, and the person takes it back from its card. */
+    private suspend fun contactCancelSucceeded(submission: ContactSubmission): Boolean {
+        val outcome = try {
+            contactOffers.cancel(submission)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            mutableState.value = ShareUiState.Failed
+            return false
+        }
+        if (outcome == CancelOutcome.TooLate) {
+            mutableState.value = ShareUiState.TooLateContact
+            return false
+        }
+        return true
+    }
+
+    private fun submit(parsed: ParsedShare, secret: Boolean, expiry: ExpiryChoice, secretLocked: Boolean = false) {
+        busyState.value = true
         viewModelScope.launch {
-            mutableState.value = try {
-                ShareUiState.Sent(container.sendCoordinator.submit(parsed, secret, expiry))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Any failure of staging or of the core (TomiCoreException, I/O, ...) ends in the "failed" card, never a crash.
-                ShareUiState.Failed
+            try {
+                mutableState.value = try {
+                    ShareUiState.Sent(sendCoordinator.submit(parsed, secret, expiry), secretLocked)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Any failure of staging or of the core (TomiCoreException, I/O, ...) ends in the "failed" card, never a crash.
+                    ShareUiState.Failed
+                }
+            } finally {
+                busyState.value = false
             }
         }
+    }
+
+    /**
+     * Files to a contact: the contact is looked up again (one removed, blocked or suspended meanwhile is never sent to: the sheet stays open on
+     * "My devices"), then the files are staged for the job that hands them to the core after the undo window.
+     */
+    private fun submitToContact(options: ShareUiState.Options, target: Recipient.Contact) {
+        busyState.value = true
+        viewModelScope.launch {
+            try {
+                val fresh = RecipientLogic.resolve(target, core.contacts.selectable().first())
+                if (fresh !is Recipient.Contact) {
+                    mutableState.value = options.copy(recipient = Recipient.MyDevices)
+                    return@launch
+                }
+                val sent = contactOffers.submit(fresh.peer, options.parsed.streams, RecipientLogic.keepSecs(fresh, options.expiry))
+                mutableState.value = ShareUiState.SentToContact(sent, options.parsed, options.expiry, fresh)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ContactException) {
+                mutableState.value = ShareUiState.ContactFailed(e.reason)
+            } catch (_: Exception) {
+                mutableState.value = ShareUiState.Failed
+            } finally {
+                busyState.value = false
+            }
+        }
+    }
+
+    private companion object {
+        const val STOP_TIMEOUT_MS = 5_000L
     }
 }

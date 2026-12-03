@@ -129,6 +129,10 @@ import eu.shaffe.tomi.ui.render.RenderModes
 import eu.shaffe.tomi.ui.theme.TomiLogo
 import eu.shaffe.tomi.ui.theme.TomiTheme
 import eu.shaffe.tomi.ui.common.containerViewModel
+import eu.shaffe.tomi.ui.contacts.ContactMessages
+import eu.shaffe.tomi.ui.contacts.SentOfferCard
+import eu.shaffe.tomi.ui.send.Recipient
+import eu.shaffe.tomi.ui.send.RecipientPicker
 import kotlinx.coroutines.launch
 
 /** Gap between two cards in the feed (unchanged). */
@@ -174,6 +178,10 @@ fun FeedScreen(
     val pushPanelOffered by pushHintViewModel.panelOffered.collectAsStateWithLifecycle()
     val requestsBannerViewModel = containerViewModel { RequestsBannerViewModel(it.core.contacts) }
     val pendingRequests by requestsBannerViewModel.pending.collectAsStateWithLifecycle()
+    val sentOffers by viewModel.sentOffers.collectAsStateWithLifecycle()
+    val contactChoices by viewModel.contactChoices.collectAsStateWithLifecycle()
+    // The item whose files the person is choosing a contact for ("Send to a contact" of its menu).
+    var sendingItem by remember { mutableStateOf<TomiItem?>(null) }
     DepartureEventsEffect(leaveViewModel, snackbar)
     val onRetryDeparture = rememberDepartureRetry(leaveViewModel)
 
@@ -256,7 +264,9 @@ fun FeedScreen(
                         onLeave = leaveViewModel::open,
                     )
                 }
-                val empty = state.items.isEmpty() && state.loaded
+                // The cards of the files sent to contacts are in the list: with only those, the feed is not empty.
+                val showsSent = SentOffersLogic.showsSection(state.filter, state.query, sentOffers)
+                val empty = state.items.isEmpty() && state.loaded && !showsSent
 
                 if (searching || empty) {
                     // The search field, or nothing to scroll: everything stays put above the results / the empty state.
@@ -268,7 +278,7 @@ fun FeedScreen(
                             archives = state.filter == FeedFilter.Archives && state.query.isBlank(),
                         )
                     } else {
-                        FeedList(state, viewModel, clearance.bottomPadding, 0.dp, onOpenItem, onOpenImage, onOpenCodeFile)
+                        FeedList(state, viewModel, clearance.bottomPadding, 0.dp, onOpenItem, onOpenImage, onOpenCodeFile, sentOffers) { sendingItem = it }
                     }
                 } else {
                     // The header floats over the list, which starts below it (top padding): it slides away as the feed
@@ -279,7 +289,8 @@ fun FeedScreen(
                             state, viewModel, clearance.bottomPadding,
                             with(density) { quickReturn.blockHeight.toDp() },
                             onOpenItem, onOpenImage, onOpenCodeFile,
-                        )
+                            sentOffers,
+                        ) { sendingItem = it }
                         Column(
                             Modifier
                                 .fillMaxWidth()
@@ -377,6 +388,19 @@ fun FeedScreen(
     }
 
     LeaveSpaceDialog(leaveViewModel)
+
+    // Only contacts here: a picker with no "My devices" row. A tap on a row sends and closes it, with no confirm button.
+    sendingItem?.let { item ->
+        RecipientPicker(
+            contacts = contactChoices,
+            selected = null,
+            deviceNames = emptyList(),
+            includeMyDevices = false,
+            contactsEnabled = true,
+            onPick = { picked -> if (picked is Recipient.Contact) viewModel.sendItemToContact(item, picked.peer) },
+            onDismiss = { sendingItem = null },
+        )
+    }
 }
 
 /** The one-line confirmations of the departure ("Déconnexion annulée"...), in the feedback of the feed. */
@@ -401,6 +425,9 @@ private fun TomiItem.hasQueuedDelivery(localDeviceId: String): Boolean =
     isOutgoing(localDeviceId) && deliveries.any { it.state == DeliveryState.Queued }
 
 private const val SECTION_HEADER_TYPE = -1
+
+/** The content type of a card of the "Sent to contacts" section (its own: it never reuses the composition of an item card). */
+private const val SENT_CARD_TYPE = -2
 
 /**
  * What the card of the item is made of. The list keeps the composition of a card that left the screen for the next card of
@@ -431,6 +458,10 @@ private fun FeedList(
     onOpenItem: (String) -> Unit,
     onOpenImage: (itemId: String, slot: Int) -> Unit,
     onOpenCodeFile: (itemId: String, slot: Int) -> Unit,
+    /** The files sent to contacts: the "Sent to contacts" section, before the recent items. */
+    sentOffers: List<SentOfferRow>,
+    /** "Send to a contact" of the menu of a card. */
+    onSendToContact: (TomiItem) -> Unit,
 ) {
     val listState = rememberLazyListState()
     // The single card that is open (swipe to reveal), by item id. A plain `remember`: never restored, nothing open after a recreation.
@@ -460,6 +491,7 @@ private fun FeedList(
                 onOpenDetail = { onOpenItem(item.id) },
                 onOpenImage = { index -> onOpenImage(item.id, index) },
                 onOpenCodeFile = { index -> onOpenCodeFile(item.id, index) },
+                onSendToContact = onSendToContact,
             )
         }
     }
@@ -479,6 +511,23 @@ private fun FeedList(
             }
             items(state.sections.pinned, key = { it.id }, contentType = { it.cardContentType() }) { item ->
                 swipeCard(item, Modifier.animateItem())
+            }
+        }
+        // Not an item of the feed: the files this person offered to contacts, with where each one stands. Not while filtering or searching.
+        if (SentOffersLogic.showsSection(state.filter, state.query, sentOffers)) {
+            item(key = "header-sent", contentType = SECTION_HEADER_TYPE) {
+                SectionHeader(stringResource(R.string.feed_sent_title), sentOffers.size, pinned = false)
+            }
+            items(sentOffers, key = { "sent-" + it.offer.offerId }, contentType = { SENT_CARD_TYPE }) { row ->
+                SentOfferCard(
+                    offer = row.offer,
+                    recipientName = row.recipientName,
+                    showRecipient = true,
+                    busy = false,
+                    onWithdraw = viewModel::withdrawOffer,
+                    onDismiss = viewModel::dismissOffer,
+                    modifier = Modifier.animateItem(),
+                )
             }
         }
         if (state.sections.recent.isNotEmpty()) {
@@ -823,6 +872,7 @@ fun rememberCardActions(
     onOpenDetail: () -> Unit,
     onOpenImage: (slot: Int) -> Unit = {},
     onOpenCodeFile: (slot: Int) -> Unit = {},
+    onSendToContact: (TomiItem) -> Unit = {},
 ): CardActions {
     val context = LocalContext.current
     val authenticator = rememberAuthenticator()
@@ -832,8 +882,10 @@ fun rememberCardActions(
     val currentOnOpenDetail by rememberUpdatedState(onOpenDetail)
     val currentOnOpenImage by rememberUpdatedState(onOpenImage)
     val currentOnOpenCodeFile by rememberUpdatedState(onOpenCodeFile)
+    val currentOnSendToContact by rememberUpdatedState(onSendToContact)
     val removalEverywhere by viewModel.attachmentRemovalEverywhere.collectAsStateWithLifecycle()
-    return remember(item, viewModel, authenticator, context, removalEverywhere) {
+    val contactsAvailable by viewModel.contactsAvailable.collectAsStateWithLifecycle()
+    return remember(item, viewModel, authenticator, context, removalEverywhere, contactsAvailable) {
         val authenticate: suspend () -> AuthOutcome = { authenticator?.forSecret() ?: AuthOutcome.Unavailable }
         // Same gate as "Afficher" (same BiometricGate and 2-minute window), with its own prompt wording.
         val authenticateForShare: suspend () -> AuthOutcome = { authenticator?.forShare() ?: AuthOutcome.Unavailable }
@@ -877,6 +929,8 @@ fun rememberCardActions(
                     opened
                 }
             },
+            onSendToContact = { currentOnSendToContact(item) },
+            contactsAvailable = contactsAvailable,
             onTogglePin = { viewModel.togglePin(item) },
             onToggleArchive = { viewModel.applyArchiveAction(item) },
             onDeleteLocal = { viewModel.deleteLocal(item.id) },
@@ -909,6 +963,7 @@ fun ItemCardHost(
     onOpenImage: (slot: Int) -> Unit = {},
     onOpenCodeFile: (slot: Int) -> Unit = {},
     showMenu: Boolean = true,
+    onSendToContact: (TomiItem) -> Unit = {},
 ) {
     ItemCard(
         item = item,
@@ -918,7 +973,7 @@ fun ItemCardHost(
         preferredMode = state.preferredRenderMode,
         expanded = expanded,
         showMenu = showMenu,
-        actions = rememberCardActions(item, viewModel, onOpenDetail, onOpenImage, onOpenCodeFile),
+        actions = rememberCardActions(item, viewModel, onOpenDetail, onOpenImage, onOpenCodeFile, onSendToContact),
     )
 }
 
@@ -935,6 +990,16 @@ fun FeedEventsEffect(viewModel: FeedViewModel, snackbar: SnackbarHostState) {
             viewModel.relayRevocations.collect { revocation ->
                 val notice = resources.getString(RelayRevocationNotice.messageRes(revocation.via), revocation.deviceName)
                 scope.launch { snackbar.showFeedback(notice) }
+            }
+        }
+    }
+    // A send to a contact that the background job could not hand to the core: shown once, generic (the reason, never a name, a file or a path).
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.sendFailures.collect { failure ->
+                val message = resources.getString(R.string.snackbar_offer_not_sent, resources.getString(ContactMessages.of(failure)))
+                viewModel.sendFailureShown()
+                scope.launch { snackbar.showFeedback(message) }
             }
         }
     }
@@ -955,6 +1020,10 @@ fun FeedEventsEffect(viewModel: FeedViewModel, snackbar: SnackbarHostState) {
                         if (event.action == ArchiveAction.Archive) R.string.snackbar_archived else R.string.snackbar_unarchived
                     is FeedEvent.PinDone -> if (event.action == PinAction.Pin) R.string.snackbar_pinned else R.string.snackbar_unpinned
                     FeedEvent.ArchiveFailed -> R.string.snackbar_archive_failed
+                    FeedEvent.OfferSent -> R.string.snackbar_offer_sent
+                    FeedEvent.OfferWithdrawn -> R.string.snackbar_offer_withdrawn
+                    FeedEvent.OfferCleared -> R.string.snackbar_offer_cleared
+                    is FeedEvent.OfferFailed -> event.message
                     FeedEvent.NothingToShare -> R.string.snackbar_nothing_to_share
                     FeedEvent.ImageSaved -> R.string.snackbar_image_saved
                     FeedEvent.ImageUnavailable -> R.string.snackbar_image_unavailable
@@ -979,7 +1048,7 @@ fun FeedEventsEffect(viewModel: FeedViewModel, snackbar: SnackbarHostState) {
                     if (snackbar.showFeedback(message, undoLabel, FeedbackTone.Done) == SnackbarResult.ActionPerformed) viewModel.undoPin(event)
                 } else {
                     val done = event == FeedEvent.CopiedSecret || event == FeedEvent.ImageSaved ||
-                        event == FeedEvent.FileDownloaded ||
+                        event == FeedEvent.FileDownloaded || event == FeedEvent.OfferSent || event == FeedEvent.OfferWithdrawn || event == FeedEvent.OfferCleared ||
                         event == FeedEvent.DeletedLocal || event == FeedEvent.DeletedEverywhere || event is FeedEvent.AttachmentDeleted
                     snackbar.showFeedback(message, tone = if (done) FeedbackTone.Done else FeedbackTone.Neutral)
                 }

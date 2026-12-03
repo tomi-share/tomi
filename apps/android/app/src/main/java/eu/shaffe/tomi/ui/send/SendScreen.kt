@@ -90,6 +90,8 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit) {
     var showSecret by remember { mutableStateOf(false) }
     val clearance = rememberToolbarClearance()
     val recipients by viewModel.recipients.collectAsStateWithLifecycle()
+    val contacts by viewModel.contactChoices.collectAsStateWithLifecycle()
+    val rules = viewModel.recipientRules
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         viewModel.onAttach(uris.map { readStreamMetadata(context, it) })
@@ -198,16 +200,31 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit) {
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+                // Between the detection row and the switch. Hidden with no contact (or contacts not offered): the screen is then as it always was.
+                RecipientSection(
+                    RecipientSectionModel(viewModel.recipient, contacts, recipients, rules, viewModel::onRecipientChange),
+                )
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.label_secret), style = MaterialTheme.typography.labelLarge)
                         Text(
-                            stringResource(if (viewModel.secret) R.string.label_secret_on else R.string.label_secret_off),
+                            stringResource(
+                                when {
+                                    !rules.secretSwitchEnabled -> R.string.label_secret_contact
+                                    viewModel.secret -> R.string.label_secret_on
+                                    else -> R.string.label_secret_off
+                                },
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = viewModel.secret, onCheckedChange = viewModel::onSecretChange, enabled = !viewModel.secretLocked)
+                    Switch(
+                        checked = viewModel.secret,
+                        onCheckedChange = viewModel::onSecretChange,
+                        enabled = !viewModel.secretLocked && rules.secretSwitchEnabled,
+                    )
                 }
 
                 Text(stringResource(R.string.expiry_label), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
@@ -216,7 +233,15 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit) {
                     hasAttachment = viewModel.attachments.isNotEmpty(),
                     selected = viewModel.expiry,
                     onSelect = viewModel::onExpiryChange,
+                    options = rules.expiryOptions,
                 )
+                if (rules.expiryIsSuggestion) {
+                    Text(
+                        stringResource(R.string.expiry_hint_contact, (viewModel.recipient as? Recipient.Contact)?.petname.orEmpty()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (viewModel.secret && viewModel.attachments.isEmpty()) {
                     Text(
                         stringResource(R.string.expiry_after_read_hint),
@@ -304,8 +329,10 @@ private fun DetectionRow(viewModel: SendViewModel, recipients: List<String>) {
                 content = MaterialTheme.colorScheme.primary,
             )
         }
+        val target = viewModel.recipient
         val caption = when {
             viewModel.secretHint == SecretHint.Heuristic -> stringResource(R.string.detect_masked_password)
+            target is Recipient.Contact -> stringResource(R.string.recipient_to_contact, target.petname)
             recipients.isNotEmpty() -> stringResource(R.string.detect_to_devices, recipients.joinToString(", "))
             else -> null
         }

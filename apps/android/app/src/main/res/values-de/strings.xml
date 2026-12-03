@@ -691,7 +691,7 @@
     <string name="contacts_error_suspended">Die Verbindung ist ausgesetzt. Prüfe diesen Kontakt zuerst erneut.</string>
     <string name="contacts_error_no_confirmed_device">Bestätige zuerst eines der Geräte dieses Kontakts.</string>
     <string name="contacts_error_not_capable">Keines der Geräte dieses Kontakts kann schon Dateien empfangen. Die Person muss Tomi aktualisieren.</string>
-    <string name="contacts_error_too_large">Zu groß: höchstens 32 Dateien, je 25 MiB und insgesamt 100 MiB.</string>
+    <string name="contacts_error_too_large">Zu viele oder zu große Dateien. Sende weniger oder kleinere Dateien.</string>
     <string name="contacts_error_offer_limit">Es warten schon zu viele Sendungen auf diesen Kontakt. Warte auf eine Antwort oder ziehe eine zurück.</string>
     <string name="contacts_error_inbox_full">Der Posteingang dieses Kontakts ist voll. Versuche es später erneut.</string>
     <string name="contacts_error_files_only">An einen Kontakt lassen sich nur Dateien senden, nie ein verborgener Eintrag.</string>
@@ -811,4 +811,44 @@
         <item quantity="one">%1$d Anfrage wartet auf deine Antwort</item>
         <item quantity="other">%1$d Anfragen warten auf deine Antwort</item>
     </plurals>
+
+    <!-- Send: the recipient (RecipientSection, RecipientPicker) -->
+    <string name="recipient_label">Empfänger</string>
+    <string name="recipient_my_devices">Meine Geräte</string>
+    <string name="recipient_to_contact">An %1$s, nach Zustimmung</string>
+    <string name="recipient_hint_approval">%1$s muss zustimmen, bevor die Dateien ankommen. Du kannst die Sendung zurückziehen, solange keine Antwort vorliegt.</string>
+    <string name="recipient_hint_files_only">An einen Kontakt lassen sich nur Dateien senden. Entferne Titel, Text oder Link oder wähle Meine Geräte.</string>
+    <string name="recipient_hint_attach_files">Hänge die Dateien an, die du diesem Kontakt senden willst.</string>
+    <string name="recipient_hint_hidden">Verborgene Inhalte lassen sich nicht an einen Kontakt senden. Schalte „Inhalt verbergen“ aus, um einen auszuwählen.</string>
+    <string name="label_secret_contact">Mit einem Kontakt nicht möglich: Verborgene Inhalte bleiben auf deinen Geräten.</string>
+    <string name="expiry_hint_contact">%1$s entscheidet, ob dieser Ablauf angewendet wird.</string>
+    <string name="recipient_contact_blocked">Auf diesem Gerät blockiert</string>
+    <string name="recipient_contact_not_ready">Kann noch keine Dateien empfangen</string>
+    <string name="recipient_picker_title">Senden an</string>
+    <plurals name="recipient_picker_search">
+        <item quantity="one">%1$d Kontakt durchsuchen</item>
+        <item quantity="other">%1$d Kontakte durchsuchen</item>
+    </plurals>
+    <string name="recipient_picker_all">Alle Kontakte · %1$d</string>
+    <string name="recipient_picker_default">Standard</string>
+    <string name="recipient_picker_devices_default">%1$s · Standard</string>
+    <string name="notice_recipient_gone">Dieser Kontakt kann gerade nichts empfangen. Der Empfänger ist wieder Meine Geräte, es wurde nichts gesendet.</string>
+    <string name="notice_recipient_hidden">Verborgene Inhalte können nicht an einen Kontakt gehen. Der Empfänger ist wieder Meine Geräte.</string>
+    <string name="notice_too_late_contact">Zu spät: Die Sendung ist schon unterwegs. Ziehe sie unter „An Kontakte gesendet“ zurück, solange keine Antwort vorliegt.</string>
+    <string name="share_too_late_contact">Zu spät: Die Sendung ist schon unterwegs. Öffne Tomi und ziehe sie unter „An Kontakte gesendet“ zurück, solange keine Antwort vorliegt.</string>
+    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <string name="action_send_to_contact">An einen Kontakt senden</string>
+    <string name="feed_sent_title">An Kontakte gesendet</string>
+    <string name="sent_offer_to">an %1$s</string>
+    <string name="sent_offer_unknown_contact">Dieser Kontakt</string>
+    <string name="sent_offer_clear_title">Diese Karte entfernen?</string>
+    <string name="sent_offer_clear_body">Die Karte verschwindet nur von diesem Gerät. Für die andere Person ändert sich nichts: Sie behält, was sie angenommen hat.</string>
+    <string name="snackbar_offer_sent">Gesendet. Warte auf die Antwort.</string>
+    <string name="snackbar_offer_withdrawn">Sendung zurückgezogen.</string>
+    <string name="snackbar_offer_cleared">Karte entfernt.</string>
+    <string name="snackbar_offer_not_sent">Die Dateien wurden nicht gesendet. %1$s</string>
+
+    <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
+    <string name="recipient_hint_files_incomplete">Einige der geteilten Dateien lassen sich nicht an einen Kontakt senden (zu viele oder nicht lesbar). Teile weniger Dateien oder wähle Meine Geräte.</string>
+    <string name="recipient_hint_subject_dropped">Es werden nur die Dateien gesendet; der Betreff bleibt hier.</string>
 </resources>

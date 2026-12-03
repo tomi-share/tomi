@@ -725,7 +725,7 @@
     <string name="contacts_error_suspended">Связь приостановлена. Сначала заново проверьте этот контакт.</string>
     <string name="contacts_error_no_confirmed_device">Сначала подтвердите одно из устройств этого контакта.</string>
     <string name="contacts_error_not_capable">Ни одно устройство этого контакта пока не может получать файлы. Этому человеку нужно обновить Tomi.</string>
-    <string name="contacts_error_too_large">Слишком большой объём: не более 32 файлов, по 25 МиБ каждый и 100 МиБ всего.</string>
+    <string name="contacts_error_too_large">Слишком много файлов или они слишком большие. Отправьте меньше файлов или файлы поменьше.</string>
     <string name="contacts_error_offer_limit">Для этого контакта уже ждёт ответа слишком много отправок. Дождитесь ответа или отзовите одну из них.</string>
     <string name="contacts_error_inbox_full">Входящие этого контакта переполнены. Повторите попытку позже.</string>
     <string name="contacts_error_files_only">Контакту можно отправлять только файлы, но не скрытые элементы.</string>
@@ -849,4 +849,46 @@
         <item quantity="many">%1$d запросов ждут вашего ответа</item>
         <item quantity="other">%1$d запроса ждут вашего ответа</item>
     </plurals>
+
+    <!-- Send: the recipient (RecipientSection, RecipientPicker) -->
+    <string name="recipient_label">Получатель</string>
+    <string name="recipient_my_devices">Мои устройства</string>
+    <string name="recipient_to_contact">Кому: %1$s, после одобрения</string>
+    <string name="recipient_hint_approval">%1$s сначала должен(на) принять. Отправку можно отозвать, пока нет ответа.</string>
+    <string name="recipient_hint_files_only">Контакту можно отправлять только файлы. Уберите заголовок, текст или ссылку либо выберите «Мои устройства».</string>
+    <string name="recipient_hint_attach_files">Прикрепите файлы, которые хотите отправить этому контакту.</string>
+    <string name="recipient_hint_hidden">Скрытое содержимое нельзя отправить контакту. Отключите «Скрыть содержимое», чтобы выбрать контакт.</string>
+    <string name="label_secret_contact">С контактом это невозможно: скрытое содержимое остаётся на ваших устройствах.</string>
+    <string name="expiry_hint_contact">Применять ли этот срок действия, решает %1$s.</string>
+    <string name="recipient_contact_blocked">Заблокирован на этом устройстве</string>
+    <string name="recipient_contact_not_ready">Пока не может получать файлы</string>
+    <string name="recipient_picker_title">Кому отправить</string>
+    <plurals name="recipient_picker_search">
+        <item quantity="one">Поиск среди %1$d контакта</item>
+        <item quantity="few">Поиск среди %1$d контактов</item>
+        <item quantity="many">Поиск среди %1$d контактов</item>
+        <item quantity="other">Поиск среди %1$d контакта</item>
+    </plurals>
+    <string name="recipient_picker_all">Все контакты · %1$d</string>
+    <string name="recipient_picker_default">По умолчанию</string>
+    <string name="recipient_picker_devices_default">%1$s · по умолчанию</string>
+    <string name="notice_recipient_gone">Этот контакт сейчас не может получать файлы. Получатель снова «Мои устройства», ничего не отправлено.</string>
+    <string name="notice_recipient_hidden">Скрытое содержимое нельзя отправить контакту. Получатель снова «Мои устройства».</string>
+    <string name="notice_too_late_contact">Слишком поздно: отправка уже ушла. Отзовите её в разделе «Отправлено контактам», пока нет ответа.</string>
+    <string name="share_too_late_contact">Слишком поздно: отправка уже ушла. Откройте Tomi и отзовите её в разделе «Отправлено контактам», пока нет ответа.</string>
+    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <string name="action_send_to_contact">Отправить контакту</string>
+    <string name="feed_sent_title">Отправлено контактам</string>
+    <string name="sent_offer_to">кому: %1$s</string>
+    <string name="sent_offer_unknown_contact">Этот контакт</string>
+    <string name="sent_offer_clear_title">Очистить эту карточку?</string>
+    <string name="sent_offer_clear_body">Карточка исчезнет только с этого устройства. Для другого человека ничего не изменится: у него останется то, что он принял.</string>
+    <string name="snackbar_offer_sent">Отправлено. Ждём ответа.</string>
+    <string name="snackbar_offer_withdrawn">Отправка отозвана.</string>
+    <string name="snackbar_offer_cleared">Карточка очищена.</string>
+    <string name="snackbar_offer_not_sent">Файлы не отправлены. %1$s</string>
+
+    <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
+    <string name="recipient_hint_files_incomplete">Часть переданных файлов нельзя отправить контакту (их слишком много или они не читаются). Поделитесь меньшим числом файлов либо выберите «Мои устройства».</string>
+    <string name="recipient_hint_subject_dropped">Отправляются только файлы; тема остаётся здесь.</string>
 </resources>
