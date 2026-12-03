@@ -1,0 +1,114 @@
+import Foundation
+import XCTest
+
+// Port of apps/android/app/src/test/java/eu/shaffe/tomi/core/UniffiConfinementTest.kt, for the contacts: the records of the Rust core stay
+// inside the adapter. A generated record is a struct whose description prints every field, the verification code and the safety code of
+// an exchange included (crates/core/src/ffi/contacts.rs): the rule that keeps them out of a state, a log or a message is structural. These
+// tests read the sources of the repository (they run on the Mac, the simulator sees its disk).
+final class ContactsConfinementTests: XCTestCase {
+    /// `apps/apple`, found from this file: `Packages/TomiRuntime/Tests/TomiRuntimeTests/<this file>`.
+    private let appleRoot = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent()
+
+    private func sources(under paths: [String]) throws -> [(path: String, text: String)] {
+        var found: [(String, String)] = []
+        for path in paths {
+            let root = appleRoot.appendingPathComponent(path)
+            guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) else { continue }
+            for case let url as URL in walker where url.pathExtension == "swift" {
+                found.append((relative(url), try String(contentsOf: url, encoding: .utf8)))
+            }
+        }
+        return found
+    }
+
+    private func relative(_ url: URL) -> String {
+        String(url.path.dropFirst(appleRoot.path.count + 1))
+    }
+
+    /// Every Swift file of the apps and of their packages, but the bindings themselves and the tests.
+    private func appSources() throws -> [(path: String, text: String)] {
+        try sources(under: [
+            "Packages/TomiKit/Sources", "Packages/TomiRuntime/Sources", "Packages/TomiDesign/Sources",
+            "Tomi", "TomiMac", "TomiShare",
+        ])
+    }
+
+    private let runtime = "Packages/TomiRuntime/Sources/TomiRuntime/"
+
+    func testTheSourcesAreFound() throws {
+        let all = try appSources()
+        XCTAssertGreaterThan(all.count, 50, "the test must find the sources (run from the repository)")
+        XCTAssertTrue(all.contains { $0.path == runtime + "RustContactExchange.swift" })
+    }
+
+    func testOnlyTheRuntimeImportsTheGeneratedBindings() throws {
+        let importers = try appSources()
+            .filter { $0.text.split(separator: "\n").contains { $0.trimmingCharacters(in: .whitespaces) == "import TomiCore" } }
+            .map(\.path)
+            .filter { !$0.hasPrefix(runtime) }
+        XCTAssertEqual(importers, [], "these files use the generated records")
+    }
+
+    func testThePromptOfAnExchangeIsNamedByItsAdapterOnly() throws {
+        // `FfiContactPrompt` carries the verification code and the safety code: converted in RustContactExchange.swift, nowhere else.
+        let readers = try appSources().filter { $0.text.contains("FfiContactPrompt") }.map(\.path)
+        XCTAssertEqual(readers, [runtime + "RustContactExchange.swift"])
+    }
+
+    func testTheVerificationCodeOfTheCoreIsReadByTheSessionAdaptersOnly() throws {
+        // The `sas` field of a prompt: read where the record is converted, nowhere else.
+        let allowed: Set<String> = [
+            runtime + "RustInviteSession.swift", runtime + "RustTomiCoreAdapter.swift", runtime + "RustContactExchange.swift",
+        ]
+        let readers = try appSources().filter { $0.text.range(of: #"\.sas\b"#, options: .regularExpression) != nil }.map(\.path)
+        XCTAssertFalse(readers.isEmpty)
+        XCTAssertTrue(allowed.isSuperset(of: readers), "these files read the sas field: \(readers)")
+        // The exchange of contacts is not the pairing: its adapter reads the prompt of contacts and nothing of the pairing.
+        let exchange = try XCTUnwrap(try appSources().first { $0.path == runtime + "RustContactExchange.swift" }).text
+        XCTAssertFalse(exchange.contains("FfiInvitePrompt") || exchange.contains("FfiJoinPrompt"))
+    }
+
+    func testTheSafetyCodeIsReadWhereThePromptIsConvertedAndInTheContactMapping() throws {
+        let readers = try appSources().filter { $0.text.range(of: #"\.safetyCode\b"#, options: .regularExpression) != nil }.map(\.path)
+        // The contact record (ContactsMapping.swift) and the prompt (RustContactExchange.swift) carry it; the UI reads `SafetyCode.groups()`.
+        let allowed: Set<String> = [
+            runtime + "ContactsMapping.swift", runtime + "RustContactExchange.swift",
+            "Packages/TomiKit/Sources/TomiKit/Model/Contacts.swift", "Packages/TomiKit/Sources/TomiKit/Testing/FakeContactsCore.swift",
+        ]
+        XCTAssertTrue(allowed.isSuperset(of: readers), "these files read a safety code: \(readers)")
+    }
+
+    func testNothingThatTouchesAContactOrACodeLogsAnything() throws {
+        // The names of the people and of the files, and the codes of an exchange. The files of the contacts, in the model, the logic, the
+        // adapter and the fake.
+        let named: Set<String> = [
+            "Packages/TomiKit/Sources/TomiKit/Model/Contacts.swift",
+            "Packages/TomiKit/Sources/TomiKit/Model/ContactsCore.swift",
+            "Packages/TomiKit/Sources/TomiKit/Logic/Contacts/ContactErrors.swift",
+            "Packages/TomiKit/Sources/TomiKit/Testing/FakeContactsCore.swift",
+            runtime + "ContactsMapping.swift", runtime + "RustContacts.swift", runtime + "RustContactExchange.swift",
+        ]
+        let all = try appSources()
+        let guarded = all.filter { named.contains($0.path) }
+        XCTAssertEqual(Set(guarded.map(\.path)), named, "every named file exists")
+        let logging = try NSRegularExpression(pattern: #"\b(print|debugPrint|dump|NSLog|os_log|fatalError)\(|\bLogger\(|\bos\.Logger\b|\bOSLog\b|\bprintStackTrace"#)
+        let offenders = guarded.filter { file in
+            logging.firstMatch(in: file.text, range: NSRange(file.text.startIndex..., in: file.text)) != nil
+        }.map(\.path)
+        XCTAssertEqual(offenders, [], "these files log")
+    }
+
+    func testTheModelOfTheContactsImportsNothingButFoundationAndObservation() throws {
+        // Pure logic, testable on the Mac: no UI, no core.
+        let model = try appSources().filter { $0.path.hasPrefix("Packages/TomiKit/Sources/TomiKit/") && $0.path.contains("Contacts") }
+        XCTAssertFalse(model.isEmpty)
+        for file in model {
+            let imports = file.text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("import ") }
+            for line in imports {
+                XCTAssertTrue(["import Foundation", "import Observation"].contains(line), "\(file.path): \(line)")
+            }
+        }
+    }
+}
