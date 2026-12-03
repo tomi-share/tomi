@@ -13,6 +13,8 @@ struct FeedScreen: View {
     let onOpenItem: (String) -> Void
     let onDevices: () -> Void
     let onSend: () -> Void
+    /// The contacts of this person; nil hides the button (the relay does not offer contacts, or the demo).
+    var onContacts: (() -> Void)?
     /// "Aide au partage": the first-launch explanation, reachable again.
     var onShareHelp: () -> Void = {}
     /// The departure of this device: banner, "Se déconnecter" and its dialogs.
@@ -76,7 +78,7 @@ struct FeedScreen: View {
         } bar: { axis in
             // At the bottom, the bar steps aside while typing a search (the keyboard is up).
             if axis == .vertical || !searchFocused {
-                FloatingToolbar(model: model, searching: $searching, axis: axis, onDevices: onDevices, onSend: onSend)
+                FloatingToolbar(model: model, searching: $searching, axis: axis, onDevices: onDevices, onSend: onSend, onContacts: onContacts)
             }
         }
         .onChange(of: searching) { _, now in searchFocused = now }
