@@ -46,6 +46,10 @@ final class AppContainer {
     @ObservationIgnored let notifications = IncomingNotifications()
     @ObservationIgnored private var notifierState = IncomingNotifierState()
     @ObservationIgnored private var newDeviceState = NewDeviceNotifierState()
+    /// The generic "New request" notification: when a contact's offer became a request, and when it goes.
+    @ObservationIgnored private var requestNotifier = RequestNotifierState()
+    /// What the last reading of the requests decided (a sync that a push started reads it to avoid ringing twice).
+    @ObservationIgnored private var lastRequestUpdate = RequestNotifierState.Update()
     @ObservationIgnored private var pairingGrace = PairingGrace()
     /// A screen to open in the feed's stack (a notification, a link, a shortcut), taken by the feed when it shows.
     var pendingRoute: Route?
@@ -216,7 +220,9 @@ final class AppContainer {
         purgeTask?.cancel()
         purgeTask = nil
         if visible {
-            // Back to Tomi: the notifications of what was read meanwhile go, a pending departure gets its attempt.
+            // Back to Tomi: the notifications of what was read meanwhile go (the one of a request too: it is on screen now), a
+            // pending departure gets its attempt.
+            notifications.cancelRequest()
             itemsChanged()
             retrier?.comeBack()
             scheduler?.retryNow()
@@ -395,6 +401,9 @@ final class AppContainer {
             _ = core.state.isPaired
             // The devices too: another one joining is announced (`itemsChanged`).
             _ = core.state.devices
+            // The requests of the contacts: a new one is announced (`requestsChanged`).
+            _ = core.contacts.state.requests
+            _ = core.contacts.state.available
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, self.core === core, self.watchedCore == ObjectIdentifier(core) else { return }
@@ -429,6 +438,20 @@ final class AppContainer {
             newDeviceState.update(devices: core.state.devices, appVisible: isOnScreen, importing: importing)
                 .forEach(notifications.showDeviceAdded)
         }
+        requestsChanged()
+    }
+
+    /// The requests of the contacts changed: a new one that waits for an answer, while the app is not on screen, posts the generic
+    /// "New request" notification (nothing of the request is handed to it); nothing pending any more takes it down. Never in the demo.
+    private func requestsChanged() {
+        guard let core else { return }
+        let contacts = core.contacts.state
+        let update = requestNotifier.update(
+            requests: contacts.requests, available: contacts.available, appVisible: isOnScreen, enabled: !core.isDemo
+        )
+        lastRequestUpdate = update
+        if update.cancel { notifications.cancelRequest() }
+        if update.announce { notifications.showRequest() }
     }
 
     /// The feed is in front of the user: what arrives is not notified.
@@ -453,6 +476,11 @@ final class AppContainer {
         #endif
         if response.opensDevices {
             if core?.state.isPaired == true { pendingRoute = .devices }
+            return
+        }
+        // The "New request" notification: an internal route, never a link. Nothing is answered from here.
+        if response.opensRequests {
+            if core?.state.isPaired == true, core?.contacts.state.available == true { pendingRoute = .requests }
             return
         }
         guard let feed, let item = feed.item(id: response.itemId) else {
@@ -726,6 +754,7 @@ final class AppContainer {
         cleanUpAfterLeaving()
         notifierState.reset()
         newDeviceState.reset()
+        requestNotifier.reset()
         #if os(iOS)
         // The next space (maybe on another relay) knows nothing of this token: it is registered again there.
         registeredPush = nil
@@ -849,19 +878,29 @@ final class AppContainer {
         // What arrives now is notified (the screen, which usually starts the following, may never open).
         watchItems(core)
         itemsChanged()
+        var report = SyncReport.none
         if !sendOnly {
             do {
-                try await core.sync(pushToken: nil)
+                report = try await core.syncReport(pushToken: nil)
             } catch {
                 // Woken by a push and nothing could be fetched: the generic notification stays.
                 if push != nil { return false }
             }
         }
-        if push != nil {
+        if push != nil || report.newRequests > 0 {
             // The state the screens read follows the core a moment later, and iOS may stop the app as soon as this
             // returns: read it now and show what arrived, before the generic notification is taken down.
             await (core as? RustTomiCoreAdapter)?.refresh()
             itemsChanged()
+            // A contact's offer that this sync brought: the generic "New request" notification (once: not again if the reading above
+            // already announced it), then the alert of the push, if there was one, is taken down by the caller. A push that rang says
+            // the same words, so the replacement is the same text, without its sound.
+            let contacts = core.contacts.state
+            if requestNotifier.synced(report, after: lastRequestUpdate, requests: contacts.requests, appVisible: isOnScreen, enabled: !core.isDemo) {
+                notifications.showRequest()
+            }
+        }
+        if push != nil {
             // Sending what waits is the work of the refresh and of the sending task: a push has 30 seconds.
             return !Task.isCancelled
         }
@@ -897,8 +936,10 @@ final class AppContainer {
         if scenePhase == .active {
             ClipboardWatcher.shared.look()
             // In front of the person: the generic notification of a push has nothing more to say, and a registration
-            // that failed (no network) is tried again.
+            // that failed (no network) is tried again. The person is looking: the "New request" notification goes too (the banner
+            // of the feed and the Requests screen say it better).
             PushRegistration.removeGeneric()
+            notifications.cancelRequest()
             registerPush()
         }
         #endif

@@ -31,7 +31,8 @@ public enum FeedFiltering {
         }
     }
 
-    /// Local, case-insensitive search. A hidden ("Masqué") item is searched by its source device only: neither its
+    /// Local, case-insensitive search. An item accepted from a contact is also found by the name this person gave the contact when they
+    /// accepted it (its provenance). A hidden ("Masqué") item is searched by its source device only: neither its
     /// title nor its content (text, link, file names) is ever searched, so typing in the search field cannot be used to
     /// guess or to confirm anything about a hidden item, whether it is currently shown in clear or not.
     public static func matchesQuery(_ item: TomiItem, _ query: String) -> Bool {
@@ -39,6 +40,7 @@ public enum FeedFiltering {
         if q.isEmpty { return true }
         var fields: [String?] = [item.sourceDevice.name]
         if !item.secret {
+            fields.append(item.provenance?.petname)
             fields.append(item.title)
             fields.append(item.url)
             fields.append(item.text?.plain)

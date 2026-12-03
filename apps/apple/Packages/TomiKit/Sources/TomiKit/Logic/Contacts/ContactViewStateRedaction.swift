@@ -107,3 +107,29 @@ extension ContactExchangeFlow: CustomStringConvertible, CustomDebugStringConvert
     public nonisolated var debugDescription: String { description }
     public nonisolated var customMirror: Mirror { Mirror(self, children: [], displayStyle: .class) }
 }
+
+// The Requests screen: the name of a sender and the names of the files live in these states. Only the shape is printed.
+
+extension RequestCardState: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        "RequestCardState(expanded=\(expanded), keep=\(keep), working=\(working), contactSuspended=\(contactSuspended), <redacted>)"
+    }
+
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { redactedMirror(self) }
+}
+
+extension RequestsUiState: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        "RequestsUiState(loaded=\(loaded), open=\(open.count), answered=\(answered.count), pendingCount=\(pendingCount), <redacted>)"
+    }
+
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { redactedMirror(self) }
+}
+
+extension RequestsViewModel: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public nonisolated var description: String { "RequestsViewModel(<redacted>)" }
+    public nonisolated var debugDescription: String { description }
+    public nonisolated var customMirror: Mirror { Mirror(self, children: [], displayStyle: .class) }
+}

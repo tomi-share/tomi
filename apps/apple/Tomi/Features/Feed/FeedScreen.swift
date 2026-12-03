@@ -15,6 +15,9 @@ struct FeedScreen: View {
     let onSend: () -> Void
     /// The contacts of this person; nil hides the button (the relay does not offer contacts, or the demo).
     var onContacts: (() -> Void)?
+    /// How many requests of the contacts wait for an answer: the banner under the header says so (0: none). Never who or what.
+    var pendingRequests = 0
+    var onOpenRequests: (() -> Void)?
     /// "Aide au partage": the first-launch explanation, reachable again.
     var onShareHelp: () -> Void = {}
     /// The departure of this device: banner, "Se déconnecter" and its dialogs.
@@ -419,6 +422,14 @@ struct FeedScreen: View {
                     // What the departure is doing, at all times, under the header (Android `DepartureBanner`).
                     if let leave, let gate {
                         DepartureBannerView(model: leave, gate: gate)
+                            .padding(.horizontal, TomiSpace.screen)
+                            .padding(.top, TomiSpace.s2)
+                            .frame(maxWidth: TomiLayout.readableWidth)
+                            .frame(maxWidth: .infinity)
+                    }
+                    // A contact offered files: nothing comes in until the person says yes (Android `RequestsBanner`).
+                    if pendingRequests > 0, let onOpenRequests {
+                        RequestsBanner(count: pendingRequests, onOpen: onOpenRequests)
                             .padding(.horizontal, TomiSpace.screen)
                             .padding(.top, TomiSpace.s2)
                             .frame(maxWidth: TomiLayout.readableWidth)
