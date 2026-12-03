@@ -62,6 +62,8 @@ use crate::model::{
 use crate::pairing::{default_device_name, EnginePairing, Hooks, PairingHost, Timing};
 use crate::wrapkey;
 
+mod contacts;
+
 /// The relay a build may carry by default, fixed at compile time with the environment variable
 /// `TOMI_DEFAULT_RELAY_URL` (the installer of the owner sets it in CI). There is none otherwise:
 /// the relay then comes from a pairing link, a QR code, a creation link or the "Relais" field
@@ -132,6 +134,8 @@ pub struct RealCore {
     plaintext_dirty: AtomicBool,
     /// The pairing screens (`spec/pairing-v1.md`); `None` when the store cannot be opened.
     pairing: Option<Arc<PairingHost>>,
+    /// The contact exchange in flight (`crate::contacts`), at most one.
+    exchange: contacts::ExchangeSlot,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -433,6 +437,7 @@ impl RealCore {
             gestures: Arc::new(Gestures::default()),
             plaintext_dirty: AtomicBool::new(false),
             pairing,
+            exchange: contacts::ExchangeSlot::default(),
         })
     }
 
@@ -1025,6 +1030,13 @@ fn to_item(v: runtime::ItemView) -> Item {
         pinned_at: v.pinned_at_ms,
         archived: v.archived,
         archived_at: v.archived_at_ms,
+        // A hidden item (a secret, or one that is erased once read) never has one: an accepted
+        // offer is an ordinary item. Defence in depth: the core already says `None` for those.
+        provenance: if secret || v.read_policy != tomi_core::ReadPolicy::UntilExpiry {
+            None
+        } else {
+            v.provenance.map(contacts::to_provenance)
+        },
     }
 }
 
@@ -1808,10 +1820,11 @@ impl TomiCore for RealCore {
         self.doorbell.shutdown();
         self.changed.notify_one();
         // A pairing in progress is cancelled (its channel closed if the relay answers within a
-        // moment), so that no code stays valid for a window that is gone.
+        // moment), so that no code stays valid for a window that is gone. A contact exchange too.
         if let Some(host) = &self.pairing {
             host.shutdown();
         }
+        self.cancel_exchange_at_exit();
         // The demo space goes with its files (about 45 MB): nothing of it outlives the app.
         if let Some(h) = &self.hub {
             h.leave_demo();
@@ -1826,6 +1839,10 @@ impl TomiCore for RealCore {
 
     fn is_demo(&self) -> bool {
         self.hub.as_ref().is_some_and(|h| h.is_demo())
+    }
+
+    fn contacts(&self) -> &dyn crate::contacts::ContactsCore {
+        self
     }
 
     fn can_enter_demo(&self) -> bool {
@@ -1890,7 +1907,7 @@ mod tests {
     // ------------------------------------------------------------ the relay, stubbed
 
     #[derive(Clone, Copy, PartialEq, Eq)]
-    enum Relay {
+    pub(super) enum Relay {
         /// Nothing answers.
         Offline,
         /// Answers the session and accepts items.
@@ -1914,16 +1931,36 @@ mod tests {
 
     /// Just enough relay for `dispatch`: the session and `POST /v1/items`. Everything
     /// else is unreachable, which is what an offline device sees.
-    struct StubRelay(Relay, Mutex<Option<String>>);
+    pub(super) struct StubRelay(Relay, Mutex<Option<String>>, bool);
 
     impl StubRelay {
         /// A relay the device already has.
-        fn new(relay: Relay) -> Self {
-            Self(relay, Mutex::new(Some("https://relay.example.org".into())))
+        pub(super) fn new(relay: Relay) -> Self {
+            Self(
+                relay,
+                Mutex::new(Some("https://relay.example.org".into())),
+                false,
+            )
         }
         /// A device with no relay at all (a release build without a default).
         fn without_relay(relay: Relay) -> Self {
-            Self(relay, Mutex::new(None))
+            Self(relay, Mutex::new(None), false)
+        }
+        /// A relay that lists `contacts` among its features (`api-v1.md` §4.1), and nothing else of
+        /// them: the contacts calls that reach the relay fail like any other call does here.
+        pub(super) fn with_contacts(relay: Relay) -> Self {
+            Self(
+                relay,
+                Mutex::new(Some("https://relay.example.org".into())),
+                true,
+            )
+        }
+        fn features(&self) -> Vec<String> {
+            if self.2 {
+                vec!["contacts".into()]
+            } else {
+                Vec::new()
+            }
         }
     }
 
@@ -1953,7 +1990,7 @@ mod tests {
                 server_time_ms: SystemClock.now_ms(),
                 space_initialized: false,
                 limits: None,
-                features: Vec::new(),
+                features: self.features(),
             })
         }
         fn auth_challenge(&self, _device_id: &str) -> TResult<Challenge> {
@@ -1998,7 +2035,7 @@ mod tests {
                     quota_used_bytes: 0,
                     quota_max_bytes: 1 << 31,
                     limits: Limits::default(),
-                    features: Vec::new(),
+                    features: self.features(),
                 },
             })
         }
@@ -2085,7 +2122,7 @@ mod tests {
 
     // ------------------------------------------------------------ helpers
 
-    fn engine_in(dir: &Path, relay: Relay) -> Engine {
+    pub(super) fn engine_in(dir: &Path, relay: Relay) -> Engine {
         let store = Store::open(&dir.join(DB_FILE), &dir.join(FILES_DIR), &[7u8; 32]).unwrap();
         Engine::open(
             EngineConfig {
@@ -2101,7 +2138,7 @@ mod tests {
         .unwrap()
     }
 
-    fn provision(engine: &Engine) {
+    pub(super) fn provision(engine: &Engine) {
         let keys = DeviceKeys::generate().unwrap();
         let space_id = tomi_core::new_space_id().unwrap();
         let trust = TrustStore::new(&space_id, &keys.public(), 1).unwrap();
@@ -2122,11 +2159,11 @@ mod tests {
         RealCore::with_engine(Arc::new(engine), dir)
     }
 
-    fn noop() -> ProgressFn {
+    pub(super) fn noop() -> ProgressFn {
         Arc::new(|_| {})
     }
 
-    fn text_draft(text: &str) -> ItemDraft {
+    pub(super) fn text_draft(text: &str) -> ItemDraft {
         ItemDraft {
             id: None,
             title: None,
@@ -2144,7 +2181,7 @@ mod tests {
         }
     }
 
-    fn view(content: ItemContentView, origin: ItemOrigin) -> runtime::ItemView {
+    pub(super) fn view(content: ItemContentView, origin: ItemOrigin) -> runtime::ItemView {
         runtime::ItemView {
             id: "11111111-1111-4111-8111-111111111111".into(),
             content,
@@ -2165,7 +2202,11 @@ mod tests {
         }
     }
 
-    fn readable(title: Option<&str>, plain: Option<&str>, secret: bool) -> ItemContentView {
+    pub(super) fn readable(
+        title: Option<&str>,
+        plain: Option<&str>,
+        secret: bool,
+    ) -> ItemContentView {
         ItemContentView::Readable {
             title: title.map(str::to_string),
             text: plain.map(|p| DraftText {
@@ -3190,7 +3231,7 @@ mod tests {
         core_with(dir, Arc::new(StubRelay::new(relay)), paired)
     }
 
-    fn core_with(dir: &Path, stub: Arc<StubRelay>, paired: bool) -> Arc<RealCore> {
+    pub(super) fn core_with(dir: &Path, stub: Arc<StubRelay>, paired: bool) -> Arc<RealCore> {
         let store = Store::open(&dir.join(DB_FILE), &dir.join(FILES_DIR), &[7u8; 32]).unwrap();
         let engine = Engine::open(
             EngineConfig {
