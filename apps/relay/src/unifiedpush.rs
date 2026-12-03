@@ -373,7 +373,7 @@ impl PushSender for UnifiedPushSender {
             (
                 "Urgency",
                 match urgency {
-                    Urgency::High => "high",
+                    Urgency::High | Urgency::Request => "high",
                     Urgency::Normal => "normal",
                 }
                 .to_owned(),

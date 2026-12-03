@@ -1103,7 +1103,7 @@ pub async fn send_rings(st: &AppState, rings: Vec<Ring>) {
 ///
 /// Only the devices that are **contact-capable** in the latest device set of the space are rung (an
 /// empty recipient list means every one of them, never every member: an older app would show a
-/// phantom item). `Urgency::High` is a **new offer** and follows the ring decision of §6.1: a present
+/// phantom item). `Urgency::Request` is a **new offer** and follows the ring decision of §6.1: a present
 /// device rings at high priority, the others quietly, and everybody rings at high priority when
 /// nobody is present. A change of state (`Normal`) is quiet for all.
 ///
@@ -1158,10 +1158,12 @@ pub async fn ring_inbox(
                 .map(|m| {
                     let quiet = urgency == crate::push::Urgency::Normal
                         || (anyone_present && !m.is_present(now));
+                    // What rings keeps the kind it was asked with: a new offer says "request" (Apple shows its own
+                    // fixed text), nothing else is ever in the push.
                     let u = if quiet {
                         crate::push::Urgency::Normal
                     } else {
-                        crate::push::Urgency::High
+                        urgency
                     };
                     (m.device_id, u)
                 })
@@ -1360,7 +1362,7 @@ pub async fn post_offer(
     })
     .await?;
     if let Some(space) = other_space {
-        ring_inbox(&st, &space, offer_id, crate::push::Urgency::High, None).await;
+        ring_inbox(&st, &space, offer_id, crate::push::Urgency::Request, None).await;
     }
     Ok(json(status, v))
 }

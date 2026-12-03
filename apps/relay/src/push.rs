@@ -24,11 +24,17 @@ use crate::db::lock;
 use crate::hub::Hub;
 use crate::spaces::Spaces;
 
-/// How urgent a wake-up is. `High` is used only for an item that must ring on that device.
+/// How urgent a wake-up is, and what kind of alert it is when it rings. `High` is used only for an item
+/// that must ring on that device. `Request` rings the same way (same priority, same constant payload shape)
+/// for a **new offer of a contact**: the only difference is which fixed text of the app an Apple device
+/// shows ("New request" instead of "New item"). It carries no name, size or count, and the other senders
+/// (FCM, UnifiedPush) treat it exactly as `High`. Ordered so that merging wake-ups keeps the strongest:
+/// `Normal < High < Request`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Urgency {
     Normal,
     High,
+    Request,
 }
 
 /// Where to send a wake-up. The token is a secret: never printed.
@@ -623,5 +629,12 @@ mod tests {
     fn urgency_orders_high_above_normal() {
         assert!(Urgency::High > Urgency::Normal);
         assert_eq!(Urgency::Normal.max(Urgency::High), Urgency::High);
+    }
+
+    #[test]
+    fn a_request_outranks_an_item_when_wake_ups_are_merged() {
+        assert!(Urgency::Request > Urgency::High);
+        assert_eq!(Urgency::High.max(Urgency::Request), Urgency::Request);
+        assert_eq!(Urgency::Normal.max(Urgency::Request), Urgency::Request);
     }
 }

@@ -223,7 +223,7 @@ pub fn message_body(token: &str, urgency: Urgency) -> Value {
             "token": token,
             "data": { "w": "1" },
             "android": {
-                "priority": match urgency { Urgency::High => "HIGH", Urgency::Normal => "NORMAL" },
+                "priority": match urgency { Urgency::High | Urgency::Request => "HIGH", Urgency::Normal => "NORMAL" },
                 "collapse_key": "tomi",
                 "ttl": "86400s"
             }
@@ -380,6 +380,15 @@ mod tests {
             retry_after: None,
             body: body.as_bytes().to_vec(),
         }
+    }
+
+    #[test]
+    fn a_contacts_offer_is_the_same_message_as_an_item_that_rings() {
+        // FCM is unchanged: the app builds its own notification after the sync, so the kind never travels.
+        assert_eq!(
+            message_body("tok-A", Urgency::Request),
+            message_body("tok-A", Urgency::High)
+        );
     }
 
     #[test]
