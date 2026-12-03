@@ -117,7 +117,7 @@ extension ContactFilter {
 }
 
 /// A chip of the filters: `TomiChip`, with the text already built ("Favourites · 2") and a warning colour.
-private struct ContactFilterChip: View {
+struct ContactFilterChip: View {
     let title: String
     let selected: Bool
     let warns: Bool
@@ -143,8 +143,10 @@ private struct ContactFilterChip: View {
 }
 
 /// The live search: the results follow each key, "Search" on the keyboard only closes it.
-private struct SearchField: View {
+struct SearchField: View {
     @Binding var query: String
+    /// What the field says while it is empty.
+    var prompt = L10n.text("contacts_search_placeholder")
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -152,7 +154,7 @@ private struct SearchField: View {
             TomiIcon.search.image
                 .foregroundStyle(TomiColor.textMuted)
                 .accessibilityHidden(true)
-            TextField("", text: $query, prompt: Text(L10n.text("contacts_search_placeholder")))
+            TextField("", text: $query, prompt: Text(verbatim: prompt))
                 .textFieldStyle(.plain)
                 .tomiText(.body)
                 .foregroundStyle(TomiColor.text)
@@ -239,7 +241,7 @@ private struct ContactList: View {
 }
 
 /// The header of a letter. It sticks to the top while its rows scroll, so it carries the colour of the screen.
-private struct SectionHeader: View {
+struct SectionHeader: View {
     let title: String
 
     var body: some View {
@@ -321,7 +323,7 @@ private struct RequestsRow: View {
 
 /// The letters, down the right edge: a tap or a drag jumps to that letter. A shortcut for the eye and the thumb only, so it is out of
 /// the accessibility tree (the list itself is fully reachable).
-private struct IndexRail: View {
+struct IndexRail: View {
     let letters: [String]
     let onLetter: (String) -> Void
     @State private var height: CGFloat = 0

@@ -204,16 +204,26 @@ struct SendScreen: View {
             }
             DetectionRow(model: model)
             Divider().overlay(TomiColor.border)
+            // Between the detection row and the switch. Hidden with no contact (or contacts not offered): the screen is then as it always was.
+            RecipientSection(model: model)
+            let rules = model.recipientRules
             Toggle(isOn: Binding(get: { model.secret }, set: { model.onSecretChange($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("label_secret").tomiText(.label).foregroundStyle(TomiColor.text)
-                    Text(model.secret ? "label_secret_on" : "label_secret_off").tomiText(.caption).foregroundStyle(TomiColor.textMuted)
+                    // Under a contact the switch is off and says why: hidden content stays on the person's own devices.
+                    Text(!rules.secretSwitchEnabled ? "label_secret_contact" : (model.secret ? "label_secret_on" : "label_secret_off"))
+                        .tomiText(.caption)
+                        .foregroundStyle(TomiColor.textMuted)
                 }
             }
             .tint(TomiColor.brand)
-            .disabled(model.secretLocked)
+            .disabled(model.secretLocked || !rules.secretSwitchEnabled)
             Text(L10n.text("expiry_label")).tomiText(.label).foregroundStyle(TomiColor.text).padding(.top, TomiSpace.s1)
             ExpiryChips(options: model.expiryOptions, selected: model.expiry) { model.onExpiryChange($0) }
+            // For a contact the expiry is a suggestion that they may or may not apply.
+            if rules.expiryIsSuggestion, case let .contact(_, petname) = model.recipient {
+                Text(verbatim: L10n.text("expiry_hint_contact", petname)).tomiText(.caption).foregroundStyle(TomiColor.textMuted)
+            }
             if model.secret && !model.hasAttachment {
                 Text("expiry_after_read_hint").tomiText(.caption).foregroundStyle(TomiColor.textMuted)
             }

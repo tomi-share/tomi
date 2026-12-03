@@ -150,7 +150,10 @@ enum PreviewFixtures {
 @MainActor
 final class PreviewCore: TomiCore {
     let state = CoreState()
-    let isDemo = true
+    var isDemo = true
+    /// The contacts of this core: none unless a test gives it a `FakeContactsCore`.
+    var contactsCore: any ContactsCore = UnavailableContacts.shared
+    var contacts: any ContactsCore { contactsCore }
     private(set) var calls: [String] = []
     private(set) var enqueued: [OutgoingDraft] = []
     /// What `cancelIfQueued` answers: true while the item has not left.

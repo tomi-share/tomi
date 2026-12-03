@@ -46,10 +46,17 @@ final class SendViewModel {
     /// soon as the draft holds something.
     private(set) var suggestion: ClipboardSuggestion?
 
+    /// Who the draft goes to: the person's own devices until they choose a contact, and **never restored from anywhere**: a new draft
+    /// always starts on `myDevices`. A contact gets files only, never a hidden item (`RecipientLogic`; the core refuses both too).
+    private(set) var recipient = Recipient.myDevices
+
     private let core: any TomiCore
     private let coordinator: SendCoordinator
+    private let contactOffers: ContactOfferCoordinator
     private let picked: PickedFiles
     private var pastedHTML: String?
+    /// What was just sent to a contact, while its undo window runs (nil for a send to the person's own devices).
+    private var contactSubmission: ContactSubmission?
     private var snapshot: Snapshot?
     /// Ends the undo window on the deadline, whatever the screen shows (the banner only draws it).
     private var timeout: Task<Void, Never>?
@@ -63,12 +70,23 @@ final class SendViewModel {
         let locked: Bool
         let hint: SecretHint
         let expiry: ExpiryChoice
+        let recipient: Recipient
     }
 
-    init(core: any TomiCore, coordinator: SendCoordinator, picked: PickedFiles) {
+    init(core: any TomiCore, coordinator: SendCoordinator, contactOffers: ContactOfferCoordinator, picked: PickedFiles) {
         self.core = core
         self.coordinator = coordinator
+        self.contactOffers = contactOffers
         self.picked = picked
+    }
+
+    /// The contacts the "Recipient" section offers: none (the section is hidden) while the relay does not offer contacts, and never in
+    /// the demo.
+    var contactChoices: [Contact] { core.isDemo ? [] : core.contacts.selectable }
+
+    /// What the form does for the recipient and the draft (the section's hint, the switch, the expiry chips, Send).
+    var recipientRules: RecipientRules {
+        RecipientLogic.rules(recipient, hasText: !title.isBlank || !text.isBlank, hasFiles: !attachments.isEmpty, secret: secret)
     }
 
     /// Names of the other devices of the space ("Vers PC-Bureau, PC-Maison").
@@ -78,16 +96,15 @@ final class SendViewModel {
 
     var hasAttachment: Bool { !attachments.isEmpty }
 
+    /// Something to send, and the recipient can have it as it is (a contact: files only, see `RecipientRules.canSend`).
     var canSend: Bool {
-        (!title.isBlank || !text.isBlank || !attachments.isEmpty) && !sending
+        (!title.isBlank || !text.isBlank || !attachments.isEmpty) && !sending && recipientRules.canSend
     }
 
     /// The form can be changed: not while the draft is being copied and handed to the core.
     var editable: Bool { !sending }
 
-    var expiryOptions: [ExpiryChoice] {
-        ExpiryPolicy.options(secret: secret, hasAttachment: hasAttachment)
-    }
+    var expiryOptions: [ExpiryChoice] { recipientRules.expiryOptions }
 
     /// Offers what was just copied, on an empty draft only (nil: nothing to offer).
     func offer(_ suggestion: ClipboardSuggestion?) {
@@ -106,6 +123,9 @@ final class SendViewModel {
         suggestion = nil
         dropSnapshot()
         submission = nil
+        contactSubmission = nil
+        // A new draft starts on the person's own devices, whoever the previous one was for.
+        recipient = .myDevices
         self.title = title ?? ""
         removeAllAttachments()
         self.text = [url, text].compactMap { $0 }.joined(separator: "\n")
@@ -132,13 +152,38 @@ final class SendViewModel {
 
     func onSecretChange(_ value: Bool) {
         if secretLocked && !value { return }
+        // The switch is off while a contact is chosen: hidden content stays on the person's own devices.
+        if value && !recipientRules.secretSwitchEnabled { return }
         secret = value
         expiry = ExpiryPolicy.onContentChanged(current: expiry, secret: value, hasAttachment: hasAttachment)
         if !value { secretHint = .none }
     }
 
     func onExpiryChange(_ choice: ExpiryChoice) {
-        if ExpiryPolicy.isAllowed(choice, secret: secret, hasAttachment: hasAttachment) { expiry = choice }
+        if recipientRules.expiryOptions.contains(choice) { expiry = choice }
+    }
+
+    /// The person chose a recipient in the section. A contact cannot be chosen while the content is hidden
+    /// (`RecipientRules.contactsEnabled`); the expiry that a contact is never offered ("After reading") falls back to "Never". Whether
+    /// the contact can receive is checked again when sending.
+    func onRecipientChange(_ value: Recipient) {
+        guard editable else { return }
+        if case .contact = value, !recipientRules.contactsEnabled { return }
+        recipient = value
+        if case .contact = value {
+            expiry = ExpiryPolicy.onRecipientIsContact(expiry)
+        } else {
+            expiry = ExpiryPolicy.onContentChanged(current: expiry, secret: secret, hasAttachment: hasAttachment)
+        }
+    }
+
+    /// Hidden content turned on by itself (a concealed clip, a password that was pasted): it never goes to a contact, so the recipient is
+    /// the person's devices again, and the screen says so.
+    private func hiddenContentTurnedOn() {
+        if case .contact = recipient {
+            recipient = .myDevices
+            notice = "notice_recipient_hidden"
+        }
     }
 
     /// What the user just pasted with "Coller". `concealed`: the copying app marked it as such (password managers):
@@ -158,10 +203,12 @@ final class SendViewModel {
             secretLocked = true
             secretHint = .sourceSensitive
             expiry = ExpiryPolicy.onContentChanged(current: expiry, secret: true, hasAttachment: hasAttachment)
+            hiddenContentTurnedOn()
         } else if SecretDetector.looksLikeSecret(clean) && !secret {
             secret = true
             secretHint = .heuristic
             expiry = ExpiryPolicy.onContentChanged(current: expiry, secret: true, hasAttachment: hasAttachment)
+            hiddenContentTurnedOn()
         }
     }
 
@@ -202,6 +249,10 @@ final class SendViewModel {
         guard canSend else { return }
         sending = true
         defer { sending = false }
+        if case let .contact(peer, _) = recipient {
+            await sendToContact(peer: peer)
+            return
+        }
         let input = ShareInput(
             subject: title, text: text, htmlText: pastedHTML,
             files: attachments.map(\.file), markedSensitive: secretLocked
@@ -210,7 +261,7 @@ final class SendViewModel {
         guard !parsed.isEmpty else { return }
         let current = Snapshot(
             title: title, text: text, html: pastedHTML, attachments: attachments,
-            secret: secret, locked: secretLocked, hint: secretHint, expiry: expiry
+            secret: secret, locked: secretLocked, hint: secretHint, expiry: expiry, recipient: recipient
         )
         do {
             let sent = try await coordinator.submit(parsed, secret: secret, expiry: expiry)
@@ -230,24 +281,80 @@ final class SendViewModel {
         }
     }
 
+    /// Sends the files to a contact: staged now, handed to the core by a job after the undo window (`ContactOfferCoordinator`). The
+    /// contact is looked up again first: one that was removed, blocked or suspended meanwhile is never sent to, and nothing goes to the
+    /// person's own devices instead without them knowing (the recipient goes back to "My devices" and the draft stays as it is). An
+    /// offer is all or nothing: a failure leaves nothing staged and the draft as it was.
+    ///
+    /// Every file of the draft is a copy inside the app (`PickedFiles`): there is no content URI of another app to refuse here (Android's
+    /// `StreamPolicy.isAcceptableUri`); a file that cannot be read is `ContactFailure.fileInvalid`.
+    private func sendToContact(peer: String) async {
+        let files = attachments.map(\.file)
+        let current = Snapshot(
+            title: title, text: text, html: pastedHTML, attachments: attachments,
+            secret: secret, locked: secretLocked, hint: secretHint, expiry: expiry, recipient: recipient
+        )
+        let keepSecs = RecipientLogic.keepSecs(recipient, expiry: expiry)
+        let chosen = expiry
+        let fresh = RecipientLogic.resolve(recipient, contacts: core.contacts.selectable)
+        guard case let .contact(freshPeer, _) = fresh, freshPeer == peer else {
+            recipient = .myDevices
+            notice = "notice_recipient_gone"
+            return
+        }
+        do {
+            let sent = try await contactOffers.submit(peer: freshPeer, files: files, keepSecs: keepSecs)
+            dropSnapshot()
+            snapshot = current
+            contactSubmission = sent
+            // The banner and the job share the deadline: what the banner draws is what the job waits for.
+            let banner = Submission(
+                id: sent.id, parsed: SharePayloadParser.parse(ShareInput(files: files)), secret: false, expiry: chosen, skippedFiles: 0,
+                deadline: sent.deadline
+            )
+            submission = banner
+            startTimeout(banner)
+            title = ""
+            text = ""
+            pastedHTML = nil
+            attachments = []
+            recipient = .myDevices
+            resetSecret()
+            leaveAfterSend = true
+        } catch let failure as ContactFailure {
+            // Too large, a file that cannot be read...: nothing was staged, and the draft stays as it is.
+            notice = ContactMessages.key(of: failure)
+        } catch {
+            notice = "notice_send_failed"
+        }
+    }
+
     /// "Annuler" (and "Options"): cancels the send and gives the draft back, or says it is too late if the item already
     /// left (the core decides). Nothing is deleted then. Runs once: a second touch, or the end of the window meanwhile,
-    /// does nothing.
+    /// does nothing. A send to a contact is undone until the end of its window only (`ContactOfferCoordinator.cancel`); after it,
+    /// "Withdraw" on its card takes it back while they have not answered.
     func undo() async {
         guard !undoing, let sent = submission else { return }
         undoing = true
         timeout?.cancel()
         let saved = snapshot
         snapshot = nil
-        let outcome = try? await coordinator.cancel(sent)
+        let toContact = contactSubmission
+        let outcome: CancelOutcome?
+        if let toContact {
+            outcome = contactOffers.cancel(toContact) == .cancelled ? .cancelled : .tooLate
+        } else {
+            outcome = try? await coordinator.cancel(sent)
+        }
         submission = nil
+        contactSubmission = nil
         undoing = false
         switch outcome {
         case .cancelled:
             if let saved { restore(saved) }
         case .tooLate:
             saved.map(deleteFiles)
-            notice = "notice_too_late"
+            notice = toContact != nil ? "notice_too_late_contact" : "notice_too_late"
         case nil:
             saved.map(deleteFiles)
             notice = "notice_undo_failed"
@@ -259,6 +366,7 @@ final class SendViewModel {
         guard !undoing else { return }
         timeout?.cancel()
         submission = nil
+        contactSubmission = nil
         dropSnapshot()
     }
 
@@ -284,6 +392,8 @@ final class SendViewModel {
         secretLocked = saved.locked
         secretHint = saved.hint
         expiry = saved.expiry
+        // The draft as it was, the contact included: chosen a moment ago by the person, in this same session, and visible on the screen.
+        recipient = saved.recipient
     }
 
     private func resetSecret() {

@@ -38,6 +38,13 @@ struct ItemMenu: View {
                 Label(L10n.text("action_share"), systemImage: TomiIcon.share.systemName)
             }
         }
+        // "Send to a contact": the files of an item that is files and nothing else, never a hidden one. The first tap on a contact of the
+        // picker sends, with no undo window (the card of the "Sent to contacts" section withdraws it).
+        if ContactSending.canSendItem(item, contactsAvailable: model.contactsAvailable) {
+            Button { model.contactPickerItem = item } label: {
+                Label(L10n.text("action_send_to_contact"), systemImage: TomiIcon.contacts.systemName)
+            }
+        }
         // The files of the item: one, its actions here; several, one submenu each.
         if item.isReadable && !item.attachments.isEmpty {
             if item.attachments.count == 1 {

@@ -46,6 +46,15 @@ public struct Submission: Sendable, Hashable {
     public let skippedFiles: Int
     /// End of the undo window; the banner and the scheduler share it.
     public let deadline: UndoDeadline
+
+    public init(id: String, parsed: ParsedShare, secret: Bool, expiry: ExpiryChoice, skippedFiles: Int, deadline: UndoDeadline) {
+        self.id = id
+        self.parsed = parsed
+        self.secret = secret
+        self.expiry = expiry
+        self.skippedFiles = skippedFiles
+        self.deadline = deadline
+    }
 }
 
 public enum CancelOutcome: Sendable, Hashable {

@@ -57,6 +57,8 @@ public final class FakeContactsCore: ContactsCore {
     public var peerGate: FakeGate?
     /// While set and not opened, `awaitDone` waits for it: the other person has not confirmed yet. Port of Android's `doneGate`.
     public var doneGate: FakeGate?
+    /// While set and not opened, `sendOffer` waits for it after it has taken the files (the core is reading them).
+    public var sendGate: FakeGate?
     public var presented: String?
     /// What the next exchange shows when the other person said hello.
     public var nextPrompt = FakeContactsCore.defaultPrompt
@@ -214,6 +216,8 @@ public final class FakeContactsCore: ContactsCore {
         sentFiles.append(files)
         sentKeeps.append(keep)
         sentPeers.append(peer)
+        // The core is reading the files: a test holds it here to stop the caller meanwhile.
+        await sendGate?.wait()
         return try post(known(peer), names: files.map(\.name))
     }
 

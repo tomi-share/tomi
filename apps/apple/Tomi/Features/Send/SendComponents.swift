@@ -28,6 +28,7 @@ struct DetectionRow: View {
 
     private var caption: String? {
         if model.secretHint == .heuristic { return L10n.text("detect_masked_password") }
+        if case let .contact(_, petname) = model.recipient { return L10n.text("recipient_to_contact", petname) }
         let recipients = model.recipients
         return recipients.isEmpty ? nil : L10n.text("detect_to_devices", recipients.joined(separator: ", "))
     }
