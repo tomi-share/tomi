@@ -42,6 +42,9 @@ pub const PROVIDER_SANDBOX: &str = "apns-sandbox";
 /// Keys of the app's texts shown by the generic alert (`Localizable.xcstrings`).
 pub const TITLE_KEY: &str = "ios_push_title";
 pub const BODY_KEY: &str = "ios_push_body";
+/// The body of the alert for a new offer of a contact ([`Urgency::Request`]): "New request". The title is the
+/// same; nothing of the offer (who, how many files, how large) is ever in the payload.
+pub const REQUEST_BODY_KEY: &str = "ios_push_request_body";
 /// Identifier of the generic alert on the device: one at most (a newer one replaces it), and
 /// the app removes it once it has shown its own notifications.
 pub const COLLAPSE_ID: &str = "tomi";
@@ -165,10 +168,14 @@ fn pem_to_der(pem: &str) -> Option<Vec<u8>> {
 /// The payload of §6.4. Constant for an urgency: nothing of the item, no identifier, no counter.
 pub fn payload(urgency: Urgency) -> Value {
     match urgency {
-        // Rings: a visible alert with the app's own fixed texts, which also wakes the app.
-        Urgency::High => json!({
+        // Rings: a visible alert with the app's own fixed texts, which also wakes the app. A contact's offer
+        // has its own fixed body ("New request"); the rest of the payload is the same.
+        Urgency::High | Urgency::Request => json!({
             "aps": {
-                "alert": { "title-loc-key": TITLE_KEY, "loc-key": BODY_KEY },
+                "alert": {
+                    "title-loc-key": TITLE_KEY,
+                    "loc-key": if urgency == Urgency::Request { REQUEST_BODY_KEY } else { BODY_KEY }
+                },
                 "sound": "default",
                 "content-available": 1
             }
@@ -181,7 +188,7 @@ pub fn payload(urgency: Urgency) -> Value {
 /// The headers of §6.4 (the authorization is added by the sender).
 pub fn headers(topic: &str, urgency: Urgency, now_ms: i64) -> Vec<(&'static str, String)> {
     let (kind, priority) = match urgency {
-        Urgency::High => ("alert", "10"),
+        Urgency::High | Urgency::Request => ("alert", "10"),
         // A background push must be sent at priority 5.
         Urgency::Normal => ("background", "5"),
     };
@@ -193,7 +200,7 @@ pub fn headers(topic: &str, urgency: Urgency, now_ms: i64) -> Vec<(&'static str,
         ("apns-expiration", (now_ms / 1000 + 86_400).to_string()),
         ("content-type", "application/json".to_owned()),
     ];
-    if urgency == Urgency::High {
+    if urgency != Urgency::Normal {
         headers.push(("apns-collapse-id", COLLAPSE_ID.to_owned()));
     }
     headers
@@ -522,6 +529,50 @@ mod tests {
             payload(Urgency::Normal),
             json!({"aps": {"content-available": 1}})
         );
+    }
+
+    #[test]
+    fn a_contacts_offer_has_its_own_fixed_text_and_nothing_else_differs() {
+        let item = payload(Urgency::High);
+        let request = payload(Urgency::Request);
+        assert_eq!(
+            request,
+            json!({"aps": {"alert": {"title-loc-key": "ios_push_title", "loc-key": "ios_push_request_body"},
+                           "sound": "default", "content-available": 1}})
+        );
+        // Same shape: only the body key differs, and there is no name, size, count or identifier.
+        let mut same = request.clone();
+        same["aps"]["alert"]["loc-key"] = item["aps"]["alert"]["loc-key"].clone();
+        assert_eq!(same, item);
+        assert_eq!(
+            payload(Urgency::Request),
+            request,
+            "the same for every request"
+        );
+        let text = request.to_string();
+        for forbidden in [
+            "loc-args",
+            "title-loc-args",
+            "badge",
+            "thread-id",
+            "mutable-content",
+        ] {
+            assert!(!text.contains(forbidden), "{forbidden}");
+        }
+    }
+
+    #[test]
+    fn a_request_rings_like_an_item() {
+        let get = |h: &Vec<(&str, String)>, k: &str| {
+            h.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone())
+        };
+        let item = headers("eu.shaffe.tomi", Urgency::High, 1_000_000);
+        let request = headers("eu.shaffe.tomi", Urgency::Request, 1_000_000);
+        assert_eq!(item, request);
+        assert_eq!(get(&request, "apns-push-type").as_deref(), Some("alert"));
+        assert_eq!(get(&request, "apns-priority").as_deref(), Some("10"));
+        // One alert at most on the device: a request and an item replace each other.
+        assert_eq!(get(&request, "apns-collapse-id").as_deref(), Some("tomi"));
     }
 
     #[test]

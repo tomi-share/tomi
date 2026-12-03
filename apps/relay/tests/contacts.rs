@@ -1276,7 +1276,7 @@ async fn only_contact_capable_devices_are_rung_and_an_empty_list_never_means_eve
     offer_unlisted(&w, &[&blob]).await;
     assert_eq!(
         rung(&w).await,
-        vec![ring("tok-b0", Urgency::High)],
+        vec![ring("tok-b0", Urgency::Request)],
         "the device without the capability bit is not rung"
     );
     // Once the other one is capable too, it is rung with the first.
@@ -1285,7 +1285,10 @@ async fn only_contact_capable_devices_are_rung_and_an_empty_list_never_means_eve
     offer_unlisted(&w, &[&blob]).await;
     assert_eq!(
         rung(&w).await,
-        vec![ring("tok-b0", Urgency::High), ring("tok-b1", Urgency::High)]
+        vec![
+            ring("tok-b0", Urgency::Request),
+            ring("tok-b1", Urgency::Request)
+        ]
     );
 }
 
@@ -1301,7 +1304,10 @@ async fn a_new_offer_rings_the_present_device_first_and_a_state_change_rings_qui
     r.ok(201);
     assert_eq!(
         rung(&w).await,
-        vec![ring("tok-b0", Urgency::High), ring("tok-b1", Urgency::High)]
+        vec![
+            ring("tok-b0", Urgency::Request),
+            ring("tok-b1", Urgency::Request)
+        ]
     );
     w.a.delete(&w.ad[0], &w.to_b(&format!("/offers/{first}")))
         .await
@@ -1318,7 +1324,7 @@ async fn a_new_offer_rings_the_present_device_first_and_a_state_change_rings_qui
         rung(&w).await,
         vec![
             ring("tok-b0", Urgency::Normal),
-            ring("tok-b1", Urgency::High)
+            ring("tok-b1", Urgency::Request)
         ]
     );
     // A change of state is quiet for everybody, present or not.

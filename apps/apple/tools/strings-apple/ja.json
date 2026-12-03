@@ -103,6 +103,7 @@
   "macos_menu_feed": "フィード",
   "ios_push_title": "Tomi",
   "ios_push_body": "新しいアイテム",
+  "ios_push_request_body": "新しいリクエスト",
   "_mac_comment": "スマートフォンと共有するテキストのMac向けの表現（strings-from-android.py）：_mac_replacementsはすべてのテキストに適用され、_macはテキスト全体を指定します。",
   "_mac_replacements": [
     [

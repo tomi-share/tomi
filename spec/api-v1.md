@@ -122,7 +122,7 @@ event, nor its type, nor the meaning pin/unpin or archive/unarchive). **It holds
 | **Apple / APNs** | The device's APNs token, the time of each doorbell, whether it must ring (alert) or not (silent wake-up), the app identifier | Delay or lose a doorbell | Constant body (§6.4): two keys of fixed app texts, no identifier, type, `seq` or counter; the content never goes through Apple. Catch-up by cursor covers a lost doorbell. |
 | **UnifiedPush distributor** (the server behind a device's endpoint: ntfy.sh, a self-hosted ntfy or NextPush, ...; chosen by the person, not by the relay) | The device's **endpoint URL** (the secret that lets anybody who knows it ring the device), the time of each doorbell, whether it must ring (`Urgency`), the IP address of the relay | Delay or lose a doorbell; ring the device without being asked **if its endpoint leaks** (the content is constant: it can only make the app synchronize); refuse service | Constant body (§6.5): `{"w":"1"}`, no identifier, type, `seq` or counter; the content never goes through it. The endpoint is never logged, shown by an administration command, nor returned by an API. Catch-up by cursor covers a lost doorbell. |
 | **A device that registers a hostile endpoint** (§6.5: the relay POSTs to a URL a device supplied) | Nothing: the relay never returns what the distributor answered | Try to make the relay reach an internal service (SSRF), or an address it cannot be asked to reach | `https` only; a public DNS name (no IP literal, no local name, no user information); the name's addresses must **all** be public at send time (a name that resolves to a private address is refused, whatever it resolved to at registration); no redirect is followed, no proxy of the environment is used, the answer is never read; short timeout (§6.5). |
-| **Apple / APNs, once the text "New request" exists** (TO-DO, §4.15.7) | As the line above, and for each alert whether it announces an item or a contact request (`ios_push_body` or `ios_push_request_body`): one bit | Delay or lose a doorbell | The same constant body otherwise, no identifier, name or count; the content never goes through Apple. A silent wake-up (`NORMAL`) tells nothing about its cause. |
+| **Apple / APNs, for the alert of a contact request** (§4.15.7) | As the line above, and for each alert whether it announces an item or a contact request (`ios_push_body` or `ios_push_request_body`): one bit | Delay or lose a doorbell | The same constant body otherwise, no identifier, name or count; the content never goes through Apple. A silent wake-up (`NORMAL`) tells nothing about its cause. |
 | **Unknown person who discovers the URL** | `GET /v1/hello`, `/healthz`, `/updates/` | Try to create a space, guess a pairing channel, fill the disk | Single-use installation token, issued by the operator (one invitation per space to create); all writes require a session of a member device; rate limits and quotas. |
 | **Another person on the same relay** (they have their own space) | The same public responses as the unknown person (`hello` only says that at least one space exists); everything a member of **their** space sees | Try an identifier (session token, `device_id`, channel number) to reach another's space; randomly claim an open pairing channel (the other pairing fails, CPace prevents any takeover); exhaust the shared limits (`rl_global_claim`, same IP address, §8.5); fill the relay's total (§8.4) | The space of a request is that of its identifier, and only that space's database is consulted (§1.4): reading, writing, revoking, purging or counting in another's space is impossible. An identifier that designates no space receives the unknown-identifier response: one cannot know whether it exists elsewhere. A signing key or `device_id` already known in another space is refused at registration (`device_exists`): this reveals the existence of the key only to whoever already knows it. A quota per space (set by the operator) bounds each; cryptography remains the barrier for content (each space has its key, which the relay has never had). |
 | **The relay operator** (who hosts other people) | The metadata of **all** spaces (§1.2): devices, times, sizes, presence | Revoke a device, erase a space (`tomi-relay admin`, §8.7), shut down the service | They read nothing and cannot forge a device accepted by the others (like the compromised relay, first line). It is no longer "their own relay" for other people: they SHOULD know what it sees. |
@@ -2026,10 +2026,10 @@ The doorbell reaches a device through its connection or its provider, with no da
   (`provider = "unifiedpush"`, §6.3). The payload is **constant** for FCM and UnifiedPush: the same as an item doorbell, `HIGH` for a
   new offer, `NORMAL` for the other changes, with no identifier, name, count or type. The client builds a generic local notification
   ("New request") after reading the inbox, and never offers an Accept action (`contacts-v1.md` §7.2).
-- APNs shows the **existing generic alert** today (§6.4: "Tomi", "New item"). A distinct fixed text, "New request" (the key
-  `ios_push_request_body`, next to `ios_push_body`), is a **TO-DO**: it needs a second `loc-key` in `ApnsSender`, which is not written
-  yet. Once it exists, Apple learns **one bit more** for each alert: whether it announces an
-  item or a request (§1.3). Nothing else changes: no identifier, name or count.
+- APNs shows a distinct fixed text for the alert of a **new offer**: "Tomi", "New request" (the key `ios_push_request_body`, next to
+  `ios_push_body`, §6.4). The relay asks for it with its own kind of wake-up (`Urgency::Request`: it rings exactly like an item, and
+  only the `loc-key` differs). Apple learns **one bit more** for each alert: whether it announces an item or a request (§1.3).
+  Nothing else changes: no identifier, name or count. FCM and UnifiedPush are unchanged (a request is a `HIGH` doorbell for them).
 
 #### 4.15.8 Cross-space operations and the contact lock
 
@@ -2262,13 +2262,13 @@ registration), over HTTP/2:
 | `apns-push-type` | `alert` | `background` |
 | `apns-priority` | `10` | `5` |
 | `apns-collapse-id` | `tomi` | absent |
-| body | `{"aps":{"alert":{"title-loc-key":"ios_push_title","loc-key":"ios_push_body"},"sound":"default","content-available":1}}` | `{"aps":{"content-available":1}}` |
+| body | `{"aps":{"alert":{"title-loc-key":"ios_push_title","loc-key":"ios_push_body"},"sound":"default","content-available":1}}`; for a new offer of a contact the same with `"loc-key":"ios_push_request_body"` (§4.15.7) | `{"aps":{"content-available":1}}` |
 
 Common headers: `apns-topic` = app identifier (`apns_topic`, default `eu.shaffe.tomi`), `apns-expiration` = now + 86,400 s,
 `authorization: bearer <provider token>`.
 
-- The body carries **no** identifier, type, `seq` or counter. The two keys designate fixed texts of the app
-  ("Tomi", "New item"): the notification is displayed at once, even if iOS has stopped the app, and only says
+- The body carries **no** identifier, type, `seq` or counter. The keys designate fixed texts of the app
+  ("Tomi", "New item", or "New request" for a contact's offer): the notification is displayed at once, even if iOS has stopped the app, and only says
   that something has arrived.
 - `content-available` lets iOS wake the app when it is willing to: the app synchronizes, displays its own
   notifications (type, sender, preview; never anything from a Hidden item), without their sound, then removes the
