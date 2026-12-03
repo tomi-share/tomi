@@ -35,6 +35,16 @@ class FakeContactsCore(
     /** The files each [sendOffer] was given, in order, to check what a screen hands over. */
     val sentFiles = CopyOnWriteArrayList<List<OfferFile>>()
 
+    /** The keep time each [sendOffer] was given, in order (null: none suggested). */
+    val sentKeeps = CopyOnWriteArrayList<Duration?>()
+
+    /** The peer each [sendOffer] was for, in order (an identifier, never a name). */
+    val sentPeers = CopyOnWriteArrayList<String>()
+
+    /** While set, [sendOffer] waits for it: the upload is running (a test completes it to end the send). */
+    @Volatile
+    var sendGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** The next call (any) fails once with this reason. */
     @Volatile
     var nextFailure: ContactFailure? = null
@@ -177,6 +187,9 @@ class FakeContactsCore(
     override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?): String {
         enter("sendOffer:$peer")
         sentFiles += files
+        sentKeeps += keep
+        sentPeers += peer
+        sendGate?.await()
         return post(known(peer), files.map { it.name })
     }
 

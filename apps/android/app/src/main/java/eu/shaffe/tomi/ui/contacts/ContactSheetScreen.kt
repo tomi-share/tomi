@@ -41,9 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,24 +53,18 @@ import eu.shaffe.tomi.R
 import eu.shaffe.tomi.core.Contact
 import eu.shaffe.tomi.core.ContactDevice
 import eu.shaffe.tomi.core.ContactLinkState
-import eu.shaffe.tomi.core.OfferState
 import eu.shaffe.tomi.core.OutgoingOffer
 import eu.shaffe.tomi.ui.common.FlagSecureEffect
 import eu.shaffe.tomi.ui.common.TomiSnackbarHost
-import eu.shaffe.tomi.ui.common.formatFileSize
-import eu.shaffe.tomi.ui.common.formatRemaining
-import eu.shaffe.tomi.ui.common.formatTimestamp
 import eu.shaffe.tomi.ui.common.screenContentPadding
 import eu.shaffe.tomi.ui.common.showFeedback
 import eu.shaffe.tomi.ui.common.tomiContentInsets
-import java.time.Instant
 
 /** What the person asked to confirm before it is done. */
 private sealed interface Pending {
     data class ConfirmDevice(val device: ContactDevice) : Pending
     data object Remove : Pending
     data object Block : Pending
-    data class Withdraw(val offerId: String) : Pending
 }
 
 /**
@@ -155,7 +147,7 @@ fun ContactSheetScreen(
                     onVerifyAgain = onVerifyAgain,
                     onRemove = { pending = Pending.Remove },
                     onBlock = { pending = Pending.Block },
-                    onWithdraw = { pending = Pending.Withdraw(it) },
+                    onWithdraw = viewModel::withdraw,
                     onDismissOffer = viewModel::dismissOffer,
                 )
             }
@@ -183,7 +175,6 @@ fun ContactSheetScreen(
                         is Pending.ConfirmDevice -> viewModel.confirmDevice(request.device)
                         Pending.Remove -> viewModel.remove()
                         Pending.Block -> viewModel.block()
-                        is Pending.Withdraw -> viewModel.withdraw(request.offerId)
                     }
                 },
                 onCancel = { pending = null },
@@ -221,7 +212,8 @@ private fun SheetContent(
         if (offers.isNotEmpty()) {
             item(key = "sent-title") { SentHeader() }
             items(offers.size, key = { offers[it].offerId }) { index ->
-                OfferCard(offers[index], busy, onWithdraw, onDismissOffer)
+                // Both actions ask first, in the card itself: "Withdraw" (the files leave the relay) and "Clear" (this device only).
+                SentOfferCard(offers[index], recipientName = contact.petname, showRecipient = false, busy = busy, onWithdraw = onWithdraw, onDismiss = onDismissOffer)
             }
         }
         item(key = "end") { EndLink(contact, busy, onRemove, onBlock) }
@@ -358,61 +350,6 @@ private fun SentHeader() {
 }
 
 @Composable
-private fun OfferCard(
-    offer: OutgoingOffer,
-    busy: Boolean,
-    onWithdraw: (String) -> Unit,
-    onDismiss: (String) -> Unit,
-) {
-    val context = LocalContext.current
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // The names of the files are content: they are shown here, on this device, and nowhere else.
-            Text(offerTitle(offer), style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Monospace, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            val label = stringResource(OfferCards.label(offer))
-            val detail = when (offer.state) {
-                OfferState.Pending, OfferState.Uploading ->
-                    formatRemaining(offer.expiresAt)?.let { stringResource(R.string.expires_in, it) }
-                OfferState.Accepted, OfferState.NotAccepted, OfferState.Failed -> formatTimestamp(context, offer.changedAt, Instant.now())
-                OfferState.Withdrawn -> if (OfferCards.isBeingWithdrawn(offer)) null else formatTimestamp(context, offer.changedAt, Instant.now())
-            }
-            Text(
-                if (detail != null) stringResource(R.string.contact_offer_state_detail, label, detail) else label,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (offer.state == OfferState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            when (OfferCards.action(offer)) {
-                OfferAction.Withdraw -> OutlinedButton(enabled = !busy, onClick = { onWithdraw(offer.offerId) }) {
-                    Text(stringResource(R.string.contact_offer_withdraw))
-                }
-                OfferAction.Dismiss -> TextButton(enabled = !busy, onClick = { onDismiss(offer.offerId) }) {
-                    Text(stringResource(R.string.contact_offer_dismiss))
-                }
-                OfferAction.None -> Unit
-            }
-        }
-    }
-}
-
-/** "name.pdf", "name.pdf + 2 more files", or "3 files · 4.2 MB" when this device does not know the names (an offer another device made). */
-@Composable
-private fun offerTitle(offer: OutgoingOffer): String {
-    val context = LocalContext.current
-    val first = OfferCards.firstName(offer)
-    return when {
-        first == null -> pluralStringResource(
-            R.plurals.attachments_summary_files, offer.fileCount, offer.fileCount, formatFileSize(context, offer.totalBytes),
-        )
-        offer.fileCount > 1 -> stringResource(
-            R.string.contact_offer_title_more,
-            first,
-            pluralStringResource(R.plurals.more_files, offer.fileCount - 1, offer.fileCount - 1),
-        )
-        else -> first
-    }
-}
-
-@Composable
 private fun EndLink(contact: Contact, busy: Boolean, onRemove: () -> Unit, onBlock: () -> Unit) {
     val danger = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
     Column(Modifier.fillMaxWidth()) {
@@ -472,11 +409,6 @@ private fun ConfirmDialog(request: Pending, name: String, onConfirm: () -> Unit,
             title = stringResource(R.string.contact_block_title, name)
             body = stringResource(R.string.contact_block_body)
             action = stringResource(R.string.contact_block)
-        }
-        is Pending.Withdraw -> {
-            title = stringResource(R.string.contact_withdraw_title)
-            body = stringResource(R.string.contact_withdraw_body, name)
-            action = stringResource(R.string.contact_offer_withdraw)
         }
     }
     val destructive = request == Pending.Remove || request == Pending.Block

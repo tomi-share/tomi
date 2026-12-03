@@ -725,7 +725,7 @@
     <string name="contacts_error_suspended">Połączenie jest zawieszone. Najpierw zweryfikuj ten kontakt ponownie.</string>
     <string name="contacts_error_no_confirmed_device">Najpierw potwierdź jedno z urządzeń tego kontaktu.</string>
     <string name="contacts_error_not_capable">Żadne urządzenie tego kontaktu nie może jeszcze odbierać plików. Ta osoba musi zaktualizować Tomi.</string>
-    <string name="contacts_error_too_large">Za duże: najwyżej 32 pliki, po 25 MiB każdy i łącznie 100 MiB.</string>
+    <string name="contacts_error_too_large">Zbyt wiele plików lub są zbyt duże. Wyślij mniej plików albo mniejsze.</string>
     <string name="contacts_error_offer_limit">Zbyt wiele wysyłek już czeka na ten kontakt. Poczekaj na odpowiedź lub wycofaj którąś.</string>
     <string name="contacts_error_inbox_full">Skrzynka odbiorcza tego kontaktu jest pełna. Spróbuj ponownie później.</string>
     <string name="contacts_error_files_only">Do kontaktu można wysyłać tylko pliki, nigdy ukrytych elementów.</string>
@@ -849,6 +849,48 @@
         <item quantity="many">%1$d próśb czeka na twoją odpowiedź</item>
         <item quantity="other">%1$d prośby czeka na twoją odpowiedź</item>
     </plurals>
+
+    <!-- Send: the recipient (RecipientSection, RecipientPicker) -->
+    <string name="recipient_label">Odbiorca</string>
+    <string name="recipient_my_devices">Moje urządzenia</string>
+    <string name="recipient_to_contact">Do: %1$s, po zatwierdzeniu</string>
+    <string name="recipient_hint_approval">%1$s musi najpierw zaakceptować. Możesz wycofać wysyłkę, dopóki nie nadejdzie odpowiedź.</string>
+    <string name="recipient_hint_files_only">Do kontaktu można wysyłać tylko pliki. Usuń tytuł, tekst lub link albo wybierz Moje urządzenia.</string>
+    <string name="recipient_hint_attach_files">Dołącz pliki, które chcesz wysłać do tego kontaktu.</string>
+    <string name="recipient_hint_hidden">Ukrytej treści nie można wysłać do kontaktu. Wyłącz „Ukryj treść”, aby wybrać kontakt.</string>
+    <string name="label_secret_contact">Niemożliwe w przypadku kontaktu: ukryta treść zostaje na Twoich urządzeniach.</string>
+    <string name="expiry_hint_contact">%1$s decyduje, czy zastosować ten termin wygaśnięcia.</string>
+    <string name="recipient_contact_blocked">Zablokowany na tym urządzeniu</string>
+    <string name="recipient_contact_not_ready">Nie może jeszcze odbierać plików</string>
+    <string name="recipient_picker_title">Wyślij do</string>
+    <plurals name="recipient_picker_search">
+        <item quantity="one">Szukaj wśród %1$d kontaktu</item>
+        <item quantity="few">Szukaj wśród %1$d kontaktów</item>
+        <item quantity="many">Szukaj wśród %1$d kontaktów</item>
+        <item quantity="other">Szukaj wśród %1$d kontaktu</item>
+    </plurals>
+    <string name="recipient_picker_all">Wszystkie kontakty · %1$d</string>
+    <string name="recipient_picker_default">Domyślnie</string>
+    <string name="recipient_picker_devices_default">%1$s · domyślnie</string>
+    <string name="notice_recipient_gone">Ten kontakt nie może teraz odbierać. Odbiorcą są znów Moje urządzenia, nic nie wysłano.</string>
+    <string name="notice_recipient_hidden">Ukryta treść nie może trafić do kontaktu. Odbiorcą są znów Moje urządzenia.</string>
+    <string name="notice_too_late_contact">Za późno: wysyłka już wyszła. Wycofaj ją w sekcji „Wysłane do kontaktów”, dopóki nie ma odpowiedzi.</string>
+    <string name="share_too_late_contact">Za późno: wysyłka już wyszła. Otwórz Tomi i wycofaj ją w sekcji „Wysłane do kontaktów”, dopóki nie ma odpowiedzi.</string>
+    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <string name="action_send_to_contact">Wyślij do kontaktu</string>
+    <string name="feed_sent_title">Wysłane do kontaktów</string>
+    <string name="sent_offer_to">do: %1$s</string>
+    <string name="sent_offer_unknown_contact">Ten kontakt</string>
+    <string name="sent_offer_clear_title">Wyczyścić tę kartę?</string>
+    <string name="sent_offer_clear_body">Karta znika tylko z tego urządzenia. Dla drugiej osoby nic się nie zmienia: zachowuje to, co przyjęła.</string>
+    <string name="snackbar_offer_sent">Wysłano. Czeka na odpowiedź.</string>
+    <string name="snackbar_offer_withdrawn">Wysyłka wycofana.</string>
+    <string name="snackbar_offer_cleared">Karta wyczyszczona.</string>
+    <string name="snackbar_offer_not_sent">Pliki nie zostały wysłane. %1$s</string>
+
+    <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
+    <string name="recipient_hint_files_incomplete">Niektórych udostępnionych plików nie można wysłać do kontaktu (jest ich za dużo lub są nieczytelne). Udostępnij mniej plików albo wybierz Moje urządzenia.</string>
+    <string name="recipient_hint_subject_dropped">Wysyłane są tylko pliki; temat zostaje tutaj.</string>
     <string name="update_banner_title">Dostępna aktualizacja %1$s</string>
     <string name="update_banner_text">Tomi pobiera ją z GitHuba i sprawdza, czy jest podpisana kluczem Tomi. Instalację potwierdzasz samodzielnie.</string>
     <string name="update_action_install">Zainstaluj</string>

@@ -708,7 +708,7 @@
     <string name="contacts_error_suspended">Il collegamento è sospeso. Verifica prima di nuovo questo contatto.</string>
     <string name="contacts_error_no_confirmed_device">Conferma prima uno dei dispositivi di questo contatto.</string>
     <string name="contacts_error_not_capable">Nessun dispositivo di questo contatto può ancora ricevere file. Deve aggiornare Tomi.</string>
-    <string name="contacts_error_too_large">Troppo grande: al massimo 32 file, 25 MiB ciascuno e 100 MiB in totale.</string>
+    <string name="contacts_error_too_large">Troppi file o file troppo grandi. Invia meno file o file più piccoli.</string>
     <string name="contacts_error_offer_limit">Ci sono già troppi invii in attesa per questo contatto. Attendi una risposta o ritirane uno.</string>
     <string name="contacts_error_inbox_full">La casella di ricezione di questo contatto è piena. Riprova più tardi.</string>
     <string name="contacts_error_files_only">A un contatto si possono inviare solo file, mai un elemento nascosto.</string>
@@ -830,6 +830,47 @@
         <item quantity="many">%1$d di richieste attendono la tua risposta</item>
         <item quantity="other">%1$d richieste attendono la tua risposta</item>
     </plurals>
+
+    <!-- Send: the recipient (RecipientSection, RecipientPicker) -->
+    <string name="recipient_label">Destinatario</string>
+    <string name="recipient_my_devices">I miei dispositivi</string>
+    <string name="recipient_to_contact">A %1$s, dopo la sua approvazione</string>
+    <string name="recipient_hint_approval">%1$s deve accettare prima di ricevere. Puoi ritirare l’invio finché non c’è una risposta.</string>
+    <string name="recipient_hint_files_only">A un contatto si possono inviare solo file. Rimuovi titolo, testo o link, oppure scegli I miei dispositivi.</string>
+    <string name="recipient_hint_attach_files">Allega i file da inviare a questo contatto.</string>
+    <string name="recipient_hint_hidden">Un contenuto nascosto non può essere inviato a un contatto. Disattiva “Nascondi il contenuto” per sceglierne uno.</string>
+    <string name="label_secret_contact">Non possibile con un contatto: il contenuto nascosto resta sui tuoi dispositivi.</string>
+    <string name="expiry_hint_contact">%1$s decide se applicare questa scadenza.</string>
+    <string name="recipient_contact_blocked">Bloccato su questo dispositivo</string>
+    <string name="recipient_contact_not_ready">Non può ancora ricevere file</string>
+    <string name="recipient_picker_title">Invia a</string>
+    <plurals name="recipient_picker_search">
+        <item quantity="one">Cerca tra %1$d contatto</item>
+        <item quantity="many">Cerca tra %1$d di contatti</item>
+        <item quantity="other">Cerca tra %1$d contatti</item>
+    </plurals>
+    <string name="recipient_picker_all">Tutti i contatti · %1$d</string>
+    <string name="recipient_picker_default">Predefinito</string>
+    <string name="recipient_picker_devices_default">%1$s · predefinito</string>
+    <string name="notice_recipient_gone">Questo contatto non può ricevere al momento. Il destinatario è tornato a I miei dispositivi e non è stato inviato nulla.</string>
+    <string name="notice_recipient_hidden">Un contenuto nascosto non può andare a un contatto. Il destinatario è tornato a I miei dispositivi.</string>
+    <string name="notice_too_late_contact">Troppo tardi: l’invio è già partito. Ritiralo da “Inviato ai contatti” finché non c’è una risposta.</string>
+    <string name="share_too_late_contact">Troppo tardi: l’invio è già partito. Apri Tomi e ritiralo da “Inviato ai contatti” finché non c’è una risposta.</string>
+    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <string name="action_send_to_contact">Invia a un contatto</string>
+    <string name="feed_sent_title">Inviato ai contatti</string>
+    <string name="sent_offer_to">a %1$s</string>
+    <string name="sent_offer_unknown_contact">Questo contatto</string>
+    <string name="sent_offer_clear_title">Cancellare questa scheda?</string>
+    <string name="sent_offer_clear_body">La scheda scompare solo da questo dispositivo. Per l’altra persona non cambia nulla: conserva ciò che ha accettato.</string>
+    <string name="snackbar_offer_sent">Inviato. In attesa della risposta.</string>
+    <string name="snackbar_offer_withdrawn">Invio ritirato.</string>
+    <string name="snackbar_offer_cleared">Scheda cancellata.</string>
+    <string name="snackbar_offer_not_sent">I file non sono stati inviati. %1$s</string>
+
+    <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
+    <string name="recipient_hint_files_incomplete">Alcuni dei file condivisi non possono essere inviati a un contatto (troppi o illeggibili). Condividi meno file o scegli I miei dispositivi.</string>
+    <string name="recipient_hint_subject_dropped">Vengono inviati solo i file; l’oggetto resta qui.</string>
     <string name="update_banner_title">Aggiornamento %1$s disponibile</string>
     <string name="update_banner_text">Tomi la scarica da GitHub e verifica che sia firmata con la chiave di Tomi. L’installazione la confermi tu.</string>
     <string name="update_action_install">Installa</string>

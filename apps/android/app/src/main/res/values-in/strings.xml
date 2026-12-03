@@ -675,7 +675,7 @@
     <string name="contacts_error_suspended">Koneksi dijeda. Verifikasi kontak ini lagi dulu.</string>
     <string name="contacts_error_no_confirmed_device">Konfirmasi dulu salah satu perangkat kontak ini.</string>
     <string name="contacts_error_not_capable">Belum ada perangkat kontak ini yang dapat menerima berkas. Mereka perlu memperbarui Tomi.</string>
-    <string name="contacts_error_too_large">Terlalu besar: maksimal 32 berkas, masing-masing 25 MiB dan total 100 MiB.</string>
+    <string name="contacts_error_too_large">File terlalu banyak atau terlalu besar. Kirim lebih sedikit file atau file yang lebih kecil.</string>
     <string name="contacts_error_offer_limit">Terlalu banyak pengiriman yang menunggu kontak ini. Tunggu jawaban atau tarik satu.</string>
     <string name="contacts_error_inbox_full">Kotak masuk kontak ini penuh. Coba lagi nanti.</string>
     <string name="contacts_error_files_only">Ke kontak hanya berkas yang dapat dikirim, tidak pernah item tersembunyi.</string>
@@ -793,6 +793,45 @@
     <plurals name="requests_banner_text">
         <item quantity="other">%1$d permintaan menunggu jawaban Anda</item>
     </plurals>
+
+    <!-- Send: the recipient (RecipientSection, RecipientPicker) -->
+    <string name="recipient_label">Penerima</string>
+    <string name="recipient_my_devices">Perangkat saya</string>
+    <string name="recipient_to_contact">Ke %1$s, setelah disetujui</string>
+    <string name="recipient_hint_approval">%1$s harus menerima terlebih dahulu. Anda bisa menarik pengiriman selama belum ada jawaban.</string>
+    <string name="recipient_hint_files_only">Hanya file yang bisa dikirim ke kontak. Hapus judul, teks, atau tautan, atau pilih Perangkat saya.</string>
+    <string name="recipient_hint_attach_files">Lampirkan file yang ingin dikirim ke kontak ini.</string>
+    <string name="recipient_hint_hidden">Konten tersembunyi tidak bisa dikirim ke kontak. Matikan “Sembunyikan konten” untuk memilih kontak.</string>
+    <string name="label_secret_contact">Tidak bisa untuk kontak: konten tersembunyi tetap di perangkat Anda.</string>
+    <string name="expiry_hint_contact">%1$s yang memutuskan apakah kedaluwarsa ini diterapkan.</string>
+    <string name="recipient_contact_blocked">Diblokir di perangkat ini</string>
+    <string name="recipient_contact_not_ready">Belum bisa menerima file</string>
+    <string name="recipient_picker_title">Kirim ke</string>
+    <plurals name="recipient_picker_search">
+        <item quantity="other">Cari di %1$d kontak</item>
+    </plurals>
+    <string name="recipient_picker_all">Semua kontak · %1$d</string>
+    <string name="recipient_picker_default">Bawaan</string>
+    <string name="recipient_picker_devices_default">%1$s · bawaan</string>
+    <string name="notice_recipient_gone">Kontak ini tidak bisa menerima saat ini. Penerima kembali ke Perangkat saya dan tidak ada yang dikirim.</string>
+    <string name="notice_recipient_hidden">Konten tersembunyi tidak bisa dikirim ke kontak. Penerima kembali ke Perangkat saya.</string>
+    <string name="notice_too_late_contact">Terlambat: pengiriman sudah keluar. Tarik dari “Dikirim ke kontak” selama belum ada jawaban.</string>
+    <string name="share_too_late_contact">Terlambat: pengiriman sudah keluar. Buka Tomi dan tarik dari “Dikirim ke kontak” selama belum ada jawaban.</string>
+    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <string name="action_send_to_contact">Kirim ke kontak</string>
+    <string name="feed_sent_title">Dikirim ke kontak</string>
+    <string name="sent_offer_to">ke %1$s</string>
+    <string name="sent_offer_unknown_contact">Kontak ini</string>
+    <string name="sent_offer_clear_title">Hapus kartu ini?</string>
+    <string name="sent_offer_clear_body">Kartu hanya hilang dari perangkat ini. Bagi orang lain tidak ada yang berubah: mereka tetap menyimpan apa yang telah diterima.</string>
+    <string name="snackbar_offer_sent">Terkirim. Menunggu jawaban.</string>
+    <string name="snackbar_offer_withdrawn">Pengiriman ditarik.</string>
+    <string name="snackbar_offer_cleared">Kartu dihapus.</string>
+    <string name="snackbar_offer_not_sent">File tidak terkirim. %1$s</string>
+
+    <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
+    <string name="recipient_hint_files_incomplete">Sebagian file yang dibagikan tidak bisa dikirim ke kontak (terlalu banyak atau tidak terbaca). Bagikan lebih sedikit file, atau pilih Perangkat saya.</string>
+    <string name="recipient_hint_subject_dropped">Hanya file yang dikirim; subjek tetap di sini.</string>
     <string name="update_banner_title">Pembaruan %1$s tersedia</string>
     <string name="update_banner_text">Tomi mengunduhnya dari GitHub dan memastikan pembaruan itu ditandatangani dengan kunci Tomi. Anda yang mengonfirmasi pemasangan.</string>
     <string name="update_action_install">Pasang</string>

@@ -49,12 +49,22 @@ import kotlinx.coroutines.delay
 
 private const val PROGRESS_STEP_MS = 50L
 
-/** Expiry choices for the current secret state, "Never" (the default) first. "After first read" is for secrets without attachment only. */
+/**
+ * Expiry choices for the current secret state, "Never" (the default) first. "After first read" is for secrets without attachment only.
+ * [options] replaces that list for a recipient that has its own ([RecipientRules.expiryOptions]: a contact is never offered "After first read").
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ExpiryChips(secret: Boolean, hasAttachment: Boolean, selected: ExpiryChoice, onSelect: (ExpiryChoice) -> Unit, modifier: Modifier = Modifier) {
+fun ExpiryChips(
+    secret: Boolean,
+    hasAttachment: Boolean,
+    selected: ExpiryChoice,
+    onSelect: (ExpiryChoice) -> Unit,
+    modifier: Modifier = Modifier,
+    options: List<ExpiryChoice> = ExpiryPolicy.optionsFor(secret, hasAttachment),
+) {
     FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        ExpiryPolicy.optionsFor(secret, hasAttachment).forEach { choice ->
+        options.forEach { choice ->
             FilterChip(
                 selected = choice == selected,
                 onClick = { onSelect(choice) },
@@ -76,6 +86,8 @@ fun expiryChipText(choice: ExpiryChoice): String = stringResource(R.string.expir
 /**
  * Bottom sheet used for the secret confirmation and for "Options" after a send: secret switch and expiry chips.
  * [preview] is already masked by the caller when the content is a secret.
+ * [recipient] is the "Recipient" section: only the options sheet opened from the "Sent" banner has it, and the confirmation of a hidden item (and
+ * so every quick path) has none, which is "My devices".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,7 +104,11 @@ fun SendOptionsSheet(
     onExpiryChange: (ExpiryChoice) -> Unit,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
+    recipient: RecipientSectionModel? = null,
+    /** False while a send is being queued: a second tap on "Send" must not make a second send. */
+    confirmEnabled: Boolean = true,
 ) {
+    val rules = recipient?.rules
     ModalBottomSheet(
         onDismissRequest = onCancel,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -112,13 +128,42 @@ fun SendOptionsSheet(
             if (infoRes != null) {
                 Text(stringResource(infoRes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }
+            if (recipient != null) RecipientSection(recipient)
+            val secretSwitchEnabled = rules?.secretSwitchEnabled ?: true
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.label_secret), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                Switch(checked = secret, onCheckedChange = onSecretChange, enabled = !secretLocked)
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.label_secret), style = MaterialTheme.typography.titleMedium)
+                    if (!secretSwitchEnabled) {
+                        Text(
+                            stringResource(R.string.label_secret_contact),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Switch(checked = secret, onCheckedChange = onSecretChange, enabled = !secretLocked && secretSwitchEnabled)
             }
             Text(expiryChipText(expiry), style = MaterialTheme.typography.titleMedium)
-            ExpiryChips(secret = secret, hasAttachment = hasAttachment, selected = expiry, onSelect = onExpiryChange)
-            Button(onClick = onConfirm, shape = TomiTheme.shapes.button, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text(stringResource(confirmLabelRes)) }
+            ExpiryChips(
+                secret = secret,
+                hasAttachment = hasAttachment,
+                selected = expiry,
+                onSelect = onExpiryChange,
+                options = rules?.expiryOptions ?: ExpiryPolicy.optionsFor(secret, hasAttachment),
+            )
+            if (rules?.expiryIsSuggestion == true) {
+                Text(
+                    stringResource(R.string.expiry_hint_contact, (recipient?.recipient as? Recipient.Contact)?.petname.orEmpty()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Button(
+                onClick = onConfirm,
+                enabled = confirmEnabled && (rules?.canSend ?: true),
+                shape = TomiTheme.shapes.button,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) { Text(stringResource(confirmLabelRes)) }
             TextButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text(stringResource(cancelLabelRes)) }
         }
     }

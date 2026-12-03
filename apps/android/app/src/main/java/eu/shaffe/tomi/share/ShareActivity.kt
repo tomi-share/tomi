@@ -37,6 +37,8 @@ import eu.shaffe.tomi.MainActivity
 import eu.shaffe.tomi.TomiApplication
 import eu.shaffe.tomi.R
 import eu.shaffe.tomi.ui.common.FlagSecureEffect
+import eu.shaffe.tomi.ui.contacts.ContactMessages
+import eu.shaffe.tomi.ui.send.RecipientSectionModel
 import eu.shaffe.tomi.ui.send.SendOptionsSheet
 import eu.shaffe.tomi.ui.send.SentBanner
 import eu.shaffe.tomi.ui.theme.TomiTheme
@@ -119,6 +121,9 @@ private fun ShareScreen(viewModel: ShareViewModel, onFinish: () -> Unit, onOpenA
 @Composable
 private fun ShareContent(viewModel: ShareViewModel, onFinish: () -> Unit, onOpenApp: () -> Unit) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val contacts by viewModel.contactChoices.collectAsStateWithLifecycle()
+    val deviceNames by viewModel.deviceNames.collectAsStateWithLifecycle()
+    val busy by viewModel.busy.collectAsStateWithLifecycle()
 
     val showsSecret = when (val s = state) {
         is ShareUiState.Confirm -> s.secret
@@ -150,6 +155,15 @@ private fun ShareContent(viewModel: ShareViewModel, onFinish: () -> Unit, onOpen
             )
         }
 
+        ShareUiState.TooLateContact -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            MessageCard(
+                message = stringResource(R.string.share_too_late_contact),
+                actionLabel = null,
+                onAction = {},
+                onDismiss = onFinish,
+            )
+        }
+
         ShareUiState.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             MessageCard(
                 message = stringResource(R.string.share_failed),
@@ -159,9 +173,30 @@ private fun ShareContent(viewModel: ShareViewModel, onFinish: () -> Unit, onOpen
             )
         }
 
+        // Refused before anything was staged (too large...): the reason, never a name.
+        is ShareUiState.ContactFailed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            MessageCard(
+                message = stringResource(ContactMessages.of(s.failure)),
+                actionLabel = null,
+                onAction = {},
+                onDismiss = onFinish,
+            )
+        }
+
         is ShareUiState.Sent -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             SentBanner(
                 skippedFiles = s.submission.skippedFiles,
+                deadline = s.submission.deadline,
+                onUndo = { viewModel.undo(onFinish) },
+                onOptions = viewModel::openOptions,
+                onTimeout = onFinish,
+                modifier = Modifier.padding(16.dp).navigationBarsPadding(),
+            )
+        }
+
+        is ShareUiState.SentToContact -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            SentBanner(
+                skippedFiles = 0,
                 deadline = s.submission.deadline,
                 onUndo = { viewModel.undo(onFinish) },
                 onOptions = viewModel::openOptions,
@@ -183,13 +218,15 @@ private fun ShareContent(viewModel: ShareViewModel, onFinish: () -> Unit, onOpen
             onExpiryChange = viewModel::onExpiryChange,
             onConfirm = viewModel::confirm,
             onCancel = onFinish,
+            confirmEnabled = !busy,
         )
 
         is ShareUiState.Options -> SendOptionsSheet(
             preview = previewText(s.parsed, masked = s.secret),
             secret = s.secret,
             hasAttachment = s.parsed.streams.isNotEmpty(),
-            secretLocked = false,
+            // Flagged as sensitive by the sending app: locked on here as in the confirmation.
+            secretLocked = s.secretLocked,
             expiry = s.expiry,
             infoRes = null,
             confirmLabelRes = R.string.action_send,
@@ -198,6 +235,11 @@ private fun ShareContent(viewModel: ShareViewModel, onFinish: () -> Unit, onOpen
             onExpiryChange = viewModel::onExpiryChange,
             onConfirm = viewModel::confirm,
             onCancel = onFinish,
+            confirmEnabled = !busy,
+            // The only sheet with a "Recipient" section: the quick path and the confirmation of a hidden item stay on "My devices".
+            recipient = viewModel.rulesOf(s)?.let { rules ->
+                RecipientSectionModel(s.recipient, contacts, deviceNames, rules, viewModel::onRecipientChange)
+            },
         )
     }
 }

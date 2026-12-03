@@ -675,7 +675,7 @@
     <string name="contacts_error_suspended">연결이 일시 중지되었어요. 먼저 이 연락처를 다시 확인하세요.</string>
     <string name="contacts_error_no_confirmed_device">먼저 이 연락처의 기기 중 하나를 확인하세요.</string>
     <string name="contacts_error_not_capable">이 연락처의 기기 중 아직 파일을 받을 수 있는 기기가 없어요. 상대방이 Tomi를 업데이트해야 해요.</string>
-    <string name="contacts_error_too_large">너무 커요. 파일은 최대 32개, 각각 25 MiB, 전체 100 MiB까지예요.</string>
+    <string name="contacts_error_too_large">파일이 너무 많거나 너무 커요. 더 적게 또는 더 작은 파일을 보내세요.</string>
     <string name="contacts_error_offer_limit">이 연락처에게 응답을 기다리는 전송이 이미 너무 많아요. 응답을 기다리거나 하나를 철회하세요.</string>
     <string name="contacts_error_inbox_full">이 연락처의 받은 편지함이 가득 찼어요. 나중에 다시 시도하세요.</string>
     <string name="contacts_error_files_only">연락처에는 파일만 보낼 수 있고, 숨김 항목은 보낼 수 없어요.</string>
@@ -793,6 +793,45 @@
     <plurals name="requests_banner_text">
         <item quantity="other">대기 중인 요청 %1$d개가 답변을 기다려요</item>
     </plurals>
+
+    <!-- Send: the recipient (RecipientSection, RecipientPicker) -->
+    <string name="recipient_label">받는 사람</string>
+    <string name="recipient_my_devices">내 기기</string>
+    <string name="recipient_to_contact">받는 사람: %1$s, 승인 후</string>
+    <string name="recipient_hint_approval">받으려면 %1$s의 수락이 필요해요. 응답하기 전에는 전송을 철회할 수 있어요.</string>
+    <string name="recipient_hint_files_only">연락처에게는 파일만 보낼 수 있어요. 제목, 텍스트, 링크를 지우거나 ‘내 기기’를 선택하세요.</string>
+    <string name="recipient_hint_attach_files">이 연락처에게 보낼 파일을 첨부하세요.</string>
+    <string name="recipient_hint_hidden">숨긴 콘텐츠는 연락처에게 보낼 수 없어요. 연락처를 고르려면 ‘콘텐츠 숨기기’를 끄세요.</string>
+    <string name="label_secret_contact">연락처에게 보낼 때는 사용할 수 없어요. 숨긴 콘텐츠는 내 기기에만 남아요.</string>
+    <string name="expiry_hint_contact">이 만료 설정을 적용할지는 %1$s 쪽에서 정해요.</string>
+    <string name="recipient_contact_blocked">이 기기에서 차단됨</string>
+    <string name="recipient_contact_not_ready">아직 파일을 받을 수 없음</string>
+    <string name="recipient_picker_title">받는 사람 선택</string>
+    <plurals name="recipient_picker_search">
+        <item quantity="other">연락처 %1$d개 검색</item>
+    </plurals>
+    <string name="recipient_picker_all">모든 연락처 · %1$d</string>
+    <string name="recipient_picker_default">기본</string>
+    <string name="recipient_picker_devices_default">%1$s · 기본</string>
+    <string name="notice_recipient_gone">이 연락처는 지금 받을 수 없어요. 받는 사람이 ‘내 기기’로 돌아갔고 아무것도 보내지 않았어요.</string>
+    <string name="notice_recipient_hidden">숨긴 콘텐츠는 연락처에게 보낼 수 없어요. 받는 사람이 ‘내 기기’로 돌아갔어요.</string>
+    <string name="notice_too_late_contact">너무 늦었어요. 전송이 이미 나갔어요. 응답이 오기 전에는 ‘연락처에 보냄’에서 철회할 수 있어요.</string>
+    <string name="share_too_late_contact">너무 늦었어요. 전송이 이미 나갔어요. Tomi를 열고 응답이 오기 전에 ‘연락처에 보냄’에서 철회하세요.</string>
+    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <string name="action_send_to_contact">연락처에게 보내기</string>
+    <string name="feed_sent_title">연락처에 보냄</string>
+    <string name="sent_offer_to">받는 사람: %1$s</string>
+    <string name="sent_offer_unknown_contact">이 연락처</string>
+    <string name="sent_offer_clear_title">이 카드를 지울까요?</string>
+    <string name="sent_offer_clear_body">카드는 이 기기에서만 사라져요. 상대방에게는 아무 변화가 없고, 받은 파일은 그대로 남아요.</string>
+    <string name="snackbar_offer_sent">보냈어요. 응답을 기다리는 중이에요.</string>
+    <string name="snackbar_offer_withdrawn">전송을 철회했어요.</string>
+    <string name="snackbar_offer_cleared">카드를 지웠어요.</string>
+    <string name="snackbar_offer_not_sent">파일을 보내지 못했어요. %1$s</string>
+
+    <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
+    <string name="recipient_hint_files_incomplete">공유된 파일 중 일부는 연락처에게 보낼 수 없어요(너무 많거나 읽을 수 없음). 파일을 줄여서 공유하거나 ‘내 기기’를 선택하세요.</string>
+    <string name="recipient_hint_subject_dropped">파일만 전송돼요. 제목은 여기에 남아요.</string>
     <string name="update_banner_title">업데이트 %1$s을(를) 사용할 수 있어요</string>
     <string name="update_banner_text">Tomi가 GitHub에서 내려받아 Tomi의 키로 서명되었는지 확인해요. 설치는 직접 확인해 주세요.</string>
     <string name="update_action_install">설치</string>

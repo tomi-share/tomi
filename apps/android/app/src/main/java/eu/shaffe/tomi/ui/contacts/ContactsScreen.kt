@@ -370,7 +370,7 @@ internal fun Avatar(name: String, modifier: Modifier = Modifier, size: androidx.
  * accessibility tree (the list itself is fully reachable).
  */
 @Composable
-private fun IndexRail(letters: List<String>, onLetter: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun IndexRail(letters: List<String>, onLetter: (String) -> Unit, modifier: Modifier = Modifier) {
     var height by remember { mutableIntStateOf(0) }
     fun pick(y: Float) {
         if (height <= 0 || letters.isEmpty()) return

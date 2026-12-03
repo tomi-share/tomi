@@ -693,7 +693,7 @@
     <string name="contacts_error_suspended">Le lien est suspendu. Revérifie d’abord ce contact.</string>
     <string name="contacts_error_no_confirmed_device">Confirme d’abord l’un des appareils de ce contact.</string>
     <string name="contacts_error_not_capable">Aucun appareil de ce contact ne peut encore recevoir de fichiers. Cette personne doit mettre Tomi à jour.</string>
-    <string name="contacts_error_too_large">Trop volumineux : 32 fichiers au plus, 25 Mio chacun et 100 Mio en tout.</string>
+    <string name="contacts_error_too_large">Trop de fichiers, ou trop volumineux. Envoie moins de fichiers, ou des fichiers plus légers.</string>
     <string name="contacts_error_offer_limit">Trop d’envois attendent déjà une réponse de ce contact. Attends une réponse ou retire-en un.</string>
     <string name="contacts_error_inbox_full">La boîte de réception de ce contact est pleine. Réessaie plus tard.</string>
     <string name="contacts_error_files_only">On ne peut envoyer à un contact que des fichiers, jamais un élément masqué.</string>
@@ -813,6 +813,46 @@
         <item quantity="one">%1$d demande attend ta réponse</item>
         <item quantity="other">%1$d demandes attendent ta réponse</item>
     </plurals>
+
+    <!-- Send: the recipient (RecipientSection, RecipientPicker) -->
+    <string name="recipient_label">Destinataire</string>
+    <string name="recipient_my_devices">Mes appareils</string>
+    <string name="recipient_to_contact">Vers %1$s, après son accord</string>
+    <string name="recipient_hint_approval">%1$s doit accepter avant de recevoir. Tu peux retirer l’envoi tant qu’il n’y a pas de réponse.</string>
+    <string name="recipient_hint_files_only">On ne peut envoyer à un contact que des fichiers. Retire le titre, le texte ou le lien, ou choisis Mes appareils.</string>
+    <string name="recipient_hint_attach_files">Joins les fichiers à envoyer à ce contact.</string>
+    <string name="recipient_hint_hidden">Un contenu masqué ne peut pas être envoyé à un contact. Désactive « Masquer le contenu » pour en choisir un.</string>
+    <string name="label_secret_contact">Impossible avec un contact : le contenu masqué reste sur tes appareils.</string>
+    <string name="expiry_hint_contact">%1$s décide d’appliquer ou non cette expiration.</string>
+    <string name="recipient_contact_blocked">Bloqué sur cet appareil</string>
+    <string name="recipient_contact_not_ready">Ne peut pas encore recevoir de fichiers</string>
+    <string name="recipient_picker_title">Envoyer à</string>
+    <plurals name="recipient_picker_search">
+        <item quantity="one">Rechercher parmi %1$d contact</item>
+        <item quantity="other">Rechercher parmi %1$d contacts</item>
+    </plurals>
+    <string name="recipient_picker_all">Tous les contacts · %1$d</string>
+    <string name="recipient_picker_default">Par défaut</string>
+    <string name="recipient_picker_devices_default">%1$s · par défaut</string>
+    <string name="notice_recipient_gone">Ce contact ne peut pas recevoir pour le moment. Le destinataire est revenu à Mes appareils et rien n’a été envoyé.</string>
+    <string name="notice_recipient_hidden">Un contenu masqué ne peut pas aller à un contact. Le destinataire est revenu à Mes appareils.</string>
+    <string name="notice_too_late_contact">Trop tard : l’envoi est déjà parti. Retire-le depuis « Envoyé aux contacts » tant qu’il n’y a pas de réponse.</string>
+    <string name="share_too_late_contact">Trop tard : l’envoi est déjà parti. Ouvre Tomi et retire-le depuis « Envoyé aux contacts » tant qu’il n’y a pas de réponse.</string>
+    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <string name="action_send_to_contact">Envoyer à un contact</string>
+    <string name="feed_sent_title">Envoyé aux contacts</string>
+    <string name="sent_offer_to">pour %1$s</string>
+    <string name="sent_offer_unknown_contact">Ce contact</string>
+    <string name="sent_offer_clear_title">Effacer cette carte ?</string>
+    <string name="sent_offer_clear_body">La carte ne disparaît que de cet appareil. Rien ne change pour l’autre personne : elle garde ce qu’elle a accepté.</string>
+    <string name="snackbar_offer_sent">Envoyé. En attente de sa réponse.</string>
+    <string name="snackbar_offer_withdrawn">Envoi retiré.</string>
+    <string name="snackbar_offer_cleared">Carte effacée.</string>
+    <string name="snackbar_offer_not_sent">Les fichiers n’ont pas été envoyés. %1$s</string>
+
+    <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
+    <string name="recipient_hint_files_incomplete">Certains des fichiers partagés ne peuvent pas être envoyés à un contact (trop nombreux, ou illisibles). Partage-en moins, ou choisis Mes appareils.</string>
+    <string name="recipient_hint_subject_dropped">Seuls les fichiers sont envoyés ; l’objet reste ici.</string>
     <string name="update_banner_title">Mise à jour %1$s disponible</string>
     <string name="update_banner_text">Tomi la télécharge depuis GitHub et vérifie qu’elle est signée avec la clé de Tomi. C’est toi qui confirmes l’installation.</string>
     <string name="update_action_install">Installer</string>

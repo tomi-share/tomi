@@ -17,7 +17,23 @@ enum class OfferAction {
     None,
 }
 
-/** The rules of the "Sent" list of a contact's sheet, with no Android in them. */
+/** What follows the state on a card of a sent offer. */
+enum class OfferDetail {
+    /** "expires in 6 d": the offer waits (uploading or for an answer) and the relay drops it then. */
+    ExpiresIn,
+
+    /** The time of the last change ("yesterday"): the offer is over. */
+    ChangedAt,
+
+    /** Nothing: a withdrawal that is not settled yet has no date to give. */
+    None,
+}
+
+/**
+ * The rules of the cards of the offers sent to contacts (the "Sent" list of a contact's sheet and the "Sent to contacts" section of the feed),
+ * with no Android in them. One wording for every way an offer can end without an answer: "Not accepted" (a refusal, an offer that expired, a removed
+ * or a blocked contact are the same to the sender, [OfferState.NotAccepted]).
+ */
 object OfferCards {
     /** The one line that says where a sent offer stands. It is the state of the offer, never what the recipient did with the files. */
     @StringRes
@@ -46,6 +62,13 @@ object OfferCards {
         offer.withdrawable -> OfferAction.Withdraw
         offer.dismissable -> OfferAction.Dismiss
         else -> OfferAction.None
+    }
+
+    /** What follows the state on the card: how long the offer waits, when it ended, or nothing. */
+    fun detail(offer: OutgoingOffer): OfferDetail = when (offer.state) {
+        OfferState.Pending, OfferState.Uploading -> OfferDetail.ExpiresIn
+        OfferState.Accepted, OfferState.NotAccepted, OfferState.Failed -> OfferDetail.ChangedAt
+        OfferState.Withdrawn -> if (isBeingWithdrawn(offer)) OfferDetail.None else OfferDetail.ChangedAt
     }
 
     /** The first file name the card shows, or null when this device does not know any (an offer another device of the person made). */
