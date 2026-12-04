@@ -324,9 +324,15 @@ record lists (continuity from the record; every entry is unconfirmed except the 
 "whatever the anchor signed last": a replayed old statement, a statement with other devices at the same `n`, or one signed outside the
 record is no start, and the link shows "needs verification" until a statement qualifies or a new exchange pins it again.
 
-Other record types converge by last-writer-wins on `(at_ms, wire bytes)`. History transfer carries them as `{"kind":"contact", …}` index
-lines (an additive `kind`, `format-v1.md` §8.7.3: ignored by readers that do not know it). **Open point (owner):** a device
-paired with "no history" starts without contacts.
+Other record types converge by last-writer-wins on `(at_ms, wire bytes)`.
+
+**A device that joins gets the links, whatever it answered about the history.** A new device reads the log only from its own arrival
+on, and the person's contacts are not history. When a device registers a new member (the end of a pairing), it queues again, as
+item states, the signed statement of every link it holds (the exact bytes it stores, **never re-signed**; a statement whose author
+is no longer a member is left out). The devices that already know them merge the same statement again, which changes nothing; the
+new device merges them like any other record and starts from them as its root of trust (below). Nothing about the link's keys or
+the relay's half is involved. No history index line is added for this (`kind` `contact` is not written); the history transfer
+stays what it was.
 
 ### 5.1 `LinkStatement`
 

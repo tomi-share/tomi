@@ -27,6 +27,7 @@ use crate::pairing::{
     HistoryAnnouncement, HistoryOffer, Inviter, InviterEvent, InviterOutcome, InviterParams,
     InviterPhase,
 };
+use crate::runtime::contacts::republish_links;
 use crate::runtime::engine::{blocked_err, Blocked, Engine};
 use crate::runtime::store::{DeviceRow, DeviceState, FileState, ItemStatus, SendStatus};
 use crate::runtime::transport::{ApiProblem, ChannelState, DeviceRecord, NewDevice, RelayError};
@@ -599,7 +600,7 @@ impl InviteSession {
         // A13, one transaction: the peer is **added** to the trust store as it is now (a member
         // learned since the batch was built stays; the store staged for the batch is never
         // swapped in), with its device row and, if a history was announced, the export to run.
-        engine.with_crypto(|c, db, _| {
+        engine.with_crypto(|c, db, a| {
             c.trust.add_verified_peer(&peer.public)?;
             db.put_device(&DeviceRow {
                 device_id: device_id.clone(),
@@ -614,6 +615,11 @@ impl InviteSession {
             if let Some(h) = &history {
                 push_export_intent(db, &device_id, &h.transfer_id)?;
             }
+            // Whatever the answer about the history: the contacts of the person are not history,
+            // and a device without them could not send to anybody. The link statements go again
+            // to the log, after the arrival of the new device, which reads from there.
+            let now = engine.clock.now_ms();
+            republish_links(c, db, a, now)?;
             Engine::persist_crypto(c, db)
         })?;
         engine.notify();

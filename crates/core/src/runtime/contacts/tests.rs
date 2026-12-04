@@ -1810,3 +1810,42 @@ fn a_removed_link_then_an_exchange_with_another_anchor_is_a_new_link_of_a_higher
     assert_ne!(va.safety_code, first.safety_code);
     assert_eq!(a.e(0).transport.contact_links().unwrap()[0].generation, 2);
 }
+
+// ---------------------------------------------------------------------------------------------
+// A device that joins gets the links again, whatever it answered about the history
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn the_links_go_again_to_the_log_when_a_device_joins_and_nothing_is_signed_anew() {
+    let (_clock, a, b) = world(1, 1);
+    let (view, _) = link_up(a.e(0), b.e(0));
+    a.e(0).sync().unwrap();
+    // The first statement went out and the outbox is empty.
+    let sent = a.e(0).store.read(|db| db.pending_ops()).unwrap();
+    assert!(sent.is_empty(), "the outbox is flushed by the sync");
+    let stored = a
+        .e(0)
+        .with_crypto(|c, db, act| {
+            let row = db.contact_link(&act.lsk, &peer_bytes(&view.peer_space_id)?)?;
+            Ok((row.and_then(|r| r.statement), c.trust.members().len()))
+        })
+        .unwrap();
+    let wire = stored.0.expect("a link keeps its signed statement");
+
+    // A device of Alex joins: the links are queued again, once each, and they are the same bytes.
+    let queued = a
+        .e(0)
+        .with_crypto(|c, db, act| crate::runtime::contacts::republish_links(c, db, act, T0))
+        .unwrap();
+    assert_eq!(queued, 1);
+    let ops = a.e(0).store.read(|db| db.pending_ops()).unwrap();
+    assert_eq!(ops.len(), 1);
+    assert_eq!(ops[0].kind, crate::runtime::store::OpKind::ItemState);
+    assert!(
+        ops[0]
+            .aux
+            .as_deref()
+            .is_some_and(|aux| aux.windows(wire.len()).any(|w| w == wire.as_slice())),
+        "the statement is the one already signed, not a new one"
+    );
+}
