@@ -11,7 +11,8 @@ import Foundation
 /// is no longer withdrawable...), nothing about the relay or the codes.
 @MainActor
 public final class FakeContactsCore: ContactsCore {
-    public static let peerA = "11111111-2222-4333-8444-555555555555"
+    // `nonisolated`: a constant, read by test classes that are not on the main actor.
+    public nonisolated static let peerA = "11111111-2222-4333-8444-555555555555"
 
     public static let defaultPrompt = ContactExchangePrompt(
         verificationCode: VerificationCode("482 913"),

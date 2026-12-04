@@ -263,4 +263,12 @@ final class RecipientLogicTests: XCTestCase {
         XCTAssertNil(model.indexOfLetter("Z"))
         XCTAssertFalse(RecipientLogic.pickerModel(Array(all.prefix(2)), query: "", myDevices: false).showsIndex)
     }
+
+    func testTheAccessorsOfARecipientSayWhoItIs() {
+        XCTAssertNil(Recipient.myDevices.contactPeer)
+        XCTAssertEqual(Recipient.myDevices.contactName, "")
+        let contact = Recipient.contact(peer: "peer-1", petname: "Léa")
+        XCTAssertEqual(contact.contactPeer, "peer-1")
+        XCTAssertEqual(contact.contactName, "Léa")
+    }
 }

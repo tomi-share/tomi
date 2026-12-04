@@ -17,7 +17,7 @@ struct RecipientSection: View {
         let contacts = model.contactChoices
         if RecipientLogic.showsSection(contacts) {
             let rules = model.recipientRules
-            let selectedPeer: String? = if case let .contact(peer, _) = model.recipient { peer } else { nil }
+            let selectedPeer = model.recipient.contactPeer
             let row = RecipientLogic.chipRow(contacts, selectedPeer: selectedPeer)
             VStack(alignment: .leading, spacing: TomiSpace.s2) {
                 Text("recipient_label").tomiText(.label).foregroundStyle(TomiColor.text)
@@ -45,7 +45,7 @@ struct RecipientSection: View {
                     }
                 }
                 if let key = rules.hint.textKey {
-                    let name: String = if case let .contact(_, petname) = model.recipient { petname } else { "" }
+                    let name = model.recipient.contactName
                     Text(verbatim: key == "recipient_hint_approval" ? L10n.text(key, name) : L10n.text(key))
                         .tomiText(.caption)
                         .foregroundStyle(TomiColor.textMuted)
@@ -206,7 +206,7 @@ struct RecipientPicker: View {
             }
             .buttonStyle(.plain)
         case let .row(contact, _):
-            let isSelected: Bool = if case let .contact(peer, _) = selected { peer == contact.peerSpaceId } else { false }
+            let isSelected = selected?.contactPeer == contact.peerSpaceId
             let availability = RecipientLogic.availability(contact)
             let enabled = contactsEnabled && availability == .ready
             Button { pick(.contact(peer: contact.peerSpaceId, petname: contact.petname)) } label: {

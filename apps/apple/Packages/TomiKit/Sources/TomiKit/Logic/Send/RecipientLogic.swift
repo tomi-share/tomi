@@ -11,6 +11,24 @@ public enum Recipient: Sendable, Hashable {
     case contact(peer: String, petname: String)
 }
 
+extension Recipient {
+    /// The contact this is addressed to, nil for "My devices": plain accessors for the views (no `if case` expression in a view builder).
+    public var contactPeer: String? {
+        switch self {
+        case .myDevices: nil
+        case let .contact(peer, _): peer
+        }
+    }
+
+    /// The name this person gave the contact; empty for "My devices". Content: never printed.
+    public var contactName: String {
+        switch self {
+        case .myDevices: ""
+        case let .contact(_, petname): petname
+        }
+    }
+}
+
 extension Recipient: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     public var description: String {
         switch self {
