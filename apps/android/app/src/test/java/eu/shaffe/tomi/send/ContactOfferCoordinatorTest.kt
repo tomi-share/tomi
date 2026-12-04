@@ -308,6 +308,18 @@ class ContactOfferCoordinatorTest {
     }
 
     @Test
+    fun `undo after the job handed the offer over and wiped its staging is too late, not cancelled`() = runTest {
+        val s = setup()
+        val sent = s.coordinator.submit(PEER_A, listOf(stream("devis.pdf")), null)
+        s.elapsed[0] += 1_000
+
+        assertEquals(OfferDispatch.Handed, s.coordinator.dispatch("draft-1"))
+
+        assertEquals(CancelOutcome.TooLate, s.coordinator.cancel(sent))
+        assertEquals(1, s.contacts.calls.count { it.startsWith("sendOffer") })
+    }
+
+    @Test
     fun `undo that wins the edge makes the job find nothing`() = runTest {
         val s = setup()
         val sent = s.coordinator.submit(PEER_A, listOf(stream("devis.pdf")), null)

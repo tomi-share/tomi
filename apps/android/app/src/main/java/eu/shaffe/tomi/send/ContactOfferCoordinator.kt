@@ -116,7 +116,10 @@ class ContactOfferCoordinator(
     suspend fun cancel(submission: ContactSubmission): CancelOutcome {
         if (submission.deadline.isOver(elapsedRealtimeMs())) return CancelOutcome.TooLate
         return lock.withLock {
-            if (io { staging.read(submission.id)?.started } == true) {
+            // No manifest: the job already handed the offer over (and deleted its staging), or it was cancelled before. Either way
+            // there is nothing left to take back here, and "cancelled" would be a lie.
+            val manifest = io { staging.read(submission.id) }
+            if (manifest == null || manifest.started) {
                 CancelOutcome.TooLate
             } else {
                 scheduler.cancel(submission.id)
