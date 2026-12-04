@@ -838,10 +838,10 @@
     <string name="source_from_contact">От %1$s</string>
     <string name="detail_from_contact">Получено от %1$s, принято %2$s</string>
     <plurals name="requests_wants_to_send">
-        <item quantity="one">%1$s хочет отправить вам %2$d файл</item>
-        <item quantity="few">%1$s хочет отправить вам %2$d файла</item>
-        <item quantity="many">%1$s хочет отправить вам %2$d файлов</item>
-        <item quantity="other">%1$s хочет отправить вам %2$d файла</item>
+        <item quantity="one">%2$s хочет отправить вам %1$d файл</item>
+        <item quantity="few">%2$s хочет отправить вам %1$d файла</item>
+        <item quantity="many">%2$s хочет отправить вам %1$d файлов</item>
+        <item quantity="other">%2$s хочет отправить вам %1$d файла</item>
     </plurals>
     <plurals name="requests_banner_text">
         <item quantity="one">%1$d запрос ждёт вашего ответа</item>

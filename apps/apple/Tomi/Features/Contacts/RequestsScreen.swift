@@ -192,7 +192,7 @@ private struct ExpandedRequest: View {
                 ContactAvatar(name: request.from?.petname ?? "?")
                 VStack(alignment: .leading, spacing: 2) {
                     // The name first, then the count: the plural of the files, whichever the position of the name in a language.
-                    Text(verbatim: L10n.text("requests_wants_to_send", name, files.count)).tomiText(.subtitle).foregroundStyle(TomiColor.text)
+                    Text(verbatim: L10n.plural("requests_wants_to_send", files.count, name)).tomiText(.subtitle).foregroundStyle(TomiColor.text)
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         Text(verbatim: [countAndSize(request), whenAndExpiry(request, now: context.date)].joined(separator: " · "))
                             .tomiText(.caption)

@@ -788,7 +788,7 @@
     <string name="source_from_contact">%1$s 님에게서</string>
     <string name="detail_from_contact">%1$s 님에게서 받음, %2$s에 수락함</string>
     <plurals name="requests_wants_to_send">
-        <item quantity="other">%1$s 님이 파일 %2$d개를 보내려고 해요</item>
+        <item quantity="other">%2$s 님이 파일 %1$d개를 보내려고 해요</item>
     </plurals>
     <plurals name="requests_banner_text">
         <item quantity="other">대기 중인 요청 %1$d개가 답변을 기다려요</item>

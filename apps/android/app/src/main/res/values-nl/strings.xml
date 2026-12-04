@@ -804,8 +804,8 @@
     <string name="source_from_contact">Van %1$s</string>
     <string name="detail_from_contact">Ontvangen van %1$s, geaccepteerd op %2$s</string>
     <plurals name="requests_wants_to_send">
-        <item quantity="one">%1$s wil je %2$d bestand sturen</item>
-        <item quantity="other">%1$s wil je %2$d bestanden sturen</item>
+        <item quantity="one">%2$s wil je %1$d bestand sturen</item>
+        <item quantity="other">%2$s wil je %1$d bestanden sturen</item>
     </plurals>
     <plurals name="requests_banner_text">
         <item quantity="one">%1$d verzoek wacht op je antwoord</item>
