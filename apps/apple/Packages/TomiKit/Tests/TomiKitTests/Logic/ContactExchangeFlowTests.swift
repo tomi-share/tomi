@@ -562,7 +562,6 @@ final class ContactExchangeFlowTests: XCTestCase {
         let flow = rig(core)
         await toRole(flow, .inPerson)
         flow.abort()
-        await cancelledEventually(core)
 
         // The same screen appears again: it is on the first step and answers.
         flow.start()

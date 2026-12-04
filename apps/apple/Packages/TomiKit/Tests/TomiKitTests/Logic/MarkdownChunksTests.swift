@@ -399,7 +399,8 @@ final class MarkdownChunksTests: XCTestCase {
         let md = bigDocument()
         let parts = checked(md)
         assertSame(md, rebuilt(md, parts))
-        XCTAssertTrue((4...40).contains(parts.count), "chunks: \(parts.count)")
+        // The upper bound is generous on purpose: the matrix is the real docs/FEATURES.md, which only grows.
+        XCTAssertTrue((4...80).contains(parts.count), "chunks: \(parts.count)")
         XCTAssertTrue(parts.allSatisfy { $0.markdown.kLength <= 12_000 })
         XCTAssertFalse(parts.contains(where: \.asSource))
         // Every chunk holding table rows (but not the table's start) begins with the repeated header.
