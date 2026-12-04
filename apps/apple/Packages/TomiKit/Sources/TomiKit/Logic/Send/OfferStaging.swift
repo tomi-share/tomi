@@ -79,7 +79,7 @@ public struct FileOfferStaging: OfferStaging {
                 continue
             }
             // The real size: a declared one is only a hint.
-            let copied = (try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? file.size
+            let copied = (try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? file.size
             if copied > ShareLimits.maxFileBytes || total + copied > ShareLimits.maxItemBytes {
                 try? FileManager.default.removeItem(at: target)
                 skipped += 1
@@ -117,8 +117,14 @@ public struct FileOfferStaging: OfferStaging {
 
     /// The draft ids are ours (UUIDs): an id that is not a plain name is refused.
     static func isSafe(_ id: String) -> Bool {
-        (1 ... 64).contains(id.utf8.count) && id.unicodeScalars.allSatisfy {
-            ($0 >= "a" && $0 <= "z") || ($0 >= "A" && $0 <= "Z") || ($0 >= "0" && $0 <= "9") || $0 == "-"
+        guard (1 ... 64).contains(id.utf8.count) else { return false }
+        return id.unicodeScalars.allSatisfy(isSafeScalar)
+    }
+
+    private static func isSafeScalar(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar {
+        case "a" ... "z", "A" ... "Z", "0" ... "9", "-": return true
+        default: return false
         }
     }
 

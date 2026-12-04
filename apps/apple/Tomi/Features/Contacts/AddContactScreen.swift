@@ -82,16 +82,16 @@ struct AddContactScreen: View {
     private func content(_ state: AddContactState) -> some View {
         switch state {
         case let .chooseMode(selected, checking):
-            ChooseModeContent(selected: selected, checking: checking, onSelect: flow.selectMode, onContinue: flow.continueFromMode)
+            ChooseModeContent(selected: selected, checking: checking, onSelect: { flow.selectMode($0) }, onContinue: { flow.continueFromMode() })
         case let .presentedName(_, invalid, saving, failure):
-            PresentedNameContent(invalid: invalid, saving: saving, failure: failure, onSave: flow.savePresentedName)
+            PresentedNameContent(invalid: invalid, saving: saving, failure: failure, onSave: { flow.savePresentedName($0) })
         case .liveCall:
-            LiveCallContent(onConfirm: flow.confirmLiveCall)
+            LiveCallContent(onConfirm: { flow.confirmLiveCall() })
         case let .chooseRole(mode):
-            ChooseRoleContent(mode: mode, onShow: flow.showMyCode, onEnter: flow.enterCode)
+            ChooseRoleContent(mode: mode, onShow: { flow.showMyCode() }, onEnter: { flow.enterCode() })
         case let .enterCode(mode, invalid, joining):
             EnterCodeContent(
-                mode: mode, invalid: invalid, joining: joining, scanning: $scanning, onSubmit: flow.submitCode, onScanned: flow.submitScanned
+                mode: mode, invalid: invalid, joining: joining, scanning: $scanning, onSubmit: { flow.submitCode($0) }, onScanned: { flow.submitScanned($0) }
             )
         case .starting:
             WorkingContent(message: "contact_add_starting", title: nil, onCancel: { _ = flow.back() })
@@ -101,13 +101,13 @@ struct AddContactScreen: View {
             WorkingContent(message: "contact_add_connecting", title: nil, onCancel: { _ = flow.back() })
         case let .verify(verify):
             // A new comparison starts from its own name and tick (the state of the previous one is not carried over).
-            VerifyContent(verify: verify, onConfirm: flow.confirm, onDifferent: flow.different)
+            VerifyContent(verify: verify, onConfirm: { flow.confirm(petname: $0, fullCodeCompared: $1) }, onDifferent: { flow.different() })
         case .confirming:
-            WorkingContent(message: "contact_add_confirming", title: "contact_add_confirming_title", onCancel: leave)
+            WorkingContent(message: "contact_add_confirming", title: "contact_add_confirming_title", onCancel: { leave() })
         case let .done(contact, reverified):
             DoneContent(contact: contact, reverified: reverified, onFinished: { onFinished(contact.peerSpaceId) })
         case let .failed(reason, otherPerson):
-            FailedContent(reason: reason, otherPerson: otherPerson, onRetry: flow.retry, onClose: leave)
+            FailedContent(reason: reason, otherPerson: otherPerson, onRetry: { flow.retry() }, onClose: { leave() })
         }
     }
 }
