@@ -16,7 +16,12 @@ final class OfferStagingTests: XCTestCase {
         try? FileManager.default.removeItem(at: base)
     }
 
-    private func staging() -> FileOfferStaging { FileOfferStaging(root: root) }
+    private let pair = ShareSeal.makeKeyPair()
+
+    private func staging(keys: ShareSeal.KeyPair? = nil) -> FileOfferStaging {
+        let pair = keys ?? self.pair
+        return FileOfferStaging(root: root, keys: { pair })
+    }
 
     /// A file of the draft being sent, as the send screen has it (a copy inside the app).
     private func pickedFile(_ name: String, text: String = "bytes") throws -> SharedFile {
@@ -69,13 +74,66 @@ final class OfferStagingTests: XCTestCase {
         try staging.write(draftId: "draft-1", manifest: OfferManifest(peer: "p", keepSecs: 3_600, files: staged.files))
 
         let dir = root.appendingPathComponent("draft-1")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("manifest.json").path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: dir.appendingPathComponent("manifest.sealed").path))
         XCTAssertTrue(staged.files[0].path.hasPrefix(dir.path))
         XCTAssertEqual(staging.read(draftId: "draft-1")?.peer, "p")
         // A copy: the file of the draft is where it was, so that Undo can give the draft back.
         XCTAssertTrue(FileManager.default.fileExists(atPath: source.url.path))
-        XCTAssertEqual(try String(contentsOfFile: staged.files[0].path, encoding: .utf8), "bytes")
+        XCTAssertNotEqual(try Data(contentsOf: URL(fileURLWithPath: staged.files[0].path)), Data("bytes".utf8), "sealed, not a copy in clear")
+        let clear = try staging.open(draftId: "draft-1", files: staged.files)
+        XCTAssertEqual(try String(contentsOfFile: clear[0].path, encoding: .utf8), "bytes")
+        XCTAssertEqual(clear[0].name, "a.pdf")
         XCTAssertFalse(FileManager.default.fileExists(atPath: base.appendingPathComponent("outgoing").path))
+    }
+
+    func testNothingOfAnOfferIsInClearOnTheDiskNamesIncluded() async throws {
+        let staging = staging()
+        let staged = await staging.stage(draftId: "draft-1", files: [try pickedFile("devis-confidentiel.pdf", text: "contenu secret")])
+        try staging.write(draftId: "draft-1", manifest: OfferManifest(peer: "contact-space", keepSecs: nil, files: staged.files))
+        let dir = root.appendingPathComponent("draft-1")
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path)
+        XCTAssertFalse(names.isEmpty)
+        for name in names where name != FileOfferStaging.startedName {
+            XCTAssertFalse(name.contains("devis"), "a name on the disk: \(name)")
+            let bytes = try Data(contentsOf: dir.appendingPathComponent(name))
+            for clear in ["contenu secret", "contact-space", "devis"] {
+                XCTAssertNil(bytes.range(of: Data(clear.utf8)), "\(clear) in clear in \(name)")
+            }
+        }
+        // The copy made for the staging is gone: only the sealed one is left.
+        XCTAssertFalse(names.contains { $0.contains("devis") })
+    }
+
+    func testAPartMovedToAnotherDraftAlteredOrWithoutTheKeyIsAsGoodAsNone() async throws {
+        let staging = staging()
+        let staged = await staging.stage(draftId: "a", files: [try pickedFile("a.pdf")])
+        try staging.write(draftId: "a", manifest: OfferManifest(peer: "p", keepSecs: nil, files: staged.files))
+        XCTAssertNotNil(staging.read(draftId: "a"))
+
+        let moved = root.appendingPathComponent("b", isDirectory: true)
+        try FileManager.default.createDirectory(at: moved, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: root.appendingPathComponent("a/manifest.sealed"), to: moved.appendingPathComponent("manifest.sealed"))
+        XCTAssertNil(staging.read(draftId: "b"), "another draft")
+
+        let other = self.staging(keys: ShareSeal.makeKeyPair())
+        XCTAssertNil(other.read(draftId: "a"), "another key")
+        XCTAssertThrowsError(try other.open(draftId: "a", files: staged.files))
+
+        let sealedFile = URL(fileURLWithPath: staged.files[0].path)
+        var bytes = try Data(contentsOf: sealedFile)
+        bytes[bytes.count - 1] ^= 1
+        try bytes.write(to: sealedFile)
+        XCTAssertThrowsError(try staging.open(draftId: "a", files: staged.files), "a changed byte")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("a/open/0").path), "no clear file stays after a refusal")
+    }
+
+    func testWithoutAKeyNothingIsStagedAndNothingStaysInClear() async throws {
+        struct NoKey: Error {}
+        let staging = FileOfferStaging(root: root, keys: { throw NoKey() })
+        let staged = await staging.stage(draftId: "draft-1", files: [try pickedFile("a.pdf")])
+        XCTAssertTrue(staged.files.isEmpty)
+        XCTAssertEqual(staged.skipped, 1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("draft-1").path))
     }
 
     func testAnUnreadableFileIsSkippedAndCountedAsSuch() async throws {
@@ -114,7 +172,9 @@ final class OfferStagingTests: XCTestCase {
         try staging.write(draftId: "d", manifest: OfferManifest(peer: "p", keepSecs: nil, files: [OfferFile(path: "/a", name: "a")]))
         try staging.write(draftId: "d", manifest: OfferManifest(peer: "p", keepSecs: nil, files: [OfferFile(path: "/a", name: "a")], started: true))
         XCTAssertEqual(staging.read(draftId: "d")?.started, true)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("d").path), ["manifest.json"])
+        XCTAssertEqual(
+            Set(try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("d").path)), ["manifest.sealed", "started"]
+        )
     }
 
     func testDeleteRemovesTheFilesAndTheManifestTwiceIsFine() async throws {
@@ -149,13 +209,13 @@ final class OfferStagingTests: XCTestCase {
 
     // MARK: The purge of the start-up
 
-    private func draft(_ name: String, age: TimeInterval, now: Date, started: Bool = false, manifest: String? = nil) throws -> URL {
+    private func draft(_ name: String, age: TimeInterval, now: Date, started: Bool = false) throws -> URL {
         let dir = root.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        try Data("clear copy".utf8).write(to: dir.appendingPathComponent("a.bin"))
-        let text = manifest.map { Data($0.utf8) }
-            ?? OfferManifest(peer: "p", keepSecs: nil, files: [OfferFile(path: dir.appendingPathComponent("a.bin").path, name: "a.bin")], started: started).encode()
-        try text.write(to: dir.appendingPathComponent("manifest.json"))
+        try Data("sealed copy".utf8).write(to: dir.appendingPathComponent("0.sealed"))
+        // The purge does not open the manifest: it looks for it, and for the mark of a job that handed the offer over.
+        try Data("sealed manifest".utf8).write(to: dir.appendingPathComponent("manifest.sealed"))
+        if started { FileManager.default.createFile(atPath: dir.appendingPathComponent("started").path, contents: nil) }
         try FileManager.default.setAttributes([.modificationDate: now.addingTimeInterval(-age)], ofItemAtPath: dir.path)
         return dir
     }
@@ -188,17 +248,15 @@ final class OfferStagingTests: XCTestCase {
         XCTAssertEqual(lost, 0, "a handed-over draft is not a lost offer")
     }
 
-    func testADraftWithNoReadableManifestWasNeverScheduledAndGoes() throws {
+    func testADraftWithNoManifestWasNeverScheduledAndGoes() throws {
         let now = Date()
         let bare = root.appendingPathComponent("bare", isDirectory: true)
         try FileManager.default.createDirectory(at: bare, withIntermediateDirectories: true)
         try Data("x".utf8).write(to: bare.appendingPathComponent("a.bin"))
-        let damaged = try draft("damaged", age: 1, now: now, manifest: "{")
 
         XCTAssertEqual(OfferStagingPurge.purgeAll(root: root, now: now), 0, "nothing that was scheduled is lost")
 
         XCTAssertFalse(exists(bare))
-        XCTAssertFalse(exists(damaged))
     }
 
     func testOnlyOffersThatWereWaitingAreCountedAndThePersonIsToldOnce() throws {

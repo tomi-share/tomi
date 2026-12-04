@@ -23,12 +23,16 @@ public enum OfferStagingError: Error, Equatable {
 
 /// Where an offer waits for the end of its undo window and for the job that hands it to the core: the files and a manifest
 /// (`OfferManifest`), under `offer-staging/<draftId>/`, **in a folder of the app that is not the core's own `files/` tree and holds
-/// nothing else**. Nothing of it is kept anywhere but there.
+/// nothing else**, and **sealed** (`ShareSeal`, to the key of the app in its Keychain): no file, no name and no contact is in clear at rest.
+/// Nothing of it is kept anywhere but there.
 public protocol OfferStaging: Sendable {
     func stage(draftId: String, files: [SharedFile]) async -> StagedOffer
     func write(draftId: String, manifest: OfferManifest) throws
     /// The manifest, or nil when there is none (the draft was undone, purged, or never staged) or it cannot be read.
     func read(draftId: String) -> OfferManifest?
+    /// The clear files of `files` (the ones `stage` returned), for the core to read: written under `<draft>/open/` and deleted with the
+    /// draft by `delete`, which the caller does as soon as the core has them. Throws when one cannot be opened.
+    func open(draftId: String, files: [OfferFile]) throws -> [OfferFile]
     /// The files and the manifest are deleted. Idempotent.
     func delete(draftId: String)
     /// The drafts that are on disk, whatever their state.
@@ -36,29 +40,50 @@ public protocol OfferStaging: Sendable {
 }
 
 /// `OfferStaging` on a directory. The files chosen on the send screen are already copies inside the app (`PickedFiles`): they are copied
-/// again here, so that undoing or restoring the draft never touches an offer that is waiting. Same limits as an attachment: 25 MB a file,
-/// 100 MB in all, 20 files.
+/// again here, so that undoing or restoring the draft never touches an offer that is waiting, then **sealed at once** and the clear copy
+/// deleted (it exists for the time of the copy only). A sealed file is `<index>.sealed` (no name on the disk), the manifest is
+/// `manifest.sealed`, `header` holds the public header of the files' seal, and an empty `started` file says that the job handed the offer to
+/// the core (read by the purge of the start-up, which has no use of the manifest). Same limits as an attachment: 25 MB a file, 100 MB in
+/// all, 20 files.
 public struct FileOfferStaging: OfferStaging {
-    public static let manifestName = "manifest.json"
+    public static let manifestName = "manifest.sealed"
+    /// An empty file: the job handed the offer to the core.
+    public static let startedName = "started"
+    static let headerName = "header"
+    static let openName = "open"
     private static let maxName = 120
 
     public let root: URL
+    private let keys: @Sendable () throws -> ShareSeal.KeyPair
 
-    public init(root: URL) {
+    /// `keys` gives the key pair of the app (the Keychain one, `ShareInboxKey`; a fixed pair in tests): what is sealed here only opens with it.
+    public init(root: URL, keys: @escaping @Sendable () throws -> ShareSeal.KeyPair) {
         self.root = root
+        self.keys = keys
     }
+
+    /// What binds a sealed part to its draft (a part moved into another draft does not open); apart from the real shares of the inbox.
+    static func shareId(_ draftId: String) -> String { "offer-staging/\(draftId)" }
 
     public func stage(draftId: String, files: [SharedFile]) async -> StagedOffer {
         let root = self.root
+        let keys = self.keys
         return await Task.detached(priority: .userInitiated) {
-            Self.stageNow(root: root, draftId: draftId, files: files)
+            Self.stageNow(root: root, keys: keys, draftId: draftId, files: files)
         }.value
     }
 
-    static func stageNow(root: URL, draftId: String, files: [SharedFile]) -> StagedOffer {
+    static func stageNow(
+        root: URL, keys: @Sendable () throws -> ShareSeal.KeyPair, draftId: String, files: [SharedFile]
+    ) -> StagedOffer {
         guard Self.isSafe(draftId), !files.isEmpty else { return StagedOffer(files: [], skipped: files.count, unreadable: 0) }
         let dir = root.appendingPathComponent(draftId, isDirectory: true)
+        // Nothing can be sealed without the key: nothing is staged (a file that cannot be sealed is never left in clear).
+        guard let pair = try? keys(), let sealer = try? ShareSeal.Sealer(recipient: pair.publicKey, shareId: shareId(draftId)) else {
+            return StagedOffer(files: [], skipped: files.count, unreadable: files.count)
+        }
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? sealer.header.write(to: dir.appendingPathComponent(headerName), options: .atomic)
         var staged: [OfferFile] = []
         var skipped = max(files.count - ShareLimits.maxFiles, 0)
         var unreadable = 0
@@ -86,23 +111,69 @@ public struct FileOfferStaging: OfferStaging {
                 continue
             }
             total += copied
-            staged.append(OfferFile(path: target.path, name: name))
+            // Sealed at once: the clear copy goes whether or not it could be sealed.
+            let sealed = dir.appendingPathComponent("\(staged.count)\(sealedSuffix)")
+            let ok: Bool = (try? sealer.seal(file: target, to: sealed, purpose: "file/\(staged.count)")) != nil
+            try? FileManager.default.removeItem(at: target)
+            guard ok else {
+                try? FileManager.default.removeItem(at: sealed)
+                skipped += 1
+                unreadable += 1
+                continue
+            }
+            staged.append(OfferFile(path: sealed.path, name: name))
         }
         return StagedOffer(files: staged, skipped: skipped, unreadable: unreadable)
     }
+
+    static let sealedSuffix = ".sealed"
 
     public func write(draftId: String, manifest: OfferManifest) throws {
         guard Self.isSafe(draftId) else { throw OfferStagingError.badId }
         let dir = root.appendingPathComponent(draftId, isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let pair = try keys()
+        // A seal of its own (its header goes in front): the manifest is rewritten when the job marks the offer as started.
+        let sealer = try ShareSeal.Sealer(recipient: pair.publicKey, shareId: Self.shareId(draftId))
+        let sealed = try sealer.header + sealer.seal(manifest.encode(), purpose: "manifest")
         // Written whole, then moved (`.atomic`): a job that reads it while it is rewritten ("started") never sees half a file.
-        try manifest.encode().write(to: dir.appendingPathComponent(Self.manifestName), options: .atomic)
+        try sealed.write(to: dir.appendingPathComponent(Self.manifestName), options: .atomic)
+        if manifest.started {
+            FileManager.default.createFile(atPath: dir.appendingPathComponent(Self.startedName).path, contents: nil)
+        }
     }
 
     public func read(draftId: String) -> OfferManifest? {
         guard Self.isSafe(draftId) else { return nil }
         let file = root.appendingPathComponent(draftId, isDirectory: true).appendingPathComponent(Self.manifestName)
-        return (try? Data(contentsOf: file)).flatMap(OfferManifest.decode)
+        guard let data = try? Data(contentsOf: file), data.count > ShareSeal.headerLength,
+              let pair = try? keys(),
+              let opener = try? ShareSeal.Opener(
+                  header: data.prefix(ShareSeal.headerLength), privateKey: pair.privateKey, shareId: Self.shareId(draftId)
+              ),
+              let plain = try? opener.open(data.dropFirst(ShareSeal.headerLength), purpose: "manifest")
+        else { return nil }
+        return OfferManifest.decode(plain)
+    }
+
+    public func open(draftId: String, files: [OfferFile]) throws -> [OfferFile] {
+        guard Self.isSafe(draftId) else { throw OfferStagingError.badId }
+        let dir = root.appendingPathComponent(draftId, isDirectory: true)
+        let pair = try keys()
+        let header = try Data(contentsOf: dir.appendingPathComponent(Self.headerName))
+        let opener = try ShareSeal.Opener(header: header, privateKey: pair.privateKey, shareId: Self.shareId(draftId))
+        let openDir = dir.appendingPathComponent(Self.openName, isDirectory: true)
+        try FileManager.default.createDirectory(at: openDir, withIntermediateDirectories: true)
+        return try files.enumerated().map { index, file in
+            let clear = openDir.appendingPathComponent("\(index)")
+            do {
+                try opener.open(file: URL(fileURLWithPath: file.path), to: clear, purpose: "file/\(index)")
+            } catch {
+                try? FileManager.default.removeItem(at: clear)
+                throw error
+            }
+            return OfferFile(path: clear.path, name: file.name)
+        }
     }
 
     public func delete(draftId: String) {
@@ -154,14 +225,16 @@ public enum OfferStagingPurge {
     /// `ContactSendOutcomes.publishInterrupted`).
     @discardableResult
     public static func purgeAll(root: URL, now: Date = Date()) -> Int {
-        let staging = FileOfferStaging(root: root)
         var lost = 0
         for name in (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [] {
             let dir = root.appendingPathComponent(name, isDirectory: true)
-            let manifest = FileOfferStaging.isSafe(name) ? staging.read(draftId: name) : nil
+            // The manifest is sealed: the purge does not open it (it has no use of it), it only looks for it and for the "started" mark.
+            let scheduled = FileOfferStaging.isSafe(name)
+                && FileManager.default.fileExists(atPath: dir.appendingPathComponent(FileOfferStaging.manifestName).path)
+            let started = FileManager.default.fileExists(atPath: dir.appendingPathComponent(FileOfferStaging.startedName).path)
             let attributes = try? FileManager.default.attributesOfItem(atPath: dir.path)
             let modified = attributes?[.modificationDate] as? Date
-            if manifest == nil || manifest?.started == true {
+            if !scheduled || started {
                 try? FileManager.default.removeItem(at: dir)
             } else if now.timeIntervalSince(modified ?? now) >= maxAge {
                 try? FileManager.default.removeItem(at: dir)
