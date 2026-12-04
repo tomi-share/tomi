@@ -26,6 +26,7 @@ import eu.shaffe.tomi.notify.RequestNotifier
 import eu.shaffe.tomi.push.FlavorPush
 import eu.shaffe.tomi.push.PushManager
 import eu.shaffe.tomi.push.PushPreference
+import eu.shaffe.tomi.security.AndroidKeystoreWrapper
 import eu.shaffe.tomi.security.AuthWindow
 import eu.shaffe.tomi.security.BiometricGate
 import eu.shaffe.tomi.security.PlaintextPurgeWorker
@@ -36,6 +37,7 @@ import eu.shaffe.tomi.send.FileAttachmentStaging
 import eu.shaffe.tomi.send.FileOfferStaging
 import eu.shaffe.tomi.send.SendCoordinator
 import eu.shaffe.tomi.send.SendScheduling
+import eu.shaffe.tomi.send.StagingSeal
 import eu.shaffe.tomi.send.WorkManagerOfferScheduler
 import eu.shaffe.tomi.send.WorkManagerSendScheduler
 import eu.shaffe.tomi.share.OwnAuthorityCheck
@@ -157,7 +159,11 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
     val contactOffers = ContactOfferCoordinator(
         contacts = core.contacts,
         scheduler = WorkManagerOfferScheduler(app),
-        staging = FileOfferStaging(app.cacheDir, FileAttachmentStaging(app, FileAttachmentStaging.OFFER_ROOT)),
+        staging = FileOfferStaging(
+            app.cacheDir,
+            FileAttachmentStaging(app, FileAttachmentStaging.OFFER_ROOT),
+            StagingSeal(AndroidKeystoreWrapper()),
+        ),
         outcomes = contactSendOutcomes,
     )
     private val notifications = IncomingNotifications(app)

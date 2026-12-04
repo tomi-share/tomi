@@ -115,9 +115,10 @@ class FileAttachmentStaging(private val context: Context, private val root: Stri
             val offers = File(cacheDir, OFFER_ROOT).listFiles() ?: return 0
             var lost = 0
             for (draft in offers) {
-                val manifest = if (draft.isDirectory) readManifest(draft) else null
+                // The manifest is sealed: the purge does not open it (it has no use of it), it only looks for it and for the "started" mark.
+                val scheduled = draft.isDirectory && File(draft, FileOfferStaging.MANIFEST).isFile
                 when {
-                    manifest == null || manifest.started -> draft.deleteRecursively()
+                    !scheduled || File(draft, FileOfferStaging.STARTED).isFile -> draft.deleteRecursively()
                     nowMs - draft.lastModified() >= OFFER_MAX_AGE_MS -> {
                         draft.deleteRecursively()
                         lost++
@@ -125,12 +126,6 @@ class FileAttachmentStaging(private val context: Context, private val root: Stri
                 }
             }
             return lost
-        }
-
-        private fun readManifest(draft: File): OfferManifest? = try {
-            File(draft, FileOfferStaging.MANIFEST).takeIf { it.isFile }?.readText(Charsets.UTF_8)?.let(OfferManifest::decode)
-        } catch (_: IOException) {
-            null
         }
 
         /** Deletes every staged offer, whatever its age (the device left its space). */

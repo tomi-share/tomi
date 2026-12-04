@@ -43,7 +43,9 @@ class OfferStagingTest {
         override fun cleanup(draftId: String) = Unit
     }
 
-    private fun staging() = FileOfferStaging(cache, CopyingStaging(cache))
+    private val wrapper = SoftwareKeyWrapper()
+
+    private fun staging() = FileOfferStaging(cache, CopyingStaging(cache), StagingSeal(wrapper))
 
     // --- the manifest ---
 
@@ -82,7 +84,7 @@ class OfferStagingTest {
         staging.write("draft-1", OfferManifest("p", 3_600, staged.files))
 
         val dir = File(File(cache, "offer-staging"), "draft-1")
-        assertTrue(File(dir, "manifest.json").isFile)
+        assertTrue(File(dir, "manifest.sealed").isFile)
         assertTrue(File(staged.files.single().path).startsWith(dir))
         assertEquals("p", staging.read("draft-1")!!.peer)
         assertFalse("nothing in the folder of the items sent to the person's own devices", File(cache, "outgoing").exists())
@@ -94,7 +96,7 @@ class OfferStagingTest {
         staging.write("d", OfferManifest("p", null, listOf(OfferFile("/a", "a"))))
         staging.write("d", OfferManifest("p", null, listOf(OfferFile("/a", "a")), started = true))
         assertTrue(staging.read("d")!!.started)
-        assertEquals(listOf("manifest.json"), File(File(cache, "offer-staging"), "d").list()!!.toList())
+        assertEquals(setOf("manifest.sealed", "started"), File(File(cache, "offer-staging"), "d").list()!!.toSet())
     }
 
     @Test
@@ -125,13 +127,61 @@ class OfferStagingTest {
         assertTrue(refused)
     }
 
+    // --- sealed at rest ---
+
+    @Test
+    fun `nothing of an offer is in clear on the disk, names included, and it opens for the core only on demand`() = runTest {
+        val staging = staging()
+        val staged = staging.stage("draft-1", listOf(SharedStream("content://x/devis-confidentiel.pdf", name = "devis-confidentiel.pdf")))
+        staging.write("draft-1", OfferManifest("contact-space", 3_600, staged.files))
+
+        val dir = File(File(cache, "offer-staging"), "draft-1")
+        val everything = dir.walkTopDown().filter { it.isFile }.toList()
+        assertTrue(everything.isNotEmpty())
+        for (file in everything) {
+            assertFalse("a name on the disk: ${file.name}", file.name.contains("devis"))
+            val bytes = String(file.readBytes(), Charsets.ISO_8859_1)
+            assertFalse("clear content in ${file.name}", bytes.contains("bytes") && file.name != "started")
+            assertFalse("the contact in clear in ${file.name}", bytes.contains("contact-space"))
+            assertFalse("a file name in clear in ${file.name}", bytes.contains("devis"))
+        }
+        assertFalse("no clear copy of the file stays", File(dir, "0-devis-confidentiel.pdf").exists())
+
+        val manifest = staging.read("draft-1")!!
+        val clear = staging.open("draft-1", manifest.files)
+        assertEquals("bytes", File(clear.single().path).readText())
+        assertEquals("devis-confidentiel.pdf", clear.single().name)
+        staging.delete("draft-1")
+        assertFalse("the opened copy goes with the draft", dir.exists())
+    }
+
+    @Test
+    fun `a manifest or a file moved to another draft, altered, or whose key is gone is as good as none`() = runTest {
+        val staging = staging()
+        val staged = staging.stage("a", listOf(SharedStream("content://x/a.pdf", name = "a.pdf")))
+        staging.write("a", OfferManifest("p", null, staged.files))
+        val dirA = File(File(cache, "offer-staging"), "a")
+        val dirB = File(File(cache, "offer-staging"), "b").apply { mkdirs() }
+        File(dirA, "manifest.sealed").copyTo(File(dirB, "manifest.sealed"))
+        assertNull("another draft", staging.read("b"))
+
+        File(dirA, "manifest.sealed").also { it.writeBytes(it.readBytes().also { b -> b[b.size - 1] = (b[b.size - 1].toInt() xor 1).toByte() }) }
+        assertNull("altered", staging.read("a"))
+
+        staging.write("a", OfferManifest("p", null, staged.files))
+        assertNotNull(staging.read("a"))
+        wrapper.lost = true
+        assertNull("the key of the Keystore is gone", staging.read("a"))
+    }
+
     // --- the purge of the start-up ---
 
-    private fun draft(name: String, ageMs: Long, now: Long, started: Boolean = false, manifest: String? = null): File {
+    private fun draft(name: String, ageMs: Long, now: Long, started: Boolean = false): File {
         val dir = File(File(cache, FileAttachmentStaging.OFFER_ROOT), name).apply { mkdirs() }
-        File(dir, "a.bin").writeText("clear copy")
-        val text = manifest ?: OfferManifest("p", null, listOf(OfferFile(File(dir, "a.bin").path, "a.bin")), started).encode()
-        File(dir, "manifest.json").writeText(text)
+        File(dir, "0.sealed").writeText("sealed copy")
+        // The purge does not open the manifest: it looks for it, and for the mark of a job that handed the offer over.
+        File(dir, "manifest.sealed").writeText("sealed manifest")
+        if (started) File(dir, "started").createNewFile()
         assertTrue(dir.setLastModified(now - ageMs))
         return dir
     }
@@ -168,16 +218,14 @@ class OfferStagingTest {
     }
 
     @Test
-    fun `a draft with no readable manifest was never scheduled and goes`() {
+    fun `a draft with no manifest was never scheduled and goes`() {
         val now = System.currentTimeMillis()
         val noManifest = File(File(cache, FileAttachmentStaging.OFFER_ROOT), "bare").apply { mkdirs() }
         File(noManifest, "a.bin").writeText("x")
-        val damaged = draft("damaged", ageMs = 1_000, now = now, manifest = "{")
 
         assertEquals("nothing that was scheduled is lost", 0, FileAttachmentStaging.purgeAll(cache, nowMs = now))
 
         assertFalse(noManifest.exists())
-        assertFalse(damaged.exists())
     }
 
     @Test

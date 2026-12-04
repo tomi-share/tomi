@@ -40,6 +40,9 @@ class MemoryOfferStaging : OfferStaging {
 
     override fun read(draftId: String): OfferManifest? = dirs[draftId]?.get("manifest.json")?.let(OfferManifest::decode)
 
+    /** The files as they are: the fake keeps no bytes to open. */
+    override fun open(draftId: String, files: List<OfferFile>): List<OfferFile> = files
+
     override fun delete(draftId: String) {
         dirs.remove(draftId)
     }

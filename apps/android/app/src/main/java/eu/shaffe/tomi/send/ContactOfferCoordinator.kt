@@ -155,7 +155,9 @@ class ContactOfferCoordinator(
         }
         var outcome = OfferDispatch.Handed
         try {
-            contacts.sendOffer(manifest.peer, manifest.files, manifest.keepSecs?.let(Duration::ofSeconds))
+            // The files wait sealed: they are opened for the core only now, and go with the staging right after (the `delete` below).
+            val clear = io { staging.open(draftId, manifest.files) }
+            contacts.sendOffer(manifest.peer, clear, manifest.keepSecs?.let(Duration::ofSeconds))
         } catch (e: ContactException) {
             outcomes.publish(e.reason)
             outcome = OfferDispatch.Failed

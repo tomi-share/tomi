@@ -4,7 +4,7 @@ import eu.shaffe.tomi.core.OfferFile
 
 /**
  * What a staged offer needs to be sent later by a background job: who it goes to, the suggested keep time, and the staged files. It sits in
- * `manifest.json` next to the files (`cache/offer-staging/<draftId>/`) and nowhere else: NOTHING of it goes into the data of a WorkManager job,
+ * `manifest.sealed` (the manifest, sealed) next to the sealed files (`cache/offer-staging/<draftId>/`) and nowhere else: NOTHING of it goes into the data of a WorkManager job,
  * which is a plain SQLite database. The file names are content (AGENTS.md, golden rule 3), so [toString] prints only the shape.
  *
  * [started]: the job handed the offer to the core. It is never handed over twice (the core runs a send to its end even when the job is
@@ -20,7 +20,7 @@ data class OfferManifest(
 ) {
     override fun toString(): String = "OfferManifest(files=${files.size}, started=$started, <redacted>)"
 
-    /** The manifest as the text of `manifest.json`. */
+    /** The manifest as the text that [FileOfferStaging] seals into `manifest.sealed`. */
     fun encode(): String = buildString {
         append("{\"peer\":").append(quote(peer))
         append(",\"keepSecs\":").append(keepSecs?.toString() ?: "null")
