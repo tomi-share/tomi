@@ -51,8 +51,13 @@ final class SentOffersLogicTests: XCTestCase {
         let rows = SentOffersLogic.rows(
             available: true, offers: [offer("1", .pending, names: ["devis-confidentiel.pdf"])], contacts: [contact(peerA, "Léa")]
         )
-        XCTAssertFalse(String(describing: rows[0]).contains("Léa"))
-        XCTAssertFalse(String(describing: rows[0]).contains("devis"))
+        // The three ways Swift prints a value, as for the model of the contacts (`ContactsRedactionTests`).
+        var dumped = ""
+        dump(rows[0], to: &dumped)
+        for printed in [String(describing: rows[0]), String(reflecting: rows[0]), dumped] {
+            XCTAssertFalse(printed.contains("Léa"), printed)
+            XCTAssertFalse(printed.contains("devis"), printed)
+        }
     }
 
     @MainActor
