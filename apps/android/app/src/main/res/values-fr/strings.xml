@@ -846,6 +846,7 @@
     <string name="sent_offer_clear_title">Effacer cette carte ?</string>
     <string name="sent_offer_clear_body">La carte ne disparaît que de cet appareil. Rien ne change pour l’autre personne : elle garde ce qu’elle a accepté.</string>
     <string name="snackbar_offer_sent">Envoyé. En attente de sa réponse.</string>
+    <string name="snackbar_offer_sending">Envoi…</string>
     <string name="snackbar_offer_withdrawn">Envoi retiré.</string>
     <string name="snackbar_offer_cleared">Carte effacée.</string>
     <string name="snackbar_offer_not_sent">Les fichiers n’ont pas été envoyés. %1$s</string>

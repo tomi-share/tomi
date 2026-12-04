@@ -865,6 +865,7 @@
     <string name="sent_offer_clear_title">¿Borrar esta tarjeta?</string>
     <string name="sent_offer_clear_body">La tarjeta solo desaparece de este dispositivo. Para la otra persona no cambia nada: conserva lo que aceptó.</string>
     <string name="snackbar_offer_sent">Enviado. Esperando su respuesta.</string>
+    <string name="snackbar_offer_sending">Enviando…</string>
     <string name="snackbar_offer_withdrawn">Envío retirado.</string>
     <string name="snackbar_offer_cleared">Tarjeta borrada.</string>
     <string name="snackbar_offer_not_sent">No se enviaron los archivos. %1$s</string>

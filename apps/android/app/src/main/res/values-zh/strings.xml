@@ -824,6 +824,7 @@
     <string name="sent_offer_clear_title">要清除这张卡片吗？</string>
     <string name="sent_offer_clear_body">卡片只会从这台设备上消失。对方不受任何影响：仍保留已接受的内容。</string>
     <string name="snackbar_offer_sent">已发送，等待对方回复。</string>
+    <string name="snackbar_offer_sending">正在发送…</string>
     <string name="snackbar_offer_withdrawn">已撤回发送。</string>
     <string name="snackbar_offer_cleared">已清除卡片。</string>
     <string name="snackbar_offer_not_sent">文件未能发送。%1$s</string>

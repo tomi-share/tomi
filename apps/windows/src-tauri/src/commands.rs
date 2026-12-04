@@ -1565,22 +1565,17 @@ pub async fn contacts_sent_view(
     ))
 }
 
-/// Forwards the files of an item of the feed to a contact, who has to accept: **at once, with no undo
-/// window** (the item is already in the space; the offer can be withdrawn from "Sent to contacts" until
-/// the contact answers). A hidden item is refused. Safe against a double click: the answer is `None`
-/// when the same item is already being sent to the same contact.
+/// Queues the files of an item of the feed for a contact, who has to accept: the same 3 s undo window as every
+/// send (the job bar offers "Annuler", `cancel_job`), then the offer is handed to the core (and can be withdrawn
+/// from "Sent to contacts" until the contact answers). Rust refuses a hidden item and anything but files when the
+/// job runs. Safe against a double click: the same item to the same contact comes back as the job that is there.
 #[tauri::command]
 pub async fn contacts_send_item(
     state: State<'_, AppState>,
     peer: String,
     item_id: String,
-) -> AppResult<Option<String>> {
-    let Some(_hold) = state.queue.begin_forward(&peer, &item_id) else {
-        return Ok(None);
-    };
-    Ok(Some(
-        state.core.contacts().forward_item(&peer, &item_id).await?,
-    ))
+) -> AppResult<JobView> {
+    Ok(state.queue.enqueue_forward(peer, item_id))
 }
 
 #[tauri::command]

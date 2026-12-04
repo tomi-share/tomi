@@ -11,7 +11,7 @@
 //! failure**: an offer that the core refused is not kept for a retry (the person sends again), so its
 //! staged copies go at once.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -78,6 +78,8 @@ pub enum JobKind {
     Item,
     /// Files offered to a contact.
     Offer,
+    /// The files of an item of the feed, offered to a contact (the item is already in the space: nothing is staged).
+    Forward,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -105,10 +107,18 @@ struct OfferPayload {
     keep_secs: Option<u64>,
 }
 
+/// "Send to a contact" of an item of the feed: the core reads the item's own files.
+#[derive(Clone)]
+struct ForwardPayload {
+    peer: String,
+    item_id: String,
+}
+
 #[derive(Clone)]
 enum Payload {
     Item(ItemDraft),
     Offer(OfferPayload),
+    Forward(ForwardPayload),
 }
 
 /// The paths of the files of a draft: the ones that may be a staged copy.
@@ -130,6 +140,8 @@ impl Payload {
         match self {
             Self::Item(d) => item_paths(d),
             Self::Offer(o) => offer_paths(o),
+            // The files are the item's own, in the core: there is no copy of ours to delete.
+            Self::Forward(_) => Vec::new(),
         }
     }
 }
@@ -148,26 +160,6 @@ struct Inner {
     /// are deleted once the job ends (sent or cancelled).
     paths: Arc<PathRegistry>,
     jobs: Mutex<HashMap<String, Job>>,
-    /// "Send to a contact" of an item that is being handed to the core (no undo, so no job): see
-    /// [`SendQueue::begin_forward`].
-    forwarding: Mutex<HashSet<String>>,
-}
-
-/// Held while an item is being forwarded to a contact; a second forward of the same item to the same
-/// contact waits for it to end.
-pub struct ForwardGuard {
-    inner: Arc<Inner>,
-    key: String,
-}
-
-impl Drop for ForwardGuard {
-    fn drop(&mut self) {
-        self.inner
-            .forwarding
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .remove(&self.key);
-    }
 }
 
 #[derive(Clone)]
@@ -189,25 +181,52 @@ impl SendQueue {
                 delay,
                 paths,
                 jobs: Mutex::new(HashMap::new()),
-                forwarding: Mutex::new(HashSet::new()),
             }),
         }
     }
 
-    /// Takes the place of "this item to this contact" for as long as the guard lives; `None` when
-    /// another call already holds it (a double click: the second one is ignored, not sent twice).
-    pub fn begin_forward(&self, peer: &str, item_id: &str) -> Option<ForwardGuard> {
-        let key = format!("{peer}/{item_id}");
-        let fresh = self
-            .inner
-            .forwarding
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .insert(key.clone());
-        fresh.then(|| ForwardGuard {
-            inner: self.inner.clone(),
-            key,
-        })
+    /// Queues "Send to a contact" for an item of the feed. Nothing is handed to the core before the delay has
+    /// elapsed (the same undo window as every send). **Safe against a double click**: the same item to the same
+    /// contact, still waiting or being sent, is not queued twice, the job that is there comes back.
+    pub fn enqueue_forward(&self, peer: String, item_id: String) -> JobView {
+        let payload = ForwardPayload { peer, item_id };
+        let id = uuid::Uuid::new_v4().to_string();
+        let view = {
+            let mut jobs = self.jobs();
+            if let Some(same) = jobs.values().find(|j| {
+                matches!(
+                    j.view.state,
+                    JobState::Pending { .. } | JobState::Sending { .. }
+                ) && matches!(&j.payload, Payload::Forward(f)
+                    if f.peer == payload.peer && f.item_id == payload.item_id)
+            }) {
+                return same.view.clone();
+            }
+            let view = JobView {
+                id: id.clone(),
+                secret: false,
+                has_text: false,
+                has_url: false,
+                // The core counts the files of the item when it reads it.
+                file_count: 0,
+                kind: JobKind::Forward,
+                state: JobState::Pending {
+                    send_at: now_ms() + self.inner.delay.as_millis() as i64,
+                },
+            };
+            jobs.insert(
+                id.clone(),
+                Job {
+                    view: view.clone(),
+                    payload: Payload::Forward(payload),
+                    cancel: None,
+                },
+            );
+            view
+        };
+        self.inner.sink.job_changed(&view);
+        self.spawn(id);
+        view
     }
 
     fn jobs(&self) -> std::sync::MutexGuard<'_, HashMap<String, Job>> {
@@ -336,6 +355,7 @@ impl SendQueue {
             match payload {
                 Payload::Item(draft) => queue.send_item(&id, draft).await,
                 Payload::Offer(offer) => queue.send_offer(&id, offer).await,
+                Payload::Forward(forward) => queue.send_forward(&id, forward).await,
             }
         });
     }
@@ -403,6 +423,30 @@ impl SendQueue {
         // included. A refused offer is not kept for a retry (the person sends again), so nothing clear is
         // left behind.
         self.cleanup(&paths);
+        match result {
+            Ok(offer_id) => self.set_state(id, JobState::Offered { offer_id }),
+            Err(failure) => {
+                let error = crate::error::AppError::from(failure).code;
+                self.set_state(id, JobState::Failed { error });
+            }
+        }
+    }
+
+    async fn send_forward(&self, id: &str, forward: ForwardPayload) {
+        self.set_state(
+            id,
+            JobState::Sending {
+                sent_bytes: 0,
+                total_bytes: 0,
+            },
+        );
+        let result = self
+            .inner
+            .core
+            .contacts()
+            .forward_item(&forward.peer, &forward.item_id)
+            .await;
+        // A refused forward is not kept for a retry: the person sends again.
         match result {
             Ok(offer_id) => self.set_state(id, JobState::Offered { offer_id }),
             Err(failure) => {
@@ -1175,24 +1219,50 @@ mod tests {
         assert!(view.state.is_final());
     }
 
-    #[test]
-    fn a_forward_is_held_once_per_item_and_contact_until_it_ends() {
-        let env = setup(20);
-        let first = env
-            .q
-            .begin_forward("léa", "item-1")
-            .expect("the first call");
-        assert!(
-            env.q.begin_forward("léa", "item-1").is_none(),
-            "a double click"
+    #[tokio::test]
+    async fn sending_an_item_to_a_contact_waits_out_the_window_and_can_be_undone() {
+        let env = setup(60);
+        let before = offers_of(&env).await.len();
+        let job = env.q.enqueue_forward(LEA.into(), "item-1".into());
+        assert_eq!(job.kind, JobKind::Forward);
+        assert!(matches!(job.state, JobState::Pending { .. }));
+        // Nothing leaves inside the window, and Undo stops it.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(offers_of(&env).await.len(), before);
+        assert!(env.q.cancel(&job.id));
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(
+            offers_of(&env).await.len(),
+            before,
+            "undone: nothing was offered"
         );
-        // Another contact, or another item, is another call.
-        assert!(env.q.begin_forward("marc", "item-1").is_some());
-        assert!(env.q.begin_forward("léa", "item-2").is_some());
-        drop(first);
-        assert!(
-            env.q.begin_forward("léa", "item-1").is_some(),
-            "free again once the first call ended, whatever its outcome"
-        );
+        assert!(matches!(last_state(&env), JobState::Cancelled));
+
+        // Not undone: handed to the core when the window is over, and Undo is then too late.
+        let job = env.q.enqueue_forward(LEA.into(), "item-1".into());
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(offers_of(&env).await.len(), before + 1);
+        assert!(matches!(last_state(&env), JobState::Offered { .. }));
+        assert!(!env.q.cancel(&job.id));
+    }
+
+    #[tokio::test]
+    async fn a_double_click_on_send_to_a_contact_queues_one_forward_per_item_and_contact() {
+        let env = setup(100);
+        let to_lea = |offers: &[crate::contacts::OutgoingOffer]| {
+            offers.iter().filter(|o| o.peer_space_id == LEA).count()
+        };
+        let before = to_lea(&offers_of(&env).await);
+        let first = env.q.enqueue_forward(LEA.into(), "item-1".into());
+        let again = env.q.enqueue_forward(LEA.into(), "item-1".into());
+        assert_eq!(first.id, again.id, "the job that is there comes back");
+        // Another contact, or another item, is another job.
+        let other = env.q.enqueue_forward(MARC.into(), "item-1".into());
+        assert_ne!(first.id, other.id);
+        let other_item = env.q.enqueue_forward(LEA.into(), "item-2".into());
+        assert_ne!(first.id, other_item.id);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        // Two items to Léa: the double click did not make a third offer.
+        assert_eq!(to_lea(&offers_of(&env).await), before + 2);
     }
 }

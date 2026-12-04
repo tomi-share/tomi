@@ -884,6 +884,7 @@
     <string name="sent_offer_clear_title">Wyczyścić tę kartę?</string>
     <string name="sent_offer_clear_body">Karta znika tylko z tego urządzenia. Dla drugiej osoby nic się nie zmienia: zachowuje to, co przyjęła.</string>
     <string name="snackbar_offer_sent">Wysłano. Czeka na odpowiedź.</string>
+    <string name="snackbar_offer_sending">Wysyłanie…</string>
     <string name="snackbar_offer_withdrawn">Wysyłka wycofana.</string>
     <string name="snackbar_offer_cleared">Karta wyczyszczona.</string>
     <string name="snackbar_offer_not_sent">Pliki nie zostały wysłane. %1$s</string>

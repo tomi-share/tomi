@@ -134,7 +134,7 @@ export type JobView = {
   hasUrl: boolean;
   fileCount: number;
   /** An item for the person's own devices, or files offered to a contact (never retried). */
-  kind: "item" | "offer";
+  kind: "item" | "offer" | "forward";
 } & JobState;
 
 export interface Rejection {
@@ -991,12 +991,12 @@ export const api = {
   contactsBlock: (peer: string) => invoke<void>("contacts_block", { peer }),
   contactsUnblock: (peer: string) => invoke<void>("contacts_unblock", { peer }),
   /**
-   * Forwards the files of an item of the feed to a contact, who has to accept: at once, with no undo window.
-   * A hidden item is refused. `null` when the same item is already being sent to the same contact (a double
-   * click): nothing was done.
+   * Queues the files of an item of the feed for a contact, who has to accept: the same 3 s undo window as every
+   * send (the job bar offers "Annuler"). A hidden item is refused when the job runs. The same item to the same
+   * contact, already waiting, comes back as the job that is there (a double click).
    */
   contactsSendItem: (peer: string, itemId: string) =>
-    invoke<string | null>("contacts_send_item", { peer, itemId }),
+    invoke<JobView>("contacts_send_item", { peer, itemId }),
   /**
    * The "Sent to contacts" section of the feed: the offers sent, newest first, with the name this person
    * gives each recipient now. Empty while the contacts are not available and while the feed is filtered or

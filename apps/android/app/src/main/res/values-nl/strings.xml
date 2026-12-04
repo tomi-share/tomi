@@ -844,6 +844,7 @@
     <string name="sent_offer_clear_title">Deze kaart wissen?</string>
     <string name="sent_offer_clear_body">De kaart verdwijnt alleen van dit apparaat. Voor de ander verandert er niets: die houdt wat is geaccepteerd.</string>
     <string name="snackbar_offer_sent">Verstuurd. Wacht op antwoord.</string>
+    <string name="snackbar_offer_sending">Verzenden…</string>
     <string name="snackbar_offer_withdrawn">Verzending ingetrokken.</string>
     <string name="snackbar_offer_cleared">Kaart gewist.</string>
     <string name="snackbar_offer_not_sent">De bestanden zijn niet verstuurd. %1$s</string>

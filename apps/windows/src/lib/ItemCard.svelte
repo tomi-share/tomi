@@ -165,19 +165,16 @@
   }
 
   /**
-   * "Send to a contact": the files of the item go to the contact picked, who accepts first. At once, with no undo window
-   * (the item is already in the space): the offer is taken back from "Sent to contacts" while nobody answered. Rust refuses a
-   * hidden item and anything but files on its own, and ignores a second click on the same item and contact.
+   * "Send to a contact": the files of the item go to the contact picked, who accepts first, after the same 3 s undo window as
+   * every send: the job bar says "Envoi dans 3 s · Annuler", then "Envoyé" (the offer is taken back from "Sent to contacts"
+   * while nobody answered). Rust refuses a hidden item and anything but files on its own, and a second click on the same item
+   * and contact is the job that is already there.
    */
   async function sendToContact(peer: string | null) {
     choosingContact = false;
     if (peer === null) return;
     try {
-      const offer = await api.contactsSendItem(peer, item.id);
-      if (offer !== null) {
-        feed.say(msg.contacts.offerSentToast);
-        void feed.refreshSent();
-      }
+      await api.contactsSendItem(peer, item.id);
     } catch (e) {
       feed.fail(e);
     }
