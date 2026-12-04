@@ -350,6 +350,27 @@ wake-ups of the recipient through offers, and that is bounded: a pending cap per
 rate limit per device, one wake-up per device per anti-burst window, and no ring at all for a call that changes nothing, for the
 author, or for a device that is not contact-capable.
 
+## Contacts (devices)
+
+*Added with the owner decision of 2026-12-04.* What a device keeps for sending to a contact (`docs/contacts-direct-sharing.md`):
+
+- **Nothing in clear at rest.** The files chosen for an offer are copied, then sealed at once under a key of the device (Android
+  Keystore AES-GCM; on Apple `ShareSeal`, ChaCha20-Poly1305 to the app's key in its Keychain), in chunks bound to the draft, their
+  place and the end of the file, with the manifest (contact, names) sealed too and no file name on the disk. They wait in
+  `offer-staging/` for the end of the undo window and for the job that hands them to the core, **24 hours at most** (the job
+  survives a restart and waits for the network); the next start after that deletes them, and tells the person once that an offer was not sent. They are opened (into `offer-staging/<draft>/open/`)
+  only for the call to the core, which reads and encrypts them into its own store, and deleted right after. A hidden item is never
+  offered to a contact, so no secret passes here. The clear copy of the copy made from the system picker lasts the time of that copy.
+  Losing the key (the Keystore or Keychain entry is gone) makes the waiting offers unreadable: the job finds nothing and they are
+  never sent (nothing tells the person, which is a known gap).
+- **Sending an item of the feed** (the card menu) stages nothing: the core reads the item's own files. It has the same 3 s undo
+  window as every send.
+- **The recipient decides every time.** A request shows the names and sizes of the files, never their content, and nothing is
+  downloaded before the answer. Its notification is generic (no name, size or count, never an "Accept" action). The sender never
+  deletes the recipient's copy.
+- **A new device** of a person receives the signed link statements of the contacts when it is paired, whatever it answered about the
+  history (it would otherwise start with no contact). They are the statements already signed, never re-signed.
+
 ## Malicious content
 
 A compromised paired device is the only way to deliver hostile content to you, since a relay cannot forge items. Received
