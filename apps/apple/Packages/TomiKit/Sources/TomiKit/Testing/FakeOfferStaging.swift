@@ -47,6 +47,9 @@ public final class MemoryOfferStaging: OfferStaging, @unchecked Sendable {
         lock.withLock { storage[draftId]?["manifest.json"].flatMap(OfferManifest.decode) }
     }
 
+    /// The files as they are: the fake keeps nothing to open.
+    public func open(draftId: String, files: [OfferFile]) throws -> [OfferFile] { files }
+
     public func delete(draftId: String) {
         lock.withLock { _ = storage.removeValue(forKey: draftId) }
     }

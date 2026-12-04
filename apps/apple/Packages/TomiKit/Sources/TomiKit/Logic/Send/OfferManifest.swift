@@ -35,7 +35,7 @@ public struct OfferManifest: Equatable, Sendable {
         var files: [StoredFile]
     }
 
-    /// The manifest as the bytes of `manifest.json`.
+    /// The manifest as the bytes that `FileOfferStaging` seals into `manifest.sealed`.
     public func encode() -> Data {
         let stored = Stored(peer: peer, keepSecs: keepSecs, started: started, files: files.map { .init(path: $0.path, name: $0.name) })
         // A value of this shape always encodes.

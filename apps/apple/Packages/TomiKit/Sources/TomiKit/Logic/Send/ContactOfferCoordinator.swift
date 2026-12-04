@@ -174,7 +174,9 @@ public final class ContactOfferCoordinator {
     private func hand(_ manifest: OfferManifest, _ draftId: String) async -> OfferDispatch {
         var outcome = OfferDispatch.handed
         do {
-            _ = try await contacts.sendOffer(peer: manifest.peer, files: manifest.files, keep: manifest.keepSecs.map { .seconds($0) })
+            // The files wait sealed: they are opened for the core only now, and go with the staging right after (the `delete` below).
+            let clear = try staging.open(draftId: draftId, files: manifest.files)
+            _ = try await contacts.sendOffer(peer: manifest.peer, files: clear, keep: manifest.keepSecs.map { .seconds($0) })
         } catch let failure as ContactFailure {
             outcomes.publish(failure)
             outcome = .failed
