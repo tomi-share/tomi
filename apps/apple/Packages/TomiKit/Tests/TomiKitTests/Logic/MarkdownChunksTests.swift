@@ -399,6 +399,8 @@ final class MarkdownChunksTests: XCTestCase {
         let md = bigDocument()
         let parts = checked(md)
         assertSame(md, rebuilt(md, parts))
+        // The upper bound is generous on purpose: the matrix is the real docs/FEATURES.md, which only grows.
+        XCTAssertTrue((4...80).contains(parts.count), "chunks: \(parts.count)")
         // The real document grows with the project (41 chunks in December 2026): the bound only says "not hundreds".
         XCTAssertTrue((4...60).contains(parts.count), "chunks: \(parts.count)")
         XCTAssertTrue(parts.allSatisfy { $0.markdown.kLength <= 12_000 })
