@@ -1,5 +1,6 @@
 mod account_auth;
 mod actions;
+mod add_contact;
 mod cli_api;
 mod cli_server;
 mod clip_clears;
@@ -189,6 +190,20 @@ pub fn run() {
             commands::pairing_complete_word,
             commands::pairing_read_input,
             commands::contacts_available,
+            commands::contacts_add_open,
+            commands::contacts_add_state,
+            commands::contacts_add_select_mode,
+            commands::contacts_add_continue,
+            commands::contacts_add_save_name,
+            commands::contacts_add_live_call,
+            commands::contacts_add_show_code,
+            commands::contacts_add_enter_code,
+            commands::contacts_add_submit_code,
+            commands::contacts_add_confirm,
+            commands::contacts_add_different,
+            commands::contacts_add_back,
+            commands::contacts_add_retry,
+            commands::contacts_add_close,
             commands::contacts_list_view,
             commands::contacts_sheet,
             commands::contacts_safety_code,
@@ -359,8 +374,25 @@ fn setup(app: &mut tauri::App) -> SetupResult {
         paths.clone(),
     );
 
+    // "Add a contact": its course lives in Rust. The window is told, without a payload, that it moved
+    // (to the big window only: what it shows are codes), and asks for the view.
+    let contact_flow = add_contact::ContactFlow::new(
+        Arc::new(add_contact::CoreContacts(core.clone())),
+        tauri::async_runtime::handle().inner().clone(),
+    );
+    {
+        let mut moved = contact_flow.subscribe();
+        let h = handle.clone();
+        tauri::async_runtime::spawn(async move {
+            while moved.changed().await.is_ok() {
+                let _ = h.emit_to(popover::HISTORY, "contacts-add-changed", ());
+            }
+        });
+    }
+
     app.manage(AppState {
         core,
+        contact_flow,
         secret_gate: unlock::SecretGate::new(auth.clone()),
         auth,
         departure: departure.clone(),
@@ -407,6 +439,9 @@ fn setup(app: &mut tauri::App) -> SetupResult {
         session_watch::start(move || {
             if let Some(state) = h.try_state::<AppState>() {
                 state.secret_gate.close();
+                // A code on screen, or a comparison, does not survive a lock: the exchange is
+                // closed at the relay and the codes are dropped.
+                state.contact_flow.abort();
             }
             let _ = h.emit(session_watch::HIDE_EVENT, ());
         });

@@ -379,6 +379,60 @@ fn contact_failure(c: ContactError) -> ContactFailure {
     }
 }
 
+/// How long an exchange waits before it asks the relay again after a transient failure (the network,
+/// a relay that is busy or down): the session is alive after such an error, and a PC that changes
+/// network in the middle of a long poll must not cost the person a new code.
+const RETRY_DELAYS: [Duration; 3] = [
+    Duration::from_secs(1),
+    Duration::from_secs(2),
+    Duration::from_secs(4),
+];
+
+/// The relay cannot be reached, or asks to wait, or the local database was busy: the session is
+/// still alive and the call can be made again.
+fn is_transient(e: &Failure) -> bool {
+    match e {
+        Failure::Network { .. } | Failure::Storage { .. } => true,
+        Failure::Relay { status, .. } => *status == 429 || *status >= 500,
+        _ => false,
+    }
+}
+
+/// Runs a blocking call of an exchange and calls it again after a transient failure, a few times,
+/// waiting 1 s, 2 s and 4 s on this (background) thread. Any other failure, the last transient one,
+/// and a cancellation (`cancelled`, read between two tries) are returned. `sleep` waits one slice.
+fn retrying_transient<T>(
+    delays: &[Duration],
+    cancelled: impl Fn() -> bool,
+    sleep: impl Fn(Duration),
+    mut call: impl FnMut() -> Result<T, Failure>,
+) -> Result<T, Failure> {
+    let mut attempt = 0;
+    loop {
+        match call() {
+            Ok(v) => return Ok(v),
+            Err(e) => {
+                if !is_transient(&e) || attempt >= delays.len() || cancelled() {
+                    return Err(e);
+                }
+                // In slices, so that a cancellation is heard within a moment.
+                let mut left = delays[attempt];
+                attempt += 1;
+                while !left.is_zero() && !cancelled() {
+                    let slice = left.min(Duration::from_millis(100));
+                    sleep(slice);
+                    left -= slice;
+                }
+            }
+        }
+    }
+}
+
+/// The exchange was cancelled (here, or by the other person).
+fn is_cancelled(session: &CoreExchange) -> bool {
+    matches!(session.phase(), CorePhase::Cancelled)
+}
+
 /// A fingerprint as it is compared: no space, upper case.
 fn normalised(fingerprint: &str) -> String {
     fingerprint
@@ -596,9 +650,16 @@ impl ContactsCore for RealCore {
 
     async fn exchange_await_peer(&self, id: &str) -> Result<ExchangePrompt, ContactFailure> {
         let (session, _, _) = self.exchange.find(id)?;
-        let waited = tokio::task::spawn_blocking(move || session.wait_for_peer())
-            .await
-            .map_err(|_| ContactFailure::Unexpected)?;
+        let waited = tokio::task::spawn_blocking(move || {
+            retrying_transient(
+                &RETRY_DELAYS,
+                || is_cancelled(&session),
+                std::thread::sleep,
+                || session.wait_for_peer(),
+            )
+        })
+        .await
+        .map_err(|_| ContactFailure::Unexpected)?;
         match waited {
             Ok(prompt) => Ok(to_prompt(prompt)),
             Err(e) => {
@@ -628,10 +689,14 @@ impl ContactsCore for RealCore {
             Err(e) => {
                 // The session is still usable after a full code that was not compared and after a
                 // name that cannot be kept: both are refused before anything is sent.
-                let usable = matches!(
-                    e,
-                    Failure::InvalidInput { .. } | Failure::Contact(ContactError::FullCodeRequired)
-                );
+                // A network failure does not undo it either: the engine kept this side's confirmation and
+                // sends it later, so the exchange goes on (`exchange_await_done` waits for the link).
+                let usable = is_transient(&e)
+                    || matches!(
+                        e,
+                        Failure::InvalidInput { .. }
+                            | Failure::Contact(ContactError::FullCodeRequired)
+                    );
                 if !usable {
                     self.exchange.finish(id);
                 }
@@ -642,9 +707,16 @@ impl ContactsCore for RealCore {
 
     async fn exchange_await_done(&self, id: &str) -> Result<Contact, ContactFailure> {
         let (session, _, _) = self.exchange.find(id)?;
-        let done = tokio::task::spawn_blocking(move || session.wait_done())
-            .await
-            .map_err(|_| ContactFailure::Unexpected)?;
+        let done = tokio::task::spawn_blocking(move || {
+            retrying_transient(
+                &RETRY_DELAYS,
+                || is_cancelled(&session),
+                std::thread::sleep,
+                || session.wait_done(),
+            )
+        })
+        .await
+        .map_err(|_| ContactFailure::Unexpected)?;
         self.exchange.finish(id);
         match done {
             Ok(view) => {
@@ -995,6 +1067,109 @@ mod tests {
                 code.code()
             );
         }
+    }
+
+    #[test]
+    fn a_transient_failure_is_tried_again_a_few_times_and_nothing_else_is() {
+        use std::cell::{Cell, RefCell};
+        let net = || Failure::Network { reason: "x".into() };
+        let slept = RefCell::new(Vec::new());
+        let sleep = |d: Duration| slept.borrow_mut().push(d);
+
+        // Two failures, then it works: waited 1 s then 2 s, in slices of at most 100 ms.
+        let calls = Cell::new(0);
+        let r = retrying_transient(
+            &RETRY_DELAYS,
+            || false,
+            sleep,
+            || {
+                calls.set(calls.get() + 1);
+                if calls.get() < 3 {
+                    Err(net())
+                } else {
+                    Ok(7)
+                }
+            },
+        );
+        assert_eq!(r.unwrap(), 7);
+        assert_eq!(calls.get(), 3);
+        let total: Duration = slept.borrow().iter().sum();
+        assert_eq!(total, Duration::from_secs(3));
+        assert!(slept
+            .borrow()
+            .iter()
+            .all(|d| *d <= Duration::from_millis(100)));
+
+        // Always failing: three more tries, then the failure comes back.
+        calls.set(0);
+        let r: Result<(), _> = retrying_transient(
+            &RETRY_DELAYS,
+            || false,
+            |_| {},
+            || {
+                calls.set(calls.get() + 1);
+                Err(net())
+            },
+        );
+        assert!(matches!(r, Err(Failure::Network { .. })));
+        assert_eq!(calls.get(), 4);
+
+        // A failure that is not transient is returned at once, whatever it is.
+        for e in [
+            Failure::PairingExpired,
+            Failure::PairingFailed,
+            Failure::Contact(ContactError::FullCodeRequired),
+            Failure::Blocked {
+                reason: "Revoked".into(),
+            },
+            Failure::Relay {
+                status: 409,
+                code: "channel_limit".into(),
+            },
+        ] {
+            calls.set(0);
+            let r: Result<(), _> = retrying_transient(
+                &RETRY_DELAYS,
+                || false,
+                |_| {},
+                || {
+                    calls.set(calls.get() + 1);
+                    Err(e.clone())
+                },
+            );
+            assert!(r.is_err());
+            assert_eq!(calls.get(), 1, "{e:?}");
+        }
+        // A relay that is busy or down, and a busy local database, are tried again.
+        for e in [
+            Failure::Relay {
+                status: 429,
+                code: "rate_limited".into(),
+            },
+            Failure::Relay {
+                status: 503,
+                code: "unavailable".into(),
+            },
+            Failure::Storage {
+                reason: "busy".into(),
+            },
+        ] {
+            assert!(is_transient(&e), "{e:?}");
+        }
+
+        // A cancellation is heard between two tries and ends the waiting.
+        calls.set(0);
+        let r: Result<(), _> = retrying_transient(
+            &RETRY_DELAYS,
+            || calls.get() >= 1,
+            |_| {},
+            || {
+                calls.set(calls.get() + 1);
+                Err(net())
+            },
+        );
+        assert!(r.is_err());
+        assert_eq!(calls.get(), 1);
     }
 
     #[test]

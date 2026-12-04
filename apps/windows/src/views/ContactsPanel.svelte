@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import type { ContactFilter, ContactRow, ContactStatus } from "../lib/api";
+  import AddContactPanel from "../lib/AddContactPanel.svelte";
   import ContactSheetView from "../lib/ContactSheetView.svelte";
   import { contacts } from "../lib/contacts.svelte";
   import Icon from "../lib/Icon.svelte";
@@ -69,6 +70,9 @@
     header?.parentElement?.querySelector<HTMLButtonElement>("button.entry")?.focus();
   }
 
+  // The screen is left (another tab, the window): an exchange that was going is closed at the relay.
+  onDestroy(() => void contacts.closeAdd());
+
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
       // Ctrl+F: the search of this screen.
@@ -108,11 +112,18 @@
 {/snippet}
 
 <section class="panel">
+  {#if contacts.adding}
+    <AddContactPanel />
+  {:else}
   {#if view && view.pendingRequests > 0}
     <p class="requests card" role="status">{plural(msg.contacts.requestsPending, view.pendingRequests)}</p>
   {/if}
   <div class="layout">
     <div class="side">
+      <button class="primary add" onclick={() => void contacts.openAdd()}>
+        <Icon name="add" size={20} />
+        {msg.contacts.addButton}
+      </button>
       <div class="search">
         <span class="search-icon"><Icon name="search" size={20} /></span>
         <input
@@ -183,6 +194,7 @@
       {/if}
     </div>
   </div>
+  {/if}
 </section>
 
 <style>
@@ -218,6 +230,9 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+  }
+  button.add {
+    align-self: flex-start;
   }
   .search {
     position: relative;

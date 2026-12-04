@@ -176,6 +176,11 @@
           {c.attention === "suspended" ? msg.contacts.suspendedTitle : msg.contacts.needsVerificationTitle}
         </h2>
         <p>{c.attention === "suspended" ? msg.contacts.suspendedBody : msg.contacts.needsVerificationBody}</p>
+        <div class="row">
+          <button class="primary" disabled={contacts.busy} onclick={() => void contacts.openAdd(c.peerSpaceId)}>
+            {msg.contacts.verifyAgain}
+          </button>
+        </div>
       </section>
     {/if}
 
@@ -203,6 +208,12 @@
           <Icon name={contacts.code ? "visibility_off" : "visibility"} size={20} />
           {contacts.code ? msg.card.hide : msg.card.reveal}
         </button>
+        <!-- Always offered, not only when the link needs it: a link verified remotely is raised by verifying in person. -->
+        {#if c.attention === "none"}
+          <button class="ghost" disabled={contacts.busy} onclick={() => void contacts.openAdd(c.peerSpaceId)}>
+            {msg.contacts.verifyAgain}
+          </button>
+        {/if}
       </div>
     </section>
 
@@ -259,6 +270,7 @@
       title={dialog.title}
       message={dialog.message}
       confirmLabel={dialog.label}
+      neutral={pending?.kind === "device"}
       onconfirm={confirmPending}
       oncancel={() => (pending = null)}
     />
