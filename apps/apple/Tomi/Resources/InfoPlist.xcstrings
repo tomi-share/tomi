@@ -7,91 +7,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi verwendet die Kamera nur, um den QR-Code der Kopplung zu scannen."
+            "value" : "Tomi verwendet die Kamera nur, um einen QR-Code zu scannen: den eines Geräts, dem du beitrittst, oder den eines Kontakts, den du hinzufügst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi uses the camera only to scan the pairing QR code."
+            "value" : "Tomi uses the camera only to scan a QR code: the one of a device to join, or the one of a contact you are adding."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi usa la cámara solo para escanear el código QR de vinculación."
+            "value" : "Tomi usa la cámara solo para escanear un código QR: el de un dispositivo al que unirte o el de un contacto que estás añadiendo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi utilise la caméra seulement pour scanner le QR code d’appairage."
+            "value" : "Tomi utilise la caméra seulement pour scanner un QR code : celui d’un appareil à rejoindre, ou celui d’un contact que tu ajoutes."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi कैमरे का इस्तेमाल सिर्फ़ पेयरिंग का QR कोड स्कैन करने के लिए करता है।"
+            "value" : "Tomi कैमरे का इस्तेमाल सिर्फ़ QR कोड स्कैन करने के लिए करता है: जिस डिवाइस से जुड़ना है उसका, या जिस संपर्क को आप जोड़ रहे हैं उसका।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi menggunakan kamera hanya untuk memindai kode QR penyambungan."
+            "value" : "Tomi menggunakan kamera hanya untuk memindai kode QR: milik perangkat yang akan Anda ikuti, atau milik kontak yang Anda tambahkan."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi usa la fotocamera solo per scansionare il codice QR di abbinamento."
+            "value" : "Tomi usa la fotocamera solo per scansionare un codice QR: quello di un dispositivo a cui unirti o quello di un contatto che stai aggiungendo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomiは、ペアリング用のQRコードをスキャンするためにのみカメラを使用します。"
+            "value" : "Tomiは、QRコード（参加するデバイスのもの、または追加する連絡先のもの）をスキャンするためにのみカメラを使用します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi는 페어링 QR 코드를 스캔할 때만 카메라를 사용해요."
+            "value" : "Tomi는 QR 코드를 스캔할 때만 카메라를 사용해요. 참여할 기기의 코드 또는 추가할 연락처의 코드예요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi gebruikt de camera alleen om de QR-code voor het koppelen te scannen."
+            "value" : "Tomi gebruikt de camera alleen om een QR-code te scannen: die van een apparaat waarbij je aansluit, of die van een contact dat je toevoegt."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi używa aparatu tylko do zeskanowania kodu QR parowania."
+            "value" : "Tomi używa aparatu tylko do zeskanowania kodu QR: urządzenia, do którego dołączasz, albo kontaktu, którego dodajesz."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Tomi usa a câmera apenas para escanear o código QR de pareamento."
+            "value" : "O Tomi usa a câmera apenas para escanear um código QR: o de um dispositivo ao qual se juntar ou o de um contato que você está adicionando."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi использует камеру только для сканирования QR-кода сопряжения."
+            "value" : "Tomi использует камеру только для сканирования QR-кода: устройства, к которому вы присоединяетесь, или контакта, которого вы добавляете."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi kamerayı yalnızca eşleme QR kodunu taramak için kullanır."
+            "value" : "Tomi kamerayı yalnızca bir QR kodu taramak için kullanır: katılacağınız bir cihazın veya eklediğiniz bir kişinin kodu."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tomi 仅使用相机扫描配对二维码。"
+            "value" : "Tomi 仅使用相机扫描二维码：要加入的设备的二维码，或你要添加的联系人的二维码。"
           }
         }
       }

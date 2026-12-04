@@ -170,12 +170,12 @@
     "invite_auth_required_body": "To add a device, confirm your identity with Touch ID or this Mac’s password."
   },
   "_system": {
-    "NSCameraUsageDescription": "Tomi uses the camera only to scan the pairing QR code.",
+    "NSCameraUsageDescription": "Tomi uses the camera only to scan a QR code: the one of a device to join, or the one of a contact you are adding.",
     "NSFaceIDUsageDescription": "Tomi asks for Face ID before showing, copying or sharing a hidden item.",
     "NSPhotoLibraryAddUsageDescription": "Tomi saves to Photos the images you choose to add there."
   },
   "_system_mac": {
-    "NSCameraUsageDescription": "Tomi uses the camera only to scan a QR code: the one of a device to join, or the one of an installation key.",
+    "NSCameraUsageDescription": "Tomi uses the camera only to scan a QR code: the one of a device to join, the one of a contact you are adding, or the one of an installation key.",
     "Send with Tomi": "Send with Tomi"
   }
 }
