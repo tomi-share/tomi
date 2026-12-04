@@ -824,6 +824,7 @@
     <string name="sent_offer_clear_title">このカードを消去しますか？</string>
     <string name="sent_offer_clear_body">カードはこのデバイスから消えるだけです。相手には何も変わりません。受け入れたものはそのまま残ります。</string>
     <string name="snackbar_offer_sent">送信しました。返答をお待ちください。</string>
+    <string name="snackbar_offer_sending">送信中…</string>
     <string name="snackbar_offer_withdrawn">送信を取り下げました。</string>
     <string name="snackbar_offer_cleared">カードを消去しました。</string>
     <string name="snackbar_offer_not_sent">ファイルを送信できませんでした。%1$s</string>

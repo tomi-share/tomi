@@ -884,6 +884,7 @@
     <string name="sent_offer_clear_title">Очистить эту карточку?</string>
     <string name="sent_offer_clear_body">Карточка исчезнет только с этого устройства. Для другого человека ничего не изменится: у него останется то, что он принял.</string>
     <string name="snackbar_offer_sent">Отправлено. Ждём ответа.</string>
+    <string name="snackbar_offer_sending">Отправка…</string>
     <string name="snackbar_offer_withdrawn">Отправка отозвана.</string>
     <string name="snackbar_offer_cleared">Карточка очищена.</string>
     <string name="snackbar_offer_not_sent">Файлы не отправлены. %1$s</string>

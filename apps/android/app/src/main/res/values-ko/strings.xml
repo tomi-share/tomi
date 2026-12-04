@@ -825,6 +825,7 @@
     <string name="sent_offer_clear_title">이 카드를 지울까요?</string>
     <string name="sent_offer_clear_body">카드는 이 기기에서만 사라져요. 상대방에게는 아무 변화가 없고, 받은 파일은 그대로 남아요.</string>
     <string name="snackbar_offer_sent">보냈어요. 응답을 기다리는 중이에요.</string>
+    <string name="snackbar_offer_sending">보내는 중…</string>
     <string name="snackbar_offer_withdrawn">전송을 철회했어요.</string>
     <string name="snackbar_offer_cleared">카드를 지웠어요.</string>
     <string name="snackbar_offer_not_sent">파일을 보내지 못했어요. %1$s</string>

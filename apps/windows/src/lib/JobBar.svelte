@@ -37,7 +37,7 @@
       undone = await api.cancelJob(job.id);
     });
     // Too late: the files already left. An offer is taken back from "Sent to contacts" while nobody answered.
-    if (!undone && job.kind === "offer") feed.say(msg.contacts.recipientTooLate, "error", 7000);
+    if (!undone && job.kind !== "item") feed.say(msg.contacts.recipientTooLate, "error", 7000);
   }
 </script>
 
@@ -68,7 +68,7 @@
           <span class="text wrap">{msg.job.queued}</span>
         {:else if job.state === "failed"}
           <Icon name="error" size={20} />
-          {#if job.kind === "offer"}
+          {#if job.kind !== "item"}
             <!-- Nothing is kept for a retry (no copy is left behind): the person sends again. -->
             <span class="text wrap">{format(msg.contacts.offerNotSent, { reason: errorMessage(job.error) })}</span>
           {:else}
