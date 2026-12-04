@@ -295,6 +295,8 @@ class SendViewModel(
                 val sent = sendCoordinator.submit(parsed, secret, expiry)
                 // `submission` first: a deadline already over expires on the spot and must be the last word on it.
                 submission = sent
+                // The banner is this item's now: an offer to a contact sent a moment before keeps its job, but "Undo" is no longer about it.
+                contactSubmission = null
                 undoCopy.keep(current, sent.deadline) { submission = null }
                 title = ""
                 text = ""

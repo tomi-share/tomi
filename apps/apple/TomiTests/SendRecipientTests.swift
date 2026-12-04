@@ -227,6 +227,23 @@ final class SendRecipientTests: XCTestCase {
         XCTAssertNil(h.model.submission)
     }
 
+    func testUndoAfterASendToMyDevicesThatFollowsASendToAContactIsAboutThatItemAndLeavesTheOfferAlone() async throws {
+        let h = harness([contact()])
+        h.model.onAttach([try await file(h, "devis.pdf")])
+        h.model.onRecipientChange(lea)
+        await h.model.send()
+        // Within the window of the offer, another draft goes to the person's own devices: the banner is that item's now.
+        h.model.onTextChange("bonjour")
+        await h.model.send()
+
+        await h.model.undo()
+
+        XCTAssertTrue(h.offerScheduler.cancelled.isEmpty, "the undo of another send does not cancel the offer")
+        XCTAssertNotNil(h.offerStaging.read(draftId: "draft-1"), "the offer still waits for its job")
+        XCTAssertTrue(h.core.calls.contains("cancelIfQueued:item-1"), "it is the item that is undone")
+        XCTAssertNil(h.model.submission)
+    }
+
     func testAContactRemovedOrSuspendedMeanwhileIsNeverSentToAndNothingGoesToMyDevicesInstead() async throws {
         let h = harness([contact()])
         h.model.onAttach([try await file(h)])
