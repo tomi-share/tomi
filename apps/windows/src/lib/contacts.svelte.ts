@@ -6,7 +6,15 @@
 // safety code is read when the person presses "Show", held in memory only while it is shown, and dropped
 // when the window loses the focus, the session is locked, another contact is chosen or the screen is left.
 
-import { api, asAppError, events, type ContactFilter, type ContactListView, type ContactSheet } from "./api";
+import {
+  api,
+  asAppError,
+  events,
+  type AddContactView,
+  type ContactFilter,
+  type ContactListView,
+  type ContactSheet,
+} from "./api";
 import { feed } from "./feed.svelte";
 
 /** The 20 digits go back to hidden after this long on screen, even if nothing else hides them. */
@@ -24,6 +32,13 @@ class ContactsStore {
   busy = $state(false);
   /** The safety code in groups while it is shown. */
   code = $state<string[] | null>(null);
+  /** "Add a contact" (or "Verify again") is open. */
+  adding = $state(false);
+  /**
+   * Where the course of it is. It holds the codes of the exchange (the code to show, the 6 digits, the 20
+   * digits): read when it moves, dropped when the screen is left, never kept anywhere else.
+   */
+  addView = $state<AddContactView | null>(null);
 
   /** The relay offers contacts and this PC can use them. Only known once the core has answered. */
   available = $derived(this.view?.available ?? false);
@@ -51,7 +66,12 @@ class ContactsStore {
       const stops = await Promise.all([
         events.contactsChanged(() => void this.reload()),
         events.spaceChanged(() => void this.reload()),
-        events.sessionLocked(() => this.hideCode()),
+        events.contactsAddChanged(() => void this.refreshAdd()),
+        // A lock ends the exchange in Rust too (the code on screen does not survive it): the screen goes.
+        events.sessionLocked(() => {
+          this.hideCode();
+          void this.closeAdd();
+        }),
       ]);
       this.#stops.push(...stops);
     }
@@ -65,6 +85,7 @@ class ContactsStore {
         this.#stops.forEach((s) => s());
         this.#stops = [];
         this.hideCode();
+        void this.closeAdd();
       }
     };
   }
@@ -163,6 +184,75 @@ class ContactsStore {
   hideCode(): void {
     clearTimeout(this.#codeTimer);
     this.code = null;
+  }
+
+  /**
+   * "Add a contact" (`reverifyPeer` null) or "Verify again" (the contact to verify): a fresh flow, from the
+   * first step. Ends any exchange that was still going.
+   */
+  async openAdd(reverifyPeer: string | null = null): Promise<void> {
+    this.hideCode();
+    try {
+      await api.contactsAddOpen(reverifyPeer);
+    } catch (e) {
+      feed.fail(e);
+      return;
+    }
+    this.adding = true;
+    await this.refreshAdd();
+  }
+
+  /** Reads the flow again (it moved, or a click was sent). A failed read keeps what is on screen. */
+  async refreshAdd(): Promise<void> {
+    if (!this.adding) return;
+    try {
+      const view = await api.contactsAddState();
+      if (this.adding) this.addView = view;
+    } catch {
+      // The screen stays as it was.
+    }
+  }
+
+  /** Sends a click of the flow and reads its answer. Nothing is awaited that the other person has to do. */
+  async addDo(click: () => Promise<unknown>): Promise<void> {
+    try {
+      await click();
+    } catch (e) {
+      feed.fail(e);
+    }
+    await this.refreshAdd();
+  }
+
+  /** The screen is left (Cancel, Close, the tab, a lock): the exchange is closed and the codes are dropped. */
+  async closeAdd(): Promise<void> {
+    const was = this.adding;
+    this.adding = false;
+    this.addView = null;
+    if (!was) return;
+    try {
+      await api.contactsAddClose();
+    } catch {
+      // The window is going; Rust closes the exchange when it goes.
+    }
+  }
+
+  /** The back of the flow: one step back, or out of the screen from the first step. */
+  async addBack(): Promise<void> {
+    let stay = true;
+    try {
+      stay = await api.contactsAddBack();
+    } catch (e) {
+      feed.fail(e);
+    }
+    if (stay) await this.refreshAdd();
+    else await this.closeAdd();
+  }
+
+  /** "Done": the screen is left and the contact it ended on is opened. */
+  async finishAdd(peer: string): Promise<void> {
+    await this.closeAdd();
+    await this.reload();
+    await this.select(peer);
   }
 
   /** One action at a time: a second press while the first talks to the relay does nothing. */

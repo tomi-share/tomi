@@ -362,6 +362,10 @@ mod tests {
         );
         AppState {
             core: core.clone(),
+            contact_flow: crate::add_contact::ContactFlow::new(
+                Arc::new(crate::add_contact::CoreContacts(core.clone())),
+                tokio::runtime::Handle::current(),
+            ),
             secret_gate: crate::unlock::SecretGate::new(auth.clone()),
             auth,
             departure,
