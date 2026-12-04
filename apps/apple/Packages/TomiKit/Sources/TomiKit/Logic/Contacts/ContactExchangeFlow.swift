@@ -195,8 +195,15 @@ public final class ContactExchangeFlow {
 
     // MARK: Actions
 
-    /// Looks up the contact being verified again. Once, when the screen appears.
+    /// Looks up the contact being verified again, when the screen appears. A screen that went away (`abort()`) and comes back (a
+    /// notification, a deep link, the Mac popover closing and opening again) starts over from the first step: the flow never stays dead.
     public func start() {
+        if aborted {
+            aborted = false
+            generation += 1
+            lookup = nil
+            state = .chooseMode(selected: chosen, checking: false)
+        }
         guard let peer = reverifyPeer, lookup == nil else { return }
         lookup = Task { [weak self] in
             guard let self else { return }
