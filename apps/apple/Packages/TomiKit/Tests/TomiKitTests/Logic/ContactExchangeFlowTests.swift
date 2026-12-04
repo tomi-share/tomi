@@ -557,6 +557,23 @@ final class ContactExchangeFlowTests: XCTestCase {
         XCTAssertEqual(flow.state, shown)
     }
 
+    func testAScreenThatCameBackAfterLeavingStartsOverAndWorks() async {
+        let core = fake()
+        let flow = rig(core)
+        await toRole(flow, .inPerson)
+        flow.abort()
+        await cancelledEventually(core)
+
+        // The same screen appears again: it is on the first step and answers.
+        flow.start()
+        XCTAssertEqual(flow.state, .chooseMode(selected: .inPerson, checking: false))
+        flow.selectMode(.remote)
+        XCTAssertEqual(flow.state, .chooseMode(selected: .remote, checking: false))
+        flow.continueFromMode()
+        let live = await eventually(flow.state == .liveCall(mode: .remote))
+        XCTAssertTrue(live)
+    }
+
     func testBackFromTheCodeClosesTheSessionAndGoesBackToTheRoles() async {
         let core = fake()
         core.peerGate = FakeGate()
