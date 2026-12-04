@@ -804,8 +804,8 @@
     <string name="source_from_contact">%1$s kişisinden</string>
     <string name="detail_from_contact">%1$s kişisinden alındı, %2$s tarihinde kabul edildi</string>
     <plurals name="requests_wants_to_send">
-        <item quantity="one">%1$s size %2$d dosya göndermek istiyor</item>
-        <item quantity="other">%1$s size %2$d dosya göndermek istiyor</item>
+        <item quantity="one">%2$s size %1$d dosya göndermek istiyor</item>
+        <item quantity="other">%2$s size %1$d dosya göndermek istiyor</item>
     </plurals>
     <plurals name="requests_banner_text">
         <item quantity="one">%1$d istek yanıtınızı bekliyor</item>

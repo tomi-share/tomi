@@ -299,7 +299,7 @@ private fun ExpandedRequest(
                 Avatar(request.from?.petname.orEmpty().ifEmpty { "?" })
                 Column(Modifier.weight(1f)) {
                     Text(
-                        pluralStringResource(R.plurals.requests_wants_to_send, files.size, name, files.size),
+                        pluralStringResource(R.plurals.requests_wants_to_send, files.size, files.size, name),
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(

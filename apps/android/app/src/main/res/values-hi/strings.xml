@@ -804,8 +804,8 @@
     <string name="source_from_contact">%1$s की ओर से</string>
     <string name="detail_from_contact">%1$s से प्राप्त, %2$s को स्वीकार किया गया</string>
     <plurals name="requests_wants_to_send">
-        <item quantity="one">%1$s आपको %2$d फ़ाइल भेजना चाहता है</item>
-        <item quantity="other">%1$s आपको %2$d फ़ाइलें भेजना चाहता है</item>
+        <item quantity="one">%2$s आपको %1$d फ़ाइल भेजना चाहता है</item>
+        <item quantity="other">%2$s आपको %1$d फ़ाइलें भेजना चाहता है</item>
     </plurals>
     <plurals name="requests_banner_text">
         <item quantity="one">%1$d अनुरोध आपके जवाब का इंतज़ार कर रहा है</item>

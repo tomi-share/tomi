@@ -787,7 +787,7 @@
     <string name="source_from_contact">来自 %1$s</string>
     <string name="detail_from_contact">收到自 %1$s，于 %2$s 接受</string>
     <plurals name="requests_wants_to_send">
-        <item quantity="other">%1$s 想给你发送 %2$d 个文件</item>
+        <item quantity="other">%2$s 想给你发送 %1$d 个文件</item>
     </plurals>
     <plurals name="requests_banner_text">
         <item quantity="other">%1$d 个请求在等你答复</item>

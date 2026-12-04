@@ -80617,13 +80617,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ möchte dir %2$lld Datei senden"
+                  "value" : "%2$@ möchte dir %1$lld Datei senden"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ möchte dir %2$lld Dateien senden"
+                  "value" : "%2$@ möchte dir %1$lld Dateien senden"
                 }
               }
             }
@@ -80635,13 +80635,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ wants to send you %2$lld file"
+                  "value" : "%2$@ wants to send you %1$lld file"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ wants to send you %2$lld files"
+                  "value" : "%2$@ wants to send you %1$lld files"
                 }
               }
             }
@@ -80653,19 +80653,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ quiere enviarte %2$lld de archivos"
+                  "value" : "%2$@ quiere enviarte %1$lld de archivos"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ quiere enviarte %2$lld archivo"
+                  "value" : "%2$@ quiere enviarte %1$lld archivo"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ quiere enviarte %2$lld archivos"
+                  "value" : "%2$@ quiere enviarte %1$lld archivos"
                 }
               }
             }
@@ -80677,13 +80677,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ veut t’envoyer %2$lld fichier"
+                  "value" : "%2$@ veut t’envoyer %1$lld fichier"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ veut t’envoyer %2$lld fichiers"
+                  "value" : "%2$@ veut t’envoyer %1$lld fichiers"
                 }
               }
             }
@@ -80695,13 +80695,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ आपको %2$lld फ़ाइल भेजना चाहता है"
+                  "value" : "%2$@ आपको %1$lld फ़ाइल भेजना चाहता है"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ आपको %2$lld फ़ाइलें भेजना चाहता है"
+                  "value" : "%2$@ आपको %1$lld फ़ाइलें भेजना चाहता है"
                 }
               }
             }
@@ -80713,7 +80713,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ ingin mengirim %2$lld berkas kepada Anda"
+                  "value" : "%2$@ ingin mengirim %1$lld berkas kepada Anda"
                 }
               }
             }
@@ -80725,19 +80725,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ vuole inviarti %2$lld di file"
+                  "value" : "%2$@ vuole inviarti %1$lld di file"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ vuole inviarti %2$lld file"
+                  "value" : "%2$@ vuole inviarti %1$lld file"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ vuole inviarti %2$lld file"
+                  "value" : "%2$@ vuole inviarti %1$lld file"
                 }
               }
             }
@@ -80749,7 +80749,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@がファイル%2$lld件を送ろうとしています"
+                  "value" : "%2$@がファイル%1$lld件を送ろうとしています"
                 }
               }
             }
@@ -80761,7 +80761,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ 님이 파일 %2$lld개를 보내려고 해요"
+                  "value" : "%2$@ 님이 파일 %1$lld개를 보내려고 해요"
                 }
               }
             }
@@ -80773,13 +80773,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ wil je %2$lld bestand sturen"
+                  "value" : "%2$@ wil je %1$lld bestand sturen"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ wil je %2$lld bestanden sturen"
+                  "value" : "%2$@ wil je %1$lld bestanden sturen"
                 }
               }
             }
@@ -80791,25 +80791,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ chce ci wysłać %2$lld pliki"
+                  "value" : "%2$@ chce ci wysłać %1$lld pliki"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ chce ci wysłać %2$lld plików"
+                  "value" : "%2$@ chce ci wysłać %1$lld plików"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ chce ci wysłać %2$lld plik"
+                  "value" : "%2$@ chce ci wysłać %1$lld plik"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ chce ci wysłać %2$lld pliku"
+                  "value" : "%2$@ chce ci wysłać %1$lld pliku"
                 }
               }
             }
@@ -80821,19 +80821,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ quer enviar %2$lld de arquivos a você"
+                  "value" : "%2$@ quer enviar %1$lld de arquivos a você"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ quer enviar %2$lld arquivo a você"
+                  "value" : "%2$@ quer enviar %1$lld arquivo a você"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ quer enviar %2$lld arquivos a você"
+                  "value" : "%2$@ quer enviar %1$lld arquivos a você"
                 }
               }
             }
@@ -80845,25 +80845,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ хочет отправить вам %2$lld файла"
+                  "value" : "%2$@ хочет отправить вам %1$lld файла"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ хочет отправить вам %2$lld файлов"
+                  "value" : "%2$@ хочет отправить вам %1$lld файлов"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ хочет отправить вам %2$lld файл"
+                  "value" : "%2$@ хочет отправить вам %1$lld файл"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ хочет отправить вам %2$lld файла"
+                  "value" : "%2$@ хочет отправить вам %1$lld файла"
                 }
               }
             }
@@ -80875,13 +80875,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ size %2$lld dosya göndermek istiyor"
+                  "value" : "%2$@ size %1$lld dosya göndermek istiyor"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ size %2$lld dosya göndermek istiyor"
+                  "value" : "%2$@ size %1$lld dosya göndermek istiyor"
                 }
               }
             }
@@ -80893,7 +80893,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$@ 想给你发送 %2$lld 个文件"
+                  "value" : "%2$@ 想给你发送 %1$lld 个文件"
                 }
               }
             }

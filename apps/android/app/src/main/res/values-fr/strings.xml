@@ -806,8 +806,8 @@
     <string name="source_from_contact">De %1$s</string>
     <string name="detail_from_contact">Reçu de %1$s, accepté le %2$s</string>
     <plurals name="requests_wants_to_send">
-        <item quantity="one">%1$s veut t’envoyer %2$d fichier</item>
-        <item quantity="other">%1$s veut t’envoyer %2$d fichiers</item>
+        <item quantity="one">%2$s veut t’envoyer %1$d fichier</item>
+        <item quantity="other">%2$s veut t’envoyer %1$d fichiers</item>
     </plurals>
     <plurals name="requests_banner_text">
         <item quantity="one">%1$d demande attend ta réponse</item>

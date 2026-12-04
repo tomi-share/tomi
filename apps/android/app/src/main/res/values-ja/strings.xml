@@ -787,7 +787,7 @@
     <string name="source_from_contact">%1$sから</string>
     <string name="detail_from_contact">%1$sから受信、%2$sに受け入れ</string>
     <plurals name="requests_wants_to_send">
-        <item quantity="other">%1$sがファイル%2$d件を送ろうとしています</item>
+        <item quantity="other">%2$sがファイル%1$d件を送ろうとしています</item>
     </plurals>
     <plurals name="requests_banner_text">
         <item quantity="other">%1$d件のリクエストが返答待ちです</item>

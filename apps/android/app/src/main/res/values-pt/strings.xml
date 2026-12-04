@@ -822,9 +822,9 @@
     <string name="source_from_contact">De %1$s</string>
     <string name="detail_from_contact">Recebido de %1$s, aceito em %2$s</string>
     <plurals name="requests_wants_to_send">
-        <item quantity="one">%1$s quer enviar %2$d arquivo a você</item>
-        <item quantity="many">%1$s quer enviar %2$d de arquivos a você</item>
-        <item quantity="other">%1$s quer enviar %2$d arquivos a você</item>
+        <item quantity="one">%2$s quer enviar %1$d arquivo a você</item>
+        <item quantity="many">%2$s quer enviar %1$d de arquivos a você</item>
+        <item quantity="other">%2$s quer enviar %1$d arquivos a você</item>
     </plurals>
     <plurals name="requests_banner_text">
         <item quantity="one">%1$d solicitação aguarda sua resposta</item>
