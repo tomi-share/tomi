@@ -788,7 +788,7 @@
     <string name="source_from_contact">Dari %1$s</string>
     <string name="detail_from_contact">Berasal dari %1$s, diterima pada %2$s</string>
     <plurals name="requests_wants_to_send">
-        <item quantity="other">%1$s ingin mengirim %2$d berkas kepada Anda</item>
+        <item quantity="other">%2$s ingin mengirim %1$d berkas kepada Anda</item>
     </plurals>
     <plurals name="requests_banner_text">
         <item quantity="other">%1$d permintaan menunggu jawaban Anda</item>
