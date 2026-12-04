@@ -550,6 +550,43 @@ export const tr: Dictionary = {
     addFailedTitle: "Kişi eklenemedi",
     addTryAgain: "Yeniden dene",
     addOtherPerson: "Bu kod başka birine ait, doğruladığınız kişiye değil. Hiçbir şey değiştirilmedi.",
+    requestsTitle: "İstekler",
+    requestsIntro:
+      "Siz onay vermeden bu cihaza hiçbir şey indirilmez ve önizleme gösterilmez. Kabul etmek, dosyaları yeniden şifrelenmiş olarak alanınıza kopyalar. En yeniler önce.",
+    requestsSenderUnknown: "Bilinmeyen gönderen",
+    requestsKeepTitle: "Yalnızca {time} boyunca sakla",
+    requestsKeepHelp: "{name} bunu öneriyor. Varsayılan olarak kopyalarınızın süresi hiç dolmaz.",
+    requestsAccept: "Kabul et",
+    requestsRefuse: "Reddet",
+    requestsBlock: "{name} kişisini engelle",
+    requestsWarnNewDevice:
+      "Bu istek, {name} kişisinin henüz onaylamadığınız yeni bir cihazından geliyor. Kabul etmeden önce gerçekten o kişi olduğundan emin olun.",
+    requestsWarnExecutable:
+      "Bu dosyalardan en az biri bir program veya betik. Açmak cihazınıza zarar verebilir. Yalnızca beklediğiniz bir dosyaysa kabul edin.",
+    requestsWarnUnknownSender:
+      "Tomi bu isteği kimin gönderdiğini belirleyemedi. Tanımadığınız hiçbir şeyi kabul etmeyin.",
+    requestsProgramTag: "Program",
+    requestsHasWarning: "Dikkatinizi gerektiriyor",
+    requestsSuspendedNote:
+      "{name} ile bağlantı askıya alındı, bu yüzden bu kişiden hiçbir şey kabul edilemez. Kişinin sayfasından yeniden doğrulayın.",
+    requestsHandledElsewhere: "Cihazlarınızdan biri bu isteği şu anda kabul ediyor.",
+    requestsAccepting: "Kabul ediliyor… Dosyalar alanınıza kopyalanıyor.",
+    requestsStatusAccepted: "Kabul edildi",
+    requestsStatusRefused: "Reddedildi",
+    requestsStatusExpired: "Yanıtsız süresi doldu",
+    requestsRejected: "Otomatik olarak reddedildi: doğrulanamadı",
+    requestsRejectedHidden: "Otomatik olarak reddedildi: gizli içerik asla kabul edilmez",
+    requestsAnsweredTitle: "Yanıtlananlar",
+    requestsLimits:
+      "Her kişinin en fazla {max} bekleyen isteği olabilir. Yanıtsız kalan bir istek {days} gün sonra kaybolur.",
+    requestsEmpty: "İstek yok. Bir kişi size dosya sunduğunda burada sorulur.",
+    requestsWantsToSend: {
+      one: "{name} size {n} dosya göndermek istiyor",
+      other: "{name} size {n} dosya göndermek istiyor",
+    },
+    requestsBannerText: { one: "{n} istek yanıtınızı bekliyor", other: "{n} istek yanıtınızı bekliyor" },
+    sourceFromContact: "{name} kişisinden",
+    detailFromContact: "{name} kişisinden alındı, {date} tarihinde kabul edildi",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -753,6 +790,7 @@ export const tr: Dictionary = {
     "error.contact_unexpected": "Bir şeyler ters gitti. Yeniden deneyin.",
     "error.contact_update_required": "Tomi’yi güncelleyin ve yeniden deneyin.",
     "error.contact_wrong_code": "Kodlar eşleşmiyor. Baştan başlayın.",
+    "error.request_claimed": "Cihazlarınızdan biri bu isteği şu anda kabul ediyor. Bitmesini bekleyin.",
     "error.core": "Tomi çekirdeğinde iç hata.",
     "error.devices_changed": "İşlem sırasında alanınızdaki cihazlar değişti. Tekrar deneyin.",
     "error.device_name_invalid":

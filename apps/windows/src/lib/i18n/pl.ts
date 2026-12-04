@@ -567,6 +567,50 @@ export const pl: Dictionary = {
     addFailedTitle: "Nie udało się dodać kontaktu",
     addTryAgain: "Spróbuj ponownie",
     addOtherPerson: "Ten kod należy do kogoś innego, a nie do kontaktu, który weryfikujesz. Nic nie zmieniono.",
+    requestsTitle: "Prośby",
+    requestsIntro:
+      "Nic nie jest pobierane na to urządzenie, zanim się zgodzisz, i nie pokazujemy żadnego podglądu. Przyjęcie kopiuje pliki do twojej przestrzeni, zaszyfrowane ponownie. Najnowsze na górze.",
+    requestsSenderUnknown: "Nieznany nadawca",
+    requestsKeepTitle: "Zachowaj je tylko przez {time}",
+    requestsKeepHelp: "{name} tak sugeruje. Domyślnie twoje kopie nigdy nie wygasają.",
+    requestsAccept: "Przyjmij",
+    requestsRefuse: "Odrzuć",
+    requestsBlock: "Zablokuj: {name}",
+    requestsWarnNewDevice:
+      "Ta prośba pochodzi z nowego urządzenia kontaktu {name}, którego jeszcze nie potwierdzono. Zanim przyjmiesz, upewnij się, że to naprawdę ta osoba.",
+    requestsWarnExecutable:
+      "Co najmniej jeden z tych plików to program lub skrypt. Jego otwarcie może zaszkodzić twojemu urządzeniu. Przyjmij go tylko wtedy, gdy się go spodziewasz.",
+    requestsWarnUnknownSender:
+      "Tomi nie mógł ustalić, kto wysłał tę prośbę. Nie przyjmuj niczego, czego nie rozpoznajesz.",
+    requestsProgramTag: "Program",
+    requestsHasWarning: "Wymaga uwagi",
+    requestsSuspendedNote:
+      "Połączenie z kontaktem {name} jest zawieszone, więc nic od tej osoby nie można przyjąć. Zweryfikuj ją ponownie na jej stronie.",
+    requestsHandledElsewhere: "Inne twoje urządzenie właśnie przyjmuje tę prośbę.",
+    requestsAccepting: "Przyjmowanie… Pliki są kopiowane do twojej przestrzeni.",
+    requestsStatusAccepted: "Przyjęta",
+    requestsStatusRefused: "Odrzucona",
+    requestsStatusExpired: "Wygasła bez odpowiedzi",
+    requestsRejected: "Odrzucona automatycznie: nie udało się jej zweryfikować",
+    requestsRejectedHidden: "Odrzucona automatycznie: ukryte treści nigdy nie są przyjmowane",
+    requestsAnsweredTitle: "Rozpatrzone",
+    requestsLimits:
+      "Każdy kontakt może mieć najwyżej {max} oczekujących próśb. Prośba bez odpowiedzi znika po {days} dniach.",
+    requestsEmpty: "Brak próśb. Gdy kontakt zaproponuje ci pliki, zapytamy cię o to tutaj.",
+    requestsWantsToSend: {
+      one: "{name} chce ci wysłać {n} plik",
+      few: "{name} chce ci wysłać {n} pliki",
+      many: "{name} chce ci wysłać {n} plików",
+      other: "{name} chce ci wysłać {n} pliku",
+    },
+    requestsBannerText: {
+      one: "{n} prośba czeka na twoją odpowiedź",
+      few: "{n} prośby czekają na twoją odpowiedź",
+      many: "{n} próśb czeka na twoją odpowiedź",
+      other: "{n} prośby czeka na twoją odpowiedź",
+    },
+    sourceFromContact: "Od {name}",
+    detailFromContact: "Otrzymano od {name}, przyjęto {date}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -771,6 +815,7 @@ export const pl: Dictionary = {
     "error.contact_unexpected": "Coś poszło nie tak. Spróbuj ponownie.",
     "error.contact_update_required": "Zaktualizuj Tomi i spróbuj ponownie.",
     "error.contact_wrong_code": "Kody nie pasują do siebie. Zacznij od nowa.",
+    "error.request_claimed": "Inne twoje urządzenie właśnie przyjmuje tę prośbę. Poczekaj, aż skończy.",
     "error.core": "Błąd wewnętrzny rdzenia Tomi.",
     "error.devices_changed": "Urządzenia w twojej przestrzeni zmieniły się w trakcie operacji. Spróbuj ponownie.",
     "error.device_name_invalid":

@@ -11,26 +11,41 @@
   import StatusBanner from "../lib/StatusBanner.svelte";
   import { contacts } from "../lib/contacts.svelte";
   import { feed } from "../lib/feed.svelte";
-  import { msg } from "../lib/i18n";
+  import { msg, plural } from "../lib/i18n";
   import ContactsPanel from "./ContactsPanel.svelte";
   import DevicesPanel from "./DevicesPanel.svelte";
   import OnboardingPanel from "./OnboardingPanel.svelte";
   import SettingsPanel from "./SettingsPanel.svelte";
 
+  // `requests` is not a tab: it is the Requests screen of the contacts tab, reached through an internal route
+  // (the toast of a request, the banner, the popover): `go` below.
   type Tab = "history" | "settings" | "devices" | "contacts" | "onboarding";
+  type Route = Tab | "requests";
   const TABS: Tab[] = ["history", "contacts", "settings", "devices"];
   const FILTERS: ItemFilter[] = ["all", "links", "text", "files", "secrets", "archives"];
 
   let { initialTab = null }: { initialTab?: string | null } = $props();
 
-  const isTab = (t: string | null | undefined): t is Tab =>
-    t === "history" || t === "settings" || t === "devices" || t === "contacts" || t === "onboarding";
+  const isRoute = (t: string | null | undefined): t is Route =>
+    t === "history" || t === "settings" || t === "devices" || t === "contacts" || t === "onboarding" || t === "requests";
 
   // The URL only picks the first tab; later changes come from the "navigate" event.
   /** The composer is open above the feed (Android's "Envoyer" button). */
   let composing = $state(false);
 
-  let tab = $state<Tab>(untrack(() => (isTab(initialTab) ? initialTab : "history")));
+  let tab = $state<Tab>(
+    untrack(() => (initialTab === "requests" ? "contacts" : isRoute(initialTab) && initialTab !== "requests" ? initialTab : "history")),
+  );
+
+  /** Goes to a tab, or to the Requests screen of the contacts. */
+  function go(route: Route) {
+    if (route === "requests") {
+      tab = "contacts";
+      void contacts.openRequests();
+    } else {
+      tab = route;
+    }
+  }
 
   /** "Contacts" is only a tab when the relay offers them (and this PC can use them): never a dead end. */
   const shownTabs = $derived(TABS.filter((t) => t !== "contacts" || contacts.available));
@@ -47,10 +62,12 @@
     void (async () => {
       stop = await feed.start();
       unNavigate = await events.navigate((t) => {
-        if (isTab(t)) tab = t;
+        if (isRoute(t)) go(t);
       });
       // Whether there are contacts decides if their tab is there: asked whatever the tab.
       stopContacts = await contacts.start();
+      // Asked for the Requests screen (the toast of a request): the contacts are known now.
+      if (initialTab === "requests" && contacts.available) void contacts.openRequests();
       if (gone) {
         stop();
         unNavigate();
@@ -129,6 +146,17 @@
         {/if}
       </div>
       <StatusBanner />
+      {#if contacts.available && contacts.pendingCount > 0}
+        <!-- A contact offered files and nothing comes in until the person says yes. It says how many, never who or what,
+             and goes by itself once every request is answered. -->
+        <div class="banner" role="status">
+          <div class="grow">
+            <strong>{msg.contacts.requestsTitle}</strong>
+            <span>{plural(msg.contacts.requestsBannerText, contacts.pendingCount)}</span>
+          </div>
+          <button class="primary" onclick={() => go("requests")}>{msg.card.open}</button>
+        </div>
+      {/if}
       <section class="list scroll">
         {#if composing && feed.canSend}
           <div class="compose"><Composer /></div>
@@ -235,6 +263,19 @@
   }
   .send {
     margin-left: auto;
+  }
+  .banner {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-md);
+    background: var(--brand-container);
+    color: var(--brand);
+  }
+  .banner .grow {
+    display: flex;
+    flex-direction: column;
   }
   .list {
     flex: 1;

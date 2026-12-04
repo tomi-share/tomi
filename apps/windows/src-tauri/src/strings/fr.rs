@@ -27,6 +27,8 @@ pub const FR: Table = Table {
     toast_group_body: "Ouvre Tomi pour les consulter",
     toast_title_new_device: "Nouvel appareil ajouté",
     toast_body_new_device: "{device} a rejoint ton espace Tomi. Ce n'est pas toi ? Révoque-le.",
+    toast_title_request: "Nouvelle demande",
+    toast_body_request: "Ouvre Tomi pour la voir",
     hello_delete_space: "Supprimer ton espace Tomi. Action irréversible : une vérification Windows Hello est nécessaire.",
     hello_erase: "Effacer ce PC sans confirmation du serveur. Action irréversible : une vérification Windows Hello est nécessaire.",
     hello_revoke: "Révoquer un appareil de ton espace Tomi. Les clés de l'espace sont renouvelées : une vérification Windows Hello est nécessaire.",

@@ -553,6 +553,43 @@ export const id: Dictionary = {
     addFailedTitle: "Tidak dapat menambahkan kontak",
     addTryAgain: "Coba lagi",
     addOtherPerson: "Kode ini milik orang lain, bukan kontak yang sedang Anda verifikasi. Tidak ada yang diubah.",
+    requestsTitle: "Permintaan",
+    requestsIntro:
+      "Tidak ada yang diunduh ke perangkat ini sebelum Anda setuju, dan tidak ada pratinjau yang ditampilkan. Menerima akan menyalin berkas ke ruang Anda, dienkripsi ulang. Yang terbaru lebih dulu.",
+    requestsSenderUnknown: "Pengirim tidak dikenal",
+    requestsKeepTitle: "Simpan hanya selama {time}",
+    requestsKeepHelp: "{name} menyarankannya. Secara default, salinan Anda tidak pernah kedaluwarsa.",
+    requestsAccept: "Terima",
+    requestsRefuse: "Tolak",
+    requestsBlock: "Blokir {name}",
+    requestsWarnNewDevice:
+      "Permintaan ini berasal dari perangkat baru milik {name} yang belum Anda konfirmasi. Pastikan itu benar-benar dia sebelum menerima.",
+    requestsWarnExecutable:
+      "Setidaknya satu dari berkas ini adalah program atau skrip. Membukanya dapat membahayakan perangkat Anda. Terima hanya jika Anda memang menantikannya.",
+    requestsWarnUnknownSender:
+      "Tomi tidak dapat mengetahui siapa yang mengirim permintaan ini. Jangan terima apa pun yang tidak Anda kenali.",
+    requestsProgramTag: "Program",
+    requestsHasWarning: "Perlu perhatian Anda",
+    requestsSuspendedNote:
+      "Tautan dengan {name} dijeda, sehingga tidak ada yang dapat diterima darinya. Verifikasi lagi dari halamannya.",
+    requestsHandledElsewhere: "Perangkat Anda yang lain sedang menerima permintaan ini.",
+    requestsAccepting: "Sedang menerima… Berkas sedang disalin ke ruang Anda.",
+    requestsStatusAccepted: "Diterima",
+    requestsStatusRefused: "Ditolak",
+    requestsStatusExpired: "Kedaluwarsa tanpa jawaban",
+    requestsRejected: "Ditolak otomatis: tidak dapat diverifikasi",
+    requestsRejectedHidden: "Ditolak otomatis: konten tersembunyi tidak pernah diterima",
+    requestsAnsweredTitle: "Sudah dijawab",
+    requestsLimits:
+      "Setiap kontak dapat memiliki paling banyak {max} permintaan tertunda. Permintaan yang tidak dijawab akan hilang setelah {days} hari.",
+    requestsEmpty: "Tidak ada permintaan. Saat kontak menawarkan berkas kepada Anda, Anda akan ditanya di sini.",
+    requestsWantsToSend: {
+      one: "{name} ingin mengirim {n} berkas kepada Anda",
+      other: "{name} ingin mengirim {n} berkas kepada Anda",
+    },
+    requestsBannerText: { one: "{n} permintaan menunggu jawaban Anda", other: "{n} permintaan menunggu jawaban Anda" },
+    sourceFromContact: "Dari {name}",
+    detailFromContact: "Berasal dari {name}, diterima pada {date}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -758,6 +795,7 @@ export const id: Dictionary = {
     "error.contact_unexpected": "Terjadi kesalahan. Coba lagi.",
     "error.contact_update_required": "Perbarui Tomi, lalu coba lagi.",
     "error.contact_wrong_code": "Kode tidak cocok. Mulai lagi.",
+    "error.request_claimed": "Perangkat Anda yang lain sedang menerima permintaan ini. Tunggu hingga selesai.",
     "error.core": "Error internal di inti Tomi.",
     "error.devices_changed": "Perangkat di ruang Anda berubah selama operasi. Coba lagi.",
     "error.device_name_invalid":

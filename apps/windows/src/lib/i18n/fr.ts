@@ -562,6 +562,40 @@ export const fr: Dictionary = {
     addFailedTitle: "Impossible d’ajouter le contact",
     addTryAgain: "Réessayer",
     addOtherPerson: "Ce code est celui de quelqu’un d’autre, pas du contact que tu vérifies. Rien n’a été modifié.",
+    requestsTitle: "Demandes",
+    requestsIntro:
+      "Rien n’est téléchargé sur cet appareil avant ton accord, et aucun aperçu n’est affiché. Accepter copie les fichiers dans ton espace, chiffrés de nouveau. Les plus récentes d’abord.",
+    requestsSenderUnknown: "Expéditeur inconnu",
+    requestsKeepTitle: "Les garder {time} seulement",
+    requestsKeepHelp: "{name} le suggère. Par défaut, tes copies n’expirent jamais.",
+    requestsAccept: "Accepter",
+    requestsRefuse: "Refuser",
+    requestsBlock: "Bloquer {name}",
+    requestsWarnNewDevice:
+      "Cette demande vient d’un nouvel appareil de {name} que tu n’as pas confirmé. Assure-toi que c’est bien cette personne avant d’accepter.",
+    requestsWarnExecutable:
+      "L’un au moins de ces fichiers est un programme ou un script. L’ouvrir pourrait endommager ton appareil. N’accepte que si tu l’attendais.",
+    requestsWarnUnknownSender:
+      "Tomi n’a pas pu savoir qui a envoyé cette demande. N’accepte rien que tu ne reconnaisses pas.",
+    requestsProgramTag: "Programme",
+    requestsHasWarning: "À vérifier",
+    requestsSuspendedNote:
+      "Le lien avec {name} est suspendu : rien ne peut être accepté de cette personne. Revérifie-la depuis sa fiche.",
+    requestsHandledElsewhere: "Un autre de tes appareils est en train d’accepter cette demande.",
+    requestsAccepting: "Acceptation en cours… Les fichiers sont copiés dans ton espace.",
+    requestsStatusAccepted: "Acceptée",
+    requestsStatusRefused: "Refusée",
+    requestsStatusExpired: "Expirée sans réponse",
+    requestsRejected: "Refusée automatiquement : elle n’a pas pu être vérifiée",
+    requestsRejectedHidden: "Refusée automatiquement : un contenu masqué n’est jamais accepté",
+    requestsAnsweredTitle: "Répondues",
+    requestsLimits:
+      "Chaque contact peut avoir au plus {max} demandes en attente. Une demande sans réponse disparaît au bout de {days} jours.",
+    requestsEmpty: "Aucune demande. Si un contact t’offre des fichiers, on te le demandera ici.",
+    requestsWantsToSend: { one: "{name} veut t’envoyer {n} fichier", other: "{name} veut t’envoyer {n} fichiers" },
+    requestsBannerText: { one: "{n} demande attend ta réponse", other: "{n} demandes attendent ta réponse" },
+    sourceFromContact: "De {name}",
+    detailFromContact: "Reçu de {name}, accepté le {date}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -767,6 +801,7 @@ export const fr: Dictionary = {
     "error.contact_unexpected": "Un problème est survenu. Réessaie.",
     "error.contact_update_required": "Mets Tomi à jour, puis réessaie.",
     "error.contact_wrong_code": "Les codes ne correspondent pas. Recommence.",
+    "error.request_claimed": "Un autre de tes appareils est en train d’accepter cette demande. Attends qu’il ait fini.",
     "error.core": "Erreur interne du cœur Tomi.",
     "error.devices_changed": "Les appareils de ton espace ont changé pendant l'opération. Réessaie.",
     "error.device_name_invalid":

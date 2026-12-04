@@ -52,6 +52,8 @@ pub struct Table {
     pub toast_group_body: &'static str,
     pub toast_title_new_device: &'static str,
     pub toast_body_new_device: &'static str,
+    pub toast_title_request: &'static str,
+    pub toast_body_request: &'static str,
     pub hello_delete_space: &'static str,
     pub hello_erase: &'static str,
     pub hello_revoke: &'static str,
@@ -247,6 +249,14 @@ pub fn toast_title_new_device() -> &'static str {
 pub fn toast_body_new_device(device: &str) -> String {
     table().toast_body_new_device.replace("{device}", device)
 }
+/// A contact wants to send files: the toast is generic and fixed (no name, no file, no size, no count: the
+/// person opens Tomi to see who asks for what).
+pub fn toast_title_request() -> &'static str {
+    table().toast_title_request
+}
+pub fn toast_body_request() -> &'static str {
+    table().toast_body_request
+}
 
 // Verification prompts (see `strong_auth.rs`): the sentence Windows shows above the PIN,
 // fingerprint or face check of Windows Hello. Same wording as the Android biometric prompts.
@@ -345,6 +355,15 @@ mod tests {
                 !t.tray_open.is_empty() && !t.account_generic.is_empty(),
                 "{name}"
             );
+            // The toast of a request is fixed text: nothing is filled in, so nothing can be put in it.
+            for (field, text) in [
+                ("toast_title_request", t.toast_title_request),
+                ("toast_body_request", t.toast_body_request),
+            ] {
+                assert!(!text.trim().is_empty(), "{name}.{field}");
+                assert!(!text.contains('{') && !text.contains('}'), "{name}.{field}");
+                assert!(!text.chars().any(|c| c.is_ascii_digit()), "{name}.{field}");
+            }
         }
     }
 

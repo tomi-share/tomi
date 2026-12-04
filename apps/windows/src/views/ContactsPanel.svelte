@@ -2,6 +2,7 @@
   import { onDestroy, onMount, tick } from "svelte";
   import type { ContactFilter, ContactRow, ContactStatus } from "../lib/api";
   import AddContactPanel from "../lib/AddContactPanel.svelte";
+  import RequestsPanel from "../lib/RequestsPanel.svelte";
   import ContactSheetView from "../lib/ContactSheetView.svelte";
   import { contacts } from "../lib/contacts.svelte";
   import Icon from "../lib/Icon.svelte";
@@ -70,8 +71,12 @@
     header?.parentElement?.querySelector<HTMLButtonElement>("button.entry")?.focus();
   }
 
-  // The screen is left (another tab, the window): an exchange that was going is closed at the relay.
-  onDestroy(() => void contacts.closeAdd());
+  // The screen is left (another tab, the window): an exchange that was going is closed at the relay, and what
+  // the Requests screen held is dropped.
+  onDestroy(() => {
+    void contacts.closeAdd();
+    contacts.closeRequests();
+  });
 
   onMount(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -112,11 +117,17 @@
 {/snippet}
 
 <section class="panel">
-  {#if contacts.adding}
+  {#if contacts.requestsOpen}
+    <RequestsPanel />
+  {:else if contacts.adding}
     <AddContactPanel />
   {:else}
   {#if view && view.pendingRequests > 0}
-    <p class="requests card" role="status">{plural(msg.contacts.requestsPending, view.pendingRequests)}</p>
+    <!-- Opens the Requests screen. A count, never who or what. -->
+    <button class="requests" onclick={() => void contacts.openRequests()}>
+      <span>{plural(msg.contacts.requestsPending, view.pendingRequests)}</span>
+      <Icon name="chevron_right" size={20} />
+    </button>
   {/if}
   <div class="layout">
     <div class="side">
@@ -205,12 +216,14 @@
     flex-direction: column;
     gap: var(--space-3);
   }
-  .requests {
-    margin: 0;
+  button.requests {
+    justify-content: space-between;
     background: var(--brand-container);
+    border-color: var(--brand-container);
     color: var(--brand);
     border-radius: var(--radius-md);
     padding: var(--space-2) var(--space-4);
+    font-weight: 500;
   }
   .layout {
     flex: 1;

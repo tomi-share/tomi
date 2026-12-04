@@ -325,6 +325,19 @@
         </div>
         <aside class="side" aria-labelledby="detail-info">
           <h3 id="detail-info" class="muted small">{msg.detail.info}</h3>
+          <!-- Where an accepted item came from: the name this person gave the contact WHEN they accepted, how the link
+               was verified, and the day. Never for a hidden item (the core gives none, and the view drops it). -->
+          {#if item.provenance && !item.secret}
+            <div class="from-contact">
+              <p>
+                {format(msg.contacts.detailFromContact, {
+                  name: item.provenance.petname,
+                  date: formatDateTime(item.provenance.acceptedAt),
+                })}
+              </p>
+              <span class="badge">{item.provenance.level === "inPerson" ? msg.contacts.levelInPerson : msg.contacts.levelRemote}</span>
+            </div>
+          {/if}
           <dl class="meta">
             {#each rows as r (r.key)}
               <div class="row-meta">
@@ -470,6 +483,23 @@
   .not-found {
     padding: var(--space-6) var(--space-4);
     text-align: center;
+  }
+  .from-contact {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    margin-bottom: var(--space-3);
+  }
+  .from-contact p {
+    margin: 0;
+  }
+  .from-contact .badge {
+    font-size: var(--fs-caption);
+    line-height: var(--lh-caption);
+    background: var(--surface-alt);
+    border-radius: var(--radius-full);
+    padding: 2px var(--space-2);
   }
   .meta {
     margin: 0;

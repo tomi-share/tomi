@@ -14,6 +14,7 @@ mod detect;
 mod draft;
 mod error;
 mod events;
+mod executable_names;
 mod expiry;
 // The in-memory stand-in of the demo mode: tests and debug builds only, never a release.
 #[cfg(any(test, debug_assertions))]
@@ -33,6 +34,8 @@ mod queue;
 mod real_core;
 mod relay_notices;
 mod render;
+mod request_notifier;
+mod request_view;
 mod secret;
 mod sendto;
 mod session_watch;
@@ -204,7 +207,13 @@ pub fn run() {
             commands::contacts_list,
             commands::contacts_recent,
             commands::contacts_get,
-            commands::contacts_requests,
+            commands::contacts_pending_count,
+            commands::contacts_requests_view,
+            commands::contacts_requests_seen,
+            commands::contacts_request_accept,
+            commands::contacts_request_refuse,
+            commands::contacts_request_block,
+            commands::contacts_request_dismiss,
             commands::contacts_outgoing_offers,
             commands::contacts_presented_name,
             commands::contacts_set_presented_name,
@@ -228,9 +237,6 @@ pub fn run() {
             commands::contacts_withdraw_offer,
             commands::contacts_dismiss_offer,
             commands::contacts_sync_inbox,
-            commands::contacts_accept,
-            commands::contacts_refuse,
-            commands::contacts_dismiss_request,
             commands::contacts_item_provenance,
             commands::take_pair_link,
             commands::take_setup_link,
@@ -376,6 +382,7 @@ fn setup(app: &mut tauri::App) -> SetupResult {
         paths,
         clip_clears: Arc::new(ClipboardClears::default()),
         seen_offers: Mutex::new(HashSet::new()),
+        request_notifier: Mutex::new(request_notifier::RequestNotifierState::default()),
         pending_prefill: Mutex::new(None),
         pending_pair: Mutex::new(None),
         pending_setup: Mutex::new(None),

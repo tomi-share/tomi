@@ -553,6 +553,46 @@ export const hi: Dictionary = {
     addFailedTitle: "संपर्क नहीं जोड़ा जा सका",
     addTryAgain: "फिर कोशिश करें",
     addOtherPerson: "यह कोड किसी और का है, उस संपर्क का नहीं जिसे आप सत्यापित कर रहे हैं। कुछ नहीं बदला गया।",
+    requestsTitle: "अनुरोध",
+    requestsIntro:
+      "आपके सहमत होने से पहले इस डिवाइस पर कुछ भी डाउनलोड नहीं होता, और कोई पूर्वावलोकन नहीं दिखता। स्वीकार करने पर फ़ाइलें दोबारा एन्क्रिप्ट होकर आपके स्पेस में कॉपी हो जाती हैं। सबसे नए पहले।",
+    requestsSenderUnknown: "अज्ञात प्रेषक",
+    requestsKeepTitle: "सिर्फ़ {time} रखें",
+    requestsKeepHelp: "{name} ने यह सुझाव दिया है। डिफ़ॉल्ट रूप से आपकी कॉपियाँ कभी समाप्त नहीं होतीं।",
+    requestsAccept: "स्वीकार करें",
+    requestsRefuse: "अस्वीकार करें",
+    requestsBlock: "{name} को ब्लॉक करें",
+    requestsWarnNewDevice:
+      "यह अनुरोध {name} के एक नए डिवाइस से आया है, जिसकी आपने अभी पुष्टि नहीं की है। स्वीकार करने से पहले पक्का कर लें कि वह सचमुच वही व्यक्ति है।",
+    requestsWarnExecutable:
+      "इनमें से कम से कम एक फ़ाइल प्रोग्राम या स्क्रिप्ट है। इसे खोलने से आपके डिवाइस को नुकसान हो सकता है। इसे तभी स्वीकार करें जब आप इसकी उम्मीद कर रहे थे।",
+    requestsWarnUnknownSender:
+      "Tomi यह नहीं जान सका कि यह अनुरोध किसने भेजा। जिसे आप पहचानते नहीं, उसे स्वीकार न करें।",
+    requestsProgramTag: "प्रोग्राम",
+    requestsHasWarning: "ध्यान देने की ज़रूरत",
+    requestsSuspendedNote:
+      "{name} के साथ कनेक्शन निलंबित है, इसलिए उनसे कुछ भी स्वीकार नहीं किया जा सकता। उनके पेज से उन्हें दोबारा सत्यापित करें।",
+    requestsHandledElsewhere: "आपका कोई दूसरा डिवाइस यह अनुरोध स्वीकार कर रहा है।",
+    requestsAccepting: "स्वीकार किया जा रहा है… फ़ाइलें आपके स्पेस में कॉपी हो रही हैं।",
+    requestsStatusAccepted: "स्वीकार किया गया",
+    requestsStatusRefused: "अस्वीकार किया गया",
+    requestsStatusExpired: "बिना जवाब के समाप्त",
+    requestsRejected: "अपने-आप अस्वीकार किया गया: इसकी पुष्टि नहीं हो सकी",
+    requestsRejectedHidden: "अपने-आप अस्वीकार किया गया: छिपा हुआ कॉन्टेंट कभी स्वीकार नहीं किया जाता",
+    requestsAnsweredTitle: "जवाब दिए गए",
+    requestsLimits:
+      "हर संपर्क के अधिकतम {max} अनुरोध लंबित हो सकते हैं। बिना जवाब वाला अनुरोध {days} दिन बाद गायब हो जाता है।",
+    requestsEmpty: "कोई अनुरोध नहीं। जब कोई संपर्क आपको फ़ाइलें देना चाहेगा, तो यहीं पूछा जाएगा।",
+    requestsWantsToSend: {
+      one: "{name} आपको {n} फ़ाइल भेजना चाहता है",
+      other: "{name} आपको {n} फ़ाइलें भेजना चाहता है",
+    },
+    requestsBannerText: {
+      one: "{n} अनुरोध आपके जवाब का इंतज़ार कर रहा है",
+      other: "{n} अनुरोध आपके जवाब का इंतज़ार कर रहे हैं",
+    },
+    sourceFromContact: "{name} की ओर से",
+    detailFromContact: "{name} से प्राप्त, {date} को स्वीकार किया गया",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -756,6 +796,7 @@ export const hi: Dictionary = {
     "error.contact_unexpected": "कुछ गड़बड़ हो गई। फिर कोशिश करें।",
     "error.contact_update_required": "Tomi को अपडेट करें, फिर दोबारा कोशिश करें।",
     "error.contact_wrong_code": "कोड मेल नहीं खाते। फिर से शुरू करें।",
+    "error.request_claimed": "आपका कोई दूसरा डिवाइस यह अनुरोध स्वीकार कर रहा है। उसके पूरा होने तक रुकें।",
     "error.core": "Tomi कोर में अंदरूनी गड़बड़ी।",
     "error.devices_changed": "कार्रवाई के दौरान आपके स्पेस के डिवाइस बदल गए। फिर से कोशिश करें।",
     "error.device_name_invalid":

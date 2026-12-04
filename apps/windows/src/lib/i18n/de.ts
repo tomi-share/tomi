@@ -556,6 +556,40 @@ export const de: Dictionary = {
     addFailedTitle: "Kontakt konnte nicht hinzugefügt werden",
     addTryAgain: "Erneut versuchen",
     addOtherPerson: "Dieser Code gehört jemand anderem, nicht dem Kontakt, den du prüfst. Es wurde nichts geändert.",
+    requestsTitle: "Anfragen",
+    requestsIntro:
+      "Vor deiner Zustimmung wird nichts auf dieses Gerät geladen, und es gibt keine Vorschau. Beim Annehmen werden die Dateien erneut verschlüsselt in deinen Raum kopiert. Die neuesten zuerst.",
+    requestsSenderUnknown: "Unbekannter Absender",
+    requestsKeepTitle: "Nur {time} behalten",
+    requestsKeepHelp: "{name} schlägt das vor. Standardmäßig laufen deine Kopien nie ab.",
+    requestsAccept: "Annehmen",
+    requestsRefuse: "Ablehnen",
+    requestsBlock: "{name} blockieren",
+    requestsWarnNewDevice:
+      "Diese Anfrage kommt von einem neuen Gerät von {name}, das du nicht bestätigt hast. Vergewissere dich, dass es wirklich diese Person ist, bevor du annimmst.",
+    requestsWarnExecutable:
+      "Mindestens eine dieser Dateien ist ein Programm oder ein Skript. Es zu öffnen könnte dein Gerät beschädigen. Nimm sie nur an, wenn du sie erwartet hast.",
+    requestsWarnUnknownSender:
+      "Tomi konnte nicht feststellen, wer diese Anfrage gesendet hat. Nimm nichts an, was du nicht kennst.",
+    requestsProgramTag: "Programm",
+    requestsHasWarning: "Braucht deine Aufmerksamkeit",
+    requestsSuspendedNote:
+      "Die Verbindung zu {name} ist ausgesetzt, daher kann nichts von dieser Person angenommen werden. Prüfe sie auf ihrer Seite erneut.",
+    requestsHandledElsewhere: "Ein anderes deiner Geräte nimmt diese Anfrage gerade an.",
+    requestsAccepting: "Wird angenommen … Die Dateien werden in deinen Raum kopiert.",
+    requestsStatusAccepted: "Angenommen",
+    requestsStatusRefused: "Abgelehnt",
+    requestsStatusExpired: "Ohne Antwort abgelaufen",
+    requestsRejected: "Automatisch abgelehnt: Die Anfrage konnte nicht überprüft werden",
+    requestsRejectedHidden: "Automatisch abgelehnt: Verborgene Inhalte werden nie angenommen",
+    requestsAnsweredTitle: "Beantwortet",
+    requestsLimits:
+      "Jeder Kontakt kann höchstens {max} offene Anfragen haben. Eine unbeantwortete Anfrage verschwindet nach {days} Tagen.",
+    requestsEmpty: "Keine Anfragen. Wenn dir ein Kontakt Dateien anbietet, wirst du hier gefragt.",
+    requestsWantsToSend: { one: "{name} möchte dir {n} Datei senden", other: "{name} möchte dir {n} Dateien senden" },
+    requestsBannerText: { one: "{n} Anfrage wartet auf deine Antwort", other: "{n} Anfragen warten auf deine Antwort" },
+    sourceFromContact: "Von {name}",
+    detailFromContact: "Von {name} erhalten, angenommen am {date}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -760,6 +794,7 @@ export const de: Dictionary = {
     "error.contact_unexpected": "Etwas ist schiefgelaufen. Versuche es erneut.",
     "error.contact_update_required": "Aktualisiere Tomi und versuche es dann erneut.",
     "error.contact_wrong_code": "Die Codes stimmen nicht überein. Beginne neu.",
+    "error.request_claimed": "Ein anderes deiner Geräte nimmt diese Anfrage gerade an. Warte, bis es fertig ist.",
     "error.core": "Interner Fehler im Tomi-Kern.",
     "error.devices_changed": "Die Geräte in deinem Raum haben sich während des Vorgangs geändert. Versuche es erneut.",
     "error.device_name_invalid":

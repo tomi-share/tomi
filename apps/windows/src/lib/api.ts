@@ -372,40 +372,65 @@ export interface ExchangePrompt {
   peerSpaceId: string;
   peerDeviceCount: number;
 }
-export interface RequestFile {
-  name: string;
-  size: number;
-}
-export interface RequestPreview {
-  files: RequestFile[];
-  totalBytes: number;
-  /** The sender's suggestion to keep the files, in seconds; applied only if the user accepts with `keep`. */
-  keepSuggestionSecs: number | null;
-}
+// ---- the requests (spec/contacts-v1.md §7) ----
+// What contacts offered to send: nothing of it is downloaded before the person agrees, so there is the sender,
+// the names and sizes of the files and nothing else (no preview, no thumbnail). The rules (what is open, what
+// is expanded, the warnings, what can be pressed) are in Rust (`request_view.rs`, with the cases of the Android
+// ones); what a request holds is content: these calls are for this window only.
+export type RequestWarning = "unknownSender" | "newDevice" | "executable";
+export type AnsweredLine = "accepted" | "refused" | "expired" | "rejectedUnverified" | "rejectedHiddenContent";
 export interface RequestSender {
-  peerSpaceId: string;
   /** What this person calls the contact, now. */
   petname: string;
+  initial: string;
   level: VerificationLevel | null;
-  /** Signed by a device of the contact that nobody confirmed yet: a warning that cannot be skipped. */
+  /** Signed by a device of the contact that nobody confirmed yet. */
   fromNewDevice: boolean;
 }
-export type RequestStatus = "pending" | "accepting" | "accepted" | "refused" | "rejected" | "expired";
-export interface ContactRequest {
+export interface RequestFileView {
+  name: string;
+  size: number;
+  /** The name is a program or a script: marked. */
+  program: boolean;
+}
+export interface RequestCard {
   offerId: string;
-  /** `null`: refused before its signature verified, shown as an unknown sender. */
-  from: RequestSender | null;
-  status: RequestStatus;
+  /** `null`: it could not be attributed, shown as an unknown sender. */
+  sender: RequestSender | null;
+  /** This PC is importing the files. */
+  accepting: boolean;
+  files: RequestFileView[];
+  totalBytes: number;
   receivedAt: number;
   expiresAt: number;
+  /** The sender's suggestion to keep the files, in seconds: the box "Keep them for ... only" is only there when it is. */
+  keepSuggestionSecs: number | null;
   /** Another device of the person is accepting it. */
   handledElsewhere: boolean;
-  /** A stable code: why this PC refused it without asking, or how the relay closed it. */
-  reason: string | null;
-  /** The item the files became, once accepted. */
-  itemId: string | null;
-  /** Present while the request is open. */
-  preview: RequestPreview | null;
+  /** On the card with the buttons, never dismissed. */
+  warnings: RequestWarning[];
+  /** The link with the sender is suspended: nothing is accepted from them. */
+  suspended: boolean;
+  expanded: boolean;
+  canAccept: boolean;
+  canRefuse: boolean;
+  canBlock: boolean;
+}
+export interface AnsweredCard {
+  offerId: string;
+  sender: RequestSender | null;
+  line: AnsweredLine;
+  receivedAt: number;
+}
+export interface RequestsView {
+  available: boolean;
+  /** The requests waiting for an answer. */
+  pendingCount: number;
+  /** Waiting for an answer or being accepted, newest first. */
+  open: RequestCard[];
+  answered: AnsweredCard[];
+  maxPendingPerContact: number;
+  offerLifetimeDays: number;
 }
 /** `notAccepted` is one answer for a refusal and for an offer that ended: the sender never learns which. */
 export type OfferState = "uploading" | "pending" | "accepted" | "notAccepted" | "withdrawn" | "failed";
@@ -812,7 +837,6 @@ export const api = {
   contactsList: () => invoke<Contact[]>("contacts_list"),
   contactsRecent: (limit: number) => invoke<Contact[]>("contacts_recent", { limit }),
   contactsGet: (peer: string) => invoke<Contact>("contacts_get", { peer }),
-  contactsRequests: () => invoke<ContactRequest[]>("contacts_requests"),
   contactsOutgoingOffers: () => invoke<OutgoingOffer[]>("contacts_outgoing_offers"),
   /** `null` until one is set: an exchange does not start without it. */
   contactsPresentedName: () => invoke<string | null>("contacts_presented_name"),
@@ -859,9 +883,18 @@ export const api = {
   /** Reads the inbox (a "refresh" gesture). No file is downloaded. */
   contactsSyncInbox: () => invoke<InboxReport>("contacts_sync_inbox"),
   /** Imports the files of a request as an item of this space; returns the id of the item. */
-  contactsAccept: (offerId: string, keep: boolean) => invoke<string>("contacts_accept", { offerId, keep }),
-  contactsRefuse: (offerId: string) => invoke<void>("contacts_refuse", { offerId }),
-  contactsDismissRequest: (offerId: string) => invoke<void>("contacts_dismiss_request", { offerId }),
+  /** How many requests wait for an answer: a count and nothing else (the popover may show it). */
+  contactsPendingCount: () => invoke<number>("contacts_pending_count"),
+  /** The Requests screen. `chosen`: the card the person opened (the first pending one is expanded otherwise). */
+  contactsRequestsView: (chosen: string | null = null) => invoke<RequestsView>("contacts_requests_view", { chosen }),
+  /** The Requests screen is on: the toast that announced a request goes. */
+  contactsRequestsSeen: () => invoke<void>("contacts_requests_seen"),
+  /** Accepts: the files become an item (its id comes back). `keep` counts only if the sender suggested a keep time. */
+  contactsRequestAccept: (offerId: string, keep: boolean) => invoke<string>("contacts_request_accept", { offerId, keep }),
+  contactsRequestRefuse: (offerId: string) => invoke<void>("contacts_request_refuse", { offerId }),
+  /** Refuses the request, then blocks its sender: ask first. */
+  contactsRequestBlock: (offerId: string) => invoke<void>("contacts_request_block", { offerId }),
+  contactsRequestDismiss: (offerId: string) => invoke<void>("contacts_request_dismiss", { offerId }),
   contactsItemProvenance: (itemId: string) => invoke<Provenance | null>("contacts_item_provenance", { itemId }),
 };
 

@@ -10,7 +10,7 @@
   import RotationBanner from "../lib/RotationBanner.svelte";
   import StatusBanner from "../lib/StatusBanner.svelte";
   import { feed } from "../lib/feed.svelte";
-  import { msg } from "../lib/i18n";
+  import { msg, plural } from "../lib/i18n";
 
   const FILTERS: ItemFilter[] = ["all", "links", "text", "files", "secrets", "archives"];
 
@@ -21,6 +21,19 @@
   async function togglePin() {
     pinned = !pinned;
     await feed.run(() => api.setPinned(pinned));
+  }
+
+  /**
+   * How many requests wait for an answer: a COUNT and nothing else. What a request holds (who asks, the names
+   * of the files) is content, for the big window only: this opens it.
+   */
+  let pending = $state(0);
+  async function loadPending() {
+    try {
+      pending = await api.contactsPendingCount();
+    } catch {
+      pending = 0;
+    }
   }
 
   async function consumePrefill() {
@@ -45,15 +58,18 @@
         await events.popoverShown(async () => {
           // Fetch what waits on the relay; the feed follows through the events.
           void api.syncNow().catch(() => {});
+          void loadPending();
           await feed.refresh();
           await tick();
           composer?.focus();
           await consumePrefill();
         }),
         await events.prefillAvailable(() => void consumePrefill()),
+        await events.spaceChanged(() => void loadPending()),
       );
       if (gone) unlisten.forEach((u) => u());
       await consumePrefill();
+      void loadPending();
     })();
 
     const onKey = (e: KeyboardEvent) => {
@@ -108,6 +124,11 @@
     <StatusBanner link />
     <DepartureBanner />
     <RotationBanner link />
+    {#if pending > 0}
+      <button class="pending" onclick={() => api.openWindow("requests")}>
+        {plural(msg.contacts.requestsBannerText, pending)}
+      </button>
+    {/if}
     {#if feed.canSend}
       <Composer bind:this={composer} />
     {/if}
@@ -152,6 +173,14 @@
 </main>
 
 <style>
+  /* A count of the requests that wait: nothing of who asks or what. */
+  .pending {
+    justify-content: flex-start;
+    background: var(--brand-container);
+    border-color: var(--brand-container);
+    color: var(--brand);
+    font-weight: 500;
+  }
   .popover {
     height: 100%;
     display: flex;
