@@ -8,6 +8,7 @@ import XCTest
 final class ContactOfferCoordinatorTests: XCTestCase {
     private let peerA = FakeContactsCore.peerA
 
+    @MainActor
     private final class Setup {
         let contacts = FakeContactsCore()
         let staging = MemoryOfferStaging()
