@@ -201,6 +201,31 @@ pub(crate) fn queue_state(
     Ok(())
 }
 
+/// Queues again, for a device that has just joined, the signed statement of every link this device
+/// holds (`contacts-v1.md` §5): a device paired **without history** reads the log only from its own
+/// arrival on, and would otherwise start with no contact at all. The bytes are the ones already
+/// signed (by this device or merged from a sibling): nothing is re-signed, nothing changes for the
+/// devices that already know them (merging the same statement again is a no-op). A statement whose
+/// author is no longer a member, or that cannot be read, is left out: the new device would refuse it.
+/// Returns how many were queued. In the caller's transaction.
+pub(crate) fn republish_links(c: &Crypto, db: &Db<'_>, a: &Active, now: i64) -> Result<usize> {
+    let mut queued = 0;
+    for row in db.contact_links(&a.lsk)? {
+        let Some(bytes) = row.statement.as_deref() else {
+            continue;
+        };
+        let Ok(statement) = LinkStatement::from_bytes(bytes) else {
+            continue;
+        };
+        if statement.verify(&c.trust).is_err() {
+            continue;
+        }
+        queue_state(c, db, now, StateStatement::Link(Box::new(statement)))?;
+        queued += 1;
+    }
+    Ok(queued)
+}
+
 /// The record of a link as this device signs it (`contacts-v1.md` §5.1): the devices and the
 /// confirmations come from what the link trusts.
 fn record_of(

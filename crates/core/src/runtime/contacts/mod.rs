@@ -55,6 +55,7 @@ mod tests;
 pub(crate) use accept::AcceptStep;
 pub use exchange::{ContactConfirm, ContactExchange, ExchangePhase};
 pub use inbox::{InboxReport, RequestContact, RequestPreview, RequestStatus, RequestView};
+pub(crate) use links::republish_links;
 pub use links::{ContactDeviceView, ContactState, ContactView};
 pub use offers::{OfferDraft, OutgoingOfferView};
 
