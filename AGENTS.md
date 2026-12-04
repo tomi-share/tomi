@@ -7,7 +7,8 @@ Contribution workflow: see [CONTRIBUTING.md](CONTRIBUTING.md). Feature status pe
 ## The product
 
 **Tomi** is end-to-end encrypted sharing between the devices of **one person** (markdown, passwords/secrets, links).
-A **blind** store-and-forward relay routes opaque, signed envelopes. Single-user by design.
+A **blind** store-and-forward relay routes opaque, signed envelopes. Single-user by design: a contact is another person's own
+space, never a recipient inside one (rule 2).
 
 Monorepo:
 
@@ -32,7 +33,9 @@ Identifiers: application id `eu.shaffe.tomi`, URL scheme `tomi-share://`.
    signatures and routes. Never make it read a content or a state.
 2. **Single user in v1.** No ACLs, no effective recipient, one space key shared by all devices. The `audience` field and
    a `key_epoch` range are RESERVED with no cryptographic effect (see `docs/protocol-extensibility.md`). Never claim
-   that a "recipient" protects anything.
+   that a "recipient" protects anything. **Contacts** are a relation between two single-person spaces
+   (`spec/contacts-v1.md`): an item is never addressed to a recipient inside a space, and a contact can only deposit an
+   offer that the recipient accepts and re-imports as an ordinary item of the recipient's own space.
 3. **Secrets are sacred.** The title of a hidden secret is encrypted and kept out of the wire format and search. No
    secret content in clear at rest (SQLite, WAL, files), in logs, in notifications, or in an unprotected clipboard. System
    sharing of a secret only after biometric confirmation. Known trade-off: attachments of a secret are decrypted into
@@ -41,7 +44,10 @@ Identifiers: application id `eu.shaffe.tomi`, URL scheme `tomi-share://`.
    sharing can finish), the core purges again when it opens at the next start, and if the process dies inside those 60 s the
    copy stays until that next start; on Windows it is purged 1 min after the last Tomi window stops being in use, on exit and
    at the next start. Do not extend these delays, do not hide that the copy exists and do not add any other clear copy. See
-   `docs/threat-model.md`.
+   `docs/threat-model.md`. The files offered to a contact (never a hidden item) wait in `offer-staging/` until the job hands
+   them to the core, 24 h at most, but **sealed** under the key of the device (Android Keystore, Apple Keychain), names and
+   manifest included: that is not a clear copy. They are opened only for the call to the core and deleted right after;
+   Windows stages nothing of its own for them.
 4. **Format compatibility.** Changes are ADDITIVE (optional field ignored by older readers, tolerated new type, new
    crypto label) without touching the format. A breaking change means a new `format` / new `vN/` vector directory.
    The frozen vectors in `spec/vectors/` never change; if code and vectors disagree, the vectors win.
