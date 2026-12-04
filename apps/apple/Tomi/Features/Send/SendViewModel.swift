@@ -268,6 +268,8 @@ final class SendViewModel {
             dropSnapshot()
             snapshot = current
             submission = sent
+            // The banner is this item's now: an offer to a contact sent a moment before keeps its job, but "Undo" is no longer about it.
+            contactSubmission = nil
             startTimeout(sent)
             title = ""
             text = ""

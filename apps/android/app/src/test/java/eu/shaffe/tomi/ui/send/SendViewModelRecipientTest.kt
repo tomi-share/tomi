@@ -265,6 +265,26 @@ class SendViewModelRecipientTest {
     }
 
     @Test
+    fun `undo after a send to my devices that follows a send to a contact is about that item and leaves the offer alone`() = runTest {
+        val h = harness(fakeContact(PEER_A, "Léa"))
+        h.vm.onAttach(listOf(stream("devis.pdf")))
+        h.vm.onRecipientChange(lea)
+        h.vm.send()
+        // Within the window of the offer, another draft goes to the person's own devices: the banner is that item's now.
+        h.vm.onTextChange("bonjour")
+        h.vm.send()
+        assertNotNull(h.core.getItem("item-1"))
+
+        h.vm.undo()
+
+        assertTrue("the undo of another send does not cancel the offer", h.offerScheduler.cancelled.isEmpty())
+        assertNotNull("the offer still waits for its job", h.offerStaging.read("draft-1"))
+        assertNull("it is the item that was undone", h.core.getItem("item-1"))
+        assertEquals("bonjour", h.vm.text)
+        assertNull(h.vm.submission)
+    }
+
+    @Test
     fun `a contact removed or suspended meanwhile is never sent to and nothing goes to my devices instead`() = runTest {
         val h = harness(fakeContact(PEER_A, "Léa"))
         h.vm.onAttach(listOf(stream()))
