@@ -190,6 +190,11 @@ pub fn open_history(app: &AppHandle, tab: Option<&str>) {
             window.on_window_event(move |e| {
                 if matches!(e, WindowEvent::Destroyed) {
                     close_stale_departure_dialog(&handle, HISTORY);
+                    // A code on screen, or a comparison, goes with the window: the exchange is
+                    // closed at the relay.
+                    if let Some(state) = handle.try_state::<AppState>() {
+                        state.contact_flow.abort();
+                    }
                 }
             });
         }

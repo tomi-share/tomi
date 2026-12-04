@@ -510,6 +510,54 @@ export interface ContactSheet {
   offers: OfferCard[];
 }
 
+// ---- adding a contact (spec/contacts-v1.md §4.6) ----
+// The course of "Add a contact" and "Verify again" lives in Rust (`add_contact.rs`, with the cases of
+// the Android flow); the window sends its clicks and reads this view, and is told (`contactsAddChanged`,
+// no payload) when it moved. Every command is for this window only: the view holds the codes (the code
+// to show and its QR code, the 6 digits, the 20 digits), which are shown, never copied or logged.
+export type AddState =
+  | { step: "chooseMode"; selected: VerificationLevel; checking: boolean }
+  | { step: "presentedName"; mode: VerificationLevel; invalid: boolean; saving: boolean; failure: string | null }
+  | { step: "liveCall"; mode: VerificationLevel }
+  | { step: "chooseRole"; mode: VerificationLevel }
+  | { step: "enterCode"; mode: VerificationLevel; invalid: boolean; joining: boolean }
+  | { step: "starting"; mode: VerificationLevel }
+  /** `qr` is null in a remote exchange, always. `expiresAt`: ms, the clock of this PC. */
+  | { step: "showCode"; mode: VerificationLevel; code: string; qr: Qr | null; expiresAt: number | null }
+  | { step: "connecting"; mode: VerificationLevel }
+  | {
+      step: "verify";
+      mode: VerificationLevel;
+      /** The weaker of the two declared modes. */
+      level: VerificationLevel;
+      /** The 6 digits, `482 913`. */
+      verificationCode: string;
+      /** The 20 digits in five groups: compared in full when `fullCodeRequired`. */
+      safetyCode: string[];
+      /** What they CLAIM to be called. */
+      displayName: string;
+      /** What the name of the contact starts as (an existing contact keeps its name). */
+      petname: string;
+      reverify: boolean;
+      fullCodeRequired: boolean;
+      /** The key of a refusal the exchange survived (`error.contact_*`). */
+      notice: string | null;
+    }
+  | { step: "confirming"; mode: VerificationLevel }
+  | { step: "done"; peerSpaceId: string; petname: string; level: VerificationLevel | null; reverified: boolean }
+  /** `reason`: the key of its sentence (`error.contact_*`); `otherPerson`: the code was somebody else's. */
+  | { step: "failed"; reason: string; otherPerson: boolean };
+export interface AddContactView {
+  state: AddState;
+  /** The number of the step among `totalSteps`, null for the screens that are not one of them. */
+  step: number | null;
+  totalSteps: number;
+  /** Opened to verify a contact again. */
+  reverify: boolean;
+  /** What this person calls the contact being verified again. */
+  targetName: string | null;
+}
+
 /** Where an accepted item came from; the name is the one given WHEN it was accepted. Never on a hidden item. */
 export interface Provenance {
   peerSpaceId: string;
@@ -741,6 +789,26 @@ export const api = {
   contactsSheet: (peer: string) => invoke<ContactSheet>("contacts_sheet", { peer }),
   /** The 20 digits in five groups, for "Show". Big window only; hold them only while they are shown. */
   contactsSafetyCode: (peer: string) => invoke<string[]>("contacts_safety_code", { peer }),
+  // ---- adding a contact (this window only) ----
+  /** A fresh flow from the first step (ending any that was going); `reverifyPeer`: the contact to verify again. */
+  contactsAddOpen: (reverifyPeer: string | null = null) => invoke<void>("contacts_add_open", { reverifyPeer }),
+  contactsAddState: () => invoke<AddContactView>("contacts_add_state"),
+  contactsAddSelectMode: (mode: VerificationLevel) => invoke<void>("contacts_add_select_mode", { mode }),
+  contactsAddContinue: () => invoke<void>("contacts_add_continue"),
+  contactsAddSaveName: (name: string) => invoke<void>("contacts_add_save_name", { name }),
+  contactsAddLiveCall: () => invoke<void>("contacts_add_live_call"),
+  contactsAddShowCode: () => invoke<void>("contacts_add_show_code"),
+  contactsAddEnterCode: () => invoke<void>("contacts_add_enter_code"),
+  /** The code typed or pasted, once the person pressed "Connect". There is no scan on this PC. */
+  contactsAddSubmitCode: (code: string) => invoke<void>("contacts_add_submit_code", { code }),
+  contactsAddConfirm: (petname: string, fullCodeCompared: boolean) =>
+    invoke<void>("contacts_add_confirm", { petname, fullCodeCompared }),
+  contactsAddDifferent: () => invoke<void>("contacts_add_different"),
+  /** One step back, closing an open exchange; false: nowhere to go back to, leave. */
+  contactsAddBack: () => invoke<boolean>("contacts_add_back"),
+  contactsAddRetry: () => invoke<void>("contacts_add_retry"),
+  /** The screen is left: the exchange is closed at the relay and the codes are dropped. Safe at any time. */
+  contactsAddClose: () => invoke<void>("contacts_add_close"),
   contactsList: () => invoke<Contact[]>("contacts_list"),
   contactsRecent: (limit: number) => invoke<Contact[]>("contacts_recent", { limit }),
   contactsGet: (peer: string) => invoke<Contact>("contacts_get", { peer }),
@@ -805,6 +873,8 @@ export const events = {
   spaceChanged: (cb: () => void): Promise<UnlistenFn> => listen("space-changed", () => cb()),
   /** The contacts, the requests received or the offers sent changed: read them again. Only sent when the relay offers contacts. */
   contactsChanged: (cb: () => void): Promise<UnlistenFn> => listen("contacts-changed", () => cb()),
+  /** The course of "Add a contact" moved: read `contactsAddState` again (no payload: it holds codes). Big window only. */
+  contactsAddChanged: (cb: () => void): Promise<UnlistenFn> => listen("contacts-add-changed", () => cb()),
   /** A relay removal is waiting: read it with `takeRelayNotices` (only a visible window does). */
   relayRevocations: (cb: () => void): Promise<UnlistenFn> => listen("relay-revocations", () => cb()),
   /** The session was locked, disconnected or put to sleep: mask every revealed or typed secret. */

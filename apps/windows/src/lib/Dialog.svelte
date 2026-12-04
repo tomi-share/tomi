@@ -20,6 +20,7 @@
     title,
     message,
     confirmLabel,
+    neutral = false,
     onconfirm,
     secondaryLabel,
     onsecondary,
@@ -38,6 +39,8 @@
     title: string;
     message: string;
     confirmLabel: string;
+    /** The confirm button is a plain action (a confirmation), not a destructive one drawn in red. */
+    neutral?: boolean;
     onconfirm: () => void;
     /** A second destructive choice, before the confirm button (the lesser one). */
     secondaryLabel?: string;
@@ -173,7 +176,7 @@
           {secondaryLabel}
         </button>
       {/if}
-      <button class="ghost danger" type="button" disabled={busy || confirmDisabled} onclick={onconfirm}>
+      <button class={neutral ? "ghost accent" : "ghost danger"} type="button" disabled={busy || confirmDisabled} onclick={onconfirm}>
         {confirmLabel}
       </button>
     </div>
@@ -221,6 +224,10 @@
   }
   p.busy {
     color: var(--text);
+  }
+  /* A plain confirmation: in the brand colour, not red (red is for what cannot be undone). */
+  .actions .accent {
+    color: var(--brand);
   }
   .actions {
     display: flex;

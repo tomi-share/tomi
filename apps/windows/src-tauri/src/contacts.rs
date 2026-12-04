@@ -654,6 +654,13 @@ impl ContactFailure {
     }
 }
 
+/// A failure goes to the window as the key of its sentence (`error.contact_*`), like an `AppError`.
+impl Serialize for ContactFailure {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.app_code())
+    }
+}
+
 impl std::fmt::Display for ContactFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "contacts failed: {}", self.code())
@@ -1366,7 +1373,8 @@ mod tests {
         // What the engine calls its contacts: the views, the exchange, and the calls that make or
         // answer an offer. Only `real_core/contacts.rs` may name them (and the tests).
         let names = [
-            "ContactView",
+            // (Not `AddContactView`, the window's own view of the add flow.)
+            "(^|[^A-Za-z])ContactView",
             "ContactExchange",
             "ContactConfirm",
             "ContactDeviceView",
@@ -1420,7 +1428,7 @@ mod tests {
             .filter_map(|l| l.trim().strip_prefix("commands::contacts_"))
             .map(|l| l.trim_end_matches(','))
             .collect();
-        assert_eq!(registered.len(), 35, "{registered:?}");
+        assert_eq!(registered.len(), 49, "{registered:?}");
         for name in registered {
             let command = format!("contacts_{name}");
             assert!(
@@ -1465,6 +1473,20 @@ mod tests {
                 "{name} answers the popover"
             );
         }
+        // The whole of "Add a contact" is for the big window: its view holds every code.
+        let add: Vec<&str> = section
+            .lines()
+            .filter_map(|l| l.strip_prefix("pub async fn contacts_add_"))
+            .filter_map(|l| l.split('(').next())
+            .collect();
+        assert_eq!(add.len(), 14, "{add:?}");
+        for name in add {
+            let name = format!("contacts_add_{name}");
+            assert!(
+                body(&name).contains("history_only(&window)"),
+                "{name} answers the popover"
+            );
+        }
         // Every command that hands a contact to a window strips its safety code first.
         for name in [
             "contacts_list",
@@ -1492,10 +1514,18 @@ mod tests {
     #[test]
     fn the_contacts_never_print_or_log_anything() {
         for (file, text) in sources() {
-            if file != "contacts.rs" && file != "real_core/contacts.rs" {
+            if file != "contacts.rs" && file != "real_core/contacts.rs" && file != "add_contact.rs"
+            {
                 continue;
             }
             let code = code_of(&text);
+            // The flow holds the codes: nothing of it is formatted either (the manual `Debug` of its state
+            // prints the shape only).
+            if file == "add_contact.rs" {
+                for fmt in ["{:?}", "{e:?}", "{s:?}", "{state:?}", "format!("] {
+                    assert!(!code.contains(fmt), "{fmt} in {file}");
+                }
+            }
             for call in [
                 "println!",
                 "eprintln!",

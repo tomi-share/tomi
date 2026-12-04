@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
 use crate::actions::{self, blocking, DeleteScope, RevealedSecret, SaveResult};
+use crate::add_contact::AddContactView;
 use crate::contact_view::{self, ContactFilter, ContactListView, ContactSheet};
 use crate::contacts::{
     self, Contact, ContactFailure, ContactRequest, ExchangePrompt, ExchangeView, InboxReport,
@@ -1471,6 +1472,169 @@ pub async fn contacts_item_provenance(
     item_id: String,
 ) -> AppResult<Option<Provenance>> {
     Ok(state.core.contacts().item_provenance(&item_id).await?)
+}
+
+// "Add a contact" and "Verify again" (`crate::add_contact`): the course lives in Rust, the window
+// sends its clicks and reads the view. Every one of these commands is for the big window only: the
+// view holds the codes (the code to show, the QR code, the 6 digits, the 20 digits).
+
+/// Starts a fresh flow, from the first step (ending any that was going). `reverify_peer`: the contact
+/// to verify again.
+#[tauri::command]
+pub async fn contacts_add_open(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    reverify_peer: Option<String>,
+) -> AppResult<()> {
+    history_only(&window)?;
+    window
+        .set_content_protected(true)
+        .map_err(|_| AppError::new("error.internal"))?;
+    state.contact_flow.open(reverify_peer);
+    Ok(())
+}
+
+/// Where the flow is, with the codes it shows.
+#[tauri::command]
+pub async fn contacts_add_state(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<AddContactView> {
+    history_only(&window)?;
+    Ok(state.contact_flow.view())
+}
+
+#[tauri::command]
+pub async fn contacts_add_select_mode(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    mode: VerificationLevel,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.select_mode(mode);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_add_continue(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.continue_from_mode();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_add_save_name(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    name: String,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.save_presented_name(&name);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_add_live_call(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.confirm_live_call();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_add_show_code(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.show_my_code();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_add_enter_code(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.enter_code();
+    Ok(())
+}
+
+/// The code typed or pasted by the person, once they pressed "Connect". Wiped once read.
+#[tauri::command]
+pub async fn contacts_add_submit_code(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    code: String,
+) -> AppResult<()> {
+    let code = Zeroizing::new(code);
+    history_only(&window)?;
+    state.contact_flow.submit_code(code);
+    Ok(())
+}
+
+/// "Identical": the name this person gives the contact, and their tick on "I compared all 20 digits".
+#[tauri::command]
+pub async fn contacts_add_confirm(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    petname: String,
+    full_code_compared: Option<bool>,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state
+        .contact_flow
+        .confirm(&petname, full_code_compared.unwrap_or(false));
+    Ok(())
+}
+
+/// "Different": the codes do not match.
+#[tauri::command]
+pub async fn contacts_add_different(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.different();
+    Ok(())
+}
+
+/// One step back, closing an open exchange. `false`: nowhere to go back to, the window leaves.
+#[tauri::command]
+pub async fn contacts_add_back(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<bool> {
+    history_only(&window)?;
+    Ok(state.contact_flow.back())
+}
+
+#[tauri::command]
+pub async fn contacts_add_retry(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.retry();
+    Ok(())
+}
+
+/// The screen is left (the tab changed, "Cancel", "Close"): the exchange is closed at the relay and
+/// what the flow held is dropped. Safe at any time.
+#[tauri::command]
+pub async fn contacts_add_close(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.abort();
+    Ok(())
 }
 
 // ---------------------------------------------------------------- windows

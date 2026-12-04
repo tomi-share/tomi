@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use serde::Serialize;
 
+use crate::add_contact::ContactFlow;
 use crate::clip_clears::ClipboardClears;
 use crate::core_api::TomiCore;
 use crate::departure::LeaveFlow;
@@ -59,6 +60,8 @@ pub struct PendingSetup {
 
 pub struct AppState {
     pub core: Arc<dyn TomiCore>,
+    /// "Add a contact" and "Verify again": the course of the screen, in Rust. One at a time.
+    pub contact_flow: Arc<ContactFlow>,
     /// Windows Hello, for the actions that ask it outside the departure screens (revoking a
     /// device).
     pub auth: Arc<dyn StrongAuth>,
