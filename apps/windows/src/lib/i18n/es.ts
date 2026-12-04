@@ -631,6 +631,40 @@ export const es: Dictionary = {
     },
     sourceFromContact: "De {name}",
     detailFromContact: "Recibido de {name}, aceptado el {date}",
+    recipientLabel: "Destinatario",
+    recipientMyDevices: "Mis dispositivos",
+    recipientToContact: "Para {name}, tras su aprobación",
+    recipientHintApproval: "{name} debe aceptar antes de recibir. Puedes retirar el envío mientras no haya respuesta.",
+    recipientHintFilesOnly:
+      "A un contacto solo se pueden enviar archivos. Quita el título, el texto o el enlace, o elige Mis dispositivos.",
+    recipientHintAttachFiles: "Adjunta los archivos que quieras enviar a este contacto.",
+    recipientHintHidden:
+      "El contenido oculto no se puede enviar a un contacto. Desactiva “Ocultar contenido” para elegir uno.",
+    recipientHintSubjectDropped: "Solo se envían los archivos; el asunto se queda aquí.",
+    recipientSecretOff: "No es posible con un contacto: el contenido oculto se queda en tus dispositivos.",
+    recipientExpiryHint: "{name} decide si aplica esta expiración.",
+    recipientBlocked: "Bloqueado en este dispositivo",
+    recipientNotReady: "Aún no puede recibir archivos",
+    recipientPickerTitle: "Enviar a",
+    recipientSearch: {
+      one: "Buscar entre {n} contacto",
+      many: "Buscar entre {n} de contactos",
+      other: "Buscar entre {n} contactos",
+    },
+    recipientAll: "Todos los contactos · {n}",
+    recipientDefault: "Predeterminado",
+    recipientDevicesDefault: "{name} · predeterminado",
+    recipientGone:
+      "Este contacto no puede recibir ahora. El destinatario vuelve a ser Mis dispositivos y no se envió nada.",
+    recipientTooLate:
+      "Demasiado tarde: el envío ya salió. Retíralo desde “Enviado a contactos” mientras no haya respuesta.",
+    sendToContact: "Enviar a un contacto",
+    feedSentTitle: "Enviado a contactos",
+    sentOfferTo: "para {name}",
+    offerSentToast: "Enviado. Esperando su respuesta.",
+    offerWithdrawnToast: "Envío retirado.",
+    offerClearedToast: "Tarjeta borrada.",
+    offerNotSent: "No se enviaron los archivos. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

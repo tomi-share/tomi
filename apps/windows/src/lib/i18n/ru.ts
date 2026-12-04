@@ -642,6 +642,41 @@ export const ru: Dictionary = {
     },
     sourceFromContact: "От {name}",
     detailFromContact: "Получено от {name}, принято {date}",
+    recipientLabel: "Получатель",
+    recipientMyDevices: "Мои устройства",
+    recipientToContact: "Кому: {name}, после одобрения",
+    recipientHintApproval: "{name} сначала должен(на) принять. Отправку можно отозвать, пока нет ответа.",
+    recipientHintFilesOnly:
+      "Контакту можно отправлять только файлы. Уберите заголовок, текст или ссылку либо выберите «Мои устройства».",
+    recipientHintAttachFiles: "Прикрепите файлы, которые хотите отправить этому контакту.",
+    recipientHintHidden:
+      "Скрытое содержимое нельзя отправить контакту. Отключите «Скрыть содержимое», чтобы выбрать контакт.",
+    recipientHintSubjectDropped: "Отправляются только файлы; тема остаётся здесь.",
+    recipientSecretOff: "С контактом это невозможно: скрытое содержимое остаётся на ваших устройствах.",
+    recipientExpiryHint: "Применять ли этот срок действия, решает {name}.",
+    recipientBlocked: "Заблокирован на этом устройстве",
+    recipientNotReady: "Пока не может получать файлы",
+    recipientPickerTitle: "Кому отправить",
+    recipientSearch: {
+      one: "Поиск среди {n} контакта",
+      few: "Поиск среди {n} контактов",
+      many: "Поиск среди {n} контактов",
+      other: "Поиск среди {n} контакта",
+    },
+    recipientAll: "Все контакты · {n}",
+    recipientDefault: "По умолчанию",
+    recipientDevicesDefault: "{name} · по умолчанию",
+    recipientGone:
+      "Этот контакт сейчас не может получать файлы. Получатель снова «Мои устройства», ничего не отправлено.",
+    recipientTooLate:
+      "Слишком поздно: отправка уже ушла. Отзовите её в разделе «Отправлено контактам», пока нет ответа.",
+    sendToContact: "Отправить контакту",
+    feedSentTitle: "Отправлено контактам",
+    sentOfferTo: "кому: {name}",
+    offerSentToast: "Отправлено. Ждём ответа.",
+    offerWithdrawnToast: "Отправка отозвана.",
+    offerClearedToast: "Карточка очищена.",
+    offerNotSent: "Файлы не отправлены. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

@@ -222,6 +222,49 @@ impl DemoContacts {
         Ok(())
     }
 
+    /// A new offer to `peer`, if the contact can receive: the checks of the core, for what a screen can
+    /// see of them.
+    fn offered(&self, peer: &str, names: Vec<String>) -> Result<String, ContactFailure> {
+        if names.is_empty() {
+            return Err(ContactFailure::FileInvalid);
+        }
+        self.with_contact(peer, |c| {
+            if c.blocked {
+                Err(ContactFailure::ContactBlocked)
+            } else if c.state == ContactLinkState::Suspended {
+                Err(ContactFailure::Suspended)
+            } else if !c.can_send {
+                Err(ContactFailure::NoConfirmedRecipient)
+            } else {
+                c.last_used = Some(now_ms());
+                Ok(())
+            }
+        })??;
+        let now = now_ms();
+        let id = uuid::Uuid::new_v4().to_string();
+        {
+            let mut offers = self.offers.lock().unwrap_or_else(|p| p.into_inner());
+            offers.insert(
+                0,
+                OutgoingOffer {
+                    offer_id: id.clone(),
+                    peer_space_id: peer.to_owned(),
+                    state: OfferState::Pending,
+                    created_at: now,
+                    changed_at: now,
+                    expires_at: now + 7 * DAY_MS,
+                    file_count: u32::try_from(names.len()).unwrap_or(1),
+                    total_bytes: 1_000_000 * names.len() as u64,
+                    names,
+                    withdrawable: true,
+                    dismissable: false,
+                },
+            );
+        }
+        self.changed();
+        Ok(id)
+    }
+
     fn with_contact<T>(
         &self,
         peer: &str,
@@ -371,14 +414,17 @@ impl ContactsCore for DemoContacts {
     }
     async fn send_offer(
         &self,
-        _peer: &str,
-        _files: Vec<OfferFile>,
+        peer: &str,
+        files: Vec<OfferFile>,
         _keep_secs: Option<u64>,
     ) -> Result<String, ContactFailure> {
-        Err(ContactFailure::Unavailable)
+        // Nothing leaves this PC: the offer is a card that waits for an answer nobody gives.
+        let names: Vec<String> = files.into_iter().map(|f| f.name).collect();
+        self.offered(peer, names)
     }
-    async fn forward_item(&self, _peer: &str, _item_id: &str) -> Result<String, ContactFailure> {
-        Err(ContactFailure::Unavailable)
+    async fn forward_item(&self, peer: &str, _item_id: &str) -> Result<String, ContactFailure> {
+        // The demo does not know what an item holds: a single stand-in file.
+        self.offered(peer, vec!["demo-file.pdf".to_owned()])
     }
     async fn withdraw(&self, offer_id: &str) -> Result<(), ContactFailure> {
         {

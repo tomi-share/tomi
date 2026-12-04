@@ -622,6 +622,36 @@ export const hi: Dictionary = {
     },
     sourceFromContact: "{name} की ओर से",
     detailFromContact: "{name} से प्राप्त, {date} को स्वीकार किया गया",
+    recipientLabel: "प्राप्तकर्ता",
+    recipientMyDevices: "मेरे डिवाइस",
+    recipientToContact: "{name} को, उनकी स्वीकृति के बाद",
+    recipientHintApproval: "{name} के स्वीकार करने के बाद ही फ़ाइलें पहुँचेंगी। जवाब आने तक आप भेजना वापस ले सकते हैं।",
+    recipientHintFilesOnly:
+      "संपर्क को सिर्फ़ फ़ाइलें भेजी जा सकती हैं। शीर्षक, टेक्स्ट या लिंक हटाएँ, या “मेरे डिवाइस” चुनें।",
+    recipientHintAttachFiles: "इस संपर्क को भेजने के लिए फ़ाइलें जोड़ें।",
+    recipientHintHidden:
+      "छिपाया गया कॉन्टेंट संपर्क को नहीं भेजा जा सकता। संपर्क चुनने के लिए “कॉन्टेंट छिपाएँ” बंद करें।",
+    recipientHintSubjectDropped: "सिर्फ़ फ़ाइलें भेजी जाती हैं; विषय यहीं रहता है।",
+    recipientSecretOff: "संपर्क के साथ संभव नहीं: छिपाया गया कॉन्टेंट आपके डिवाइस पर ही रहता है।",
+    recipientExpiryHint: "यह {name} पर निर्भर है कि इस समाप्ति को लागू किया जाए या नहीं।",
+    recipientBlocked: "इस डिवाइस पर ब्लॉक किया गया",
+    recipientNotReady: "अभी फ़ाइलें प्राप्त नहीं कर सकते",
+    recipientPickerTitle: "इन्हें भेजें",
+    recipientSearch: { one: "{n} संपर्क में खोजें", other: "{n} संपर्कों में खोजें" },
+    recipientAll: "सभी संपर्क · {n}",
+    recipientDefault: "डिफ़ॉल्ट",
+    recipientDevicesDefault: "{name} · डिफ़ॉल्ट",
+    recipientGone:
+      "यह संपर्क अभी फ़ाइलें प्राप्त नहीं कर सकता। प्राप्तकर्ता वापस “मेरे डिवाइस” हो गया है और कुछ भेजा नहीं गया।",
+    recipientTooLate:
+      "बहुत देर हो चुकी है: भेजना पहले ही हो गया। जवाब आने तक आप इसे “संपर्कों को भेजा गया” से वापस ले सकते हैं।",
+    sendToContact: "संपर्क को भेजें",
+    feedSentTitle: "संपर्कों को भेजा गया",
+    sentOfferTo: "{name} को",
+    offerSentToast: "भेज दिया गया। जवाब की प्रतीक्षा है।",
+    offerWithdrawnToast: "भेजना वापस ले लिया गया।",
+    offerClearedToast: "कार्ड साफ़ कर दिया गया।",
+    offerNotSent: "फ़ाइलें नहीं भेजी जा सकीं। {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
