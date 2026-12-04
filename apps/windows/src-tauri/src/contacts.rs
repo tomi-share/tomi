@@ -432,6 +432,12 @@ impl std::fmt::Debug for OfferFile {
 /// of an item; the name is the one of the file on the disk. At most [`MAX_OFFER_FILES`], at least
 /// one. The window is not trusted for a path, a size or a name, and never names a file of the
 /// core's own store: those are not in the registry.
+///
+/// **All or nothing** (the cases of Android's `ContactOfferCoordinator`): a file that cannot be
+/// handed over is never dropped quietly, because an offer is what the person chose, all of it or none.
+/// A file that is too large, or too many files, is [`ContactFailure::TooLarge`]; one that cannot be
+/// read (gone, moved, not a regular file, not a path the app vouched for) is
+/// [`ContactFailure::FileInvalid`], whose sentence says so and does not blame the size.
 pub fn offer_files(registry: &PathRegistry, declared: &[Attachment]) -> AppResult<Vec<OfferFile>> {
     if declared.is_empty() {
         return Err(AppError::new("error.empty_draft"));
@@ -439,17 +445,22 @@ pub fn offer_files(registry: &PathRegistry, declared: &[Attachment]) -> AppResul
     if declared.len() > MAX_OFFER_FILES {
         return Err(ContactFailure::TooLarge.into());
     }
-    let described = ingest::validate_attachments(registry, declared)?;
+    let described =
+        ingest::validate_attachments(registry, declared).map_err(|e| match e.code.as_str() {
+            "error.file_too_large" | "error.item_too_large" => ContactFailure::TooLarge,
+            _ => ContactFailure::FileInvalid,
+        })?;
     described
         .into_iter()
         .map(|a| {
             let path = a
                 .path
                 .filter(|p| Path::new(p).is_file())
-                .ok_or_else(|| AppError::new("error.attachment_missing"))?;
+                .ok_or(ContactFailure::FileInvalid)?;
             Ok(OfferFile { path, name: a.name })
         })
-        .collect()
+        .collect::<Result<Vec<_>, ContactFailure>>()
+        .map_err(AppError::from)
 }
 
 /// Why a contacts call did not go through. Each value has a message in the window
@@ -1303,9 +1314,10 @@ mod tests {
 
         // A path the app never vouched for, however real, is refused.
         let e = offer_files(&registry, &[declared(&stranger)]).unwrap_err();
-        assert_eq!(e.code, "error.attachment_missing");
+        assert_eq!(e.code, "error.contact_file_invalid");
+        // All or nothing: one file that cannot go keeps the others from going.
         let e = offer_files(&registry, &[declared(&known), declared(&stranger)]).unwrap_err();
-        assert_eq!(e.code, "error.attachment_missing");
+        assert_eq!(e.code, "error.contact_file_invalid");
         // The core's own store is never in the registry.
         let store = dir.path().join("store");
         std::fs::create_dir_all(&store).unwrap();
@@ -1318,6 +1330,40 @@ mod tests {
         assert!(offer_files(&registry, &[bare]).is_err());
         let sneaky = staging.join("..").join("secrets.txt");
         assert!(offer_files(&registry, &[declared(&sneaky)]).is_err());
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_invalid_and_one_that_is_too_large_says_so() {
+        let dir = tempfile::tempdir().unwrap();
+        let staging = dir.path().join("staging");
+        std::fs::create_dir_all(&staging).unwrap();
+        let registry = PathRegistry::new(&staging);
+        let gone = dir.path().join("gone.pdf");
+        std::fs::write(&gone, b"pdf").unwrap();
+        assert!(registry.register_user_file(&gone));
+        let declared = |p: &Path| Attachment {
+            slot: None,
+            thumbnail: None,
+            name: "x".into(),
+            mime: String::new(),
+            size: 0,
+            path: Some(p.to_string_lossy().into_owned()),
+            available: true,
+        };
+        // Vouched for, then moved away before the send: unreadable, not "too large".
+        let kept = dir.path().join("kept.pdf");
+        std::fs::write(&kept, b"pdf").unwrap();
+        assert!(registry.register_user_file(&kept));
+        std::fs::remove_file(&gone).unwrap();
+        let e = offer_files(&registry, &[declared(&kept), declared(&gone)]).unwrap_err();
+        assert_eq!(e.code, "error.contact_file_invalid");
+        // A directory is not a file either.
+        let folder = dir.path().join("folder");
+        std::fs::create_dir_all(&folder).unwrap();
+        let e = offer_files(&registry, &[declared(&folder)]).unwrap_err();
+        assert_eq!(e.code, "error.contact_file_invalid");
+        // The one left alone goes.
+        assert_eq!(offer_files(&registry, &[declared(&kept)]).unwrap().len(), 1);
     }
 
     #[test]
@@ -1591,7 +1637,7 @@ mod tests {
         let end = commands[start + heading.len()..].find(heading).unwrap() + start + heading.len();
         let section = code_of(&commands[start..end]);
         assert!(
-            section.contains("contacts_send_offer"),
+            section.contains("contacts_send_item"),
             "the section is the right one"
         );
         for call in ["println!", "eprintln!", "dbg!", "{:?}", "{e:?}"] {

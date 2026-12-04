@@ -618,6 +618,36 @@ export const nl: Dictionary = {
     requestsBannerText: { one: "{n} verzoek wacht op je antwoord", other: "{n} verzoeken wachten op je antwoord" },
     sourceFromContact: "Van {name}",
     detailFromContact: "Ontvangen van {name}, geaccepteerd op {date}",
+    recipientLabel: "Ontvanger",
+    recipientMyDevices: "Mijn apparaten",
+    recipientToContact: "Naar {name}, na goedkeuring",
+    recipientHintApproval:
+      "{name} moet eerst accepteren voordat de bestanden aankomen. Je kunt de verzending intrekken zolang er geen antwoord is.",
+    recipientHintFilesOnly:
+      "Naar een contact kun je alleen bestanden sturen. Verwijder de titel, tekst of link, of kies Mijn apparaten.",
+    recipientHintAttachFiles: "Voeg de bestanden toe die je naar dit contact wilt sturen.",
+    recipientHintHidden:
+      "Verborgen inhoud kan niet naar een contact worden gestuurd. Zet “Inhoud verbergen” uit om er een te kiezen.",
+    recipientHintSubjectDropped: "Alleen de bestanden worden verstuurd; het onderwerp blijft hier.",
+    recipientSecretOff: "Niet mogelijk met een contact: verborgen inhoud blijft op je apparaten.",
+    recipientExpiryHint: "{name} bepaalt of deze vervaltijd wordt toegepast.",
+    recipientBlocked: "Geblokkeerd op dit apparaat",
+    recipientNotReady: "Kan nog geen bestanden ontvangen",
+    recipientPickerTitle: "Versturen naar",
+    recipientSearch: { one: "Zoeken in {n} contact", other: "Zoeken in {n} contacten" },
+    recipientAll: "Alle contacten · {n}",
+    recipientDefault: "Standaard",
+    recipientDevicesDefault: "{name} · standaard",
+    recipientGone: "Dit contact kan nu niets ontvangen. De ontvanger is weer Mijn apparaten en er is niets verstuurd.",
+    recipientTooLate:
+      "Te laat: de verzending is al vertrokken. Trek hem in via “Naar contacten verstuurd” zolang er geen antwoord is.",
+    sendToContact: "Naar een contact sturen",
+    feedSentTitle: "Naar contacten verstuurd",
+    sentOfferTo: "naar {name}",
+    offerSentToast: "Verstuurd. Wacht op antwoord.",
+    offerWithdrawnToast: "Verzending ingetrokken.",
+    offerClearedToast: "Kaart gewist.",
+    offerNotSent: "De bestanden zijn niet verstuurd. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

@@ -294,19 +294,31 @@ pub struct ContactSection {
     pub contacts: Vec<ContactRow>,
 }
 
-/// `contacts` (already ordered) cut in letters; [`OTHER_SECTION`] last.
-fn sections(contacts: &[&Contact]) -> Vec<ContactSection> {
-    let mut by_letter: BTreeMap<(bool, String), Vec<ContactRow>> = BTreeMap::new();
+/// `contacts` (already ordered) cut in letters; [`OTHER_SECTION`] last. Shared by the list and by the
+/// picker of a recipient.
+pub(crate) fn group_by_letter<'a>(contacts: &[&'a Contact]) -> Vec<(String, Vec<&'a Contact>)> {
+    let mut by_letter: BTreeMap<(bool, String), Vec<&'a Contact>> = BTreeMap::new();
     for c in contacts {
         let letter = letter_of(&c.petname);
         by_letter
             .entry((letter == OTHER_SECTION, letter))
             .or_default()
-            .push(ContactRow::of(c));
+            .push(c);
     }
     by_letter
         .into_iter()
-        .map(|((_, letter), contacts)| ContactSection { letter, contacts })
+        .map(|((_, letter), contacts)| (letter, contacts))
+        .collect()
+}
+
+/// `contacts` (already ordered) cut in letters, as rows.
+fn sections(contacts: &[&Contact]) -> Vec<ContactSection> {
+    group_by_letter(contacts)
+        .into_iter()
+        .map(|(letter, contacts)| ContactSection {
+            letter,
+            contacts: contacts.into_iter().map(ContactRow::of).collect(),
+        })
         .collect()
 }
 
@@ -566,6 +578,23 @@ impl std::fmt::Debug for OfferCard {
     }
 }
 
+impl OfferCard {
+    /// The card of an offer: the one of the page of a contact and of the feed.
+    pub fn of(o: &OutgoingOffer) -> Self {
+        Self {
+            offer_id: o.offer_id.clone(),
+            first_name: first_name(o).map(str::to_owned),
+            file_count: o.file_count,
+            total_bytes: o.total_bytes,
+            label: offer_label(o),
+            action: offer_action(o),
+            detail: offer_detail(o),
+            expires_at: o.expires_at,
+            changed_at: o.changed_at,
+        }
+    }
+}
+
 /// The page of one contact: who they are, their devices, and the offers sent to them (newest
 /// first).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -616,17 +645,7 @@ pub fn build_sheet(contact: &Contact, offers: &[OutgoingOffer]) -> ContactSheet 
         offers: offers
             .iter()
             .filter(|o| o.peer_space_id == contact.peer_space_id)
-            .map(|o| OfferCard {
-                offer_id: o.offer_id.clone(),
-                first_name: first_name(o).map(str::to_owned),
-                file_count: o.file_count,
-                total_bytes: o.total_bytes,
-                label: offer_label(o),
-                action: offer_action(o),
-                detail: offer_detail(o),
-                expires_at: o.expires_at,
-                changed_at: o.changed_at,
-            })
+            .map(OfferCard::of)
             .collect(),
     }
 }

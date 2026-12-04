@@ -66,6 +66,29 @@ pub fn options_for(secret: bool, has_files: bool) -> Vec<ExpiryChoice> {
     v
 }
 
+/// The choices offered for files sent to a CONTACT: the same without "Après lecture" (a hidden item
+/// never goes to a contact, and nothing the sender sends can erase the recipient's copy). They mean a
+/// SUGGESTION: the recipient decides whether to apply it (`spec/contacts-v1.md` 7.5). Same rule as
+/// Android (`ExpiryPolicy.optionsForContact`).
+pub fn options_for_contact() -> Vec<ExpiryChoice> {
+    use ExpiryChoice::*;
+    vec![Never, Hour1, Day1, Day7, Day30]
+}
+
+/// The keep time suggested to the recipient, in seconds (1 to 2 592 000 for the core): `None` for
+/// "Jamais" (no suggestion) and for a choice a contact is never offered ("Après lecture" has no
+/// duration).
+pub fn keep_secs(choice: ExpiryChoice) -> Option<u64> {
+    use ExpiryChoice::*;
+    match choice {
+        Never | AfterFirstRead => None,
+        Hour1 => Some(3_600),
+        Day1 => Some(86_400),
+        Day7 => Some(7 * 86_400),
+        Day30 => Some(30 * 86_400),
+    }
+}
+
 pub fn is_allowed(choice: ExpiryChoice, secret: bool, has_files: bool) -> bool {
     options_for(secret, has_files).contains(&choice)
 }
@@ -217,6 +240,27 @@ mod tests {
         assert_eq!(ms(Day7), 7 * 86_400_000);
         assert_eq!(ms(Day30), 30 * 86_400_000);
         assert!(ms(Day30) <= MAX_TTL_MS);
+    }
+
+    #[test]
+    fn the_expiry_of_a_contact_drops_after_reading() {
+        use ExpiryChoice::*;
+        assert_eq!(options_for_contact(), vec![Never, Hour1, Day1, Day7, Day30]);
+        assert!(!options_for_contact().contains(&AfterFirstRead));
+    }
+
+    #[test]
+    fn the_keep_time_is_a_number_of_seconds_and_none_for_never() {
+        use ExpiryChoice::*;
+        assert_eq!(keep_secs(Never), None);
+        assert_eq!(keep_secs(Hour1), Some(3_600));
+        assert_eq!(keep_secs(Day1), Some(86_400));
+        assert_eq!(keep_secs(Day7), Some(7 * 86_400));
+        assert_eq!(keep_secs(Day30), Some(30 * 86_400));
+        // 30 days is the core's own maximum (2 592 000 s).
+        assert_eq!(keep_secs(Day30), Some(2_592_000));
+        // "Après lecture" has no duration: never a suggestion.
+        assert_eq!(keep_secs(AfterFirstRead), None);
     }
 
     #[test]

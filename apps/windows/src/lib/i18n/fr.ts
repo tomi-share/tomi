@@ -625,6 +625,37 @@ export const fr: Dictionary = {
     requestsBannerText: { one: "{n} demande attend ta réponse", other: "{n} demandes attendent ta réponse" },
     sourceFromContact: "De {name}",
     detailFromContact: "Reçu de {name}, accepté le {date}",
+    recipientLabel: "Destinataire",
+    recipientMyDevices: "Mes appareils",
+    recipientToContact: "Vers {name}, après son accord",
+    recipientHintApproval:
+      "{name} doit accepter avant de recevoir. Tu peux retirer l’envoi tant qu’il n’y a pas de réponse.",
+    recipientHintFilesOnly:
+      "On ne peut envoyer à un contact que des fichiers. Retire le titre, le texte ou le lien, ou choisis Mes appareils.",
+    recipientHintAttachFiles: "Joins les fichiers à envoyer à ce contact.",
+    recipientHintHidden:
+      "Un contenu masqué ne peut pas être envoyé à un contact. Désactive « Masquer le contenu » pour en choisir un.",
+    recipientHintSubjectDropped: "Seuls les fichiers sont envoyés ; l’objet reste ici.",
+    recipientSecretOff: "Impossible avec un contact : le contenu masqué reste sur tes appareils.",
+    recipientExpiryHint: "{name} décide d’appliquer ou non cette expiration.",
+    recipientBlocked: "Bloqué sur cet appareil",
+    recipientNotReady: "Ne peut pas encore recevoir de fichiers",
+    recipientPickerTitle: "Envoyer à",
+    recipientSearch: { one: "Rechercher parmi {n} contact", other: "Rechercher parmi {n} contacts" },
+    recipientAll: "Tous les contacts · {n}",
+    recipientDefault: "Par défaut",
+    recipientDevicesDefault: "{name} · par défaut",
+    recipientGone:
+      "Ce contact ne peut pas recevoir pour le moment. Le destinataire est revenu à Mes appareils et rien n’a été envoyé.",
+    recipientTooLate:
+      "Trop tard : l’envoi est déjà parti. Retire-le depuis « Envoyé aux contacts » tant qu’il n’y a pas de réponse.",
+    sendToContact: "Envoyer à un contact",
+    feedSentTitle: "Envoyé aux contacts",
+    sentOfferTo: "pour {name}",
+    offerSentToast: "Envoyé. En attente de sa réponse.",
+    offerWithdrawnToast: "Envoi retiré.",
+    offerClearedToast: "Carte effacée.",
+    offerNotSent: "Les fichiers n’ont pas été envoyés. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

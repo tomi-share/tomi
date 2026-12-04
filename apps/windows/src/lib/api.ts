@@ -93,6 +93,11 @@ export interface ItemView {
   archivedAt: number | null;
   /** The contact the files of this item came from (an accepted offer); null for any other item. */
   provenance: Provenance | null;
+  /**
+   * "Send to a contact" can be offered: files and nothing else, not hidden, readable (`view.rs`). The menu
+   * also needs the relay to offer contacts.
+   */
+  canSendToContact: boolean;
 }
 /** What an explicit "Afficher" shows of a hidden item. */
 export interface RevealedSecret {
@@ -119,6 +124,8 @@ export type JobState =
   /** Kept by the core, not accepted by the relay yet (offline): goes out by itself. */
   | { state: "queued"; itemId: string }
   | { state: "failed"; error: string }
+  /** An offer to a contact was handed to the core: it waits for their answer. */
+  | { state: "offered"; offerId: string }
   | { state: "cancelled" };
 export type JobView = {
   id: string;
@@ -126,6 +133,8 @@ export type JobView = {
   hasText: boolean;
   hasUrl: boolean;
   fileCount: number;
+  /** An item for the person's own devices, or files offered to a contact (never retried). */
+  kind: "item" | "offer";
 } & JobState;
 
 export interface Rejection {
@@ -559,6 +568,82 @@ export interface ContactSheet {
   offers: OfferCard[];
 }
 
+// ---- sending to a contact (spec/contacts-v1.md §6) ----
+// The rules (who can be chosen, what a contact gets, the expiry as a suggestion, the picker, the cards of
+// "Sent to contacts") are in Rust (`recipient.rs`, `sent_offers.rs`), with the cases of the Android tests.
+// The popover may read these: names and nothing else, no code, no device, no key.
+/** One card of "Sent to contacts": the offer, and what this person calls the recipient now. */
+export interface SentOfferRow {
+  card: OfferCard;
+  /** `null` when that contact is not known any more. */
+  recipientName: string | null;
+}
+export interface SentOffersView {
+  rows: SentOfferRow[];
+}
+export type ContactAvailability = "ready" | "blocked" | "suspended" | "notReady";
+export type RecipientHint = "none" | "approval" | "filesOnly" | "attachFiles" | "hiddenContent";
+/** What the form holds, as far as the recipient cares. */
+export interface FormShape {
+  /** A link or a text. */
+  hasText: boolean;
+  hasFiles: boolean;
+  secret: boolean;
+  /** The only text is a subject that came with the files: it stays here for a contact. */
+  subjectOnly: boolean;
+}
+export interface RecipientRules {
+  /** The draft can be sent as it is to this recipient. */
+  canSend: boolean;
+  hint: RecipientHint;
+  /** A contact can be chosen: false while the content is hidden. */
+  contactsEnabled: boolean;
+  /** "Hide content" can be turned on: false while a contact is chosen. */
+  secretSwitchEnabled: boolean;
+  expiryOptions: ExpiryChoice[];
+  /** The expiry is a suggestion the contact decides on. */
+  expiryIsSuggestion: boolean;
+  subjectDropped: boolean;
+}
+export interface ChosenContact {
+  peerSpaceId: string;
+  petname: string;
+}
+export interface RecipientState {
+  /** The control is only there when there is somebody to choose. */
+  showSection: boolean;
+  /** The contact chosen, still able to receive; `null` is the person's own devices. */
+  chosen: ChosenContact | null;
+  /** The contact the person had chosen cannot receive any more: back to "My devices". */
+  gone: boolean;
+  rules: RecipientRules;
+}
+export interface PickerContact {
+  peerSpaceId: string;
+  petname: string;
+  initial: string;
+  favourite: boolean;
+  availability: ContactAvailability;
+}
+export type PickerEntry = { key: string } & (
+  | { kind: "myDevices" }
+  | { kind: "recentHeader" }
+  | { kind: "favouritesHeader" }
+  | { kind: "allHeader"; count: number }
+  | { kind: "letter"; letter: string }
+  | { kind: "row"; part: "recent" | "favourite" | "contact"; contact: PickerContact }
+);
+export interface PickerModel {
+  entries: PickerEntry[];
+  letters: string[];
+  /** The index rail is only worth its width on a long list. */
+  showsIndex: boolean;
+  /** How many contacts answer the search. */
+  matching: number;
+  /** How many contacts there are. */
+  total: number;
+}
+
 // ---- adding a contact (spec/contacts-v1.md §4.6) ----
 // The course of "Add a contact" and "Verify again" lives in Rust (`add_contact.rs`, with the cases of
 // the Android flow); the window sends its clicks and reads this view, and is told (`contactsAddChanged`,
@@ -744,6 +829,17 @@ export const api = {
     invoke<Attachment>("stage_blob", bytes, { headers: { "x-name": encodeURIComponent(name) } }),
   discardStaged: (path: string) => invoke<void>("discard_staged", { path }),
   sendDraft: (input: DraftInput) => invoke<JobView>("send_draft", { input }),
+  /** What the "Recipient" control of the composer shows for the chosen contact (`null`: My devices) and the form. */
+  recipientState: (peer: string | null, form: FormShape) =>
+    invoke<RecipientState>("recipient_state", { peer, form }),
+  /** The picker of a recipient for a search. `myDevices`: the composer's picker has the "My devices" row. */
+  recipientPicker: (query: string, myDevices: boolean) =>
+    invoke<PickerModel>("recipient_picker", { query, myDevices }),
+  /**
+   * Offers the files of the composer to a contact, who has to accept: queued like an item (the same undo
+   * window). Files only, never a hidden item: Rust applies the rules again. The expiry is a suggested keep time.
+   */
+  sendToContact: (peer: string, input: DraftInput) => invoke<JobView>("send_to_contact", { peer, input }),
   cancelJob: (id: string) => invoke<boolean>("cancel_job", { id }),
   retryJob: (id: string) => invoke<boolean>("retry_job", { id }),
   dismissJob: (id: string) => invoke<void>("dismiss_job", { id }),
@@ -895,14 +991,19 @@ export const api = {
   contactsBlock: (peer: string) => invoke<void>("contacts_block", { peer }),
   contactsUnblock: (peer: string) => invoke<void>("contacts_unblock", { peer }),
   /**
-   * Sends files to a contact; returns the id of the offer. Every path must be one Rust vouches for (dropped,
-   * picked, staged, sent to): the names and sizes are read again from the disk. `keepSecs` (1 s to 30 days)
-   * is only a suggestion the recipient may follow.
+   * Forwards the files of an item of the feed to a contact, who has to accept: at once, with no undo window.
+   * A hidden item is refused. `null` when the same item is already being sent to the same contact (a double
+   * click): nothing was done.
    */
-  contactsSendOffer: (peer: string, files: Attachment[], keepSecs: number | null = null) =>
-    invoke<string>("contacts_send_offer", { peer, files, keepSecs }),
-  /** Forwards the files of an item of the feed to a contact; a hidden item is refused. */
-  contactsSendItem: (peer: string, itemId: string) => invoke<string>("contacts_send_item", { peer, itemId }),
+  contactsSendItem: (peer: string, itemId: string) =>
+    invoke<string | null>("contacts_send_item", { peer, itemId }),
+  /**
+   * The "Sent to contacts" section of the feed: the offers sent, newest first, with the name this person
+   * gives each recipient now. Empty while the contacts are not available and while the feed is filtered or
+   * searched.
+   */
+  contactsSentView: (filter: ItemFilter, query: string) =>
+    invoke<SentOffersView>("contacts_sent_view", { filter, query }),
   contactsWithdrawOffer: (offerId: string) => invoke<void>("contacts_withdraw_offer", { offerId }),
   /** Clears a finished sent offer from the list (local only). */
   contactsDismissOffer: (offerId: string) => invoke<void>("contacts_dismiss_offer", { offerId }),

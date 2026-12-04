@@ -26,6 +26,7 @@
     type CardTapAction,
   } from "./itemLogic";
   import Menu, { type MenuEntry } from "./Menu.svelte";
+  import RecipientPicker from "./RecipientPicker.svelte";
   import RichText from "./RichText.svelte";
 
   /**
@@ -46,6 +47,8 @@
   let titleCut = $state(false);
   let bodyCut = $state(false);
   let confirmDelete = $state(false);
+  /** The picker of "Send to a contact" is open. */
+  let choosingContact = $state(false);
   let menu: Menu | undefined = $state();
   let el: HTMLElement | undefined = $state();
 
@@ -158,6 +161,25 @@
   function opened() {
     if (!item.read && !item.outgoing && !item.secret && !item.unreadable) {
       void api.markRead(item.id).catch(() => {});
+    }
+  }
+
+  /**
+   * "Send to a contact": the files of the item go to the contact picked, who accepts first. At once, with no undo window
+   * (the item is already in the space): the offer is taken back from "Sent to contacts" while nobody answered. Rust refuses a
+   * hidden item and anything but files on its own, and ignores a second click on the same item and contact.
+   */
+  async function sendToContact(peer: string | null) {
+    choosingContact = false;
+    if (peer === null) return;
+    try {
+      const offer = await api.contactsSendItem(peer, item.id);
+      if (offer !== null) {
+        feed.say(msg.contacts.offerSentToast);
+        void feed.refreshSent();
+      }
+    } catch (e) {
+      feed.fail(e);
     }
   }
 
@@ -357,6 +379,10 @@
     }
     if (flags.canSave) {
       list.push({ label: msg.card.save, icon: "download", onselect: () => void save() });
+    }
+    // Files and nothing else, never a hidden item, and only while the relay offers contacts (Android: `ItemMenuLogic`).
+    if (feed.contactsAvailable && item.canSendToContact) {
+      list.push({ label: msg.contacts.sendToContact, icon: "send", onselect: () => (choosingContact = true) });
     }
     list.push({
       label: item.pinned ? msg.card.unpin : msg.card.pin,
@@ -733,6 +759,10 @@
     </footer>
   {/if}
 </article>
+
+{#if choosingContact}
+  <RecipientPicker modal myDevices={false} onpick={sendToContact} onclose={() => (choosingContact = false)} />
+{/if}
 
 {#if confirmDelete}
   <Dialog

@@ -629,6 +629,40 @@ export const pt: Dictionary = {
     },
     sourceFromContact: "De {name}",
     detailFromContact: "Recebido de {name}, aceito em {date}",
+    recipientLabel: "Destinatário",
+    recipientMyDevices: "Meus dispositivos",
+    recipientToContact: "Para {name}, após a aprovação",
+    recipientHintApproval:
+      "{name} precisa aceitar antes de receber. Você pode retirar o envio enquanto não houver resposta.",
+    recipientHintFilesOnly:
+      "Só é possível enviar arquivos a um contato. Remova o título, o texto ou o link, ou escolha Meus dispositivos.",
+    recipientHintAttachFiles: "Anexe os arquivos que você quer enviar a este contato.",
+    recipientHintHidden:
+      "Conteúdo oculto não pode ser enviado a um contato. Desative “Ocultar conteúdo” para escolher um.",
+    recipientHintSubjectDropped: "Só os arquivos são enviados; o assunto fica aqui.",
+    recipientSecretOff: "Não é possível com um contato: o conteúdo oculto fica nos seus dispositivos.",
+    recipientExpiryHint: "{name} decide se aplica esta expiração.",
+    recipientBlocked: "Bloqueado neste dispositivo",
+    recipientNotReady: "Ainda não pode receber arquivos",
+    recipientPickerTitle: "Enviar para",
+    recipientSearch: {
+      one: "Pesquisar entre {n} contato",
+      many: "Pesquisar entre {n} de contatos",
+      other: "Pesquisar entre {n} contatos",
+    },
+    recipientAll: "Todos os contatos · {n}",
+    recipientDefault: "Padrão",
+    recipientDevicesDefault: "{name} · padrão",
+    recipientGone:
+      "Este contato não pode receber agora. O destinatário voltou para Meus dispositivos e nada foi enviado.",
+    recipientTooLate: "Tarde demais: o envio já saiu. Retire-o em “Enviado a contatos” enquanto não houver resposta.",
+    sendToContact: "Enviar a um contato",
+    feedSentTitle: "Enviado a contatos",
+    sentOfferTo: "para {name}",
+    offerSentToast: "Enviado. Aguardando a resposta.",
+    offerWithdrawnToast: "Envio retirado.",
+    offerClearedToast: "Cartão limpo.",
+    offerNotSent: "Os arquivos não foram enviados. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

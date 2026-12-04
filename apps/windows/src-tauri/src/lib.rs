@@ -34,12 +34,14 @@ mod popover;
 mod qr;
 mod queue;
 mod real_core;
+mod recipient;
 mod relay_notices;
 mod render;
 mod request_notifier;
 mod request_view;
 mod secret;
 mod sendto;
+mod sent_offers;
 mod session_watch;
 mod settings;
 mod shortcut;
@@ -150,6 +152,9 @@ pub fn run() {
             commands::stage_blob,
             commands::discard_staged,
             commands::send_draft,
+            commands::recipient_state,
+            commands::recipient_picker,
+            commands::send_to_contact,
             commands::cancel_job,
             commands::retry_job,
             commands::dismiss_job,
@@ -238,8 +243,8 @@ pub fn run() {
             commands::contacts_remove,
             commands::contacts_block,
             commands::contacts_unblock,
-            commands::contacts_send_offer,
             commands::contacts_send_item,
+            commands::contacts_sent_view,
             commands::contacts_withdraw_offer,
             commands::contacts_dismiss_offer,
             commands::contacts_sync_inbox,

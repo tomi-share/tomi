@@ -1,5 +1,6 @@
 <script lang="ts">
   import ItemCard from "./ItemCard.svelte";
+  import SentOfferCard from "./SentOfferCard.svelte";
   import { masonryCell } from "./actions";
   import { feed } from "./feed.svelte";
   import { msg, plural } from "./i18n";
@@ -48,6 +49,24 @@
           {@render card(item)}
         {/each}
       </div>
+    </section>
+  {/if}
+
+  {#if feed.sent.length > 0}
+    <!-- Not items: the files this person offered to contacts, with where each one stands. Never while filtering or searching. -->
+    <section class="group" aria-label={msg.contacts.feedSentTitle}>
+      <h3 class="title">{msg.contacts.feedSentTitle}</h3>
+      <ul class="sent">
+        {#each feed.sent as row (row.card.offerId)}
+          <SentOfferCard
+            offer={row.card}
+            recipient={row.recipientName ?? msg.contacts.unknownContact}
+            showRecipient
+            busy={feed.sentBusy}
+            run={(action, success) => feed.actOnSent(action, success)}
+          />
+        {/each}
+      </ul>
     </section>
   {/if}
 
@@ -122,6 +141,17 @@
     padding-bottom: var(--space-3);
   }
   .cards > :global(*) {
+    flex-shrink: 0;
+  }
+  .sent {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .sent > :global(*) {
     flex-shrink: 0;
   }
   .empty {
