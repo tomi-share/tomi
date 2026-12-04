@@ -76,6 +76,28 @@ pub struct ItemView {
     /// they accepted: it does not follow a later rename. Its `Debug` is redacted (a name is
     /// content).
     pub provenance: Option<Provenance>,
+    /// The item can be forwarded to a contact ("Send to a contact" in its menu): see
+    /// [`can_send_to_contact`]. The menu also needs the relay to offer contacts.
+    pub can_send_to_contact: bool,
+}
+
+/// Whether "Send to a contact" is offered for the item: it can be read, is not hidden (neither a secret
+/// nor "After reading", which is hidden content too) and is FILES and nothing else: no title, no text,
+/// no link. The same rules as the core (`send_item_to_contact`: `secret_not_allowed`,
+/// `offer_files_only`), which refuses the others on its own; this only keeps a menu from offering what
+/// would fail. The Windows copy of Android's `ItemMenuLogic.canSendToContact`.
+pub fn can_send_to_contact(item: &Item) -> bool {
+    let empty = |s: &Option<String>| s.as_deref().is_none_or(str::is_empty);
+    !item.unreadable
+        && !item.secret
+        && item.read_policy == ReadPolicy::Normal
+        && !item.attachments.is_empty()
+        && empty(&item.title)
+        && empty(&item.url)
+        && item
+            .text
+            .as_ref()
+            .is_none_or(|t| t.plain.is_empty() && empty(&t.html) && empty(&t.markdown))
 }
 
 pub fn item_kind(item: &Item) -> ContentKind {
@@ -195,6 +217,7 @@ impl ItemView {
             } else {
                 item.provenance.clone()
             },
+            can_send_to_contact: can_send_to_contact(item),
         }
     }
 }
@@ -333,6 +356,74 @@ mod tests {
             available: true,
             slot: None,
         }
+    }
+
+    // ---- "Send to a contact" (the cases of Android's `ItemMenuLogicTest`) ----
+
+    fn files_item() -> Item {
+        let mut i = base();
+        i.attachments = vec![attachment("devis.pdf", "application/pdf")];
+        i
+    }
+
+    #[test]
+    fn an_item_that_is_files_and_nothing_else_can_go_to_a_contact() {
+        assert!(can_send_to_contact(&files_item()));
+        assert!(ItemView::from_item(&files_item()).can_send_to_contact);
+        // Several files too.
+        let mut many = files_item();
+        many.attachments.push(attachment("b.png", "image/png"));
+        assert!(can_send_to_contact(&many));
+    }
+
+    #[test]
+    fn a_hidden_or_read_once_item_never_goes_to_a_contact() {
+        let mut secret = files_item();
+        secret.secret = true;
+        assert!(!can_send_to_contact(&secret));
+        assert!(!ItemView::from_item(&secret).can_send_to_contact);
+        let mut once = files_item();
+        once.read_policy = ReadPolicy::AfterFirstRead;
+        assert!(!can_send_to_contact(&once));
+    }
+
+    #[test]
+    fn a_title_a_text_or_a_link_keeps_an_item_from_going_to_a_contact() {
+        assert!(!can_send_to_contact(&text_item("court")));
+        let mut caption = files_item();
+        caption.text = Some(TextBody {
+            plain: "a caption".into(),
+            html: None,
+            markdown: None,
+        });
+        assert!(!can_send_to_contact(&caption));
+        let mut link = files_item();
+        link.url = Some("https://a.example".into());
+        assert!(!can_send_to_contact(&link));
+        let mut titled = files_item();
+        titled.title = Some("Devis".into());
+        assert!(!can_send_to_contact(&titled));
+        // No files at all.
+        assert!(!can_send_to_contact(&base()));
+    }
+
+    #[test]
+    fn a_text_with_nothing_in_any_flavour_is_no_text() {
+        let mut item = files_item();
+        item.text = Some(TextBody {
+            plain: String::new(),
+            html: Some(String::new()),
+            markdown: Some(String::new()),
+        });
+        item.title = Some(String::new());
+        assert!(can_send_to_contact(&item));
+    }
+
+    #[test]
+    fn an_unreadable_item_cannot_go_to_a_contact() {
+        let mut item = files_item();
+        item.unreadable = true;
+        assert!(!can_send_to_contact(&item));
     }
 
     fn text_item(t: &str) -> Item {

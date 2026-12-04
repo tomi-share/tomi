@@ -3,14 +3,22 @@
 //! The popover closes on focus loss, so an upload cannot belong to it (D19). A job
 //! waits [`SEND_DELAY`] (the "Envoyé · Annuler" window, F16) before anything is sent;
 //! cancelling during that window means the item never leaves the device.
+//!
+//! A job is an item for the person's own devices, or an OFFER of files to a contact (who has to accept).
+//! Both wait the same delay, can be cancelled in it, and clean the same copies afterwards: a staged
+//! copy (a pasted image, `stage_blob`) is the only file the app deletes, once the core has read it or
+//! refused it, and on cancel; a file the user owns is only forgotten. **Nothing clear is left on any
+//! failure**: an offer that the core refused is not kept for a retry (the person sends again), so its
+//! staged copies go at once.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Serialize;
 use tokio::sync::oneshot;
 
+use crate::contacts::OfferFile;
 use crate::core_api::{ProgressFn, TomiCore};
 use crate::model::{now_ms, ItemDraft};
 use crate::paths::PathRegistry;
@@ -44,6 +52,12 @@ pub enum JobState {
     Failed {
         error: String,
     },
+    /// An offer to a contact was handed to the core: it waits for their answer (the card of "Sent to
+    /// contacts" says where it stands). Final.
+    #[serde(rename_all = "camelCase")]
+    Offered {
+        offer_id: String,
+    },
     Cancelled,
 }
 
@@ -51,9 +65,19 @@ impl JobState {
     pub fn is_final(&self) -> bool {
         matches!(
             self,
-            Self::Done { .. } | Self::Queued { .. } | Self::Cancelled
+            Self::Done { .. } | Self::Queued { .. } | Self::Offered { .. } | Self::Cancelled
         )
     }
+}
+
+/// What a job sends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum JobKind {
+    /// An item for the person's own devices.
+    Item,
+    /// Files offered to a contact.
+    Offer,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -64,6 +88,7 @@ pub struct JobView {
     pub has_text: bool,
     pub has_url: bool,
     pub file_count: usize,
+    pub kind: JobKind,
     #[serde(flatten)]
     pub state: JobState,
 }
@@ -72,9 +97,46 @@ pub trait JobSink: Send + Sync + 'static {
     fn job_changed(&self, job: &JobView);
 }
 
+/// The files of an offer, as [`crate::contacts::offer_files`] vouched for them.
+#[derive(Clone)]
+struct OfferPayload {
+    peer: String,
+    files: Vec<OfferFile>,
+    keep_secs: Option<u64>,
+}
+
+#[derive(Clone)]
+enum Payload {
+    Item(ItemDraft),
+    Offer(OfferPayload),
+}
+
+/// The paths of the files of a draft: the ones that may be a staged copy.
+fn item_paths(d: &ItemDraft) -> Vec<String> {
+    d.attachments
+        .iter()
+        .filter_map(|a| a.path.clone())
+        .collect()
+}
+
+/// The paths of the files of an offer.
+fn offer_paths(o: &OfferPayload) -> Vec<String> {
+    o.files.iter().map(|f| f.path.clone()).collect()
+}
+
+impl Payload {
+    /// The paths of the files the job holds: the ones that may be a staged copy.
+    fn paths(&self) -> Vec<String> {
+        match self {
+            Self::Item(d) => item_paths(d),
+            Self::Offer(o) => offer_paths(o),
+        }
+    }
+}
+
 struct Job {
     view: JobView,
-    draft: ItemDraft,
+    payload: Payload,
     cancel: Option<oneshot::Sender<()>>,
 }
 
@@ -86,6 +148,26 @@ struct Inner {
     /// are deleted once the job ends (sent or cancelled).
     paths: Arc<PathRegistry>,
     jobs: Mutex<HashMap<String, Job>>,
+    /// "Send to a contact" of an item that is being handed to the core (no undo, so no job): see
+    /// [`SendQueue::begin_forward`].
+    forwarding: Mutex<HashSet<String>>,
+}
+
+/// Held while an item is being forwarded to a contact; a second forward of the same item to the same
+/// contact waits for it to end.
+pub struct ForwardGuard {
+    inner: Arc<Inner>,
+    key: String,
+}
+
+impl Drop for ForwardGuard {
+    fn drop(&mut self) {
+        self.inner
+            .forwarding
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .remove(&self.key);
+    }
 }
 
 #[derive(Clone)]
@@ -107,8 +189,25 @@ impl SendQueue {
                 delay,
                 paths,
                 jobs: Mutex::new(HashMap::new()),
+                forwarding: Mutex::new(HashSet::new()),
             }),
         }
+    }
+
+    /// Takes the place of "this item to this contact" for as long as the guard lives; `None` when
+    /// another call already holds it (a double click: the second one is ignored, not sent twice).
+    pub fn begin_forward(&self, peer: &str, item_id: &str) -> Option<ForwardGuard> {
+        let key = format!("{peer}/{item_id}");
+        let fresh = self
+            .inner
+            .forwarding
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(key.clone());
+        fresh.then(|| ForwardGuard {
+            inner: self.inner.clone(),
+            key,
+        })
     }
 
     fn jobs(&self) -> std::sync::MutexGuard<'_, HashMap<String, Job>> {
@@ -140,6 +239,7 @@ impl SendQueue {
             has_text: draft.text.is_some(),
             has_url: draft.url.is_some(),
             file_count: draft.attachments.len(),
+            kind: JobKind::Item,
             state: JobState::Pending {
                 send_at: now_ms() + self.inner.delay.as_millis() as i64,
             },
@@ -148,7 +248,7 @@ impl SendQueue {
             id.clone(),
             Job {
                 view: view.clone(),
-                draft,
+                payload: Payload::Item(draft),
                 cancel: None,
             },
         );
@@ -157,20 +257,71 @@ impl SendQueue {
         view
     }
 
+    /// Queues an offer of files to a contact. Nothing is handed to the core before the delay has
+    /// elapsed. **Safe against a double click**: an offer to the same contact of the same files that is
+    /// still waiting or being sent is not queued twice, the one that is there comes back.
+    pub fn enqueue_offer(
+        &self,
+        peer: String,
+        files: Vec<OfferFile>,
+        keep_secs: Option<u64>,
+    ) -> JobView {
+        let payload = OfferPayload {
+            peer,
+            files,
+            keep_secs,
+        };
+        let id = uuid::Uuid::new_v4().to_string();
+        let view = {
+            let mut jobs = self.jobs();
+            if let Some(same) = jobs.values().find(|j| {
+                matches!(
+                    j.view.state,
+                    JobState::Pending { .. } | JobState::Sending { .. }
+                ) && matches!(&j.payload, Payload::Offer(o) if same_offer(o, &payload))
+            }) {
+                return same.view.clone();
+            }
+            let view = JobView {
+                id: id.clone(),
+                secret: false,
+                has_text: false,
+                has_url: false,
+                file_count: payload.files.len(),
+                kind: JobKind::Offer,
+                state: JobState::Pending {
+                    send_at: now_ms() + self.inner.delay.as_millis() as i64,
+                },
+            };
+            jobs.insert(
+                id.clone(),
+                Job {
+                    view: view.clone(),
+                    payload: Payload::Offer(payload),
+                    cancel: None,
+                },
+            );
+            view
+        };
+        self.inner.sink.job_changed(&view);
+        self.spawn(id);
+        view
+    }
+
     fn spawn(&self, id: String) {
         let (tx, rx) = oneshot::channel();
-        let draft = {
+        let payload = {
             let mut jobs = self.jobs();
             let Some(job) = jobs.get_mut(&id) else { return };
             job.cancel = Some(tx);
-            job.draft.clone()
+            job.payload.clone()
         };
         let queue = self.clone();
         tauri::async_runtime::spawn(async move {
             tokio::select! {
                 _ = tokio::time::sleep(queue.inner.delay) => {}
                 _ = rx => {
-                    queue.cleanup(&draft);
+                    queue.cleanup(&payload.paths());
                     queue.set_state(&id, JobState::Cancelled);
                     return;
                 }
@@ -179,46 +330,83 @@ impl SendQueue {
             if let Some(job) = queue.jobs().get_mut(&id) {
                 job.cancel = None;
             }
-            let total = draft.total_attachment_bytes();
-            queue.set_state(
-                &id,
-                JobState::Sending {
-                    sent_bytes: 0,
-                    total_bytes: total,
-                },
-            );
-            let progress: ProgressFn = {
-                let q = queue.clone();
-                let id = id.clone();
-                Arc::new(move |p| {
-                    q.set_state(
-                        &id,
-                        JobState::Sending {
-                            sent_bytes: p.sent_bytes,
-                            total_bytes: p.total_bytes,
-                        },
-                    )
-                })
-            };
-            match queue.inner.core.send_item(draft.clone(), progress).await {
-                Ok(out) => {
-                    // The core has read and encrypted the files: the staged copies go.
-                    queue.cleanup(&draft);
-                    let item_id = out.item_id;
-                    let state = if out.queued {
-                        JobState::Queued { item_id }
-                    } else {
-                        JobState::Done { item_id }
-                    };
-                    queue.set_state(&id, state);
-                }
-                Err(e) => {
-                    // Keep the job (and the staged files) so that it can be retried.
-                    let error = crate::error::AppError::from(e).code;
-                    queue.set_state(&id, JobState::Failed { error });
-                }
+            match payload {
+                Payload::Item(draft) => queue.send_item(&id, draft).await,
+                Payload::Offer(offer) => queue.send_offer(&id, offer).await,
             }
         });
+    }
+
+    async fn send_item(&self, id: &str, draft: ItemDraft) {
+        let total = draft.total_attachment_bytes();
+        self.set_state(
+            id,
+            JobState::Sending {
+                sent_bytes: 0,
+                total_bytes: total,
+            },
+        );
+        let progress: ProgressFn = {
+            let q = self.clone();
+            let id = id.to_owned();
+            Arc::new(move |p| {
+                q.set_state(
+                    &id,
+                    JobState::Sending {
+                        sent_bytes: p.sent_bytes,
+                        total_bytes: p.total_bytes,
+                    },
+                )
+            })
+        };
+        let paths = item_paths(&draft);
+        match self.inner.core.send_item(draft, progress).await {
+            Ok(out) => {
+                // The core has read and encrypted the files: the staged copies go.
+                self.cleanup(&paths);
+                let item_id = out.item_id;
+                let state = if out.queued {
+                    JobState::Queued { item_id }
+                } else {
+                    JobState::Done { item_id }
+                };
+                self.set_state(id, state);
+            }
+            Err(e) => {
+                // Keep the job (and the staged files) so that it can be retried.
+                let error = crate::error::AppError::from(e).code;
+                self.set_state(id, JobState::Failed { error });
+            }
+        }
+    }
+
+    async fn send_offer(&self, id: &str, offer: OfferPayload) {
+        // No byte count: the core reads the files before it answers, then uploads them on its own.
+        self.set_state(
+            id,
+            JobState::Sending {
+                sent_bytes: 0,
+                total_bytes: 0,
+            },
+        );
+        let paths = offer_paths(&offer);
+        let result = self
+            .inner
+            .core
+            .contacts()
+            .send_offer(&offer.peer, offer.files, offer.keep_secs)
+            .await;
+        // The core has read the files, or refused them: either way the staged copies go, a failure
+        // included. A refused offer is not kept for a retry (the person sends again), so nothing clear is
+        // left behind.
+        self.cleanup(&paths);
+        match result {
+            Ok(offer_id) => self.set_state(id, JobState::Offered { offer_id }),
+            Err(failure) => {
+                let error = crate::error::AppError::from(failure).code;
+                self.set_state(id, JobState::Failed { error });
+            }
+        }
     }
 
     /// Cancels a job still inside its delay window. Returns false when it is too late.
@@ -238,10 +426,16 @@ impl SendQueue {
         {
             let mut jobs = self.jobs();
             match jobs.get_mut(id) {
-                Some(job) if matches!(job.view.state, JobState::Failed { .. }) => {
+                // An offer is never retried: its copies went with the failure (the person sends again).
+                Some(job)
+                    if matches!(job.view.state, JobState::Failed { .. })
+                        && matches!(job.payload, Payload::Item(_)) =>
+                {
                     // A failed attempt leaves nothing in the core and remembers its item id
                     // as erased: the new attempt gets a new one.
-                    job.draft.id = Some(uuid::Uuid::new_v4().to_string());
+                    if let Payload::Item(draft) = &mut job.payload {
+                        draft.id = Some(uuid::Uuid::new_v4().to_string());
+                    }
                     job.view.state = JobState::Pending {
                         send_at: now_ms() + self.inner.delay.as_millis() as i64,
                     };
@@ -260,7 +454,7 @@ impl SendQueue {
     pub fn dismiss(&self, id: &str) {
         let job = self.jobs().remove(id);
         if let Some(job) = job {
-            self.cleanup(&job.draft);
+            self.cleanup(&job.payload.paths());
             let mut view = job.view;
             view.state = JobState::Cancelled;
             self.inner.sink.job_changed(&view);
@@ -278,16 +472,22 @@ impl SendQueue {
     /// itself, canonical path inside the staging directory, no `..`), never by a
     /// lexical `starts_with` on what the front end sent. Files the user owns are not
     /// forgotten but are never deleted.
-    fn cleanup(&self, draft: &ItemDraft) {
-        for a in &draft.attachments {
-            if let Some(p) = a.path.as_deref() {
-                let p = std::path::Path::new(p);
-                if !self.inner.paths.delete_staged(p) {
-                    self.inner.paths.forget_user_file(p);
-                }
+    fn cleanup(&self, paths: &[String]) {
+        for p in paths {
+            let p = std::path::Path::new(p);
+            if !self.inner.paths.delete_staged(p) {
+                self.inner.paths.forget_user_file(p);
             }
         }
     }
+}
+
+/// The same files for the same contact (the order does not matter).
+fn same_offer(a: &OfferPayload, b: &OfferPayload) -> bool {
+    let (mut pa, mut pb) = (offer_paths(a), offer_paths(b));
+    pa.sort_unstable();
+    pb.sort_unstable();
+    a.peer == b.peer && pa == pb
 }
 
 #[cfg(test)]
@@ -783,5 +983,213 @@ mod tests {
         env.q.enqueue(draft(Some(&planted)));
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert!(planted.exists(), "only registered staged files are deleted");
+    }
+
+    // ---- offers to a contact ----
+
+    /// The contact of the demo address book who can receive, and the one whose link is suspended.
+    const LEA: &str = "00000000-0000-4000-8000-000000000001";
+    const MARC: &str = "00000000-0000-4000-8000-000000000002";
+
+    fn offer_of(path: &std::path::Path) -> Vec<OfferFile> {
+        vec![OfferFile {
+            path: path.to_string_lossy().into_owned(),
+            name: "s.bin".into(),
+        }]
+    }
+
+    async fn offers_of(env: &Env) -> Vec<crate::contacts::OutgoingOffer> {
+        env.core.contacts().outgoing_offers().await.unwrap()
+    }
+
+    fn last_state(env: &Env) -> JobState {
+        env.sink.0.lock().unwrap().last().unwrap().state.clone()
+    }
+
+    #[tokio::test]
+    async fn an_offer_is_handed_to_the_core_after_the_delay_and_its_staged_copy_goes() {
+        let env = setup(60);
+        let before = offers_of(&env).await.len();
+        let staged = stage(&env, "s.bin");
+        let job = env
+            .q
+            .enqueue_offer(LEA.into(), offer_of(&staged), Some(86_400));
+        assert_eq!(job.kind, JobKind::Offer);
+        assert_eq!(job.file_count, 1);
+        assert!(!job.has_text && !job.has_url && !job.secret);
+        assert!(matches!(job.state, JobState::Pending { .. }));
+
+        // Nothing is handed over inside the window.
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert_eq!(offers_of(&env).await.len(), before);
+        assert!(staged.exists());
+
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(offers_of(&env).await.len(), before + 1);
+        assert!(matches!(last_state(&env), JobState::Offered { .. }));
+        assert!(
+            !staged.exists(),
+            "the staged copy goes once the core has the files"
+        );
+        assert!(env.q.active().is_empty());
+        assert!(!env.q.cancel(&job.id), "too late once the core has it");
+    }
+
+    #[tokio::test]
+    async fn cancelling_an_offer_in_the_window_hands_nothing_over_and_deletes_the_staged_copy() {
+        let env = setup(300);
+        let before = offers_of(&env).await.len();
+        let staged = stage(&env, "s.bin");
+        let job = env.q.enqueue_offer(LEA.into(), offer_of(&staged), None);
+        assert!(env.q.cancel(&job.id));
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(offers_of(&env).await.len(), before);
+        assert_eq!(last_state(&env), JobState::Cancelled);
+        assert!(!staged.exists());
+        assert!(env.q.active().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_refused_offer_fails_with_nothing_clear_left_and_is_not_retried() {
+        let env = setup(20);
+        let before = offers_of(&env).await.len();
+        let staged = stage(&env, "s.bin");
+        // The link of this contact is suspended: the core refuses.
+        let job = env.q.enqueue_offer(MARC.into(), offer_of(&staged), None);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let JobState::Failed { error } = last_state(&env) else {
+            panic!("{:?}", last_state(&env));
+        };
+        assert_eq!(error, "error.contact_suspended");
+        assert_eq!(offers_of(&env).await.len(), before);
+        // The copy goes with the failure, not at the "Discard" of the person.
+        assert!(!staged.exists());
+        // Nothing to retry: the person sends again.
+        assert!(!env.q.retry(&job.id));
+        assert_eq!(env.q.active().len(), 1);
+        env.q.dismiss(&job.id);
+        assert!(env.q.active().is_empty());
+    }
+
+    #[tokio::test]
+    async fn an_unknown_contact_is_a_failure_too() {
+        let env = setup(20);
+        let staged = stage(&env, "s.bin");
+        env.q
+            .enqueue_offer("no-one".into(), offer_of(&staged), None);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(matches!(last_state(&env), JobState::Failed { .. }));
+        assert!(!staged.exists());
+    }
+
+    #[tokio::test]
+    async fn an_offer_of_a_file_the_user_owns_never_deletes_it() {
+        let env = setup(20);
+        let mine = env.dir.path().join("mine.bin");
+        std::fs::write(&mine, b"data").unwrap();
+        assert!(env.paths.register_user_file(&mine));
+        env.q.enqueue_offer(LEA.into(), offer_of(&mine), None);
+        // And the same file named through `staging\..`, which only looks like a staged one.
+        let sneaky = env.paths.staging_dir().join("..").join("mine.bin");
+        env.q.enqueue_offer(MARC.into(), offer_of(&sneaky), None);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert!(mine.exists());
+    }
+
+    #[tokio::test]
+    async fn a_double_click_queues_one_offer() {
+        let env = setup(100);
+        let before = offers_of(&env).await.len();
+        let a = env.dir.path().join("a.bin");
+        let b = env.dir.path().join("b.bin");
+        std::fs::write(&a, b"a").unwrap();
+        std::fs::write(&b, b"b").unwrap();
+        let files = |first: &std::path::Path, second: &std::path::Path| {
+            let mut v = offer_of(first);
+            v.extend(offer_of(second));
+            v
+        };
+        let one = env.q.enqueue_offer(LEA.into(), files(&a, &b), None);
+        // The same files in another order, the same contact: the job that is there comes back.
+        let two = env.q.enqueue_offer(LEA.into(), files(&b, &a), None);
+        assert_eq!(one.id, two.id);
+        assert_eq!(env.q.active().len(), 1);
+        // Another contact, or other files, is another offer.
+        let other = env.q.enqueue_offer(MARC.into(), files(&a, &b), None);
+        assert_ne!(one.id, other.id);
+        assert_eq!(env.q.active().len(), 2);
+
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_eq!(
+            offers_of(&env).await.len(),
+            before + 1,
+            "only the first one was accepted"
+        );
+
+        // Once it is over, the same files can be offered again.
+        let again = env.q.enqueue_offer(LEA.into(), files(&a, &b), None);
+        assert_ne!(again.id, one.id);
+    }
+
+    #[tokio::test]
+    async fn an_item_still_retries_and_an_offer_job_has_a_kind() {
+        let dir = tempfile::tempdir().unwrap();
+        let (_core, sink, q) = scripted_queue(
+            dir.path(),
+            vec![
+                Err(CoreError::Rejected("send_failed".into())),
+                outcome("i2", false),
+            ],
+        );
+        let job = q.enqueue(draft(None));
+        assert_eq!(job.kind, JobKind::Item);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(q.retry(&job.id));
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert!(matches!(
+            sink.0.lock().unwrap().last().unwrap().state,
+            JobState::Done { .. }
+        ));
+    }
+
+    #[test]
+    fn the_shape_that_reaches_the_window_names_the_kind_and_the_offer() {
+        let view = JobView {
+            id: "j".into(),
+            secret: false,
+            has_text: false,
+            has_url: false,
+            file_count: 2,
+            kind: JobKind::Offer,
+            state: JobState::Offered {
+                offer_id: "o".into(),
+            },
+        };
+        let json = serde_json::to_value(&view).unwrap();
+        assert_eq!(json["kind"], "offer");
+        assert_eq!(json["state"], "offered");
+        assert_eq!(json["offerId"], "o");
+        assert!(view.state.is_final());
+    }
+
+    #[test]
+    fn a_forward_is_held_once_per_item_and_contact_until_it_ends() {
+        let env = setup(20);
+        let first = env
+            .q
+            .begin_forward("léa", "item-1")
+            .expect("the first call");
+        assert!(
+            env.q.begin_forward("léa", "item-1").is_none(),
+            "a double click"
+        );
+        // Another contact, or another item, is another call.
+        assert!(env.q.begin_forward("marc", "item-1").is_some());
+        assert!(env.q.begin_forward("léa", "item-2").is_some());
+        drop(first);
+        assert!(
+            env.q.begin_forward("léa", "item-1").is_some(),
+            "free again once the first call ended, whatever its outcome"
+        );
     }
 }

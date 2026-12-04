@@ -28,8 +28,10 @@ use crate::model::{Item, ReadPolicy, TextBody, UnreadableReason};
 use crate::notify;
 use crate::popover;
 use crate::queue::JobView;
+use crate::recipient::{self, FormShape, PickerModel, Recipient, RecipientHint, RecipientState};
 use crate::render::{self, RenderMode, Rendered};
 use crate::request_view::{self, RequestsView};
+use crate::sent_offers::{self, SentOffersView};
 use crate::settings::Settings;
 use crate::shortcut;
 use crate::state::{AppState, PendingPair, PendingSetup, PrefillPayload};
@@ -520,10 +522,8 @@ pub async fn discard_staged(state: State<'_, AppState>, path: String) -> AppResu
     .await
 }
 
-/// Validates the composed item and queues it (sent after the cancellation window).
-#[tauri::command]
-pub async fn send_draft(state: State<'_, AppState>, input: DraftInput) -> AppResult<JobView> {
-    // Said now, not after the cancellation window: this PC cannot send yet.
+/// Said now, not after the cancellation window: this PC cannot send yet.
+fn ensure_can_send(state: &AppState) -> AppResult<()> {
     let status = state.core.status();
     if let Some(code) = status.unavailable {
         return Err(AppError::with(
@@ -537,6 +537,13 @@ pub async fn send_draft(state: State<'_, AppState>, input: DraftInput) -> AppRes
     if status.space != SpaceState::Active {
         return Err(AppError::new("error.blocked"));
     }
+    Ok(())
+}
+
+/// Validates the composed item and queues it (sent after the cancellation window).
+#[tauri::command]
+pub async fn send_draft(state: State<'_, AppState>, input: DraftInput) -> AppResult<JobView> {
+    ensure_can_send(&state)?;
     let mut input = input;
     // The front end is not trusted for paths, sizes, names or mime types: every path must
     // be one Rust vouches for (staged, dropped, picked, sent to), is re-read from the
@@ -1390,33 +1397,154 @@ pub async fn contacts_unblock(state: State<'_, AppState>, peer: String) -> AppRe
     Ok(state.core.contacts().unblock(&peer).await?)
 }
 
-/// Sends files to a contact. Every path must be one Rust vouches for (staged, dropped, picked, sent
-/// to), is read again from the disk and checked against the limits; the names are the ones of the
-/// files. Returns the id of the offer.
-#[tauri::command]
-pub async fn contacts_send_offer(
-    state: State<'_, AppState>,
-    peer: String,
-    files: Vec<Attachment>,
-    keep_secs: Option<u64>,
-) -> AppResult<String> {
-    let registry = state.paths.clone();
-    let files = blocking(move || contacts::offer_files(&registry, &files)).await??;
-    Ok(state
-        .core
-        .contacts()
-        .send_offer(&peer, files, keep_secs)
-        .await?)
+/// The contacts the composer and the item menu may offer, without their safety codes: none while the
+/// relay does not offer contacts (never in the demo of the real core).
+async fn selectable_contacts(state: &AppState) -> AppResult<Vec<Contact>> {
+    let contacts = state.core.contacts();
+    if !contacts.available() {
+        return Ok(Vec::new());
+    }
+    Ok(contacts
+        .list()
+        .await?
+        .into_iter()
+        .map(Contact::without_code)
+        .collect())
 }
 
-/// Forwards the files of an item of the feed to a contact. A hidden item is refused.
+/// What the "Recipient" control of the composer shows (`recipient.rs`, the rules of Android's
+/// `RecipientLogic`): whether it is there, who is chosen now (a contact that went away is back to "My
+/// devices", `gone`), and what the rest of the form does for them. The popover may read it: names and
+/// nothing else, no code, no device.
+#[tauri::command]
+pub async fn recipient_state(
+    state: State<'_, AppState>,
+    peer: Option<String>,
+    form: FormShape,
+) -> AppResult<RecipientState> {
+    let contacts = selectable_contacts(&state).await?;
+    Ok(recipient::state(&contacts, peer.as_deref(), form))
+}
+
+/// The lines of the picker of a recipient for a search (`my_devices`: the composer's picker has the
+/// "My devices" row, the one of an item has not).
+#[tauri::command]
+pub async fn recipient_picker(
+    state: State<'_, AppState>,
+    query: Option<String>,
+    my_devices: bool,
+) -> AppResult<PickerModel> {
+    let contacts = selectable_contacts(&state).await?;
+    Ok(recipient::picker_model(
+        &contacts,
+        &query.unwrap_or_default(),
+        my_devices,
+    ))
+}
+
+/// Offers the files of the composer to a contact, who has to accept: queued like an item (the same
+/// "Envoi dans 3 s · Annuler" window, then handed to the core). **Files only, never a hidden item**:
+/// the rules of the control are applied again here, because the window is not trusted, and the core
+/// refuses the same things on its own. The expiry becomes a SUGGESTED keep time. Every path must be one
+/// Rust vouches for; one that cannot be read refuses the whole offer.
+#[tauri::command]
+pub async fn send_to_contact(
+    state: State<'_, AppState>,
+    peer: String,
+    input: DraftInput,
+) -> AppResult<JobView> {
+    ensure_can_send(&state)?;
+    let contacts = selectable_contacts(&state).await?;
+    if contacts.is_empty() && !state.core.contacts().available() {
+        return Err(ContactFailure::Unavailable.into());
+    }
+    let recipient = Recipient::Contact(peer.clone());
+    if recipient::resolve(&recipient, &contacts) != recipient {
+        // Gone, blocked, suspended or not ready: nothing is sent, and the window says why.
+        let failure = contacts.iter().find(|c| c.peer_space_id == peer).map_or(
+            ContactFailure::ContactNotFound,
+            |c| match recipient::availability(c) {
+                recipient::ContactAvailability::Blocked => ContactFailure::ContactBlocked,
+                recipient::ContactAvailability::Suspended => ContactFailure::Suspended,
+                _ => ContactFailure::NoConfirmedRecipient,
+            },
+        );
+        return Err(failure.into());
+    }
+    let nonblank = |s: &Option<String>| s.as_deref().is_some_and(|v| !v.trim().is_empty());
+    let has_text = input
+        .text
+        .as_ref()
+        .is_some_and(|t| !t.plain.trim().is_empty())
+        || nonblank(&input.url);
+    let rules = recipient::rules(
+        &recipient,
+        FormShape {
+            has_text,
+            has_files: !input.attachments.is_empty(),
+            secret: input.secret,
+            // A subject that came alone with the files is left out, never sent.
+            subject_only: nonblank(&input.title) && !has_text,
+        },
+    );
+    match rules.hint {
+        RecipientHint::HiddenContent => return Err(ContactFailure::HiddenNotAllowed.into()),
+        RecipientHint::FilesOnly => return Err(ContactFailure::FilesOnly.into()),
+        RecipientHint::AttachFiles => return Err(AppError::new("error.empty_draft")),
+        RecipientHint::Approval | RecipientHint::None => {}
+    }
+    // The window is not trusted for the expiry either: one a contact is not offered is "Jamais".
+    let expiry = if rules.expiry_options.contains(&input.expiry) {
+        input.expiry
+    } else {
+        expiry::default_choice()
+    };
+    let keep_secs = recipient::keep_secs(&recipient, expiry);
+    let registry = state.paths.clone();
+    let declared = input.attachments;
+    let files = blocking(move || contacts::offer_files(&registry, &declared)).await??;
+    Ok(state.queue.enqueue_offer(peer, files, keep_secs))
+}
+
+/// The "Sent to contacts" section of the feed for its filter and search: the offers sent, newest first,
+/// each with the name this person gives the recipient now. Empty while the contacts are not available
+/// and while the feed is filtered or searched (`sent_offers.rs`).
+#[tauri::command]
+pub async fn contacts_sent_view(
+    state: State<'_, AppState>,
+    filter: Option<ItemFilter>,
+    query: Option<String>,
+) -> AppResult<SentOffersView> {
+    let contacts = state.core.contacts();
+    if !contacts.available() {
+        return Ok(SentOffersView { rows: Vec::new() });
+    }
+    let (offers, list) = (contacts.outgoing_offers().await?, contacts.list().await?);
+    Ok(sent_offers::view(
+        true,
+        &offers,
+        &list,
+        filter.unwrap_or_default(),
+        &query.unwrap_or_default(),
+    ))
+}
+
+/// Forwards the files of an item of the feed to a contact, who has to accept: **at once, with no undo
+/// window** (the item is already in the space; the offer can be withdrawn from "Sent to contacts" until
+/// the contact answers). A hidden item is refused. Safe against a double click: the answer is `None`
+/// when the same item is already being sent to the same contact.
 #[tauri::command]
 pub async fn contacts_send_item(
     state: State<'_, AppState>,
     peer: String,
     item_id: String,
-) -> AppResult<String> {
-    Ok(state.core.contacts().forward_item(&peer, &item_id).await?)
+) -> AppResult<Option<String>> {
+    let Some(_hold) = state.queue.begin_forward(&peer, &item_id) else {
+        return Ok(None);
+    };
+    Ok(Some(
+        state.core.contacts().forward_item(&peer, &item_id).await?,
+    ))
 }
 
 #[tauri::command]

@@ -590,6 +590,36 @@ export const id: Dictionary = {
     requestsBannerText: { one: "{n} permintaan menunggu jawaban Anda", other: "{n} permintaan menunggu jawaban Anda" },
     sourceFromContact: "Dari {name}",
     detailFromContact: "Berasal dari {name}, diterima pada {date}",
+    recipientLabel: "Penerima",
+    recipientMyDevices: "Perangkat saya",
+    recipientToContact: "Ke {name}, setelah disetujui",
+    recipientHintApproval:
+      "{name} harus menerima terlebih dahulu. Anda bisa menarik pengiriman selama belum ada jawaban.",
+    recipientHintFilesOnly:
+      "Hanya file yang bisa dikirim ke kontak. Hapus judul, teks, atau tautan, atau pilih Perangkat saya.",
+    recipientHintAttachFiles: "Lampirkan file yang ingin dikirim ke kontak ini.",
+    recipientHintHidden:
+      "Konten tersembunyi tidak bisa dikirim ke kontak. Matikan “Sembunyikan konten” untuk memilih kontak.",
+    recipientHintSubjectDropped: "Hanya file yang dikirim; subjek tetap di sini.",
+    recipientSecretOff: "Tidak bisa untuk kontak: konten tersembunyi tetap di perangkat Anda.",
+    recipientExpiryHint: "{name} yang memutuskan apakah kedaluwarsa ini diterapkan.",
+    recipientBlocked: "Diblokir di perangkat ini",
+    recipientNotReady: "Belum bisa menerima file",
+    recipientPickerTitle: "Kirim ke",
+    recipientSearch: { one: "Cari di {n} kontak", other: "Cari di {n} kontak" },
+    recipientAll: "Semua kontak · {n}",
+    recipientDefault: "Bawaan",
+    recipientDevicesDefault: "{name} · bawaan",
+    recipientGone:
+      "Kontak ini tidak bisa menerima saat ini. Penerima kembali ke Perangkat saya dan tidak ada yang dikirim.",
+    recipientTooLate: "Terlambat: pengiriman sudah keluar. Tarik dari “Dikirim ke kontak” selama belum ada jawaban.",
+    sendToContact: "Kirim ke kontak",
+    feedSentTitle: "Dikirim ke kontak",
+    sentOfferTo: "ke {name}",
+    offerSentToast: "Terkirim. Menunggu jawaban.",
+    offerWithdrawnToast: "Pengiriman ditarik.",
+    offerClearedToast: "Kartu dihapus.",
+    offerNotSent: "File tidak terkirim. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

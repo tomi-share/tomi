@@ -8,12 +8,16 @@
     type Attachment,
     type DraftInput,
     type ExpiryChoice,
+    type FormShape,
     type PrefillPayload,
+    type RecipientHint,
+    type RecipientState,
     type Rejection,
     type SourceFormat,
   } from "./api";
   import { feed } from "./feed.svelte";
   import Icon from "./Icon.svelte";
+  import RecipientPicker from "./RecipientPicker.svelte";
   import { errorMessage, format, formatBytes, msg } from "./i18n";
 
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
@@ -48,6 +52,66 @@
     }
   }
 
+  // ---- the recipient (the rules are in Rust, `recipient.rs`: files and nothing else for a contact, never hidden content)
+
+  /** The contact the files go to (its space id); `null` is the person's own devices. Never kept from one draft to the next. */
+  let recipient = $state<string | null>(null);
+  /** What Rust says of the recipient control for this form: whether it is there, who is chosen, what the form may do. */
+  let rstate = $state<RecipientState | null>(null);
+  let pickerOpen = $state(false);
+  let recipientSeq = 0;
+
+  /** A link or a text. A title alone, with files, is a subject: it stays here for a contact. */
+  const hasText = $derived(text.trim() !== "" || url.trim() !== "");
+  const subjectOnly = $derived(title.trim() !== "" && !hasText && !secret);
+  const form = $derived<FormShape>({ hasText, hasFiles: attachments.length > 0, secret, subjectOnly });
+  const rrules = $derived(rstate?.rules ?? null);
+  /** A contact is chosen. */
+  const toContact = $derived(recipient !== null);
+  const chosenName = $derived(rstate?.chosen?.petname ?? "");
+
+  async function refreshRecipient(peer: string | null, shape: FormShape): Promise<void> {
+    const mine = ++recipientSeq;
+    try {
+      const s = await api.recipientState(peer, shape);
+      if (mine !== recipientSeq) return; // a newer look is in flight
+      rstate = s;
+      if (s.gone) {
+        // The contact cannot receive any more (removed, blocked, suspended): back to My devices, said once.
+        recipient = null;
+        pickerOpen = false;
+        feed.say(msg.contacts.recipientGone, "info", 6000);
+      }
+    } catch {
+      // Not paired, store unavailable...: the control stays as it was.
+    }
+  }
+
+  // Every change of the form or of the choice is read again by Rust.
+  $effect(() => {
+    void refreshRecipient(recipient, form);
+  });
+
+  function pickRecipient(peer: string | null): void {
+    recipient = peer;
+    pickerOpen = false;
+  }
+
+  function hintText(h: RecipientHint): string | null {
+    switch (h) {
+      case "approval":
+        return format(msg.contacts.recipientHintApproval, { name: chosenName });
+      case "filesOnly":
+        return msg.contacts.recipientHintFilesOnly;
+      case "attachFiles":
+        return msg.contacts.recipientHintAttachFiles;
+      case "hiddenContent":
+        return msg.contacts.recipientHintHidden;
+      case "none":
+        return null;
+    }
+  }
+
   const attachBytes = $derived(attachments.reduce((n, a) => n + a.size, 0));
   /** A hidden item with files has no "Après lecture" (the first read would erase the files). */
   const kindRules = $derived(
@@ -63,16 +127,29 @@
   const readOnceWithFiles = $derived(noReadOnce && expiry === "afterFirstRead");
   /** What the select offers; the conflicting choice stays visible so the user sees what blocks. */
   const options = $derived(
-    readOnceWithFiles ? ["afterFirstRead" as ExpiryChoice, ...(kindRules?.options ?? [])] : (kindRules?.options ?? []),
+    toContact && rrules
+      ? // For a contact: no "Après lecture", and what is chosen is a suggestion.
+        rrules.expiryOptions
+      : readOnceWithFiles
+        ? ["afterFirstRead" as ExpiryChoice, ...(kindRules?.options ?? [])]
+        : (kindRules?.options ?? []),
   );
   const canSend = $derived(
-    !sending && !readOnceWithFiles && (text.trim() !== "" || url.trim() !== "" || attachments.length > 0),
+    !sending &&
+      (toContact
+        ? (rrules?.canSend ?? false)
+        : !readOnceWithFiles && (text.trim() !== "" || url.trim() !== "" || attachments.length > 0)),
   );
 
   // A choice that is not offered for this kind of content falls back to its default, except the
-  // read-once-with-files conflict above, which the user resolves.
+  // read-once-with-files conflict above, which the user resolves. For a contact, a choice it cannot
+  // have ("Après lecture") drops to "Jamais".
   $effect(() => {
-    if (kindRules && !readOnceWithFiles && !kindRules.options.includes(expiry)) expiry = kindRules.default;
+    if (toContact && rrules) {
+      if (!rrules.expiryOptions.includes(expiry)) expiry = "never";
+    } else if (kindRules && !readOnceWithFiles && !kindRules.options.includes(expiry)) {
+      expiry = kindRules.default;
+    }
   });
 
   onMount(() => {
@@ -85,6 +162,11 @@
     void loadTargets();
     let stopSpace: (() => void) | undefined;
     events.spaceChanged(() => void loadTargets()).then((u) => (cancelled ? u() : (stopSpace = u)));
+    // A contact added, removed, blocked or suspended: the control follows.
+    let stopContacts: (() => void) | undefined;
+    events
+      .contactsChanged(() => void refreshRecipient(recipient, form))
+      .then((u) => (cancelled ? u() : (stopContacts = u)));
     // Files dropped on the window (the webview gives real paths).
     getCurrentWebview()
       .onDragDropEvent((e) => {
@@ -112,6 +194,7 @@
       cancelled = true;
       unlisten?.();
       stopSpace?.();
+      stopContacts?.();
       stopLock?.();
       window.removeEventListener("blur", hideTyped);
       document.removeEventListener("visibilitychange", onVisibility);
@@ -159,6 +242,9 @@
     rich = null;
     notes = [];
     secretHint = false;
+    // A new draft starts on My devices, whoever the last one went to.
+    recipient = null;
+    pickerOpen = false;
     if (rules) expiry = rules.normal.default;
   }
 
@@ -258,8 +344,35 @@
     if (a?.path) await api.discardStaged(a.path).catch(() => {});
   }
 
+  /**
+   * Offers the files to a contact (who accepts first): the same undo window as any send. Rust applies the rules
+   * again; what is looked at here is only that the contact can still receive, so that nothing is sent to a
+   * recipient the person no longer sees. A title, a text or a link is never part of it.
+   */
+  async function sendToContact(peer: string): Promise<void> {
+    sending = true;
+    try {
+      const fresh = await api.recipientState(peer, form);
+      rstate = fresh;
+      if (fresh.gone) {
+        recipient = null;
+        pickerOpen = false;
+        feed.say(msg.contacts.recipientGone, "error", 6000);
+        return;
+      }
+      if (!fresh.rules.canSend) return;
+      await api.sendToContact(peer, { attachments, secret: false, expiry });
+      reset();
+    } catch (e) {
+      feed.fail(e);
+    } finally {
+      sending = false;
+    }
+  }
+
   async function send(): Promise<void> {
     if (!canSend) return;
+    if (recipient !== null) return sendToContact(recipient);
     sending = true;
     try {
       let linkUrl = url.trim() || null;
@@ -403,12 +516,47 @@
     <div class="note small" role="alert">{n}</div>
   {/each}
 
+  {#if rstate?.showSection}
+    <!-- Who it goes to: My devices, or a contact who accepts first (files only, never hidden content). -->
+    <div class="row recipient">
+      <span class="muted small">{msg.contacts.recipientLabel}</span>
+      <button
+        type="button"
+        class="chip pick"
+        aria-haspopup="listbox"
+        aria-expanded={pickerOpen}
+        disabled={!toContact && rrules !== null && !rrules.contactsEnabled}
+        onclick={() => (pickerOpen = !pickerOpen)}
+      >
+        <span class="who">{toContact ? chosenName : msg.contacts.recipientMyDevices}</span>
+        <Icon name="expand_more" size={16} />
+      </button>
+    </div>
+    {#if pickerOpen}
+      <div class="picker-panel">
+        <RecipientPicker myDevices selected={recipient} onpick={pickRecipient} onclose={() => (pickerOpen = false)} />
+      </div>
+    {/if}
+    {#if rrules}
+      {@const hint = hintText(rrules.hint)}
+      {#if hint}<div class="muted small" role="status">{hint}</div>{/if}
+      {#if rrules.subjectDropped}<div class="muted small">{msg.contacts.recipientHintSubjectDropped}</div>{/if}
+    {/if}
+  {/if}
+
   <div class="row bar">
     <label class="switch row">
-      <input type="checkbox" checked={secret} onchange={(e) => setSecret(e.currentTarget.checked)} />
+      <input
+        type="checkbox"
+        checked={secret}
+        disabled={rrules !== null && !rrules.secretSwitchEnabled}
+        onchange={(e) => setSecret(e.currentTarget.checked)}
+      />
       <span>
         {msg.composer.secret}
-        <span class="muted small block">{secret ? msg.composer.secretHint : msg.composer.secretOff}</span>
+        <span class="muted small block"
+          >{toContact ? msg.contacts.recipientSecretOff : secret ? msg.composer.secretHint : msg.composer.secretOff}</span
+        >
       </span>
     </label>
   </div>
@@ -431,6 +579,9 @@
       {msg.composer.send}
     </button>
   </div>
+  {#if toContact && rrules?.expiryIsSuggestion}
+    <div class="muted small">{format(msg.contacts.recipientExpiryHint, { name: chosenName })}</div>
+  {/if}
   {#if expiry === "afterFirstRead" && !readOnceWithFiles}
     <div class="muted small">{msg.composer.afterReadHint}</div>
   {/if}
@@ -439,7 +590,9 @@
   {:else if noReadOnce}
     <div class="muted small">{msg.composer.afterReadNoFiles}</div>
   {/if}
-  {#if targets.length > 0}
+  {#if toContact}
+    <div class="muted small">{format(msg.contacts.recipientToContact, { name: chosenName })}</div>
+  {:else if targets.length > 0}
     <div class="muted small">{format(msg.composer.to, { devices: targets.join(", ") })}</div>
   {/if}
 </section>
@@ -523,6 +676,23 @@
   .file button {
     min-height: 32px;
     width: 32px;
+  }
+  .recipient {
+    gap: var(--space-2);
+  }
+  .recipient .pick {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .recipient .who {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .picker-panel {
+    padding: var(--space-2);
+    background: var(--surface-alt);
+    border-radius: var(--radius-md);
   }
   .switch {
     align-items: flex-start;

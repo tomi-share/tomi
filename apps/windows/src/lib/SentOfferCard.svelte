@@ -1,7 +1,6 @@
 <script lang="ts">
   import { api, type OfferCard } from "./api";
   import { clock } from "./clock.svelte";
-  import { contacts } from "./contacts.svelte";
   import Dialog from "./Dialog.svelte";
   import { format, formatBytes, formatRemainingTime, formatTimestamp, msg, pluralWith } from "./i18n";
 
@@ -10,8 +9,24 @@
    * refused, ended, removed and blocked all read "Not accepted"), and offers "Withdraw" while the recipient
    * has not answered and "Clear" once it is over, as the core says. Both ask first. The rules are in Rust
    * (`contact_view.rs`); the names of the files are content, shown here and nowhere else.
+   *
+   * On the page of a contact it is the card of an offer to that contact; in the feed ("Sent to contacts",
+   * `showRecipient`) it also says who it went to. `run` does the call for whoever shows the card (one at a
+   * time: `busy`) and reads the list again afterwards. "Clear" is local to this device.
    */
-  let { offer, recipient }: { offer: OfferCard; recipient: string } = $props();
+  let {
+    offer,
+    recipient,
+    showRecipient = false,
+    busy,
+    run,
+  }: {
+    offer: OfferCard;
+    recipient: string;
+    showRecipient?: boolean;
+    busy: boolean;
+    run: (action: () => Promise<unknown>, success?: string) => Promise<boolean>;
+  } = $props();
 
   let confirming = $state<"withdraw" | "dismiss" | null>(null);
 
@@ -61,25 +76,26 @@
 
   async function withdraw() {
     confirming = null;
-    await contacts.act(() => api.contactsWithdrawOffer(offer.offerId));
+    await run(() => api.contactsWithdrawOffer(offer.offerId), msg.contacts.offerWithdrawnToast);
   }
 
   async function dismiss() {
     confirming = null;
-    await contacts.act(() => api.contactsDismissOffer(offer.offerId));
+    await run(() => api.contactsDismissOffer(offer.offerId), msg.contacts.offerClearedToast);
   }
 </script>
 
 <li class="card">
   <p class="title mono">{title}</p>
+  {#if showRecipient}<p class="muted small to">{format(msg.contacts.sentOfferTo, { name: recipient })}</p>{/if}
   <p class="small" class:muted={offer.label !== "failed"} class:failed={offer.label === "failed"}>{stateText}</p>
   {#if offer.action === "withdraw"}
     <div class="row">
-      <button disabled={contacts.busy} onclick={() => (confirming = "withdraw")}>{msg.contacts.offerWithdraw}</button>
+      <button disabled={busy} onclick={() => (confirming = "withdraw")}>{msg.contacts.offerWithdraw}</button>
     </div>
   {:else if offer.action === "dismiss"}
     <div class="row">
-      <button class="ghost" disabled={contacts.busy} onclick={() => (confirming = "dismiss")}>
+      <button class="ghost" disabled={busy} onclick={() => (confirming = "dismiss")}>
         {msg.contacts.offerDismiss}
       </button>
     </div>

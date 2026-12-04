@@ -604,6 +604,41 @@ export const it: Dictionary = {
     },
     sourceFromContact: "Da {name}",
     detailFromContact: "Ricevuto da {name}, accettato il {date}",
+    recipientLabel: "Destinatario",
+    recipientMyDevices: "I miei dispositivi",
+    recipientToContact: "A {name}, dopo la sua approvazione",
+    recipientHintApproval:
+      "{name} deve accettare prima di ricevere. Puoi ritirare l’invio finché non c’è una risposta.",
+    recipientHintFilesOnly:
+      "A un contatto si possono inviare solo file. Rimuovi titolo, testo o link, oppure scegli I miei dispositivi.",
+    recipientHintAttachFiles: "Allega i file da inviare a questo contatto.",
+    recipientHintHidden:
+      "Un contenuto nascosto non può essere inviato a un contatto. Disattiva “Nascondi il contenuto” per sceglierne uno.",
+    recipientHintSubjectDropped: "Vengono inviati solo i file; l’oggetto resta qui.",
+    recipientSecretOff: "Non possibile con un contatto: il contenuto nascosto resta sui tuoi dispositivi.",
+    recipientExpiryHint: "{name} decide se applicare questa scadenza.",
+    recipientBlocked: "Bloccato su questo dispositivo",
+    recipientNotReady: "Non può ancora ricevere file",
+    recipientPickerTitle: "Invia a",
+    recipientSearch: {
+      one: "Cerca tra {n} contatto",
+      many: "Cerca tra {n} di contatti",
+      other: "Cerca tra {n} contatti",
+    },
+    recipientAll: "Tutti i contatti · {n}",
+    recipientDefault: "Predefinito",
+    recipientDevicesDefault: "{name} · predefinito",
+    recipientGone:
+      "Questo contatto non può ricevere al momento. Il destinatario è tornato a I miei dispositivi e non è stato inviato nulla.",
+    recipientTooLate:
+      "Troppo tardi: l’invio è già partito. Ritiralo da “Inviato ai contatti” finché non c’è una risposta.",
+    sendToContact: "Invia a un contatto",
+    feedSentTitle: "Inviato ai contatti",
+    sentOfferTo: "a {name}",
+    offerSentToast: "Inviato. In attesa della risposta.",
+    offerWithdrawnToast: "Invio ritirato.",
+    offerClearedToast: "Scheda cancellata.",
+    offerNotSent: "I file non sono stati inviati. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.

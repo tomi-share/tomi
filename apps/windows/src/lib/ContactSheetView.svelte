@@ -247,7 +247,7 @@
         <p class="small muted">{msg.contacts.sentHint}</p>
         <ul class="offers">
           {#each sheet.offers as o (o.offerId)}
-            <SentOfferCard offer={o} recipient={c.petname} />
+            <SentOfferCard offer={o} recipient={c.petname} busy={contacts.busy} run={(a, ok) => contacts.act(a, ok)} />
           {/each}
         </ul>
       </section>

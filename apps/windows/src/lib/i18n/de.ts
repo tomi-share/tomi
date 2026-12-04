@@ -590,6 +590,37 @@ export const de: Dictionary = {
     requestsBannerText: { one: "{n} Anfrage wartet auf deine Antwort", other: "{n} Anfragen warten auf deine Antwort" },
     sourceFromContact: "Von {name}",
     detailFromContact: "Von {name} erhalten, angenommen am {date}",
+    recipientLabel: "Empfänger",
+    recipientMyDevices: "Meine Geräte",
+    recipientToContact: "An {name}, nach Zustimmung",
+    recipientHintApproval:
+      "{name} muss zustimmen, bevor die Dateien ankommen. Du kannst die Sendung zurückziehen, solange keine Antwort vorliegt.",
+    recipientHintFilesOnly:
+      "An einen Kontakt lassen sich nur Dateien senden. Entferne Titel, Text oder Link oder wähle Meine Geräte.",
+    recipientHintAttachFiles: "Hänge die Dateien an, die du diesem Kontakt senden willst.",
+    recipientHintHidden:
+      "Verborgene Inhalte lassen sich nicht an einen Kontakt senden. Schalte „Inhalt verbergen“ aus, um einen auszuwählen.",
+    recipientHintSubjectDropped: "Es werden nur die Dateien gesendet; der Betreff bleibt hier.",
+    recipientSecretOff: "Mit einem Kontakt nicht möglich: Verborgene Inhalte bleiben auf deinen Geräten.",
+    recipientExpiryHint: "{name} entscheidet, ob dieser Ablauf angewendet wird.",
+    recipientBlocked: "Auf diesem Gerät blockiert",
+    recipientNotReady: "Kann noch keine Dateien empfangen",
+    recipientPickerTitle: "Senden an",
+    recipientSearch: { one: "{n} Kontakt durchsuchen", other: "{n} Kontakte durchsuchen" },
+    recipientAll: "Alle Kontakte · {n}",
+    recipientDefault: "Standard",
+    recipientDevicesDefault: "{name} · Standard",
+    recipientGone:
+      "Dieser Kontakt kann gerade nichts empfangen. Der Empfänger ist wieder Meine Geräte, es wurde nichts gesendet.",
+    recipientTooLate:
+      "Zu spät: Die Sendung ist schon unterwegs. Ziehe sie unter „An Kontakte gesendet“ zurück, solange keine Antwort vorliegt.",
+    sendToContact: "An einen Kontakt senden",
+    feedSentTitle: "An Kontakte gesendet",
+    sentOfferTo: "an {name}",
+    offerSentToast: "Gesendet. Warte auf die Antwort.",
+    offerWithdrawnToast: "Sendung zurückgezogen.",
+    offerClearedToast: "Karte entfernt.",
+    offerNotSent: "Die Dateien wurden nicht gesendet. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
