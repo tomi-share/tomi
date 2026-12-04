@@ -46,7 +46,10 @@ final class MacSendInputTests: XCTestCase {
             staging: FileAttachmentStaging(root: folder.appendingPathComponent("outgoing"))
         )
         let picked = PickedFiles(root: folder.appendingPathComponent("picked"))
-        return (SendViewModel(core: core, coordinator: coordinator, picked: picked), picked)
+        let offers = ContactOfferCoordinator(
+            contacts: core.contacts, scheduler: RecordingOfferScheduler(), staging: MemoryOfferStaging(), outcomes: ContactSendOutcomes()
+        )
+        return (SendViewModel(core: core, coordinator: coordinator, contactOffers: offers, picked: picked), picked)
     }
 
     // MARK: Reading
