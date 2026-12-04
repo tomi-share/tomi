@@ -138,7 +138,9 @@ public final class ContactOfferCoordinator {
     public func cancel(_ submission: ContactSubmission) -> ContactCancelOutcome {
         if submission.deadline.isOver(monotonicMs()) { return .tooLate }
         // Check, then act, with nothing suspended in between: `dispatch` does the same on its side.
-        if staging.read(draftId: submission.id)?.started == true { return .tooLate }
+        // No manifest: the job already handed the offer over (and deleted its staging), or it was cancelled before. Either way there is
+        // nothing left to take back here, and "cancelled" would be a lie.
+        guard let manifest = staging.read(draftId: submission.id), !manifest.started else { return .tooLate }
         scheduler.cancel(draftId: submission.id)
         staging.delete(draftId: submission.id)
         return .cancelled
