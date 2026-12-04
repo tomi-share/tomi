@@ -588,6 +588,42 @@ export const en = {
     addFailedTitle: "Couldn't add the contact",
     addTryAgain: "Try again",
     addOtherPerson: "This code belongs to someone else, not to the contact you are verifying. Nothing was changed.",
+    requestsTitle: "Requests",
+    requestsIntro:
+      "Nothing is downloaded to this device before you agree, and no preview is shown. Accepting copies the files into your space, encrypted again. Newest first.",
+    requestsSenderUnknown: "Unknown sender",
+    requestsKeepTitle: "Keep them for {time} only",
+    requestsKeepHelp: "{name} suggests it. By default, your copies never expire.",
+    requestsAccept: "Accept",
+    requestsRefuse: "Refuse",
+    requestsBlock: "Block {name}",
+    requestsWarnNewDevice:
+      "This request comes from a new device of {name} that you haven't confirmed. Make sure it is really them before you accept.",
+    requestsWarnExecutable:
+      "At least one of these files is a program or a script. Opening it could harm your device. Only accept it if you were expecting it.",
+    requestsWarnUnknownSender: "Tomi couldn't tell who sent this request. Don't accept anything you don't recognise.",
+    requestsProgramTag: "Program",
+    requestsHasWarning: "Needs your attention",
+    requestsSuspendedNote:
+      "The link with {name} is suspended, so nothing can be accepted from them. Verify them again from their page.",
+    requestsHandledElsewhere: "Another of your devices is accepting this request.",
+    requestsAccepting: "Accepting… The files are being copied into your space.",
+    requestsStatusAccepted: "Accepted",
+    requestsStatusRefused: "Refused",
+    requestsStatusExpired: "Expired without an answer",
+    requestsRejected: "Refused automatically: it could not be verified",
+    requestsRejectedHidden: "Refused automatically: hidden content is never accepted",
+    requestsAnsweredTitle: "Answered",
+    requestsLimits:
+      "Each contact can have at most {max} pending requests. A request left unanswered disappears after {days} days.",
+    requestsEmpty: "No requests. When a contact offers you files, you'll be asked here.",
+    requestsWantsToSend: { one: "{name} wants to send you {n} file", other: "{name} wants to send you {n} files" },
+    requestsBannerText: {
+      one: "{n} request is waiting for your answer",
+      other: "{n} requests are waiting for your answer",
+    },
+    sourceFromContact: "From {name}",
+    detailFromContact: "Received from {name}, accepted on {date}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -791,6 +827,7 @@ export const en = {
     "error.contact_unexpected": "Something went wrong. Try again.",
     "error.contact_update_required": "Update Tomi, then try again.",
     "error.contact_wrong_code": "The codes don't match. Start again.",
+    "error.request_claimed": "Another of your devices is accepting this request. Wait for it to finish.",
     "error.core": "Internal error in the Tomi core.",
     "error.devices_changed": "The devices in your space changed during the operation. Try again.",
     "error.device_name_invalid":

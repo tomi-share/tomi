@@ -17,7 +17,17 @@ use crate::state::AppState;
 pub const POPOVER: &str = "popover";
 pub const HISTORY: &str = "history";
 
-const TABS: &[&str] = &["history", "settings", "devices", "contacts", "onboarding"];
+/// The windows a tab can be asked for. `requests` is the Requests screen of the contacts: an internal route
+/// (the toast of a request, the banner): no link, no command-line argument and no URL can name it
+/// (`deeplink.rs` has no such word).
+const TABS: &[&str] = &[
+    "history",
+    "settings",
+    "devices",
+    "contacts",
+    "requests",
+    "onboarding",
+];
 
 fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
@@ -189,6 +199,10 @@ pub fn open_history(app: &AppHandle, tab: Option<&str>) {
         if let Ok(window) = built {
             let handle = app.clone();
             window.on_window_event(move |e| {
+                // The person looks at Tomi: the toast of the requests has nothing more to say.
+                if matches!(e, WindowEvent::Focused(true)) {
+                    std::thread::spawn(|| crate::notify::remove(crate::notify::REQUESTS_TAG));
+                }
                 if matches!(e, WindowEvent::Destroyed) {
                     close_stale_departure_dialog(&handle, HISTORY);
                     // A code on screen, or a comparison, goes with the window: the exchange is

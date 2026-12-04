@@ -587,6 +587,48 @@ export const pt: Dictionary = {
     addFailedTitle: "Não foi possível adicionar o contato",
     addTryAgain: "Tentar de novo",
     addOtherPerson: "Este código é de outra pessoa, não do contato que você está verificando. Nada foi alterado.",
+    requestsTitle: "Solicitações",
+    requestsIntro:
+      "Nada é baixado para este dispositivo antes da sua autorização, e nenhuma prévia é exibida. Aceitar copia os arquivos para o seu espaço, criptografados de novo. As mais recentes primeiro.",
+    requestsSenderUnknown: "Remetente desconhecido",
+    requestsKeepTitle: "Manter apenas por {time}",
+    requestsKeepHelp: "{name} sugere isso. Por padrão, suas cópias nunca expiram.",
+    requestsAccept: "Aceitar",
+    requestsRefuse: "Recusar",
+    requestsBlock: "Bloquear {name}",
+    requestsWarnNewDevice:
+      "Esta solicitação vem de um novo dispositivo de {name} que você não confirmou. Certifique-se de que é mesmo essa pessoa antes de aceitar.",
+    requestsWarnExecutable:
+      "Pelo menos um destes arquivos é um programa ou um script. Abri-lo pode danificar o seu dispositivo. Só aceite se você o esperava.",
+    requestsWarnUnknownSender:
+      "O Tomi não conseguiu saber quem enviou esta solicitação. Não aceite nada que você não reconheça.",
+    requestsProgramTag: "Programa",
+    requestsHasWarning: "Precisa da sua atenção",
+    requestsSuspendedNote:
+      "O vínculo com {name} está suspenso, então nada pode ser aceito dessa pessoa. Verifique-a de novo pela página dela.",
+    requestsHandledElsewhere: "Outro dos seus dispositivos está aceitando esta solicitação.",
+    requestsAccepting: "Aceitando… Os arquivos estão sendo copiados para o seu espaço.",
+    requestsStatusAccepted: "Aceita",
+    requestsStatusRefused: "Recusada",
+    requestsStatusExpired: "Expirou sem resposta",
+    requestsRejected: "Recusada automaticamente: não foi possível verificá-la",
+    requestsRejectedHidden: "Recusada automaticamente: conteúdo oculto nunca é aceito",
+    requestsAnsweredTitle: "Respondidas",
+    requestsLimits:
+      "Cada contato pode ter no máximo {max} solicitações pendentes. Uma solicitação sem resposta desaparece após {days} dias.",
+    requestsEmpty: "Nenhuma solicitação. Quando um contato oferecer arquivos a você, você será consultado aqui.",
+    requestsWantsToSend: {
+      one: "{name} quer enviar {n} arquivo a você",
+      many: "{name} quer enviar {n} de arquivos a você",
+      other: "{name} quer enviar {n} arquivos a você",
+    },
+    requestsBannerText: {
+      one: "{n} solicitação aguarda sua resposta",
+      many: "{n} de solicitações aguardam sua resposta",
+      other: "{n} solicitações aguardam sua resposta",
+    },
+    sourceFromContact: "De {name}",
+    detailFromContact: "Recebido de {name}, aceito em {date}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -789,6 +831,7 @@ export const pt: Dictionary = {
     "error.contact_unexpected": "Algo deu errado. Tente novamente.",
     "error.contact_update_required": "Atualize o Tomi e tente de novo.",
     "error.contact_wrong_code": "Os códigos não coincidem. Comece de novo.",
+    "error.request_claimed": "Outro dos seus dispositivos está aceitando esta solicitação. Aguarde até terminar.",
     "error.core": "Erro interno no núcleo do Tomi.",
     "error.devices_changed": "Os dispositivos do seu espaço mudaram durante a operação. Tente novamente.",
     "error.device_name_invalid":

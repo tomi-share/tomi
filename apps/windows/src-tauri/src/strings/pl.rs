@@ -29,6 +29,8 @@ pub const PL: Table = Table {
     toast_group_body: "Otwórz Tomi, aby je wyświetlić",
     toast_title_new_device: "Dodano nowe urządzenie",
     toast_body_new_device: "Urządzenie {device} dołączyło do twojej przestrzeni Tomi. To nie ty? Unieważnij je.",
+    toast_title_request: "Nowa prośba",
+    toast_body_request: "Otwórz Tomi, aby ją zobaczyć",
     hello_delete_space: "Usuń swoją przestrzeń Tomi. Tego działania nie można cofnąć: wymagana jest weryfikacja Windows Hello.",
     hello_erase: "Wymaż ten komputer bez potwierdzenia serwera. Tego działania nie można cofnąć: wymagana jest weryfikacja Windows Hello.",
     hello_revoke: "Unieważnij urządzenie w swojej przestrzeni Tomi. Klucze przestrzeni zostaną odnowione: wymagana jest weryfikacja Windows Hello.",

@@ -11,8 +11,8 @@ use crate::actions::{self, blocking, DeleteScope, RevealedSecret, SaveResult};
 use crate::add_contact::AddContactView;
 use crate::contact_view::{self, ContactFilter, ContactListView, ContactSheet};
 use crate::contacts::{
-    self, Contact, ContactFailure, ContactRequest, ExchangePrompt, ExchangeView, InboxReport,
-    OutgoingOffer, Provenance, VerificationLevel,
+    self, Contact, ContactFailure, ExchangePrompt, ExchangeView, InboxReport, OutgoingOffer,
+    Provenance, VerificationLevel,
 };
 use crate::cli_server::CliServer;
 use crate::core_api::{CoreStatus, PairingOptions, PairingView, RelayRevocation, SpaceState};
@@ -26,9 +26,11 @@ use crate::ingest::{self, FilesResult};
 use crate::model::{now_ms, Attachment, AttachmentRemoval, Device, SourceFormat, Transfer};
 #[cfg(any(test, debug_assertions))]
 use crate::model::{Item, ReadPolicy, TextBody, UnreadableReason};
+use crate::notify;
 use crate::popover;
 use crate::queue::JobView;
 use crate::render::{self, RenderMode, Rendered};
+use crate::request_view::{self, RequestsView};
 use crate::settings::Settings;
 use crate::shortcut;
 use crate::state::{AppState, PendingPair, PendingSetup, PrefillPayload};
@@ -1238,12 +1240,6 @@ pub async fn contacts_get(state: State<'_, AppState>, peer: String) -> AppResult
     Ok(state.core.contacts().contact(&peer).await?.without_code())
 }
 
-/// The offers received, newest first. Empty while the contacts are not available.
-#[tauri::command]
-pub async fn contacts_requests(state: State<'_, AppState>) -> AppResult<Vec<ContactRequest>> {
-    Ok(state.core.contacts().requests().await?)
-}
-
 /// The offers sent, newest first. Empty while the contacts are not available.
 #[tauri::command]
 pub async fn contacts_outgoing_offers(state: State<'_, AppState>) -> AppResult<Vec<OutgoingOffer>> {
@@ -1478,27 +1474,100 @@ pub async fn contacts_sync_inbox(state: State<'_, AppState>) -> AppResult<InboxR
     Ok(state.core.contacts().sync_inbox().await?)
 }
 
-/// Accepts a request: its files become an item. Returns the id of the item.
+// The requests (`crate::request_view`): the Requests screen and its answers. What a request holds (who asks,
+// the names and sizes of the files) is content: every command that carries it is for the big window only. The
+// popover may know a count, nothing else. An answer fails with the recipient's sentence, not the sender's.
+
+/// How many requests wait for an answer: a count, nothing else (for the popover and the banner). Zero while
+/// the contacts are not available.
 #[tauri::command]
-pub async fn contacts_accept(
+pub async fn contacts_pending_count(state: State<'_, AppState>) -> AppResult<usize> {
+    let contacts = state.core.contacts();
+    if !contacts.available() {
+        return Ok(0);
+    }
+    Ok(request_view::pending_count(
+        &contacts
+            .requests()
+            .await
+            .map_err(request_view::request_error)?,
+    ))
+}
+
+/// The Requests screen: the open requests newest first (the first pending one expanded, or `chosen`), the
+/// answered ones, the counts. Big window only.
+#[tauri::command]
+pub async fn contacts_requests_view(
     state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    chosen: Option<String>,
+) -> AppResult<RequestsView> {
+    history_only(&window)?;
+    request_view::view(state.core.contacts(), chosen.as_deref())
+        .await
+        .map_err(request_view::request_error)
+}
+
+/// The person looks at the Requests screen: the toast that announced a request goes.
+#[tauri::command]
+pub async fn contacts_requests_seen(window: tauri::WebviewWindow) -> AppResult<()> {
+    history_only(&window)?;
+    blocking(|| notify::remove(notify::REQUESTS_TAG)).await?;
+    Ok(())
+}
+
+/// Accepts a request: its files become an item (its id comes back). `keep` is the box "Keep them for ...
+/// only": it counts only if the sender suggested a keep time. Nothing the card would not allow is sent.
+#[tauri::command]
+pub async fn contacts_request_accept(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
     offer_id: String,
     keep: bool,
 ) -> AppResult<String> {
-    Ok(state.core.contacts().accept(&offer_id, keep).await?)
+    history_only(&window)?;
+    request_view::accept(state.core.contacts(), &offer_id, keep)
+        .await
+        .map_err(request_view::request_error)
 }
 
+/// Refuses a request: the sender reads "not accepted" and nothing else.
 #[tauri::command]
-pub async fn contacts_refuse(state: State<'_, AppState>, offer_id: String) -> AppResult<()> {
-    Ok(state.core.contacts().refuse(&offer_id).await?)
-}
-
-#[tauri::command]
-pub async fn contacts_dismiss_request(
+pub async fn contacts_request_refuse(
     state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
     offer_id: String,
 ) -> AppResult<()> {
-    Ok(state.core.contacts().dismiss_request(&offer_id).await?)
+    history_only(&window)?;
+    request_view::refuse(state.core.contacts(), &offer_id)
+        .await
+        .map_err(request_view::request_error)
+}
+
+/// Refuses the request, then blocks its sender. The window asks first.
+#[tauri::command]
+pub async fn contacts_request_block(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    offer_id: String,
+) -> AppResult<()> {
+    history_only(&window)?;
+    request_view::block(state.core.contacts(), &offer_id)
+        .await
+        .map_err(request_view::request_error)
+}
+
+/// Forgets an answered request.
+#[tauri::command]
+pub async fn contacts_request_dismiss(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    offer_id: String,
+) -> AppResult<()> {
+    history_only(&window)?;
+    request_view::dismiss(state.core.contacts(), &offer_id)
+        .await
+        .map_err(request_view::request_error)
 }
 
 /// Where an item came from, `null` for an item that came from no contact.

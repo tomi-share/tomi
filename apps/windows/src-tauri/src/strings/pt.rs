@@ -29,6 +29,8 @@ pub const PT: Table = Table {
     toast_group_body: "Abra o Tomi para vê-los",
     toast_title_new_device: "Novo dispositivo adicionado",
     toast_body_new_device: "{device} entrou no seu espaço Tomi. Não foi você? Revogue-o.",
+    toast_title_request: "Nova solicitação",
+    toast_body_request: "Abra o Tomi para ver",
     hello_delete_space: "Excluir seu espaço Tomi. Esta ação não pode ser desfeita: é necessária uma verificação do Windows Hello.",
     hello_erase: "Apagar este PC sem confirmação do servidor. Esta ação não pode ser desfeita: é necessária uma verificação do Windows Hello.",
     hello_revoke: "Revogar um dispositivo do seu espaço Tomi. As chaves do espaço são renovadas: é necessária uma verificação do Windows Hello.",

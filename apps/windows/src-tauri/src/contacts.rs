@@ -1211,6 +1211,18 @@ mod tests {
     }
 
     #[test]
+    fn the_sentence_of_a_request_another_device_accepts_exists_in_every_language() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/i18n");
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".ts") && name != "index.ts" {
+                let text = std::fs::read_to_string(entry.path()).unwrap();
+                assert!(text.contains("\"error.request_claimed\""), "{name}");
+            }
+        }
+    }
+
+    #[test]
     fn the_failures_the_sender_must_not_tell_apart_read_the_same() {
         let same = |a: ContactFailure, b: ContactFailure| assert_eq!(a.app_code(), b.app_code());
         // Refused, ended, removed, blocked, unknown: one answer (`contacts-v1.md` §7.5).
@@ -1428,7 +1440,7 @@ mod tests {
             .filter_map(|l| l.trim().strip_prefix("commands::contacts_"))
             .map(|l| l.trim_end_matches(','))
             .collect();
-        assert_eq!(registered.len(), 49, "{registered:?}");
+        assert_eq!(registered.len(), 52, "{registered:?}");
         for name in registered {
             let command = format!("contacts_{name}");
             assert!(
@@ -1486,6 +1498,35 @@ mod tests {
                 body(&name).contains("history_only(&window)"),
                 "{name} answers the popover"
             );
+        }
+        // What a request holds (who asks, the names of the files) is content: the Requests screen and its
+        // answers are for the big window too. The popover has a count, nothing else.
+        for name in [
+            "contacts_requests_view",
+            "contacts_requests_seen",
+            "contacts_request_accept",
+            "contacts_request_refuse",
+            "contacts_request_block",
+            "contacts_request_dismiss",
+        ] {
+            assert!(
+                body(name).contains("history_only(&window)"),
+                "{name} answers the popover"
+            );
+        }
+        assert!(
+            !body("contacts_pending_count").contains("WebviewWindow"),
+            "a count has no window to ask"
+        );
+        assert!(body("contacts_pending_count").contains("pending_count"));
+        // The old commands that returned a request, or answered one, with no rule of the screen, are gone.
+        for gone in [
+            "contacts_requests(",
+            "contacts_accept(",
+            "contacts_refuse(",
+            "contacts_dismiss_request(",
+        ] {
+            assert!(!section.contains(&format!("pub async fn {gone}")), "{gone}");
         }
         // Every command that hands a contact to a window strips its safety code first.
         for name in [

@@ -14,6 +14,7 @@ import {
   type ContactFilter,
   type ContactListView,
   type ContactSheet,
+  type RequestsView,
 } from "./api";
 import { feed } from "./feed.svelte";
 
@@ -39,11 +40,20 @@ class ContactsStore {
    * digits): read when it moves, dropped when the screen is left, never kept anywhere else.
    */
   addView = $state<AddContactView | null>(null);
+  /** The Requests screen is open. */
+  requestsOpen = $state(false);
+  requests = $state<RequestsView | null>(null);
+  /** The card the person opened (the first pending one is expanded otherwise). */
+  chosenRequest = $state<string | null>(null);
+  /** The requests a call is running for: one call at a time per request. */
+  working = $state<Record<string, boolean>>({});
 
   /** The relay offers contacts and this PC can use them. Only known once the core has answered. */
   available = $derived(this.view?.available ?? false);
   /** The core has answered at least once. */
   loaded = $derived(this.view !== null);
+  /** The requests that wait for an answer (the banner, the row of the list, the title of the screen). */
+  pendingCount = $derived(this.requests?.pendingCount ?? this.view?.pendingRequests ?? 0);
 
   #seq = 0;
   #sheetSeq = 0;
@@ -86,6 +96,8 @@ class ContactsStore {
         this.#stops = [];
         this.hideCode();
         void this.closeAdd();
+        this.requestsOpen = false;
+        this.requests = null;
       }
     };
   }
@@ -94,6 +106,7 @@ class ContactsStore {
   async reload(): Promise<void> {
     await this.refresh();
     await this.loadSheet();
+    await this.refreshRequests();
   }
 
   async refresh(): Promise<void> {
@@ -253,6 +266,57 @@ class ContactsStore {
     await this.closeAdd();
     await this.reload();
     await this.select(peer);
+  }
+
+  /** Opens the Requests screen (from the row of the list, the banner, the toast): the toast goes. */
+  async openRequests(): Promise<void> {
+    await this.closeAdd();
+    this.requestsOpen = true;
+    this.chosenRequest = null;
+    await this.refreshRequests();
+    void api.contactsRequestsSeen().catch(() => {});
+  }
+
+  /** The screen is left: what it held (names of contacts and of files) is dropped. */
+  closeRequests(): void {
+    this.requestsOpen = false;
+    this.requests = null;
+    this.chosenRequest = null;
+    this.working = {};
+  }
+
+  /** Reads the screen again. A failed read keeps what is on screen. */
+  async refreshRequests(): Promise<void> {
+    if (!this.requestsOpen) return;
+    try {
+      const view = await api.contactsRequestsView(this.chosenRequest);
+      if (this.requestsOpen) this.requests = view;
+    } catch {
+      // The screen stays as it was.
+    }
+  }
+
+  /** A card is opened: it expands and the one that was open collapses. */
+  async expandRequest(offerId: string): Promise<void> {
+    this.chosenRequest = offerId;
+    await this.refreshRequests();
+  }
+
+  /**
+   * One call at a time per request: a second press while the first runs does nothing, and the other requests
+   * stay answerable meanwhile. A failure is a sentence, never a crash, and leaves the request where the core
+   * left it.
+   */
+  async requestAct(offerId: string, action: () => Promise<unknown>): Promise<boolean> {
+    if (this.working[offerId]) return false;
+    this.working = { ...this.working, [offerId]: true };
+    try {
+      return await feed.run(action);
+    } finally {
+      const { [offerId]: _gone, ...rest } = this.working;
+      this.working = rest;
+      await this.reload();
+    }
   }
 
   /** One action at a time: a second press while the first talks to the relay does nothing. */

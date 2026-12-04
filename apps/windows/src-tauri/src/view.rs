@@ -250,7 +250,10 @@ pub fn matches_query(item: &Item, query: &str) -> bool {
     if item.secret {
         return false;
     }
-    item.title.as_deref().is_some_and(has)
+    // The name this person gave the contact WHEN they accepted: an accepted item is found by it ("from Léa").
+    // A hidden item has none (it never carries a provenance) and is not searched here at all.
+    item.provenance.as_ref().is_some_and(|p| has(&p.petname))
+        || item.title.as_deref().is_some_and(has)
         || item.url.as_deref().is_some_and(has)
         || item.text.as_ref().is_some_and(|t| has(&t.plain))
         || item.attachments.iter().any(|a| has(&a.name))
@@ -580,6 +583,42 @@ mod tests {
         assert!(is_listed(&kept, ItemFilter::Archives, "lundi"));
         assert!(!is_listed(&kept, ItemFilter::Archives, "mardi"));
         assert!(!is_listed(&recent, ItemFilter::Archives, "réunion"));
+    }
+
+    #[test]
+    fn the_search_finds_an_accepted_item_by_the_name_of_the_contact() {
+        let accepted = |name: &str| {
+            let mut i = text_item("devis.pdf");
+            i.provenance = Some(crate::model::Provenance {
+                peer_space_id: "p".into(),
+                petname: name.into(),
+                level: crate::contacts::VerificationLevel::InPerson,
+                accepted_at: 1,
+            });
+            i
+        };
+        let item = accepted("Léa");
+        assert!(matches_query(&item, "léa"));
+        assert!(matches_query(&item, "LÉA"));
+        assert!(!matches_query(&item, "marc"));
+        // Still found by its other fields.
+        assert!(matches_query(&item, "devis"));
+        assert!(is_listed(&item, ItemFilter::All, "Léa"));
+        // An item that came from nobody is not found by a contact's name.
+        assert!(!matches_query(&text_item("devis.pdf"), "Léa"));
+    }
+
+    #[test]
+    fn a_hidden_item_is_never_found_by_a_contact_name_even_if_one_was_handed_over() {
+        let mut hidden = secret_item();
+        hidden.provenance = Some(crate::model::Provenance {
+            peer_space_id: "p".into(),
+            petname: "Léa".into(),
+            level: crate::contacts::VerificationLevel::InPerson,
+            accepted_at: 1,
+        });
+        assert!(!matches_query(&hidden, "léa"));
+        assert!(matches_query(&hidden, "pixel"));
     }
 
     #[test]
