@@ -3,8 +3,8 @@ import Foundation
 // Port of apps/android/app/src/main/java/eu/shaffe/tomi/ui/feed/SentOffersLogic.kt and of `ItemMenuLogic.canSendToContact`.
 
 /// A card of the "Sent to contacts" section: the offer and what this person calls the recipient now (nil when that contact is not known any
-/// more). The name is content: the description prints only the shape.
-public struct SentOfferRow: Sendable, Hashable, Identifiable, CustomStringConvertible {
+/// more). The name is content: the description, the debug description and the mirror print only the shape, like the model of the contacts.
+public struct SentOfferRow: Sendable, Hashable, Identifiable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     public let offer: OutgoingOffer
     public let recipientName: String?
 
@@ -16,6 +16,8 @@ public struct SentOfferRow: Sendable, Hashable, Identifiable, CustomStringConver
     }
 
     public var description: String { "SentOfferRow(offer=\(offer))" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: [], displayStyle: .struct) }
 }
 
 /// The rules of the "Sent to contacts" section of the feed. The state, the date, "Withdraw" and "Clear" of a card are the ones of the page
