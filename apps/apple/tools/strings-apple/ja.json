@@ -162,12 +162,12 @@
     "invite_auth_required_body": "デバイスを追加するには、Touch IDまたはこのMacのパスワードで本人確認をしてください。"
   },
   "_system": {
-    "NSCameraUsageDescription": "Tomiは、ペアリング用のQRコードをスキャンするためにのみカメラを使用します。",
+    "NSCameraUsageDescription": "Tomiは、QRコード（参加するデバイスのもの、または追加する連絡先のもの）をスキャンするためにのみカメラを使用します。",
     "NSFaceIDUsageDescription": "Tomiは、非表示のアイテムを表示、コピー、共有する前にFace IDを求めます。",
     "NSPhotoLibraryAddUsageDescription": "Tomiは、追加することを選んだ画像を「写真」に保存します。"
   },
   "_system_mac": {
-    "NSCameraUsageDescription": "Tomiは、QRコード（参加するデバイスのもの、またはインストールキーのもの）をスキャンするためにのみカメラを使用します。",
+    "NSCameraUsageDescription": "Tomiは、QRコード（参加するデバイスのもの、追加する連絡先のもの、またはインストールキーのもの）をスキャンするためにのみカメラを使用します。",
     "Send with Tomi": "Tomiで送信"
   }
 }

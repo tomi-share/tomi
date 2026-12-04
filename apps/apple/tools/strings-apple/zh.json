@@ -162,12 +162,12 @@
     "invite_auth_required_body": "如需添加设备，请使用 Touch ID 或这台 Mac 的密码验证身份。"
   },
   "_system": {
-    "NSCameraUsageDescription": "Tomi 仅使用相机扫描配对二维码。",
+    "NSCameraUsageDescription": "Tomi 仅使用相机扫描二维码：要加入的设备的二维码，或你要添加的联系人的二维码。",
     "NSFaceIDUsageDescription": "Tomi 在显示、拷贝或共享已隐藏条目前会要求使用面容 ID。",
     "NSPhotoLibraryAddUsageDescription": "Tomi 会将你选择添加的图片存储到“照片”。"
   },
   "_system_mac": {
-    "NSCameraUsageDescription": "Tomi 仅使用相机扫描二维码：要加入的设备的二维码，或安装密钥的二维码。",
+    "NSCameraUsageDescription": "Tomi 仅使用相机扫描二维码：要加入的设备的二维码，你要添加的联系人的二维码，或安装密钥的二维码。",
     "Send with Tomi": "用 Tomi 发送"
   }
 }

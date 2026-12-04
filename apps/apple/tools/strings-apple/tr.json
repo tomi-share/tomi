@@ -210,12 +210,12 @@
     "invite_auth_required_body": "Cihaz eklemek için Touch ID veya bu Mac’in parolasıyla kimliğinizi doğrulayın."
   },
   "_system": {
-    "NSCameraUsageDescription": "Tomi kamerayı yalnızca eşleme QR kodunu taramak için kullanır.",
+    "NSCameraUsageDescription": "Tomi kamerayı yalnızca bir QR kodu taramak için kullanır: katılacağınız bir cihazın veya eklediğiniz bir kişinin kodu.",
     "NSFaceIDUsageDescription": "Tomi, gizli bir öğeyi göstermeden, kopyalamadan veya paylaşmadan önce Face ID ister.",
     "NSPhotoLibraryAddUsageDescription": "Tomi, eklemeyi seçtiğiniz görüntüleri Fotoğraflar’a kaydeder."
   },
   "_system_mac": {
-    "NSCameraUsageDescription": "Tomi kamerayı yalnızca bir QR kodu taramak için kullanır: katılacağınız bir cihazın veya bir kurulum anahtarının kodu.",
+    "NSCameraUsageDescription": "Tomi kamerayı yalnızca bir QR kodu taramak için kullanır: katılacağınız bir cihazın, eklediğiniz bir kişinin veya bir kurulum anahtarının kodu.",
     "Send with Tomi": "Tomi ile gönder"
   }
 }
