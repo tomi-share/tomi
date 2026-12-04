@@ -825,6 +825,7 @@
     <string name="sent_offer_clear_title">Hapus kartu ini?</string>
     <string name="sent_offer_clear_body">Kartu hanya hilang dari perangkat ini. Bagi orang lain tidak ada yang berubah: mereka tetap menyimpan apa yang telah diterima.</string>
     <string name="snackbar_offer_sent">Terkirim. Menunggu jawaban.</string>
+    <string name="snackbar_offer_sending">Mengirim…</string>
     <string name="snackbar_offer_withdrawn">Pengiriman ditarik.</string>
     <string name="snackbar_offer_cleared">Kartu dihapus.</string>
     <string name="snackbar_offer_not_sent">File tidak terkirim. %1$s</string>

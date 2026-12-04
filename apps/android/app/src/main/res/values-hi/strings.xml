@@ -844,6 +844,7 @@
     <string name="sent_offer_clear_title">इस कार्ड को साफ़ करें?</string>
     <string name="sent_offer_clear_body">कार्ड केवल इस डिवाइस से हटेगा। दूसरे व्यक्ति के लिए कुछ नहीं बदलता: उसने जो स्वीकार किया था वह उसके पास रहेगा।</string>
     <string name="snackbar_offer_sent">भेज दिया गया। जवाब की प्रतीक्षा है।</string>
+    <string name="snackbar_offer_sending">भेजा जा रहा है…</string>
     <string name="snackbar_offer_withdrawn">भेजना वापस ले लिया गया।</string>
     <string name="snackbar_offer_cleared">कार्ड साफ़ कर दिया गया।</string>
     <string name="snackbar_offer_not_sent">फ़ाइलें नहीं भेजी जा सकीं। %1$s</string>

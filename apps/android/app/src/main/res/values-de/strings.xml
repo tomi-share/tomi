@@ -844,6 +844,7 @@
     <string name="sent_offer_clear_title">Diese Karte entfernen?</string>
     <string name="sent_offer_clear_body">Die Karte verschwindet nur von diesem Gerät. Für die andere Person ändert sich nichts: Sie behält, was sie angenommen hat.</string>
     <string name="snackbar_offer_sent">Gesendet. Warte auf die Antwort.</string>
+    <string name="snackbar_offer_sending">Wird gesendet …</string>
     <string name="snackbar_offer_withdrawn">Sendung zurückgezogen.</string>
     <string name="snackbar_offer_cleared">Karte entfernt.</string>
     <string name="snackbar_offer_not_sent">Die Dateien wurden nicht gesendet. %1$s</string>

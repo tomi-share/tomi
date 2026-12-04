@@ -82,13 +82,16 @@ final class FeedViewModel {
         return SentOffersLogic.rows(available: contacts.available, offers: contacts.outgoingOffers, contacts: contacts.contacts)
     }
 
-    /// "Send to a contact": the files of `item` go to `peer`, who accepts first. **The first tap sends: there is no undo window** (the
-    /// picker closed on a row, with no confirm button; Android does the same), and the person takes the transfer back with "Withdraw" on
-    /// its card while the contact has not answered. The core checks everything again (a hidden item, anything but files, a contact that
-    /// cannot receive...): a refusal is a message that never names the contact, and nothing was sent. `ContactsCore.sendItem` marks
-    /// the contact as used itself.
+    /// "Send to a contact": the files of `item` go to `peer`, who accepts first. **A tap starts the undo window** (`ItemSendWindow`, 3 s
+    /// like a send from the compose screen): the banner says "Sending…" with "Undo", and the files leave when the window is over. The
+    /// picker closes on the tap, and a second tap while one send waits does nothing (no double offer). Afterwards the person takes the
+    /// transfer back with "Withdraw" on its card while the contact has not answered. The core checks everything again (a hidden item,
+    /// anything but files, a contact that cannot receive...): a refusal is a message that never names the contact, and nothing was
+    /// sent. `ContactsCore.sendItem` marks the contact as used itself.
     func sendItemToContact(_ item: TomiItem, peer: String) {
-        Task {
+        contactPickerItem = nil
+        let started = itemSendWindow.start { [weak self] in
+            guard let self else { return }
             do {
                 _ = try await core.contacts.sendItem(peer: peer, itemId: item.id)
                 feedback.show(L10n.text("snackbar_offer_sent"))
@@ -96,7 +99,13 @@ final class FeedViewModel {
                 feedback.show(L10n.text(ContactMessages.key(of: error)))
             }
         }
+        guard started else { return }
+        feedback.show(L10n.text("snackbar_offer_sending"), actionTitle: L10n.text("action_undo")) { [weak self] in
+            self?.itemSendWindow.undo()
+        }
     }
+
+    private let itemSendWindow = ItemSendWindow()
 
     /// "Withdraw" on a sent offer (the recipient has not answered): the files leave the relay. Confirmed by the card.
     func withdrawOffer(_ offerId: String) {

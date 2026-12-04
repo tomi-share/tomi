@@ -846,6 +846,7 @@
     <string name="sent_offer_clear_title">Clear this card?</string>
     <string name="sent_offer_clear_body">The card only disappears from this device. Nothing changes for the other person: they keep what they accepted.</string>
     <string name="snackbar_offer_sent">Sent. Waiting for their answer.</string>
+    <string name="snackbar_offer_sending">Sending…</string>
     <string name="snackbar_offer_withdrawn">Transfer withdrawn.</string>
     <string name="snackbar_offer_cleared">Card cleared.</string>
     <string name="snackbar_offer_not_sent">The files weren’t sent. %1$s</string>

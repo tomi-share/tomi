@@ -32,6 +32,8 @@ import eu.shaffe.tomi.ui.render.RenderModes
 import eu.shaffe.tomi.ui.send.selectable
 import eu.shaffe.tomi.ui.viewer.ViewerActions
 import kotlinx.coroutines.CancellationException
+import eu.shaffe.tomi.send.SendCoordinator
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -74,6 +76,12 @@ sealed interface FeedEvent {
     data class PinDone(val action: PinAction, val itemId: String) : FeedEvent
 
     /** The relay alone removed [revocation]'s device from the space: a one-time, non-blocking notice. */
+
+    /**
+     * "Send to a contact" was tapped: nothing has left yet. The banner says so and offers "Undo" ([FeedViewModel.undoItemSend]) for
+     * [SendCoordinator.UNDO_WINDOW_MS], the same window as a send from the compose screen.
+     */
+    data object OfferPending : FeedEvent
 
     /** The files of an item were handed to a contact ("Send to a contact"): the offer waits for their answer, in "Sent to contacts". */
     data object OfferSent : FeedEvent
@@ -437,17 +445,52 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
      * contact as used itself.
      */
     fun sendItemToContact(item: TomiItem, peer: String) {
-        viewModelScope.launch {
+        // One at a time: a second tap while a send waits for its window does nothing (a double tap must not send twice).
+        if (pendingItemSend != null) return
+        val pending = PendingItemSend()
+        pendingItemSend = pending
+        // On the container's scope: leaving the feed within the window does not lose a send the person asked for.
+        pending.job = container.scope.launch {
             try {
+                delay(SendCoordinator.UNDO_WINDOW_MS)
+                // From here on Undo is too late. Exactly one of this and `undoItemSend` wins the swap (they run on two threads).
+                if (!pending.state.compareAndSet(PendingItemSend.WAITING, PendingItemSend.LEFT)) return@launch
                 core.contacts.sendItem(peer, item.id)
                 eventChannel.send(FeedEvent.OfferSent)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 eventChannel.send(FeedEvent.OfferFailed(ContactMessages.of(e)))
+            } finally {
+                if (pendingItemSend === pending) pendingItemSend = null
             }
         }
+        eventChannel.trySend(FeedEvent.OfferPending)
     }
+
+    /** "Undo" of the banner of [sendItemToContact]: true when the send was stopped, false when it had already left (nothing is undone). */
+    fun undoItemSend(): Boolean {
+        val pending = pendingItemSend ?: return false
+        if (!pending.state.compareAndSet(PendingItemSend.WAITING, PendingItemSend.UNDONE)) return false
+        pending.job?.cancel()
+        pendingItemSend = null
+        return true
+    }
+
+    /** The send of an item that waits for the end of its undo window: WAITING, then either LEFT (sent) or UNDONE. */
+    private class PendingItemSend {
+        @Volatile var job: Job? = null
+        val state = AtomicInteger(WAITING)
+
+        companion object {
+            const val WAITING = 0
+            const val LEFT = 1
+            const val UNDONE = 2
+        }
+    }
+
+    @Volatile
+    private var pendingItemSend: PendingItemSend? = null
 
     /** "Withdraw" on a sent offer (the recipient has not answered): the files leave the relay. Confirmed by the card. */
     fun withdrawOffer(offerId: String) {

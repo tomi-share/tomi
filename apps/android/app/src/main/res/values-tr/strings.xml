@@ -844,6 +844,7 @@
     <string name="sent_offer_clear_title">Bu kart temizlensin mi?</string>
     <string name="sent_offer_clear_body">Kart yalnızca bu cihazdan kaybolur. Diğer kişi için hiçbir şey değişmez: kabul ettiklerini saklamaya devam eder.</string>
     <string name="snackbar_offer_sent">Gönderildi. Yanıt bekleniyor.</string>
+    <string name="snackbar_offer_sending">Gönderiliyor…</string>
     <string name="snackbar_offer_withdrawn">Gönderim geri çekildi.</string>
     <string name="snackbar_offer_cleared">Kart temizlendi.</string>
     <string name="snackbar_offer_not_sent">Dosyalar gönderilemedi. %1$s</string>

@@ -864,6 +864,7 @@
     <string name="sent_offer_clear_title">Cancellare questa scheda?</string>
     <string name="sent_offer_clear_body">La scheda scompare solo da questo dispositivo. Per l’altra persona non cambia nulla: conserva ciò che ha accettato.</string>
     <string name="snackbar_offer_sent">Inviato. In attesa della risposta.</string>
+    <string name="snackbar_offer_sending">Invio in corso…</string>
     <string name="snackbar_offer_withdrawn">Invio ritirato.</string>
     <string name="snackbar_offer_cleared">Scheda cancellata.</string>
     <string name="snackbar_offer_not_sent">I file non sono stati inviati. %1$s</string>

@@ -107,6 +107,7 @@ import eu.shaffe.tomi.core.isOutgoing
 import eu.shaffe.tomi.security.AuthOutcome
 import eu.shaffe.tomi.ui.common.FeedbackTone
 import eu.shaffe.tomi.ui.common.TomiSnackbarHost
+import eu.shaffe.tomi.send.SendCoordinator
 import eu.shaffe.tomi.send.Submission
 import eu.shaffe.tomi.ui.send.SentBanner
 import eu.shaffe.tomi.ui.common.showFeedback
@@ -134,6 +135,7 @@ import eu.shaffe.tomi.ui.contacts.SentOfferCard
 import eu.shaffe.tomi.ui.send.Recipient
 import eu.shaffe.tomi.ui.send.RecipientPicker
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Gap between two cards in the feed (unchanged). */
 private val CardSpacing = 12.dp
@@ -1020,6 +1022,7 @@ fun FeedEventsEffect(viewModel: FeedViewModel, snackbar: SnackbarHostState) {
                         if (event.action == ArchiveAction.Archive) R.string.snackbar_archived else R.string.snackbar_unarchived
                     is FeedEvent.PinDone -> if (event.action == PinAction.Pin) R.string.snackbar_pinned else R.string.snackbar_unpinned
                     FeedEvent.ArchiveFailed -> R.string.snackbar_archive_failed
+                    FeedEvent.OfferPending -> R.string.snackbar_offer_sending
                     FeedEvent.OfferSent -> R.string.snackbar_offer_sent
                     FeedEvent.OfferWithdrawn -> R.string.snackbar_offer_withdrawn
                     FeedEvent.OfferCleared -> R.string.snackbar_offer_cleared
@@ -1043,6 +1046,10 @@ fun FeedEventsEffect(viewModel: FeedViewModel, snackbar: SnackbarHostState) {
                 if (event is FeedEvent.ArchiveDone) {
                     // "Archived · Undo" / "Unarchived · Undo": same banner as the other confirmations, with its action.
                     if (snackbar.showFeedback(message, undoLabel, FeedbackTone.Done) == SnackbarResult.ActionPerformed) viewModel.undoArchive(event)
+                } else if (event == FeedEvent.OfferPending) {
+                    // "Sending… · Undo": the banner lasts the undo window of the send, not the longer life of the other confirmations.
+                    val action = withTimeoutOrNull(SendCoordinator.UNDO_WINDOW_MS) { snackbar.showFeedback(message, undoLabel) }
+                    if (action == SnackbarResult.ActionPerformed) viewModel.undoItemSend()
                 } else if (event is FeedEvent.PinDone) {
                     // "Pinned · Undo" / "Unpinned · Undo": the card changed section, so the banner tells where it went.
                     if (snackbar.showFeedback(message, undoLabel, FeedbackTone.Done) == SnackbarResult.ActionPerformed) viewModel.undoPin(event)

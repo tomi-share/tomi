@@ -865,6 +865,7 @@
     <string name="sent_offer_clear_title">Limpar este cartão?</string>
     <string name="sent_offer_clear_body">O cartão some apenas deste dispositivo. Nada muda para a outra pessoa: ela mantém o que aceitou.</string>
     <string name="snackbar_offer_sent">Enviado. Aguardando a resposta.</string>
+    <string name="snackbar_offer_sending">Enviando…</string>
     <string name="snackbar_offer_withdrawn">Envio retirado.</string>
     <string name="snackbar_offer_cleared">Cartão limpo.</string>
     <string name="snackbar_offer_not_sent">Os arquivos não foram enviados. %1$s</string>
