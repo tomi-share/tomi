@@ -29,6 +29,8 @@ pub const KO: Table = Table {
     toast_group_body: "Tomi를 열어 확인하세요",
     toast_title_new_device: "새 기기 추가됨",
     toast_body_new_device: "{device}이(가) 내 Tomi 공간에 참여했어요. 직접 추가하지 않았나요? 해지하세요.",
+    toast_title_request: "새 요청",
+    toast_body_request: "Tomi를 열어 확인하세요",
     hello_delete_space: "Tomi 공간을 삭제해요. 이 작업은 되돌릴 수 없어요. Windows Hello 확인이 필요해요.",
     hello_erase: "서버 확인 없이 이 PC를 지워요. 이 작업은 되돌릴 수 없어요. Windows Hello 확인이 필요해요.",
     hello_revoke: "Tomi 공간에서 기기를 해지해요. 공간 키가 갱신돼요. Windows Hello 확인이 필요해요.",

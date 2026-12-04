@@ -584,6 +584,40 @@ export const nl: Dictionary = {
     addFailedTitle: "Contact toevoegen is niet gelukt",
     addTryAgain: "Opnieuw proberen",
     addOtherPerson: "Deze code is van iemand anders, niet van het contact dat je verifieert. Er is niets gewijzigd.",
+    requestsTitle: "Verzoeken",
+    requestsIntro:
+      "Er wordt niets naar dit apparaat gedownload voordat je akkoord gaat, en er wordt geen voorbeeld getoond. Accepteren kopieert de bestanden opnieuw versleuteld naar je ruimte. Nieuwste eerst.",
+    requestsSenderUnknown: "Onbekende afzender",
+    requestsKeepTitle: "Slechts {time} bewaren",
+    requestsKeepHelp: "{name} stelt dit voor. Standaard verlopen je kopieën nooit.",
+    requestsAccept: "Accepteren",
+    requestsRefuse: "Weigeren",
+    requestsBlock: "{name} blokkeren",
+    requestsWarnNewDevice:
+      "Dit verzoek komt van een nieuw apparaat van {name} dat je nog niet hebt bevestigd. Controleer of het echt die persoon is voordat je accepteert.",
+    requestsWarnExecutable:
+      "Minstens een van deze bestanden is een programma of script. Openen kan je apparaat beschadigen. Accepteer het alleen als je het verwachtte.",
+    requestsWarnUnknownSender:
+      "Tomi kon niet achterhalen wie dit verzoek heeft gestuurd. Accepteer niets wat je niet herkent.",
+    requestsProgramTag: "Programma",
+    requestsHasWarning: "Vraagt je aandacht",
+    requestsSuspendedNote:
+      "De koppeling met {name} is opgeschort, dus er kan niets van dit contact worden geaccepteerd. Verifieer het opnieuw via de pagina van het contact.",
+    requestsHandledElsewhere: "Een ander apparaat van jou accepteert dit verzoek al.",
+    requestsAccepting: "Bezig met accepteren… De bestanden worden naar je ruimte gekopieerd.",
+    requestsStatusAccepted: "Geaccepteerd",
+    requestsStatusRefused: "Geweigerd",
+    requestsStatusExpired: "Verlopen zonder antwoord",
+    requestsRejected: "Automatisch geweigerd: het kon niet worden geverifieerd",
+    requestsRejectedHidden: "Automatisch geweigerd: verborgen inhoud wordt nooit geaccepteerd",
+    requestsAnsweredTitle: "Beantwoord",
+    requestsLimits:
+      "Elk contact kan maximaal {max} openstaande verzoeken hebben. Een verzoek zonder antwoord verdwijnt na {days} dagen.",
+    requestsEmpty: "Geen verzoeken. Als een contact je bestanden aanbiedt, word je het hier gevraagd.",
+    requestsWantsToSend: { one: "{name} wil je {n} bestand sturen", other: "{name} wil je {n} bestanden sturen" },
+    requestsBannerText: { one: "{n} verzoek wacht op je antwoord", other: "{n} verzoeken wachten op je antwoord" },
+    sourceFromContact: "Van {name}",
+    detailFromContact: "Ontvangen van {name}, geaccepteerd op {date}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -788,6 +822,7 @@ export const nl: Dictionary = {
     "error.contact_unexpected": "Er is iets misgegaan. Probeer het opnieuw.",
     "error.contact_update_required": "Werk Tomi bij en probeer het opnieuw.",
     "error.contact_wrong_code": "De codes komen niet overeen. Begin opnieuw.",
+    "error.request_claimed": "Een ander apparaat van jou accepteert dit verzoek al. Wacht tot het klaar is.",
     "error.core": "Interne fout in de kern van Tomi.",
     "error.devices_changed": "De apparaten in je ruimte zijn tijdens de bewerking gewijzigd. Probeer het opnieuw.",
     "error.device_name_invalid":

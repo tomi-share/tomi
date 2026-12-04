@@ -142,32 +142,43 @@ fn demo_offers() -> Vec<OutgoingOffer> {
 fn demo_requests() -> Vec<ContactRequest> {
     let now = now_ms();
     (1..=5u32)
-        .map(|n| ContactRequest {
-            offer_id: uuid(200 + n),
-            from: Some(RequestSender {
-                peer_space_id: uuid(if n == 1 { 1 } else { 3 + n }),
-                petname: if n == 1 {
-                    "Léa".into()
-                } else {
-                    "Adrien Roux".into()
-                },
-                level: Some(VerificationLevel::InPerson),
-                from_new_device: false,
-            }),
-            status: RequestStatus::Pending,
-            received_at: now - n as i64 * 600_000,
-            expires_at: now + 6 * DAY_MS,
-            handled_elsewhere: false,
-            reason: None,
-            item_id: None,
-            preview: Some(RequestPreview {
-                files: vec![RequestFile {
-                    name: format!("document-{n}.pdf"),
-                    size: 184_000,
-                }],
-                total_bytes: 184_000,
-                keep_suggestion_secs: None,
-            }),
+        .map(|n| {
+            let names: Vec<(String, u64)> = match n {
+                2 => vec![
+                    ("installer-v2.exe".into(), 8_400_000),
+                    ("notes.txt".into(), 2_100),
+                ],
+                3 => vec![("photos-vacances.zip".into(), 48_000_000)],
+                _ => vec![(format!("document-{n}.pdf"), 184_000)],
+            };
+            ContactRequest {
+                offer_id: uuid(200 + n),
+                // The fifth could not be attributed to a contact; the fourth comes from a new device.
+                from: (n != 5).then(|| RequestSender {
+                    peer_space_id: uuid(if n == 1 { 1 } else { 3 + n }),
+                    petname: if n == 1 {
+                        "Léa".into()
+                    } else {
+                        "Adrien Roux".into()
+                    },
+                    level: Some(VerificationLevel::InPerson),
+                    from_new_device: n == 4,
+                }),
+                status: RequestStatus::Pending,
+                received_at: now - n as i64 * 600_000,
+                expires_at: now + 6 * DAY_MS,
+                handled_elsewhere: false,
+                reason: None,
+                item_id: None,
+                preview: Some(RequestPreview {
+                    total_bytes: names.iter().map(|(_, s)| s).sum(),
+                    files: names
+                        .into_iter()
+                        .map(|(name, size)| RequestFile { name, size })
+                        .collect(),
+                    keep_suggestion_secs: (n == 3).then_some(7 * 86_400),
+                }),
+            }
         })
         .collect()
 }
@@ -192,6 +203,23 @@ impl DemoContacts {
 
     fn changed(&self) {
         let _ = self.tx.send(CoreEvent::Changed);
+    }
+
+    fn answer(&self, offer_id: &str, status: RequestStatus) -> Result<(), ContactFailure> {
+        {
+            let mut all = self.requests.lock().unwrap_or_else(|p| p.into_inner());
+            let r = all
+                .iter_mut()
+                .find(|r| r.offer_id == offer_id)
+                .ok_or(ContactFailure::OfferNotFound)?;
+            if r.status != RequestStatus::Pending {
+                return Err(ContactFailure::Closed);
+            }
+            r.status = status;
+            r.preview = None;
+        }
+        self.changed();
+        Ok(())
     }
 
     fn with_contact<T>(
@@ -395,14 +423,25 @@ impl ContactsCore for DemoContacts {
             failed: 0,
         })
     }
-    async fn accept(&self, _offer_id: &str, _keep: bool) -> Result<String, ContactFailure> {
-        Err(ContactFailure::Unavailable)
+    // Nothing is received in the demo: an answer only moves the card.
+    async fn accept(&self, offer_id: &str, _keep: bool) -> Result<String, ContactFailure> {
+        self.answer(offer_id, RequestStatus::Accepted)?;
+        Ok("demo-item".into())
     }
-    async fn refuse(&self, _offer_id: &str) -> Result<(), ContactFailure> {
-        Err(ContactFailure::Unavailable)
+    async fn refuse(&self, offer_id: &str) -> Result<(), ContactFailure> {
+        self.answer(offer_id, RequestStatus::Refused)
     }
-    async fn dismiss_request(&self, _offer_id: &str) -> Result<(), ContactFailure> {
-        Err(ContactFailure::Unavailable)
+    async fn dismiss_request(&self, offer_id: &str) -> Result<(), ContactFailure> {
+        {
+            let mut all = self.requests.lock().unwrap_or_else(|p| p.into_inner());
+            let at = all
+                .iter()
+                .position(|r| r.offer_id == offer_id)
+                .ok_or(ContactFailure::OfferNotFound)?;
+            all.remove(at);
+        }
+        self.changed();
+        Ok(())
     }
     async fn item_provenance(&self, _item_id: &str) -> Result<Option<Provenance>, ContactFailure> {
         Ok(None)

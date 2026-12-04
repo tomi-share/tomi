@@ -598,6 +598,50 @@ export const ru: Dictionary = {
     addFailedTitle: "Не удалось добавить контакт",
     addTryAgain: "Повторить",
     addOtherPerson: "Этот код принадлежит другому человеку, а не контакту, которого вы проверяете. Ничего не изменено.",
+    requestsTitle: "Запросы",
+    requestsIntro:
+      "Пока вы не согласитесь, на это устройство ничего не загружается, а предпросмотр не показывается. Принятие копирует файлы в ваше пространство, зашифрованными заново. Сначала новые.",
+    requestsSenderUnknown: "Неизвестный отправитель",
+    requestsKeepTitle: "Хранить только {time}",
+    requestsKeepHelp: "{name} предлагает так сделать. По умолчанию ваши копии не истекают.",
+    requestsAccept: "Принять",
+    requestsRefuse: "Отклонить",
+    requestsBlock: "Заблокировать: {name}",
+    requestsWarnNewDevice:
+      "Этот запрос пришёл с нового устройства контакта {name}, которое вы не подтвердили. Прежде чем принять, убедитесь, что это действительно он.",
+    requestsWarnExecutable:
+      "Как минимум один из этих файлов — программа или скрипт. Его открытие может навредить вашему устройству. Принимайте его, только если вы его ждали.",
+    requestsWarnUnknownSender:
+      "Tomi не смог определить, кто отправил этот запрос. Не принимайте ничего, что вы не узнаёте.",
+    requestsProgramTag: "Программа",
+    requestsHasWarning: "Требует внимания",
+    requestsSuspendedNote:
+      "Связь с контактом {name} приостановлена, поэтому от него ничего нельзя принять. Проверьте его заново на его странице.",
+    requestsHandledElsewhere: "Другое ваше устройство уже принимает этот запрос.",
+    requestsAccepting: "Принимаем… Файлы копируются в ваше пространство.",
+    requestsStatusAccepted: "Принят",
+    requestsStatusRefused: "Отклонён",
+    requestsStatusExpired: "Истёк без ответа",
+    requestsRejected: "Отклонён автоматически: его не удалось проверить",
+    requestsRejectedHidden: "Отклонён автоматически: скрытое содержимое никогда не принимается",
+    requestsAnsweredTitle: "Обработанные",
+    requestsLimits:
+      "У каждого контакта может быть не более {max} ожидающих запросов. Запрос без ответа исчезает через {days} дн.",
+    requestsEmpty: "Запросов нет. Когда контакт предложит вам файлы, вас спросят здесь.",
+    requestsWantsToSend: {
+      one: "{name} хочет отправить вам {n} файл",
+      few: "{name} хочет отправить вам {n} файла",
+      many: "{name} хочет отправить вам {n} файлов",
+      other: "{name} хочет отправить вам {n} файла",
+    },
+    requestsBannerText: {
+      one: "{n} запрос ждёт вашего ответа",
+      few: "{n} запроса ждут вашего ответа",
+      many: "{n} запросов ждут вашего ответа",
+      other: "{n} запроса ждут вашего ответа",
+    },
+    sourceFromContact: "От {name}",
+    detailFromContact: "Получено от {name}, принято {date}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -802,6 +846,7 @@ export const ru: Dictionary = {
     "error.contact_unexpected": "Что-то пошло не так. Повторите попытку.",
     "error.contact_update_required": "Обновите Tomi и повторите попытку.",
     "error.contact_wrong_code": "Коды не совпадают. Начните заново.",
+    "error.request_claimed": "Другое ваше устройство уже принимает этот запрос. Дождитесь, пока оно закончит.",
     "error.core": "Внутренняя ошибка ядра Tomi.",
     "error.devices_changed": "Состав устройств в вашем пространстве изменился во время операции. Повторите попытку.",
     "error.device_name_invalid":

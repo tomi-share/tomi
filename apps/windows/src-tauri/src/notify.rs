@@ -123,6 +123,21 @@ pub fn new_device_toast(name: &str) -> ToastContent {
     }
 }
 
+/// The tag of the toast of the requests: one for all of them, replaced by the next, never stacked, and taken
+/// back by this tag when nothing waits for an answer any more.
+pub const REQUESTS_TAG: &str = "contact-requests";
+
+/// A contact wants to send files. Generic and fixed: no name, no file, no size, no count and no button
+/// (not "Accept", not even "Refuse": a request is answered on the Requests screen, where the warnings
+/// are). A click opens that screen; the person opens Tomi to see who asks for what.
+pub fn request_toast() -> ToastContent {
+    ToastContent {
+        title: strings::toast_title_request().to_string(),
+        body: strings::toast_body_request().to_string(),
+        buttons: Vec::new(),
+    }
+}
+
 /// Burst of several items: one grouped toast, no previews at all.
 pub fn group_toast(count: usize) -> ToastContent {
     ToastContent {
@@ -406,6 +421,23 @@ mod tests {
             i.url = url.map(str::to_string);
             assert!(single_toast(&i).buttons.iter().all(|(_, a)| *a != "copy"));
         }
+    }
+
+    #[test]
+    fn the_toast_of_a_request_is_fixed_and_has_no_button() {
+        let t = request_toast();
+        assert_eq!(
+            (t.title.as_str(), t.body.as_str()),
+            ("Nouvelle demande", "Ouvre Tomi pour la voir")
+        );
+        // No Accept, no Refuse, nothing: a click on the toast opens the screen.
+        assert!(t.buttons.is_empty());
+        // The same two lines whoever asks and whatever they ask: the function takes nothing.
+        assert_eq!(request_toast(), request_toast());
+        let xml = toast_xml(&t);
+        assert!(!xml.contains("<actions>"), "{xml}");
+        // One fixed tag, usable by Windows, so that the next one replaces it.
+        assert!(usable_tag(REQUESTS_TAG));
     }
 
     #[test]

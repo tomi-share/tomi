@@ -29,6 +29,8 @@ pub const RU: Table = Table {
     toast_group_body: "Откройте Tomi, чтобы посмотреть их",
     toast_title_new_device: "Добавлено новое устройство",
     toast_body_new_device: "Устройство «{device}» присоединилось к вашему пространству Tomi. Это не вы? Отзовите его.",
+    toast_title_request: "Новый запрос",
+    toast_body_request: "Откройте Tomi, чтобы увидеть",
     hello_delete_space: "Удаление вашего пространства Tomi. Это действие нельзя отменить: требуется проверка Windows Hello.",
     hello_erase: "Стирание этого ПК без подтверждения сервера. Это действие нельзя отменить: требуется проверка Windows Hello.",
     hello_revoke: "Отзыв устройства из вашего пространства Tomi. Ключи пространства будут обновлены: требуется проверка Windows Hello.",

@@ -29,6 +29,8 @@ pub const NL: Table = Table {
     toast_group_body: "Open Tomi om ze te bekijken",
     toast_title_new_device: "Nieuw apparaat toegevoegd",
     toast_body_new_device: "{device} neemt nu deel aan je Tomi-ruimte. Was jij dit niet? Trek de toegang in.",
+    toast_title_request: "Nieuw verzoek",
+    toast_body_request: "Open Tomi om het te zien",
     hello_delete_space: "Je Tomi-ruimte verwijderen. Deze actie kan niet ongedaan worden gemaakt: een verificatie met Windows Hello is vereist.",
     hello_erase: "Deze pc wissen zonder bevestiging van de server. Deze actie kan niet ongedaan worden gemaakt: een verificatie met Windows Hello is vereist.",
     hello_revoke: "De toegang van een apparaat tot je Tomi-ruimte intrekken. De sleutels van de ruimte worden vernieuwd: een verificatie met Windows Hello is vereist.",

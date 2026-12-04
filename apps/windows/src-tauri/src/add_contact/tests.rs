@@ -50,34 +50,40 @@ fn prompt(peer: &str, name: &str) -> ExchangePrompt {
 
 /// What the scripted core answers, what it was asked, which sessions were closed.
 #[derive(Default)]
-struct Script {
-    presented: Option<String>,
-    presented_err: Option<ContactFailure>,
-    set_name_err: Option<ContactFailure>,
-    invite_err: Option<ContactFailure>,
-    join_err: Option<ContactFailure>,
+pub(crate) struct Script {
+    pub(crate) presented: Option<String>,
+    pub(crate) presented_err: Option<ContactFailure>,
+    pub(crate) set_name_err: Option<ContactFailure>,
+    pub(crate) invite_err: Option<ContactFailure>,
+    pub(crate) join_err: Option<ContactFailure>,
     /// The start waits here before it answers.
-    invite_gate: Option<Arc<Notify>>,
-    join_gate: Option<Arc<Notify>>,
+    pub(crate) invite_gate: Option<Arc<Notify>>,
+    pub(crate) join_gate: Option<Arc<Notify>>,
     /// The session says it has a QR code even in a remote exchange.
-    qr_always: bool,
-    peer: Option<Result<ExchangePrompt, ContactFailure>>,
-    confirms: VecDeque<Result<(), ContactFailure>>,
-    done: Option<Result<Contact, ContactFailure>>,
-    contacts: HashMap<String, Contact>,
-    log: Vec<String>,
-    cancelled: Vec<String>,
-    next: u32,
+    pub(crate) qr_always: bool,
+    pub(crate) peer: Option<Result<ExchangePrompt, ContactFailure>>,
+    pub(crate) confirms: VecDeque<Result<(), ContactFailure>>,
+    pub(crate) done: Option<Result<Contact, ContactFailure>>,
+    pub(crate) contacts: HashMap<String, Contact>,
+    pub(crate) log: Vec<String>,
+    pub(crate) cancelled: Vec<String>,
+    pub(crate) next: u32,
+    /// What the requests screen reads and how its calls end.
+    pub(crate) requests: Vec<ContactRequest>,
+    pub(crate) listed: Vec<Contact>,
+    pub(crate) accept_result: Option<Result<String, ContactFailure>>,
+    pub(crate) refuse_result: Option<Result<(), ContactFailure>>,
+    pub(crate) block_result: Option<Result<(), ContactFailure>>,
 }
 
-struct Fake {
+pub(crate) struct Fake {
     s: Mutex<Script>,
     /// Rung when a session is closed: the wait for the peer ends then.
     closed: Notify,
 }
 
 impl Fake {
-    fn new() -> Arc<Self> {
+    pub(crate) fn new() -> Arc<Self> {
         let fake = Arc::new(Self {
             s: Mutex::new(Script::default()),
             closed: Notify::new(),
@@ -90,11 +96,11 @@ impl Fake {
         fake
     }
 
-    fn with<T>(&self, f: impl FnOnce(&mut Script) -> T) -> T {
+    pub(crate) fn with<T>(&self, f: impl FnOnce(&mut Script) -> T) -> T {
         f(&mut self.s.lock().unwrap())
     }
 
-    fn log(&self) -> Vec<String> {
+    pub(crate) fn log(&self) -> Vec<String> {
         self.with(|s| s.log.clone())
     }
 
@@ -145,10 +151,10 @@ impl ContactsCore for Fake {
         true
     }
     async fn list(&self) -> Result<Vec<Contact>, ContactFailure> {
-        Ok(Vec::new())
+        Ok(self.with(|s| s.listed.clone()))
     }
     async fn requests(&self) -> Result<Vec<ContactRequest>, ContactFailure> {
-        Ok(Vec::new())
+        Ok(self.with(|s| s.requests.clone()))
     }
     async fn outgoing_offers(&self) -> Result<Vec<OutgoingOffer>, ContactFailure> {
         Ok(Vec::new())
@@ -258,8 +264,10 @@ impl ContactsCore for Fake {
     async fn remove(&self, _p: &str) -> Result<(), ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
-    async fn block(&self, _p: &str) -> Result<(), ContactFailure> {
-        Err(ContactFailure::Unavailable)
+    async fn block(&self, p: &str) -> Result<(), ContactFailure> {
+        self.with(|s| s.log.push(format!("block:{p}")));
+        self.with(|s| s.block_result)
+            .unwrap_or(Err(ContactFailure::Unavailable))
     }
     async fn unblock(&self, _p: &str) -> Result<(), ContactFailure> {
         Err(ContactFailure::Unavailable)
@@ -284,14 +292,19 @@ impl ContactsCore for Fake {
     async fn sync_inbox(&self) -> Result<InboxReport, ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
-    async fn accept(&self, _o: &str, _k: bool) -> Result<String, ContactFailure> {
-        Err(ContactFailure::Unavailable)
+    async fn accept(&self, o: &str, k: bool) -> Result<String, ContactFailure> {
+        self.with(|s| s.log.push(format!("accept:{o}:{k}")));
+        self.with(|s| s.accept_result.clone())
+            .unwrap_or(Err(ContactFailure::Unavailable))
     }
-    async fn refuse(&self, _o: &str) -> Result<(), ContactFailure> {
-        Err(ContactFailure::Unavailable)
+    async fn refuse(&self, o: &str) -> Result<(), ContactFailure> {
+        self.with(|s| s.log.push(format!("refuse:{o}")));
+        self.with(|s| s.refuse_result)
+            .unwrap_or(Err(ContactFailure::Unavailable))
     }
-    async fn dismiss_request(&self, _o: &str) -> Result<(), ContactFailure> {
-        Err(ContactFailure::Unavailable)
+    async fn dismiss_request(&self, o: &str) -> Result<(), ContactFailure> {
+        self.with(|s| s.log.push(format!("dismiss:{o}")));
+        Ok(())
     }
     async fn item_provenance(&self, _i: &str) -> Result<Option<Provenance>, ContactFailure> {
         Ok(None)

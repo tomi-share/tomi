@@ -328,6 +328,11 @@ export type DeliverySummary =
 export function deliverySummary(item: ItemView): DeliverySummary {
   if (!item.outgoing) return { state: "received" };
   const d = item.delivery;
+  // An item accepted from a contact is made by this PC, but nothing was sent from it: "Sent" under "From Léa"
+  // would be a lie. It is received, unless a copy for another device of the person failed, waits or expired.
+  if (item.provenance && !d.some((x) => x.state === "failed" || x.state === "queued" || x.state === "expired")) {
+    return { state: "received" };
+  }
   if (d.length === 0) return { state: "sent" };
   if (d.some((x) => x.state === "failed")) return { state: "failed" };
   if (d.some((x) => x.state === "queued")) return { state: "queued" };

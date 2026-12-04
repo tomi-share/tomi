@@ -29,6 +29,8 @@ pub const JA: Table = Table {
     toast_group_body: "Tomiを開いて表示",
     toast_title_new_device: "新しいデバイスが追加されました",
     toast_body_new_device: "{device}がTomiのスペースに加わりました。心当たりがない場合は無効化してください。",
+    toast_title_request: "新しいリクエスト",
+    toast_body_request: "Tomiを開いて確認",
     hello_delete_space: "Tomiのスペースを削除します。この操作は取り消せません。Windows Helloによる確認が必要です。",
     hello_erase: "サーバーの確認なしでこのPCを消去します。この操作は取り消せません。Windows Helloによる確認が必要です。",
     hello_revoke: "Tomiのスペースからデバイスを無効化します。スペースのキーが更新されます。Windows Helloによる確認が必要です。",

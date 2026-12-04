@@ -612,7 +612,7 @@
       <Icon name={kindIcon(item)} size={20} label={kindLabel} />
     </span>
     <span class="meta grow ellipsis">
-      {item.outgoing ? msg.card.thisPc : format(msg.card.from, { device: item.sourceDevice.name })}
+      {#if item.provenance}{format(msg.contacts.sourceFromContact, { name: item.provenance.petname })}{:else if item.outgoing}{msg.card.thisPc}{:else}{format(msg.card.from, { device: item.sourceDevice.name })}{/if}
       · <span class="tnum">{formatTimestamp(item.createdAt)}</span>
     </span>
     {#if item.pinned}

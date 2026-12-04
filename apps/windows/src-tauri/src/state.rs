@@ -83,6 +83,8 @@ pub struct AppState {
     pub clip_clears: Arc<ClipboardClears>,
     /// History offers already announced by a toast (one toast per offer).
     pub seen_offers: Mutex<HashSet<String>>,
+    /// What the toast of the requests knows of the last look (`request_notifier.rs`).
+    pub request_notifier: Mutex<crate::request_notifier::RequestNotifierState>,
     /// Devices the relay removed alone, taken from the core and not shown yet (once, to the
     /// window that is on screen).
     pub relay_notices: RelayNotices,
