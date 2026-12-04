@@ -609,7 +609,7 @@ final class AppContainer {
             let offerScheduler = InAppContactOfferScheduler(keepAlive: InAppSendScheduler.backgroundTime)
             offerScheduler.isOnline = { [weak self] in self?.network.isOnline ?? true }
             let contactOffers = ContactOfferCoordinator(
-                contacts: core.contacts, scheduler: offerScheduler, staging: FileOfferStaging(root: paths.offerStaging),
+                contacts: core.contacts, scheduler: offerScheduler, staging: FileOfferStaging(root: paths.offerStaging, keys: { try ShareInboxKey.loadOrCreate() }),
                 outcomes: contactSendOutcomes
             )
             offerScheduler.dispatch = { [weak self, weak contactOffers] id in
