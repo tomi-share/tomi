@@ -9,7 +9,7 @@ import Foundation
 /// that a name that reaches this function unsanitised (`invoice.exe .`) cannot hide its extension.
 ///
 /// **This list exists once per platform on purpose** (AGENTS.md, "Duplicated on purpose"): Android (`ExecutableNames.kt`, the reference
-/// suite is `ExecutableNamesTest.kt`), Apple (this file) and, to come, Windows (`apps/windows`). The three must stay aligned, with the
+/// suite is `ExecutableNamesTest.kt`), Apple (this file) and Windows (`executable_names.rs`). The three must stay aligned, with the
 /// same cases in the three test suites: a change to one extension list is made in all of them in the same commit.
 public enum ExecutableNames {
     /// Lower case, without the dot. Installers, scripts, shortcuts, disk images and packages of the desktop and mobile systems.
