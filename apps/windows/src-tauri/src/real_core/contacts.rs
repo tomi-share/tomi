@@ -1718,7 +1718,11 @@ mod tests {
     /// The code of this file, without its tests and without comments.
     fn code() -> String {
         let text = include_str!("contacts.rs");
-        let end = text.find("#[cfg(test)]\nmod tests").unwrap();
+        // A checkout with CRLF line endings (Windows) reads the same as one with LF.
+        let end = text
+            .find("#[cfg(test)]\nmod tests")
+            .or_else(|| text.find("#[cfg(test)]\r\nmod tests"))
+            .unwrap();
         text[..end]
             .lines()
             .filter(|l| !l.trim_start().starts_with("//"))
