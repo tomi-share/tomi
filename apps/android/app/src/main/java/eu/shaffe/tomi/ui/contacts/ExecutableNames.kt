@@ -11,7 +11,7 @@ import java.util.Locale
  * that reaches this function unsanitised (`invoice.exe .`) cannot hide its extension.
  *
  * This list exists once per platform on purpose (AGENTS.md, "Duplicated on purpose"): here, in Apple's `ExecutableNames.swift`
- * (`apps/apple/Packages/TomiKit`, same cases in `ExecutableNamesTests.swift`) and, to come, in Windows (`apps/windows`). The three must stay
+ * (`apps/apple/Packages/TomiKit`, same cases in `ExecutableNamesTests.swift`) and in Windows (`executable_names.rs`). The three must stay
  * aligned, with the same cases in the three test suites: a change to the list is made in all of them in the same commit
  * (`docs/contacts-direct-sharing.md` 14.8, 14.9).
  */
