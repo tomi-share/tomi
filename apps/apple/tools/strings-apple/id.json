@@ -171,12 +171,12 @@
     "invite_auth_unavailable_body": "Untuk menambahkan perangkat, Touch ID atau kata sandi Mac ini diperlukan."
   },
   "_system": {
-    "NSCameraUsageDescription": "Tomi menggunakan kamera hanya untuk memindai kode QR penyambungan.",
+    "NSCameraUsageDescription": "Tomi menggunakan kamera hanya untuk memindai kode QR: milik perangkat yang akan Anda ikuti, atau milik kontak yang Anda tambahkan.",
     "NSFaceIDUsageDescription": "Tomi meminta Face ID sebelum menampilkan, menyalin, atau membagikan item tersembunyi.",
     "NSPhotoLibraryAddUsageDescription": "Tomi menyimpan ke Foto gambar yang Anda pilih untuk ditambahkan."
   },
   "_system_mac": {
-    "NSCameraUsageDescription": "Tomi menggunakan kamera hanya untuk memindai kode QR: milik perangkat yang akan Anda ikuti, atau milik kunci instalasi.",
+    "NSCameraUsageDescription": "Tomi menggunakan kamera hanya untuk memindai kode QR: milik perangkat yang akan Anda ikuti, milik kontak yang Anda tambahkan, atau milik kunci instalasi.",
     "Send with Tomi": "Kirim dengan Tomi"
   }
 }
