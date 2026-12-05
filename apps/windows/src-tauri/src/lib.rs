@@ -40,6 +40,7 @@ mod strings;
 mod strong_auth;
 mod tray;
 mod unlock;
+mod updater;
 mod view;
 mod wrapkey;
 
@@ -75,6 +76,8 @@ pub fn run() {
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        // Self-update: driven from Rust only (updater.rs); no capability gives the webview access to it.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--autostart"]),
@@ -192,6 +195,11 @@ pub fn run() {
             commands::hide_popover,
             commands::open_window,
             commands::quit_app,
+            commands::update_state,
+            commands::update_check_now,
+            commands::update_install,
+            commands::update_dismiss,
+            commands::set_update_check,
             #[cfg(debug_assertions)]
             commands::demo_receive,
         ])
@@ -205,24 +213,30 @@ pub fn run() {
                 api.prevent_exit();
             }
         }
-        // Quitting within 30 s of copying a secret: nobody would wipe it afterwards. The
-        // decrypted copies of attachments do not outlive the session either.
-        RunEvent::Exit => {
-            if let Some(state) = app.try_state::<AppState>() {
-                if let Some(pending) = state.clip_clears.take_any() {
-                    actions::wipe(&pending);
-                }
-                state.core.shutdown();
-            }
-            // Staged copies of pasted/dropped files are plaintext: do not leave them on
-            // disk between sessions. They are also wiped at the next start, but a job that
-            // failed keeps its files until then, so clear them here too.
-            if let Ok(dir) = app.path().app_local_data_dir() {
-                let _ = std::fs::remove_dir_all(dir.join("staging"));
-            }
-        }
+        RunEvent::Exit => shutdown(app),
         _ => {}
     });
+}
+
+/// What leaving the app does, whether the person quits or an update restarts it (the updater
+/// calls this just before it hands over to the installer, which exits the process without
+/// Tauri's exit event).
+///
+/// Quitting within 30 s of copying a secret: nobody would wipe it afterwards. The decrypted
+/// copies of attachments do not outlive the session either. Safe to run twice.
+pub(crate) fn shutdown(app: &tauri::AppHandle) {
+    if let Some(state) = app.try_state::<AppState>() {
+        if let Some(pending) = state.clip_clears.take_any() {
+            actions::wipe(&pending);
+        }
+        state.core.shutdown();
+    }
+    // Staged copies of pasted/dropped files are plaintext: do not leave them on
+    // disk between sessions. They are also wiped at the next start, but a job that
+    // failed keeps its files until then, so clear them here too.
+    if let Ok(dir) = app.path().app_local_data_dir() {
+        let _ = std::fs::remove_dir_all(dir.join("staging"));
+    }
 }
 
 fn setup(app: &mut tauri::App) -> SetupResult {
@@ -318,6 +332,11 @@ fn setup(app: &mut tauri::App) -> SetupResult {
     });
 
     tray::build(&handle)?;
+
+    // Self-update: a check shortly after start and then daily, a download in the background, an
+    // install only on a click (updater.rs).
+    app.manage(updater::UpdaterState::new());
+    tauri::async_runtime::spawn(updater::run(handle.clone()));
 
     // The Windows Hello window of hidden content does not survive a lock, a disconnect or a sleep,
     // and what a webview already shows of it (a revealed secret, a typed one) is masked at once:

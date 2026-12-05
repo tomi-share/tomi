@@ -5,6 +5,7 @@
   import { feed } from "../lib/feed.svelte";
   import { errorMessage, format, msg } from "../lib/i18n";
   import { theme, type ThemeChoice } from "../lib/theme.svelte";
+  import { update } from "../lib/update.svelte";
 
   let info = $state<AppInfo | null>(null);
   // The demo panel exists in a debug build only: this import is dead code in a release.
@@ -27,6 +28,32 @@
   }
 
   onMount(() => void load());
+
+  // The sentence under the update setting: where the self-update is. (`Overlays` keeps `update` fresh.)
+  const updateLine = $derived.by(() => {
+    const v = update.view;
+    if (!v) return "";
+    switch (v.phase) {
+      case "checking":
+        return msg.update.checking;
+      case "available":
+        return format(msg.update.downloading, { version: v.version });
+      case "downloading":
+        return v.percent === null
+          ? format(msg.update.downloading, { version: v.version })
+          : format(msg.update.downloadingPercent, { version: v.version, percent: v.percent });
+      case "ready":
+        return format(msg.update.ready, { version: v.version });
+      case "installing":
+        return msg.update.installing;
+      case "idle":
+        return v.lastCheck === "upToDate"
+          ? msg.update.upToDate
+          : v.lastCheck === "failed"
+            ? msg.update.checkFailed
+            : "";
+    }
+  });
 
   async function apply<T>(action: () => Promise<T>) {
     if (await feed.run(action)) await load();
@@ -123,6 +150,40 @@
           {/if}
         </div>
       </div>
+    </div>
+
+    <div class="group">
+      <div class="field">
+        <span class="label">{msg.update.title}</span>
+        {#if update.view && !update.view.configured}
+          <span class="muted small">{msg.update.unavailable}</span>
+        {:else}
+          <span class="muted small">{msg.update.help}</span>
+        {/if}
+      </div>
+      {#if update.view?.configured}
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={update.view.enabled}
+            onchange={(e) => void update.setEnabled(e.currentTarget.checked)}
+          />
+          {msg.update.auto}
+        </label>
+        <div class="row">
+          <span class="grow muted small" role="status">{updateLine}</span>
+          {#if update.view.phase === "ready"}
+            <button onclick={() => void update.install()}>{msg.update.install}</button>
+          {:else}
+            <button
+              disabled={update.checking || update.view.phase !== "idle"}
+              onclick={() => void update.checkNow()}
+            >
+              {msg.update.checkNow}
+            </button>
+          {/if}
+        </div>
+      {/if}
     </div>
 
     {#if feed.status?.paired}

@@ -8,6 +8,7 @@
   import JobBar from "../lib/JobBar.svelte";
   import Logo from "../lib/Logo.svelte";
   import RotationBanner from "../lib/RotationBanner.svelte";
+  import UpdateBanner from "../lib/UpdateBanner.svelte";
   import StatusBanner from "../lib/StatusBanner.svelte";
   import { feed } from "../lib/feed.svelte";
   import { msg } from "../lib/i18n";
@@ -71,7 +72,7 @@
       </nav>
     </header>
     <!-- On every tab but the welcome screen: a pending departure is never hidden by a tab. -->
-    <div class="departure-slot"><DepartureBanner /><RotationBanner /></div>
+    <div class="departure-slot"><DepartureBanner /><RotationBanner /><UpdateBanner /></div>
   {/if}
 
   <main class="content">

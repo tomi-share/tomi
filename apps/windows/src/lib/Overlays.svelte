@@ -6,18 +6,22 @@
   import { feed } from "./feed.svelte";
   import ImageViewer from "./ImageViewer.svelte";
   import ItemDetail from "./ItemDetail.svelte";
+  import { update } from "./update.svelte";
 
-  // Both windows mount this: it also keeps the departure (banner and dialogs) up to date.
+  // Both windows mount this: it also keeps the departure (banner and dialogs) and the self-update
+  // (its banner and its line in the settings) up to date.
   onMount(() => {
-    let stop: (() => void) | undefined;
+    const stops: (() => void)[] = [];
     let gone = false;
-    void departure.start().then((s) => {
-      if (gone) s();
-      else stop = s;
-    });
+    for (const start of [() => departure.start(), () => update.start()]) {
+      void start().then((s) => {
+        if (gone) s();
+        else stops.push(s);
+      });
+    }
     return () => {
       gone = true;
-      stop?.();
+      for (const s of stops) s();
     };
   });
 

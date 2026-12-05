@@ -158,7 +158,23 @@ export interface Settings {
   notifications: boolean;
   onboardingDone: boolean;
   downloadDir: string | null;
+  /** Look for a new version by itself (about once a day). A version is never installed without a click. */
+  updateCheck: boolean;
 }
+/** The self-update (`updater.rs`). `version` and `percent` only exist in the phases that have them. */
+export type UpdateView = {
+  /** This build can update (it has an update key); a fork or a development build cannot. */
+  configured: boolean;
+  /** "Rechercher automatiquement": the setting. */
+  enabled: boolean;
+  lastCheck: "never" | "upToDate" | "failed";
+  /** A ready version the person has not put off: show the banner. */
+  banner: boolean;
+} & (
+  | { phase: "idle" | "checking" }
+  | { phase: "available" | "ready" | "installing"; version: string }
+  | { phase: "downloading"; version: string; percent: number | null }
+);
 export interface CoreStatus {
   paired: boolean;
   space: SpaceState;
@@ -510,6 +526,14 @@ export const api = {
   hidePopover: () => invoke<void>("hide_popover"),
   openWindow: (tab?: string) => invoke<void>("open_window", { tab }),
   quitApp: () => invoke<void>("quit_app"),
+
+  updateState: () => invoke<UpdateView>("update_state"),
+  /** Looks now and downloads what it finds; answers when that is over. */
+  updateCheckNow: () => invoke<UpdateView>("update_check_now"),
+  /** The only way an update is installed. The app exits on success. */
+  updateInstall: () => invoke<void>("update_install"),
+  updateDismiss: () => invoke<void>("update_dismiss"),
+  setUpdateCheck: (enabled: boolean) => invoke<Settings>("set_update_check", { enabled }),
 };
 
 /** Events emitted by the Rust side. */
@@ -531,6 +555,9 @@ export const events = {
     listen("prefill-available", () => cb()),
   navigate: (cb: (tab: string) => void): Promise<UnlistenFn> =>
     listen<string>("navigate", (e) => cb(e.payload)),
+  /** The self-update moved on (checking, downloading, ready...): the new state comes with it. */
+  updateChanged: (cb: (view: UpdateView) => void): Promise<UnlistenFn> =>
+    listen<UpdateView>("update-changed", (e) => cb(e.payload)),
   /** The departure (banner or dialog) changed: read `departureState` again. */
   departureChanged: (cb: () => void): Promise<UnlistenFn> =>
     listen("departure-changed", () => cb()),
