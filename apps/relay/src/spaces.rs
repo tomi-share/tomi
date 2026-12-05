@@ -331,6 +331,13 @@ fn read_entries(db: &Db) -> Result<Entries, ApiError> {
             st.query_map([], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?,
         );
+        // Open contact channels (a database that never saw the feature has no such table).
+        if let Ok(mut st) = tx.prepare("SELECT channel_id FROM contact_channels") {
+            let rows = st
+                .query_map([], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            e.channels.extend(rows);
+        }
         Ok(e)
     })
 }
@@ -427,6 +434,8 @@ pub struct Spaces {
     pending: Mutex<BTreeSet<SpaceId>>,
     /// Serialises the reservations of quota (see `Inner::reserve`).
     reserve: Mutex<()>,
+    /// Serialises the operations that touch two spaces (`api-v1.md` §4.15.8).
+    contact: Mutex<()>,
     /// When each quota warning was last given (`None`: the total).
     warned: Mutex<HashMap<Option<SpaceId>, i64>>,
     /// Test hook: the steps of [`Spaces::destroy`] that fail (see [`Spaces::inject_destroy_fault`]).
@@ -597,6 +606,7 @@ impl Spaces {
             registry: Arc::new(tokio::sync::Mutex::new(())),
             pending: Mutex::new(BTreeSet::new()),
             reserve: Mutex::new(()),
+            contact: Mutex::new(()),
             warned: Mutex::new(HashMap::new()),
             destroy_faults: Mutex::new(Vec::new()),
             registry_waiters: AtomicUsize::new(0),
@@ -1934,7 +1944,27 @@ impl Spaces {
             }
             total = total.saturating_add(s.db.read_sync(|tx| store::used_bytes(tx))?);
         }
+        // The inbox bytes of every space (this one included) are in nobody's `used_bytes` but in the
+        // relay total (`api-v1.md` §8.4).
+        total = total.saturating_add(self.inbox_total());
         Ok(total)
+    }
+
+    /// The relay-wide lock of the contact operations that touch two spaces (`api-v1.md` §4.15.8): held
+    /// by blocking code only, one database at a time under it, taken **before** the reservation lock.
+    pub fn contact_lock(&self) -> std::sync::MutexGuard<'_, ()> {
+        lock(&self.contact)
+    }
+
+    /// Bytes reserved or attached in every inbox of the relay.
+    pub fn inbox_total(&self) -> u64 {
+        self.list()
+            .iter()
+            .map(|s| {
+                s.db.read_sync(|tx| Ok(crate::routes::contacts::inbox_bytes(tx)))
+                    .unwrap_or(0)
+            })
+            .fold(0u64, u64::saturating_add)
     }
 
     /// The guard of the reservations of quota.

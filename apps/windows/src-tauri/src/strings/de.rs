@@ -27,6 +27,8 @@ pub const DE: Table = Table {
     toast_group_body: "Öffne Tomi, um sie anzusehen",
     toast_title_new_device: "Neues Gerät hinzugefügt",
     toast_body_new_device: "{device} ist deinem Tomi-Raum beigetreten. Warst du das nicht? Schließe es aus.",
+    toast_title_request: "Neue Anfrage",
+    toast_body_request: "Öffne Tomi, um sie zu sehen",
     hello_delete_space: "Deinen Tomi-Raum löschen. Diese Aktion kann nicht rückgängig gemacht werden: Eine Bestätigung mit Windows Hello ist erforderlich.",
     hello_erase: "Diesen PC ohne Bestätigung des Servers leeren. Diese Aktion kann nicht rückgängig gemacht werden: Eine Bestätigung mit Windows Hello ist erforderlich.",
     hello_revoke: "Ein Gerät aus deinem Tomi-Raum ausschließen. Die Schlüssel des Raums werden erneuert: Eine Bestätigung mit Windows Hello ist erforderlich.",

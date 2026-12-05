@@ -103,6 +103,7 @@
   "macos_menu_feed": "피드",
   "ios_push_title": "Tomi",
   "ios_push_body": "새 항목",
+  "ios_push_request_body": "새 요청",
   "_mac_comment": "휴대전화와 공유하는 텍스트의 Mac 표현(strings-from-android.py): _mac_replacements는 모든 텍스트에 적용되고, _mac은 텍스트 전체를 지정해요.",
   "_mac_replacements": [
     [
@@ -177,12 +178,12 @@
     "invite_auth_required_body": "기기를 추가하려면 Touch ID 또는 이 Mac의 암호로 본인 확인을 하세요."
   },
   "_system": {
-    "NSCameraUsageDescription": "Tomi는 페어링 QR 코드를 스캔할 때만 카메라를 사용해요.",
+    "NSCameraUsageDescription": "Tomi는 QR 코드를 스캔할 때만 카메라를 사용해요. 참여할 기기의 코드 또는 추가할 연락처의 코드예요.",
     "NSFaceIDUsageDescription": "Tomi는 숨김 항목을 표시, 복사 또는 공유하기 전에 Face ID를 요청해요.",
     "NSPhotoLibraryAddUsageDescription": "Tomi는 추가하기로 선택한 이미지를 사진 앱에 저장해요."
   },
   "_system_mac": {
-    "NSCameraUsageDescription": "Tomi는 QR 코드를 스캔할 때만 카메라를 사용해요. 참여할 기기의 코드 또는 설치 키의 코드예요.",
+    "NSCameraUsageDescription": "Tomi는 QR 코드를 스캔할 때만 카메라를 사용해요. 참여할 기기의 코드, 추가할 연락처의 코드 또는 설치 키의 코드예요.",
     "Send with Tomi": "Tomi로 보내기"
   }
 }

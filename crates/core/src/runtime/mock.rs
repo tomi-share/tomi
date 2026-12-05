@@ -27,6 +27,7 @@ use crate::history::HistoryTransfer;
 use crate::pin::read_item_state_header;
 use crate::relay_auth::verify_relay_auth;
 use crate::runtime::engine::Clock;
+use crate::runtime::mock_contacts::{Caller, ChanAuth, ContactHub};
 use crate::runtime::transport::*;
 use crate::tombstone::{DeletionScope, Tombstone};
 use crate::{device_id_from_ed25519, DeviceCert, KeyRotation};
@@ -143,7 +144,10 @@ pub struct State {
     pub stall_events: bool,
     /// A hostile relay: added to the `seq` answered to `POST /v1/rotations` (not to the log).
     pub rotation_answer_inflation: u64,
-    wakers: Vec<(String, Sender<Result<Wake, u16>>)>,
+    wakers: Vec<(String, Sender<Result<WakeEvent, u16>>)>,
+    /// The state shared with the other spaces of the same relay, when this space is on a relay
+    /// with contacts ([`MockRelay::join_contact_hub`]).
+    pub(crate) contacts: Option<Arc<ContactHub>>,
     /// Close codes for the next doorbell connections, in order ([`MockRelay::close_next_doorbell`]).
     next_wake_closes: VecDeque<u16>,
     /// Events a hostile relay serves ahead of the next page of `events`, whatever their `seq`
@@ -231,10 +235,49 @@ impl State {
         self.events.push(ev);
         for (dev, tx) in &self.wakers {
             if Some(dev.as_str()) != author {
-                let _ = tx.send(Ok(Wake { seq, ring: false }));
+                let _ = tx.send(Ok(WakeEvent::Log(Wake { seq, ring: false })));
             }
         }
         seq
+    }
+
+    /// The members that are not revoked: `(device_id, sign_pk, kx_pk)`, for the contact checks of
+    /// the hub (a device set lists current members only).
+    pub(crate) fn live_members(&self) -> Vec<(String, Vec<u8>, Vec<u8>)> {
+        self.devices
+            .values()
+            .filter(|d| !d.revoked)
+            .map(|d| {
+                (
+                    d.record.device_id.clone(),
+                    d.record.sign_pk.clone(),
+                    d.record.kx_pk.clone(),
+                )
+            })
+            .collect()
+    }
+
+    /// Whether `device_id` posted the item `item_id` in this space (the receipt of a commit).
+    pub(crate) fn item_posted_by(&self, item_id: &str, device_id: &str) -> bool {
+        self.items
+            .get(item_id)
+            .is_some_and(|i| i.sender == device_id)
+    }
+
+    /// Rings the connected doorbells of `devices` with `{"type":"inbox","seq":seq}`.
+    pub(crate) fn ring_inbox(&self, devices: &[String], seq: u64) {
+        for (dev, tx) in &self.wakers {
+            if devices.contains(dev) {
+                let _ = tx.send(Ok(WakeEvent::Inbox { seq }));
+            }
+        }
+    }
+
+    /// The relay lists the feature `contacts` and a hub is attached.
+    pub(crate) fn contact_hub(&self) -> Option<Arc<ContactHub>> {
+        self.contacts
+            .clone()
+            .filter(|_| self.features.iter().any(|f| f == "contacts"))
     }
 
     fn space_info(&self) -> SpaceInfo {
@@ -307,6 +350,7 @@ impl MockRelay {
             stall_events: false,
             rotation_answer_inflation: 0,
             wakers: Vec::new(),
+            contacts: None,
             next_wake_closes: VecDeque::new(),
             injected_events: Vec::new(),
             hidden_devices: BTreeSet::new(),
@@ -335,11 +379,39 @@ impl MockRelay {
         }
     }
 
+    /// Puts this space on a relay that has contacts: it shares `hub` with the other spaces of that
+    /// relay, and lists the feature `contacts` (`hello`, `SpaceState`). A relay of another test, or one
+    /// that never joined a hub, answers every contact route `404 not_found`, like a relay without the
+    /// feature.
+    pub fn join_contact_hub(&self, hub: &Arc<ContactHub>) {
+        let space = self.with(|s| {
+            s.contacts = Some(Arc::clone(hub));
+            if !s.features.iter().any(|f| f == "contacts") {
+                s.features.push("contacts".to_owned());
+            }
+            s.space_id.clone()
+        });
+        hub.register(&space, Arc::downgrade(&self.st));
+    }
+
     /// The next call of `method` is processed normally, and its answer is lost (the caller gets
     /// a network error): the case of a request that reached the relay and whose reply did not
     /// come back.
     pub fn lose_next_response(&self, method: &str) {
         self.with(|s| s.lost.push_back(method.into()));
+    }
+
+    /// A relay that lost an item it had accepted (`POST …/commit` then answers `422`): tests only.
+    pub fn forget_item(&self, item_id: &str) {
+        self.with(|s| {
+            if let Some(it) = s.items.remove(item_id) {
+                for id in &it.req.blob_ids {
+                    if let Some(b) = s.blobs.get_mut(id) {
+                        b.attached = false;
+                    }
+                }
+            }
+        });
     }
 
     /// Forgets a device and its sessions, as a relay that was reset: it is unknown from now on
@@ -677,10 +749,17 @@ impl MockRelay {
     }
 }
 
-pub struct MockWake(pub Receiver<Result<Wake, u16>>);
+pub struct MockWake(pub Receiver<Result<WakeEvent, u16>>);
 
 impl WakeSource for MockWake {
     fn next(&mut self) -> Result<Option<Wake>, WakeClosed> {
+        Ok(match self.next_event()? {
+            Some(WakeEvent::Log(w)) => Some(w),
+            Some(WakeEvent::Inbox { .. }) | None => None,
+        })
+    }
+
+    fn next_event(&mut self) -> Result<Option<WakeEvent>, WakeClosed> {
         match self.0.recv_timeout(std::time::Duration::from_millis(200)) {
             Ok(Ok(w)) => Ok(Some(w)),
             Ok(Err(code)) => Err(WakeClosed { code: Some(code) }),
@@ -774,6 +853,94 @@ impl MockTransport {
         };
         self.relay.run_during(method);
         r
+    }
+}
+
+impl MockTransport {
+    /// A contact call with a session (`api-v1.md` §4.15). The feature comes first, as at the relay
+    /// (`404` before anything is looked at), then the same session checks as every route. The lock of
+    /// this space is **released** before the hub runs: the hub takes its own lock first and a space's
+    /// below it.
+    fn contact_authed<R>(
+        &self,
+        method: &str,
+        f: impl FnOnce(&ContactHub, &Caller) -> TResult<R>,
+    ) -> TResult<R> {
+        let token = lock(&self.token).clone();
+        let r = (|| {
+            let (hub, who) = {
+                let mut s = lock(&self.relay.st);
+                self.enter(&mut s, method)?;
+                let Some(hub) = s.contact_hub() else {
+                    return api(404, "not_found");
+                };
+                if !s.initialized {
+                    return api(409, "space_not_initialized");
+                }
+                let Some(token) = token else {
+                    return api(401, "unauthorized");
+                };
+                let Some((dev, exp)) = s.sessions.get(&token).cloned() else {
+                    return api(401, "unauthorized");
+                };
+                if exp <= s.now() {
+                    return api(401, "session_expired");
+                }
+                let Some(d) = s.devices.get(&dev).filter(|d| !d.revoked) else {
+                    return api(403, "revoked");
+                };
+                let who = Caller {
+                    space: s.space_id.clone(),
+                    device: dev.clone(),
+                    sign_pk: d.record.sign_pk.clone(),
+                    now: s.now(),
+                };
+                (hub, who)
+            };
+            // A call that was processed whose answer is lost (`lose_next_response`).
+            let r = f(&hub, &who);
+            lock(&self.relay.st).lose(method, r)
+        })();
+        self.relay.run_during(method);
+        r
+    }
+
+    /// A contact call without a session (the joiner of a contact channel).
+    fn contact_open<R>(
+        &self,
+        method: &str,
+        f: impl FnOnce(&ContactHub, i64) -> TResult<R>,
+    ) -> TResult<R> {
+        let r = (|| {
+            let (hub, now) = {
+                let mut s = lock(&self.relay.st);
+                self.enter(&mut s, method)?;
+                let Some(hub) = s.contact_hub() else {
+                    return api(404, "not_found");
+                };
+                (hub, s.now())
+            };
+            f(&hub, now)
+        })();
+        self.relay.run_during(method);
+        r
+    }
+
+    /// A contact channel route: the inviter by its session, the other device by its channel token.
+    fn contact_channel<R>(
+        &self,
+        method: &str,
+        auth: PairingAuth<'_>,
+        f: impl FnOnce(&ContactHub, i64, ChanAuth<'_>) -> TResult<R>,
+    ) -> TResult<R> {
+        match auth {
+            PairingAuth::Inviter => {
+                self.contact_authed(method, |hub, who| f(hub, who.now, ChanAuth::Device(who)))
+            }
+            PairingAuth::Joiner(token) => {
+                self.contact_open(method, |hub, now| f(hub, now, ChanAuth::Token(token)))
+            }
+        }
     }
 }
 
@@ -1103,7 +1270,8 @@ impl RelayTransport for MockTransport {
     }
 
     fn post_item(&self, item: &PostItem) -> TResult<Accepted> {
-        self.authed("post_item", |s, caller| {
+        // A call that was processed whose answer is lost (`lose_next_response`).
+        let r = self.authed("post_item", |s, caller| {
             if let Some(prev) = s.items.get(&item.item_id) {
                 return if prev.sender == caller && prev.req == *item {
                     Ok(Accepted {
@@ -1177,7 +1345,8 @@ impl RelayTransport for MockTransport {
                 seq,
                 replayed: false,
             })
-        })
+        });
+        lock(&self.relay.st).lose("post_item", r)
     }
 
     fn ack_item(&self, item_id: &str, release: bool) -> TResult<()> {
@@ -1981,6 +2150,171 @@ impl RelayTransport for MockTransport {
         });
         self.relay.cv.notify_all();
         r
+    }
+
+    // --- contacts (`api-v1.md` §4.15): the hub shared by the spaces of one relay ---
+
+    fn contact_create_channel(&self) -> TResult<PairingChannel> {
+        self.contact_authed("contact_create_channel", |hub, who| hub.create_channel(who))
+    }
+
+    fn contact_claim_channel(&self, channel_id: &str) -> TResult<PairingClaim> {
+        self.contact_open("contact_claim_channel", |hub, now| {
+            hub.claim_channel(now, channel_id)
+        })
+    }
+
+    fn contact_post_message(
+        &self,
+        channel_id: &str,
+        auth: PairingAuth<'_>,
+        body: &[u8],
+    ) -> TResult<u64> {
+        self.contact_channel("contact_post_message", auth, |hub, now, a| {
+            hub.post_message(now, channel_id, a, body)
+        })
+    }
+
+    fn contact_messages(
+        &self,
+        channel_id: &str,
+        auth: PairingAuth<'_>,
+        after: u64,
+        wait_secs: u32,
+    ) -> TResult<PairingMessages> {
+        self.contact_channel("contact_messages", auth, |hub, now, a| {
+            hub.messages(now, channel_id, a, after, wait_secs)
+        })
+    }
+
+    fn contact_close_channel(&self, channel_id: &str, auth: PairingAuth<'_>) -> TResult<()> {
+        self.contact_channel("contact_close_channel", auth, |hub, now, a| {
+            hub.close_channel(now, channel_id, a)
+        })
+    }
+
+    fn contact_put_link(
+        &self,
+        peer_space_id: &str,
+        link: &ContactLinkRequest,
+    ) -> TResult<ContactLinkState> {
+        self.contact_authed("contact_put_link", |hub, who| {
+            hub.put_link(who, peer_space_id, link)
+        })
+    }
+
+    fn contact_links(&self) -> TResult<Vec<ContactLinkHalf>> {
+        self.contact_authed("contact_links", |hub, who| hub.links(who))
+    }
+
+    fn contact_put_device_set(&self, statement: &[u8]) -> TResult<DeviceSetPut> {
+        self.contact_authed("contact_put_device_set", |hub, who| {
+            hub.put_device_set(who, statement)
+        })
+    }
+
+    fn contact_device_set(&self, peer_space_id: &str) -> TResult<StoredDeviceSets> {
+        self.contact_authed("contact_device_set", |hub, who| {
+            hub.device_set(who, peer_space_id)
+        })
+    }
+
+    fn contact_own_device_set(&self) -> TResult<StoredDeviceSets> {
+        self.contact_authed("contact_own_device_set", |hub, who| hub.own_device_set(who))
+    }
+
+    fn contact_create_blob(
+        &self,
+        peer_space_id: &str,
+        blob_id: &str,
+        size: u64,
+    ) -> TResult<BlobStatus> {
+        self.contact_authed("contact_create_blob", |hub, who| {
+            hub.create_blob(who, peer_space_id, blob_id, size)
+        })
+    }
+
+    fn contact_blob_status(&self, peer_space_id: &str, blob_id: &str) -> TResult<BlobStatus> {
+        self.contact_authed("contact_blob_status", |hub, who| {
+            hub.blob_status(who, peer_space_id, blob_id)
+        })
+    }
+
+    fn contact_put_blob_part(
+        &self,
+        peer_space_id: &str,
+        blob_id: &str,
+        offset: u64,
+        data: &[u8],
+    ) -> TResult<u64> {
+        self.contact_authed("contact_put_blob_part", |hub, who| {
+            hub.put_blob_part(who, peer_space_id, blob_id, offset, data)
+        })
+    }
+
+    fn contact_delete_blob(&self, peer_space_id: &str, blob_id: &str) -> TResult<()> {
+        self.contact_authed("contact_delete_blob", |hub, who| {
+            hub.delete_blob(who, peer_space_id, blob_id)
+        })
+    }
+
+    fn contact_post_offer(&self, peer_space_id: &str, offer: &PostOffer) -> TResult<OfferPosted> {
+        self.contact_authed("contact_post_offer", |hub, who| {
+            hub.post_offer(who, peer_space_id, offer)
+        })
+    }
+
+    fn contact_offer_status(
+        &self,
+        peer_space_id: &str,
+        offer_id: &str,
+    ) -> TResult<SentOfferStatus> {
+        self.contact_authed("contact_offer_status", |hub, who| {
+            hub.offer_status(who, peer_space_id, offer_id)
+        })
+    }
+
+    fn contact_withdraw_offer(&self, peer_space_id: &str, offer_id: &str) -> TResult<()> {
+        self.contact_authed("contact_withdraw_offer", |hub, who| {
+            hub.withdraw_offer(who, peer_space_id, offer_id)
+        })
+    }
+
+    fn contact_inbox(&self) -> TResult<ContactInbox> {
+        self.contact_authed("contact_inbox", |hub, who| hub.inbox(who))
+    }
+
+    fn contact_download(
+        &self,
+        offer_id: &str,
+        blob_id: &str,
+        offset: u64,
+        len: u64,
+    ) -> TResult<Vec<u8>> {
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        self.contact_authed("contact_download", |hub, who| {
+            hub.download(who, offer_id, blob_id, offset, len)
+        })
+    }
+
+    fn contact_claim(&self, offer_id: &str) -> TResult<i64> {
+        self.contact_authed("contact_claim", |hub, who| hub.claim(who, offer_id))
+    }
+
+    fn contact_release(&self, offer_id: &str) -> TResult<()> {
+        self.contact_authed("contact_release", |hub, who| hub.release(who, offer_id))
+    }
+
+    fn contact_commit(&self, offer_id: &str, item_id: &str) -> TResult<()> {
+        self.contact_authed("contact_commit", |hub, who| {
+            hub.commit(who, offer_id, item_id)
+        })
+    }
+
+    fn contact_refuse(&self, offer_id: &str) -> TResult<()> {
+        self.contact_authed("contact_refuse", |hub, who| hub.refuse(who, offer_id))
     }
 }
 

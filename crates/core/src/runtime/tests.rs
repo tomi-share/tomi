@@ -1742,6 +1742,133 @@ fn wake_message_triggers_a_sync_only_when_the_log_grew() {
     assert!(w.e(1).get_item(&id).unwrap().is_some());
 }
 
+/// A doorbell connection that plays the given messages, then closes with `1000`.
+struct Script(std::collections::VecDeque<WakeEvent>);
+
+impl WakeSource for Script {
+    fn next(&mut self) -> std::result::Result<Option<Wake>, WakeClosed> {
+        Ok(match self.next_event()? {
+            Some(WakeEvent::Log(w)) => Some(w),
+            _ => None,
+        })
+    }
+
+    fn next_event(&mut self) -> std::result::Result<Option<WakeEvent>, WakeClosed> {
+        self.0
+            .pop_front()
+            .map(Some)
+            .ok_or(WakeClosed { code: Some(1000) })
+    }
+}
+
+#[test]
+fn an_inbox_doorbell_is_remembered_and_announced_without_touching_the_log() {
+    let w = World::new(1, 1);
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let run = |events: Vec<WakeEvent>| {
+        let before = w.relay.count("events");
+        let closed = w.e(0).run_wake_source(&mut Script(events.into()), &stop);
+        assert_eq!(closed.code, Some(1000));
+        w.relay.count("events") - before
+    };
+    // What the catch-up sync alone costs.
+    let baseline = run(Vec::new());
+    assert_eq!(w.e(0).inbox_wake_seq(), 0);
+    // Inbox messages never sync the log, and the highest counter is kept, whatever the order.
+    let calls = run(vec![
+        WakeEvent::Inbox { seq: 3 },
+        WakeEvent::Inbox { seq: 2 },
+    ]);
+    assert_eq!(calls, baseline, "an inbox message reads no event");
+    assert_eq!(w.e(0).inbox_wake_seq(), 3);
+    assert!(w.e(0).inbox_may_have_changed());
+    // The log wake keeps its meaning next to it: a wake past the cursor syncs.
+    let cursor = w.e(0).store.read(|db| db.cursor()).unwrap();
+    let calls = run(vec![
+        WakeEvent::Inbox { seq: 4 },
+        WakeEvent::Log(Wake {
+            seq: cursor + 1,
+            ring: true,
+        }),
+    ]);
+    assert_eq!(calls, baseline + 1);
+    assert_eq!(w.e(0).inbox_wake_seq(), 4);
+}
+
+fn counting_listener(e: &Engine) -> Arc<std::sync::atomic::AtomicU32> {
+    let heard = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let h = heard.clone();
+    e.subscribe(Arc::new(move || {
+        h.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }));
+    heard
+}
+
+fn heard(n: &Arc<std::sync::atomic::AtomicU32>) -> u32 {
+    n.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+#[test]
+fn the_listeners_are_told_of_an_inbox_doorbell_only_when_the_counter_went_up() {
+    let w = World::new(1, 1);
+    let n = counting_listener(w.e(0));
+    w.e(0).handle_inbox_wake(5);
+    assert_eq!(heard(&n), 1);
+    assert!(w.e(0).inbox_may_have_changed());
+    w.e(0).clear_inbox_may_have_changed();
+    // Replayed, older, or the same: nothing changes and nobody is told.
+    for seq in [5, 4, 0] {
+        w.e(0).handle_inbox_wake(seq);
+    }
+    assert_eq!((heard(&n), w.e(0).inbox_wake_seq()), (1, 5));
+    assert!(!w.e(0).inbox_may_have_changed());
+    w.e(0).handle_inbox_wake(6);
+    assert_eq!((heard(&n), w.e(0).inbox_wake_seq()), (2, 6));
+    assert!(w.e(0).inbox_may_have_changed());
+}
+
+#[test]
+fn every_connection_of_the_doorbell_treats_the_inbox_as_possibly_changed() {
+    let w = World::new(1, 1);
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    assert!(!w.e(0).inbox_may_have_changed());
+    // A connection that carries no message at all: the catch-up on `ready` covers the inbox too.
+    let n = counting_listener(w.e(0));
+    w.e(0)
+        .run_wake_source(&mut Script(Default::default()), &stop);
+    assert!(w.e(0).inbox_may_have_changed());
+    assert!(heard(&n) >= 1, "the listeners are told");
+    // Read, then the connection drops and comes back: possibly changed again.
+    w.e(0).clear_inbox_may_have_changed();
+    assert!(!w.e(0).inbox_may_have_changed());
+    w.e(0)
+        .run_wake_source(&mut Script(Default::default()), &stop);
+    assert!(w.e(0).inbox_may_have_changed());
+}
+
+#[test]
+fn what_the_doorbell_said_about_an_inbox_is_forgotten_with_the_relay_and_with_the_space() {
+    let w = World::new(2, 2);
+    w.e(0).handle_inbox_wake(9);
+    assert_eq!(w.e(0).inbox_wake_seq(), 9);
+    // Another relay: the counter of the old one means nothing.
+    w.e(0)
+        .point_transport_at(Some("https://another-relay.example.org"))
+        .unwrap();
+    assert_eq!(w.e(0).inbox_wake_seq(), 0);
+    assert!(!w.e(0).inbox_may_have_changed());
+    // The same relay again: nothing to forget, nothing forgotten.
+    w.e(1).handle_inbox_wake(4);
+    w.e(1)
+        .point_transport_at(w.e(1).transport.relay_url().as_deref())
+        .unwrap();
+    assert_eq!(w.e(1).inbox_wake_seq(), 4);
+    // Leaving the space forgets it too.
+    assert_eq!(w.e(1).leave_space().unwrap(), O::Erased);
+    assert_eq!(w.e(1).inbox_wake_seq(), 0);
+    assert!(!w.e(1).inbox_may_have_changed());
+}
+
 #[test]
 fn doorbell_loop_syncs_on_wake_and_reports_the_close() {
     let w = World::new(2, 2);
@@ -6410,6 +6537,9 @@ fn an_attachment_over_the_relay_limit_is_refused_before_anything_is_written() {
 
 #[path = "removal_tests.rs"]
 mod attachment_removal;
+
+#[path = "contacts_maintenance_tests.rs"]
+mod contacts_maintenance;
 
 // ---------------------------------------------------------------------------
 // Activity of the devices (`last_seen_at` of `GET /v1/devices`, api-v1 §4.3)

@@ -90,6 +90,9 @@ class RealTomiCore(
     @Volatile
     private var lastItems: List<TomiItem> = emptyList()
 
+    /** Before [init]: the first state read asks the core whether it offers contacts. Shares [changes] and [bridge] with the feed. */
+    private val realContacts = RealContacts(native, bridge, changes, notify = { changes.tryEmit(Unit) }, retryDelaysMs = retryDelaysMs)
+
     private val joinLock = Any()
     private var join: FfiJoinSession? = null
     private val resumeLock = Mutex()
@@ -136,6 +139,8 @@ class RealTomiCore(
 
     override val items: Flow<List<TomiItem>> = changes.onStart { emit(Unit) }.conflate().map { bridge.quick { readItems() } }
 
+    override val contacts: ContactsCore get() = realContacts
+
     /** A failed re-read keeps what was known: the next change announces a new one. At start-up [readState] is called as it is. */
     private fun refreshState() {
         try {
@@ -176,6 +181,8 @@ class RealTomiCore(
         // Before isPaired: a collector that sees the device paired must already know whether it is the demo.
         demoState.value = native.isDemo()
         pairedState.value = paired
+        // No network, answers at once: a relay that stopped offering contacts hides them with the next change the core announces.
+        realContacts.refreshAvailable()
         spaceStateFlow.value = native.spaceState().toDomain()
         departureState.value = native.departure()?.toDomain()
         if (paired) {
@@ -213,12 +220,14 @@ class RealTomiCore(
 
     override suspend fun getItem(id: String): TomiItem? = coreCall { native.getItem(id)?.toDomain() }
 
-    override suspend fun sync(pushToken: String?) {
-        if (!pairedState.value) return
+    override suspend fun sync(pushToken: String?): SyncReport {
+        if (!pairedState.value) return SyncReport.None
         // The key rotation owed after a departure is the core's own business now (after a sync and from the doorbell loop).
-        coreCall { native.sync(pushToken) }
+        val report = coreCall { native.sync(pushToken) }
         // A sync is where a revocation or a failed rotation shows up: read it now rather than wait for a notification.
         bridge.inBackground { readNotices() }
+        // The demo has no relay, so no request: only the count leaves the adapter (the record stays in here).
+        return if (demoState.value) SyncReport.None else SyncReport(newRequests = report.newRequests.toIntClamped())
     }
 
     /** Not in the demo (it has no relay) and not outside a space: nothing to register against. */

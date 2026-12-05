@@ -53,14 +53,23 @@ interface TomiCore {
     /** Items sent and received, newest first. */
     val items: Flow<List<TomiItem>>
 
+    /**
+     * Contacts and direct sharing (spec/contacts-v1.md): the other people this person exchanges files with. Defaults to a core without
+     * contacts ([ContactsCore.Unavailable]: not available, every call fails), which is the demo's and the tests' case.
+     */
+    val contacts: ContactsCore get() = ContactsCore.Unavailable
+
     suspend fun getItem(id: String): TomiItem?
 
     /**
      * Fetches what is waiting on the relay. Called when a push wake-up reaches the app, and at start-up.
      * [pushToken] is accepted for the contract and ignored by the core: the push address of this device is given with [registerPush].
-     * Safe to call often; does nothing when the device is not paired.
+     * Safe to call often; does nothing when the device is not paired ([SyncReport.None]).
+     *
+     * The report is what a caller with no screen acts on: a sync started by a push wake-up has nobody looking at the feed, so it is where a
+     * "new request" notification comes from when the requests flow was not collected (see [SyncReport]).
      */
-    suspend fun sync(pushToken: String? = null)
+    suspend fun sync(pushToken: String? = null): SyncReport
 
     /**
      * Gives the relay the push address of this device so that it is woken when an item arrives while the app is closed: [provider] is
@@ -316,6 +325,19 @@ interface TomiCore {
      * name it is given too), then 1 to 64 characters and no control character. Callers pass the trimmed name on.
      */
     fun isValidDeviceName(name: String): Boolean
+}
+
+/**
+ * What a [TomiCore.sync] reports that the app acts on (the core's report has more; the rest is informative).
+ *
+ * [newRequests]: the contacts' offers that became requests waiting for the user during this sync (0 on a relay without contacts, in the demo
+ * and outside a space). A count, never a name or a size: it only decides whether to post the generic "New request" notification.
+ */
+data class SyncReport(val newRequests: Int = 0) {
+    companion object {
+        /** A sync that did nothing (not in a space), or a core that does not report. */
+        val None = SyncReport()
+    }
 }
 
 /** [TomiCore.rotationStalled] of a core without a rotation. */

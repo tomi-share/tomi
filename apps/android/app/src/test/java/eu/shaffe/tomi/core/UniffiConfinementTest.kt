@@ -32,8 +32,13 @@ class UniffiConfinementTest {
     }
 
     @Test
-    fun theVerificationCodeOfTheCoreIsReadByTheTwoSessionAdaptersOnly() {
-        val allowed = setOf("eu/shaffe/tomi/core/RealInviteSession.kt", "eu/shaffe/tomi/core/RealTomiCore.kt")
+    fun theVerificationCodeOfTheCoreIsReadByTheSessionAdaptersOnly() {
+        val allowed = setOf(
+            "eu/shaffe/tomi/core/RealInviteSession.kt",
+            "eu/shaffe/tomi/core/RealTomiCore.kt",
+            // The prompt of a contact exchange carries its verification code in the same field.
+            "eu/shaffe/tomi/core/RealContactExchange.kt",
+        )
         val prompts = sources().filter { it.mentions("FfiVerifyPrompt", "FfiJoinPrompt") }.map { it.rel() }
         assertTrue("these files name the prompt records: $prompts", allowed.containsAll(prompts))
 
@@ -42,11 +47,53 @@ class UniffiConfinementTest {
         assertTrue("these files read the sas field: $sasReaders", sasReaders.isNotEmpty() && allowed.containsAll(sasReaders))
     }
 
-    /** The secrets of the pairing, and the departure (an erasure, its verdicts and the clipboard of the space). */
+    @Test
+    fun theCodesOfAContactExchangeAreReadByItsAdapterOnly() {
+        // `FfiContactPrompt` carries the verification code and the safety code: converted in RealContactExchange.kt, nowhere else.
+        val adapter = "eu/shaffe/tomi/core/RealContactExchange.kt"
+        val readers = sources().filter { it.mentions("FfiContactPrompt") }.map { it.rel() }
+        assertEquals("these files name the prompt record of a contact exchange", listOf(adapter), readers)
+    }
+
+    /** The secrets of the pairing, the contacts, and the departure (an erasure, its verdicts and the clipboard of the space). */
     private val named = setOf(
         "eu/shaffe/tomi/core/RealTomiCore.kt",
         "eu/shaffe/tomi/core/RealInviteSession.kt",
         "eu/shaffe/tomi/core/RealCoreMapping.kt",
+        // The contacts: names of people and of files, and the codes of an exchange.
+        "eu/shaffe/tomi/core/Contacts.kt",
+        "eu/shaffe/tomi/core/ContactsCore.kt",
+        "eu/shaffe/tomi/core/ContactsMapping.kt",
+        "eu/shaffe/tomi/core/ContactErrors.kt",
+        "eu/shaffe/tomi/core/RealContacts.kt",
+        "eu/shaffe/tomi/core/RealContactExchange.kt",
+        // The add-a-contact flow: the codes of an exchange, the names typed for the people, the screen that draws them.
+        "eu/shaffe/tomi/ui/contacts/ContactExchangeFlow.kt",
+        "eu/shaffe/tomi/ui/contacts/AddContactViewModel.kt",
+        "eu/shaffe/tomi/ui/contacts/AddContactScreen.kt",
+        // The requests received: the names of people and of files, shown on one screen and never printed; the notification built from nothing.
+        "eu/shaffe/tomi/ui/contacts/RequestsScreen.kt",
+        "eu/shaffe/tomi/ui/contacts/RequestsViewModel.kt",
+        "eu/shaffe/tomi/ui/contacts/RequestLogic.kt",
+        "eu/shaffe/tomi/ui/contacts/ExecutableNames.kt",
+        "eu/shaffe/tomi/ui/feed/CardSourceLogic.kt",
+        // Sending files to a contact: the names of the contact and of the files, in the recipient section, the picker, the cards of the sent
+        // offers, the manifest of a staged offer and the job that hands it to the core.
+        "eu/shaffe/tomi/ui/send/RecipientLogic.kt",
+        "eu/shaffe/tomi/ui/send/RecipientPicker.kt",
+        "eu/shaffe/tomi/ui/send/SendViewModel.kt",
+        "eu/shaffe/tomi/share/ShareViewModel.kt",
+        "eu/shaffe/tomi/ui/contacts/SentOfferCard.kt",
+        "eu/shaffe/tomi/ui/feed/SentOffersLogic.kt",
+        "eu/shaffe/tomi/send/ContactOfferCoordinator.kt",
+        "eu/shaffe/tomi/send/ContactOfferWorker.kt",
+        "eu/shaffe/tomi/send/ContactSendOutcomes.kt",
+        "eu/shaffe/tomi/send/OfferManifest.kt",
+        "eu/shaffe/tomi/send/OfferStaging.kt",
+        "eu/shaffe/tomi/notify/RequestNotifier.kt",
+        "eu/shaffe/tomi/notify/RequestNotifications.kt",
+        "eu/shaffe/tomi/notify/RequestNotificationContent.kt",
+        "eu/shaffe/tomi/notify/RequestNotificationSink.kt",
         "eu/shaffe/tomi/core/PairingErrors.kt",
         "eu/shaffe/tomi/core/Pairing.kt",
         "eu/shaffe/tomi/core/BlockingBridge.kt",

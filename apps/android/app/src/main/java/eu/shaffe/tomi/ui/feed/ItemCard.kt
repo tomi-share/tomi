@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.People
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Share
@@ -131,6 +132,10 @@ class CardActions(
     val onCopyLink: () -> Unit = {},
     val onOpenLink: () -> Unit = {},
     val onShare: () -> Unit = {},
+    /** "Send to a contact" (the files of the item, to another person who accepts first): opens the picker of the feed. */
+    val onSendToContact: () -> Unit = {},
+    /** The relay offers contacts: only then can the menu offer "Send to a contact" ([ItemMenuLogic.canSendToContact]). */
+    val contactsAvailable: Boolean = false,
     val onTogglePin: () -> Unit = {},
     /** Archives the item, or un-archives an archived one (the same call as the swipe, through the core contract). */
     val onToggleArchive: () -> Unit = {},
@@ -202,6 +207,7 @@ fun ItemCard(
         canArchive = ArchiveSwipe.canArchive(item, localDeviceId),
         hasInlineCopy = hasInlineCopy,
         canShare = ItemSharing.canShare(item) || FileSharing.canShare(item),
+        contactsAvailable = actions.contactsAvailable,
     )
     // TalkBack cannot reach the menu by a long press nor swipe: every entry is also a custom action of the card. The archive one is
     // the swipe wrapper's own when the card swipes (the feed list), so it is not offered twice; same for the pin.
@@ -259,7 +265,12 @@ fun ItemCard(
                         modifier = Modifier.size(20.dp),
                         tint = if (item.secret) secretColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    val source = if (outgoing) stringResource(R.string.source_this_phone) else item.sourceDevice.name
+                    // An item accepted from a contact reads "From Léa": its device is the one that accepted it, which says nothing.
+                    val source = when (val origin = CardSources.of(item, outgoing)) {
+                        is CardSource.Contact -> stringResource(R.string.source_from_contact, origin.petname)
+                        CardSource.ThisDevice -> stringResource(R.string.source_this_phone)
+                        is CardSource.Device -> origin.name
+                    }
                     Text(
                         "$source · ${formatTimestamp(context, item.createdAt)}",
                         style = MaterialTheme.typography.bodySmall,
@@ -448,6 +459,7 @@ private fun cardAccessibilityActions(
                 ItemMenuEntry.OpenLink -> add(action(R.string.action_open, actions.onOpenLink))
                 ItemMenuEntry.CopyLink -> add(action(R.string.action_copy_link, actions.onCopyLink))
                 ItemMenuEntry.Share -> add(action(R.string.action_share, actions.onShare))
+                ItemMenuEntry.SendToContact -> add(action(R.string.action_send_to_contact, actions.onSendToContact))
                 ItemMenuEntry.Pin -> if (!pinIsSwipe) add(action(if (item.pinned) R.string.action_unpin else R.string.action_pin, actions.onTogglePin))
                 ItemMenuEntry.Archive -> if (!archiveIsSwipe) {
                     add(action(if (item.isShownAsArchived()) R.string.action_unarchive else R.string.action_archive, actions.onToggleArchive))
@@ -508,6 +520,11 @@ private fun ItemMenu(
                     text = { Text(stringResource(R.string.action_share)) },
                     leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
                     onClick = run(actions.onShare),
+                )
+                ItemMenuEntry.SendToContact -> DropdownMenuItem(
+                    text = { Text(stringResource(R.string.action_send_to_contact)) },
+                    leadingIcon = { Icon(Icons.Outlined.People, contentDescription = null) },
+                    onClick = run(actions.onSendToContact),
                 )
                 ItemMenuEntry.Pin -> DropdownMenuItem(
                     text = { Text(stringResource(if (item.pinned) R.string.action_unpin else R.string.action_pin)) },

@@ -16,6 +16,8 @@ use crate::state::AppState;
 pub mod auth;
 pub mod basic;
 pub mod blobs;
+pub mod contact_channels;
+pub mod contacts;
 pub mod devices;
 pub mod events;
 pub mod items;
@@ -398,6 +400,67 @@ pub fn router(state: AppState) -> Router {
                 .delete(blobs::delete),
         )
         .route("/v1/events", get(events::list))
+        .route("/v1/contacts/channels", post(contact_channels::create))
+        .route(
+            "/v1/contacts/channels/{channel_id}",
+            delete(contact_channels::close),
+        )
+        .route(
+            "/v1/contacts/channels/{channel_id}/claim",
+            post(contact_channels::claim),
+        )
+        .route(
+            "/v1/contacts/channels/{channel_id}/messages",
+            post(contact_channels::post_message).get(contact_channels::get_messages),
+        )
+        .route("/v1/contacts/links", get(contacts::list_links))
+        .route("/v1/contacts/links/{peer}", put(contacts::put_link))
+        .route(
+            "/v1/contacts/device-set",
+            put(contacts::put_device_set).get(contacts::own_device_set),
+        )
+        .route(
+            "/v1/contacts/links/{peer}/device-set",
+            get(contacts::get_device_set),
+        )
+        .route(
+            "/v1/contacts/links/{peer}/blobs",
+            post(contacts::create_blob),
+        )
+        .route(
+            "/v1/contacts/links/{peer}/blobs/{blob_id}",
+            patch(contacts::patch_blob).delete(contacts::delete_blob),
+        )
+        .route(
+            "/v1/contacts/links/{peer}/blobs/{blob_id}/status",
+            get(contacts::blob_status_route),
+        )
+        .route(
+            "/v1/contacts/links/{peer}/offers",
+            post(contacts::post_offer),
+        )
+        .route(
+            "/v1/contacts/links/{peer}/offers/{offer_id}",
+            get(contacts::offer_status).delete(contacts::withdraw_offer),
+        )
+        .route("/v1/contacts/inbox", get(contacts::inbox))
+        .route(
+            "/v1/contacts/inbox/{offer_id}/blobs/{blob_id}",
+            get(contacts::download).head(contacts::download),
+        )
+        .route("/v1/contacts/inbox/{offer_id}/claim", post(contacts::claim))
+        .route(
+            "/v1/contacts/inbox/{offer_id}/release",
+            post(contacts::release),
+        )
+        .route(
+            "/v1/contacts/inbox/{offer_id}/commit",
+            post(contacts::commit),
+        )
+        .route(
+            "/v1/contacts/inbox/{offer_id}/refuse",
+            post(contacts::refuse),
+        )
         .route("/v1/ws", get(ws::upgrade))
         .route("/v1/transfers", post(transfers::post))
         .route(

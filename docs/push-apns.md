@@ -19,17 +19,29 @@ UnifiedPush and FCM (`docs/push-android.md`).
 
 ## 2. The choice: a generic alert, then the real notification
 
-The relay is blind: it sees neither the content nor the type of an item. It can only ask Apple for two things, both
+The relay is blind: it sees neither the content nor the type of an item. It can only ask Apple for these things, all
 **with constant content**:
 
 | Case | What the relay sends | What the person sees |
 |---|---|---|
 | The item must ring on this device (`ring = true`, §6.1) | an **alert** whose two texts are app keys (`ios_push_title` = "Tomi", `ios_push_body` = "New item"), with `content-available` | the notification "Tomi · New item", immediately, even if iOS has stopped the app |
+| A contact's offer must ring on this device (a new request, `docs/contacts-direct-sharing.md`) | the same **alert**, with the body key `ios_push_request_body` = "New request" (the relay's `Urgency::Request`; priority, headers and `content-available` are those of an item) | the notification "Tomi · New request", immediately; it carries no name, file or count |
 | Other wake-up (item received silently, update) | a `background` push (`content-available` only) | nothing; the app is woken when iOS decides to |
 
 When iOS wakes the app (it is not obliged to), the app syncs, shows **its own** notifications (type, sender,
 preview; never anything from a Hidden item), without their sound since the alert has just rung, then removes the
 generic alert. If the app is not woken, the generic alert stays, and goes away when the person opens Tomi.
+
+**A contact's offer ("New request").** The two alerts share the collapse identifier `tomi`, so on the device one
+replaces the other: the later of "New item" and "New request" is the one that stays in the notification centre (the relay
+merges a burst into the strongest one, `Request` over `High`). That is coherent because nothing is lost with the
+replaced one: the app finds the item or the request when it syncs, and the banner of the feed and the Requests screen
+say what waits. When the app is woken, `syncReport` tells how many requests the sync brought: if one waits, the app posts
+its own generic "New request" (fixed title and text of the catalog, `notif_request_title` and `notif_request_text`, one
+identifier that replaces itself, no name, no size, no count, **no button**: nothing is ever answered from the lock
+screen), without its sound since the alert rang, and only then takes the relay's alert down. A tap on either opens the
+Requests screen through an internal route (never a link): the tap on the relay's alert, which carries nothing, is
+recognised by its fixed text (`ios_push_request_body`), and opens the app on the feed if the language changed since.
 
 Ruled out: the silent wake-up alone, like Android's FCM message. iOS limits these wake-ups to a few per hour, can
 delay them by several minutes and delivers none to an app closed by swiping it away: the notification would not
@@ -119,7 +131,7 @@ leaves the space (`revoke.rs`).
 | `Packages/TomiKit/.../TomiCore.swift`, `Packages/TomiRuntime/.../RustTomiCoreAdapter.swift` | `registerPush(provider:token:)` (nothing on the demo core). |
 | `project.yml`, `Tomi/Tomi.entitlements` | `aps-environment` entitlement. |
 | `Tomi/Info.plist` | `remote-notification` background mode. |
-| `tools/strings-apple/<lang>.json` | The two fixed texts `ios_push_title` and `ios_push_body`. |
+| `tools/strings-apple/<lang>.json` | The three fixed texts `ios_push_title`, `ios_push_body` and `ios_push_request_body` (the last is the Android `notif_request_title` of each language). |
 
 Things to know:
 
@@ -143,8 +155,14 @@ Things to know:
   to sync, and on every return of the app to the foreground. Never if the sync failed: it is then all the person has.
 - **App in the foreground.** `NotificationRouter.willPresent` shows nothing on iOS: the feed already shows the item.
   In practice the relay does not send a push to a device whose WebSocket is open.
-- **Tapping the generic alert** simply opens the app (no item identifier in it).
-- **Mac.** Everything is under `#if os(iOS)`; the Mac target has neither the entitlement nor the background mode.
+- **Tapping the generic alert** simply opens the app (no item identifier in it), except the alert of a contact's offer,
+  recognised by its fixed text, which opens the Requests screen (`NotificationRouter.isRequestAlert`).
+- **The app's own "New request"** (`IncomingNotifications.showRequest`, `RequestNotifierState`): posted from the requests
+  the core holds (a new pending one while the app is not on screen) and, after a wake-up, from `syncReport.newRequests`
+  (once: not again if the reading already announced it); taken down when nothing is pending any more and when the app
+  comes to the front. The same on the Mac, from its open doorbell, while no surface is in use.
+- **Mac.** The push is under `#if os(iOS)`; the Mac target has neither the entitlement nor the background mode. The Mac app
+  posts the same generic "New request" itself (no push: its doorbell is open), through the same code.
 
 ## 7. Putting it into service
 

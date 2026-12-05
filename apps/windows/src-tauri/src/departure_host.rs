@@ -174,6 +174,12 @@ pub async fn cleanup_with(
         .lock()
         .unwrap_or_else(|p| p.into_inner())
         .clear();
+    // Nothing of the requests of the space that was left is announced (or kept) here.
+    state
+        .request_notifier
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .forget();
     // The welcome screen is the way back to a pairing.
     let _ = state.update_settings(|s| s.onboarding_done = false);
     // Last of all: "this PC belonged to a space" is the proof that makes the next launch finish
@@ -362,6 +368,10 @@ mod tests {
         );
         AppState {
             core: core.clone(),
+            contact_flow: crate::add_contact::ContactFlow::new(
+                Arc::new(crate::add_contact::CoreContacts(core.clone())),
+                tokio::runtime::Handle::current(),
+            ),
             secret_gate: crate::unlock::SecretGate::new(auth.clone()),
             auth,
             departure,
@@ -383,6 +393,7 @@ mod tests {
             paths,
             clip_clears: Arc::new(ClipboardClears::default()),
             seen_offers: Mutex::new(HashSet::from(["offer-1".to_string()])),
+            request_notifier: Mutex::new(Default::default()),
             relay_notices: crate::relay_notices::RelayNotices::default(),
             pending_prefill: Mutex::new(Some(PrefillPayload::default())),
             pending_pair: Mutex::new(Some(crate::state::PendingPair {

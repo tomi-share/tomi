@@ -103,6 +103,7 @@ sees the metadata of all its spaces; no space sees that of another (§1.3).
 | Space keys **encrypted for each device** (`wrapped`), unreadable by the relay | rotation |
 | Opaque messages of pairing channels, for ~2 minutes | pairing rendezvous |
 | For the whole relay: the list of its spaces; pending **invitations** (SHA-256 fingerprint of the installation token and its date, never the token); the quota override of each space; the default space quota, if it has been set from the web admin panel (§8.7.1); the health status of push sending, per service (FCM, APNs, UnifiedPush) | space creation (§3.1), quotas (§8.4), supervision (§8.7) |
+| With the feature `contacts` (§4.15): per space, its link halves (peer `space_id`, the two anchor keys, state), its latest signed **device set** (public keys and one capability bit per device, no name), the open **contact channels** (opaque, ~2 minutes), and its **inbox**: opaque offer envelopes (sealed, ≤ 16 KiB), their blobs, offer states, lease holders, sizes and times. **So the relay learns which space deposits to which space, when, and how much** | contacts (§4.15) |
 
 The relay **does not know**: the content type, the secret flag, the "after first read" policy, the
 expiration the user wants (it only sees the retention deadline, §4.8), names, MIME types and the
@@ -121,6 +122,7 @@ event, nor its type, nor the meaning pin/unpin or archive/unarchive). **It holds
 | **Apple / APNs** | The device's APNs token, the time of each doorbell, whether it must ring (alert) or not (silent wake-up), the app identifier | Delay or lose a doorbell | Constant body (§6.4): two keys of fixed app texts, no identifier, type, `seq` or counter; the content never goes through Apple. Catch-up by cursor covers a lost doorbell. |
 | **UnifiedPush distributor** (the server behind a device's endpoint: ntfy.sh, a self-hosted ntfy or NextPush, ...; chosen by the person, not by the relay) | The device's **endpoint URL** (the secret that lets anybody who knows it ring the device), the time of each doorbell, whether it must ring (`Urgency`), the IP address of the relay | Delay or lose a doorbell; ring the device without being asked **if its endpoint leaks** (the content is constant: it can only make the app synchronize); refuse service | Constant body (§6.5): `{"w":"1"}`, no identifier, type, `seq` or counter; the content never goes through it. The endpoint is never logged, shown by an administration command, nor returned by an API. Catch-up by cursor covers a lost doorbell. |
 | **A device that registers a hostile endpoint** (§6.5: the relay POSTs to a URL a device supplied) | Nothing: the relay never returns what the distributor answered | Try to make the relay reach an internal service (SSRF), or an address it cannot be asked to reach | `https` only; a public DNS name (no IP literal, no local name, no user information); the name's addresses must **all** be public at send time (a name that resolves to a private address is refused, whatever it resolved to at registration); no redirect is followed, no proxy of the environment is used, the answer is never read; short timeout (§6.5). |
+| **Apple / APNs, for the alert of a contact request** (§4.15.7) | As the line above, and for each alert whether it announces an item or a contact request (`ios_push_body` or `ios_push_request_body`): one bit | Delay or lose a doorbell | The same constant body otherwise, no identifier, name or count; the content never goes through Apple. A silent wake-up (`NORMAL`) tells nothing about its cause. |
 | **Unknown person who discovers the URL** | `GET /v1/hello`, `/healthz`, `/updates/` | Try to create a space, guess a pairing channel, fill the disk | Single-use installation token, issued by the operator (one invitation per space to create); all writes require a session of a member device; rate limits and quotas. |
 | **Another person on the same relay** (they have their own space) | The same public responses as the unknown person (`hello` only says that at least one space exists); everything a member of **their** space sees | Try an identifier (session token, `device_id`, channel number) to reach another's space; randomly claim an open pairing channel (the other pairing fails, CPace prevents any takeover); exhaust the shared limits (`rl_global_claim`, same IP address, §8.5); fill the relay's total (§8.4) | The space of a request is that of its identifier, and only that space's database is consulted (§1.4): reading, writing, revoking, purging or counting in another's space is impossible. An identifier that designates no space receives the unknown-identifier response: one cannot know whether it exists elsewhere. A signing key or `device_id` already known in another space is refused at registration (`device_exists`): this reveals the existence of the key only to whoever already knows it. A quota per space (set by the operator) bounds each; cryptography remains the barrier for content (each space has its key, which the relay has never had). |
 | **The relay operator** (who hosts other people) | The metadata of **all** spaces (§1.2): devices, times, sizes, presence | Revoke a device, erase a space (`tomi-relay admin`, §8.7), shut down the service | They read nothing and cannot forge a device accepted by the others (like the compromised relay, first line). It is no longer "their own relay" for other people: they SHOULD know what it sees. |
@@ -150,7 +152,7 @@ Rules (normative):
 
 1. **One database per space.** Once the space is resolved, all processing uses only that space's
    database and blob folder (§10). No request touches two spaces, except the computation of the total
-   bytes (§8.4), which reads only sizes.
+   bytes (§8.4), which reads only sizes. **Amended by §4.15.8** (feature `contacts`): the contact routes also touch the contact tables of the peer's space, one database at a time, under the contact lock.
 2. **The identifier is unique across the whole relay.** `device_id`, signing key `sign_pk` (active **or
    revoked**) and `channel_id` exist only in one space. The relay MUST refuse to register them if they
    exist in another: `409 device_exists` for a key or a `device_id` (when registering a device, §4.3,
@@ -304,6 +306,7 @@ Example:
 | `internal` | 500 | Internal error (details only in the logs) | |
 | `unavailable` | 503 | Relay shutting down or database unavailable, or a token, `device_id` (`auth/challenge`, `auth/session`), channel or `space_id` (`POST /v1/space`) belonging to a "pending" space: its deletion is in progress, or its state is unknown until the next startup (§4.4.1). This is neither "deleted" nor "unknown". A `Retry-After` header MAY be present. | |
 | `relay_full` | 507 | Space quota, relay total (§8.4) or disk full | `used_bytes`: usage **of this space**; `max_bytes`: effective limit of this space (§8.4); never the usage of another space |
+| contacts codes | 409 / 507 | `link_conflict`, `recipient_not_capable`, `device_set_stale`, `device_set_conflict`, `offer_id_conflict`, `offer_limit`, `offer_claimed`, `offer_not_claimed`, `offer_closed`, `inbox_full`: §4.15.9 | |
 
 A client that receives an unknown `code` MUST handle it according to the class of the HTTP status
 (4xx: permanent failure of this request; 5xx and 429: retry after a delay). This is why no code is
@@ -359,6 +362,20 @@ given only to that space (`quota` of `GET /v1/space`).
 | `transfer_ttl_secs` | 604 800 (7 days) | lifetime of a transfer on the relay |
 | `transfer_max_open` | 2 | simultaneous open transfers to the same recipient |
 | `max_item_state_bytes` | 4 096 (format v1 produces 320 bytes for a pin, at most 2 112) | envelope of an item-state event (§4.8), decoded bytes |
+| `contact_max_envelope_bytes` | 16 384 | envelope of an offer (§4.15.3), decoded bytes |
+| `contact_offer_ttl_secs` | 604 800 (7 days) | lifetime of an offer in an inbox |
+| `contact_claim_lease_secs` | 900 | lease of a claim (§4.15.4) |
+| `contact_reservation_ttl_secs` | 3 600 | reservation of an inbox blob that no offer has claimed |
+| `contact_max_pending_offers` | 5 | pending offers per link (**proposed, to confirm**) |
+| `contact_max_pending_bytes` | 104 857 600 (100 MiB) | reserved or attached inbox bytes per link (**proposed**) |
+| `contact_sender_bytes` | 134 217 728 (128 MiB, a quarter of the relay-wide budget) | inbox bytes one **sender space** may hold in all inboxes, reservations included (**proposed**) |
+| `contact_sender_unattached_bytes` | 104 857 600 (100 MiB, one item) | bytes one sender space may keep **reserved without an offer** (**proposed**) |
+| `contact_inbox_bytes` | 524 288 000 (500 MiB) | inbox bytes one **recipient space** may hold (**proposed**) |
+| `contact_inbox_bytes_total` | 536 870 912 (512 MiB) | inbox bytes of the whole relay (**proposed**) |
+| `contact_max_links` | 500 | link halves per space |
+| `contact_channels_max_open` | 2 | open contact channels per space |
+
+The `contact_*` limits are published in `GET /v1/hello` `limits` only when the feature is on (additive; a client tolerates their absence).
 
 The limits "25 MiB per file, 100 MiB per item" are limits on the **plaintext**, applied first by the
 client (immediate refusal at upload, D18). The relay applies the limits above to the ciphertext.
@@ -769,6 +786,31 @@ all `/v1` routes: `400 bad_request`, `410 update_required` (API version), `429 r
 | 41 | `DELETE /v1/space` | B | 200 | 409 `not_last_device`; 422 (`deletion_id`) | 4.4.1 |
 | 42 | `POST /v1/space/receipt` | — | 200 | 404 `not_found` | 4.4.2 |
 | 43 | `POST /v1/attachment-tombstones` | B | 201 / 200 | 422 (declaration, blob) | 4.8 bis |
+| 44 | `POST /v1/contacts/channels` | B | 201 | 409 `channel_limit` | 4.15.1 |
+| 45 | `POST /v1/contacts/channels/{channel_id}/claim` | — | 200 | 404, 409 `channel_claimed`, `channel_closed` | 4.15.1 |
+| 46 | `POST /v1/contacts/channels/{channel_id}/messages` | B/P | 201 | 401, 404, 409, 413 | 4.15.1 |
+| 47 | `GET /v1/contacts/channels/{channel_id}/messages` | B/P | 200 | 401, 404 | 4.15.1 |
+| 48 | `DELETE /v1/contacts/channels/{channel_id}` | B/P | 204 | 401, 404 | 4.15.1 |
+| 49 | `PUT /v1/contacts/links/{peer_space_id}` | B | 200 | 409 `link_conflict` | 4.15.2 |
+| 50 | `GET /v1/contacts/links` | B | 200 |  | 4.15.2 |
+| 51 | `PUT /v1/contacts/device-set` | B | 200 / 201 | 409 `device_set_stale`, `device_set_conflict`; 422 | 4.15.2 |
+| 52 | `GET /v1/contacts/links/{peer_space_id}/device-set` | B | 200 | 404 | 4.15.2 |
+| 53 | `POST /v1/contacts/links/{peer}/blobs` | B | 201 / 200 | 404, 409 `recipient_not_capable`, `blob_id_conflict`; 413; 507 `inbox_full` | 4.15.3 |
+| 54 | `GET /v1/contacts/links/{peer}/blobs/{blob_id}/status` | B | 200 | 404 | 4.15.3 |
+| 55 | `PATCH /v1/contacts/links/{peer}/blobs/{blob_id}` | B | 204 | 404, 409, 411, 413, 415 | 4.15.3 |
+| 56 | `DELETE /v1/contacts/links/{peer}/blobs/{blob_id}` | B | 204 | 404, 409 `blob_attached` | 4.15.3 |
+| 57 | `POST /v1/contacts/links/{peer}/offers` | B | 201 / 200 | 404, 409 `recipient_not_capable`, `device_set_stale`, `device_set_conflict`, `offer_id_conflict`, `offer_limit`, `blob_incomplete`, `blob_attached`; 413; 422 | 4.15.3 |
+| 58 | `GET /v1/contacts/links/{peer}/offers/{offer_id}` | B | 200 | 404 | 4.15.3 |
+| 59 | `DELETE /v1/contacts/links/{peer}/offers/{offer_id}` | B | 204 | 404, 409 `offer_claimed`, `offer_closed` | 4.15.3 |
+| 60 | `GET /v1/contacts/inbox` | B | 200 |  | 4.15.4 |
+| 61 | `GET / HEAD /v1/contacts/inbox/{offer_id}/blobs/{blob_id}` | B | 200 / 206 | 404, 409 `offer_not_claimed`, 416 | 4.15.4 |
+| 62 | `POST /v1/contacts/inbox/{offer_id}/claim` | B | 200 | 404, 409 `offer_claimed`, `offer_closed` | 4.15.4 |
+| 63 | `POST /v1/contacts/inbox/{offer_id}/release` | B | 204 | 404 | 4.15.4 |
+| 64 | `POST /v1/contacts/inbox/{offer_id}/commit` | B | 200 | 404, 409 `offer_claimed`, `offer_closed`; 422 | 4.15.4 |
+| 65 | `POST /v1/contacts/inbox/{offer_id}/refuse` | B | 204 | 404, 409 `offer_claimed`, `offer_closed` | 4.15.4 |
+| 66 | `GET /v1/contacts/device-set` | B | 200 | 404 | 4.15.2 |
+
+Rows 44 to 66 exist only when the relay lists the feature `contacts` (§4.15): otherwise they answer `404 not_found`. `{peer}` is `{peer_space_id}`.
 
 Any other known method/path combination → `405 method_not_allowed` (with an `Allow` header); unknown path → `404 not_found`.
 
@@ -813,7 +855,7 @@ transfer. `server_time` lets the client estimate the offset of its clock (it tak
 
 `features` (additive) is the list of the relay's capabilities; a client MUST tolerate its absence (older
 relay: no capability) and ignore unknown strings. Defined capability: `attachment_tombstones`, that is, the
-route `POST /v1/attachment-tombstones` (§4.8 bis). A client offers the function only if the relay lists it;
+route `POST /v1/attachment-tombstones` (§4.8 bis). Second capability: `contacts`, the routes of §4.15 (off by default). A client offers the function only if the relay lists it;
 **the relay must therefore be deployed before the apps** (§12, B.2). The same list is in SpaceState (§3.3).
 
 The push services of the relay are announced the same way, one capability each: `push_fcm`, `push_apns`,
@@ -1796,6 +1838,229 @@ quota freed, `history_transfer_closed` event; the row is kept for `event_retenti
 - An `after_first_read` item imported and revealed on the recipient emits a tombstone, accepted for any
   `item_id` (§4.8).
 
+### 4.15 Contacts: links, deposits and the inbox (feature `contacts`)
+
+Added by `spec/contacts-v1.md` (which defines every byte; this section defines the routes). **Status: draft for approval.**
+Nothing in §4.1 to §4.14 changes. The feature is off by default (`contacts_enabled = false`): with it off every route below
+answers `404 not_found`, exactly like an unknown path, and `features` (§4.2) does not list `contacts`. Turning it on requires a
+per-space quota (§8.4): the relay refuses to start with `contacts_enabled = true` and no `max_space_bytes`. The relay is
+deployed **before** the apps (§12, B.2).
+
+**What this section adds to the model of §1.4.** A request is still resolved to **one** space (the caller's) from its session
+or channel. Contacts add a **second, bounded access**: a deposit, a status read or a device-set read may read or write, in the
+**peer's** space database, only the contact tables (`contact_links`, `contact_device_sets`, `inbox_offers`, `inbox_blobs`) and
+the files of its `inbox/` folder, after the caller's own space has been authenticated and **both** link halves have been
+checked (rule 1 of §1.4 is amended accordingly, §4.15.8). The relay learns, and the operator must disclose, which space
+deposits to which space, when, and the sizes (§1.2, amended).
+
+#### 4.15.1 Contact channels (exchange rendezvous)
+
+Same mailbox as §4.6 with the purpose `contact`: a separate pool of **open channels per space** (`contact_channels_max_open`,
+default 2, independent of `pairing_max_open`), separate buckets (§8.5) and separate routes. The channel number pool (1 to 9999,
+unique on the whole relay) is shared with pairing channels. A channel created by a contact route answers `404 not_found` on every
+pairing route, and a pairing channel answers `404` on every route below. Sizes, lifetimes and message limits are those of §4.6
+(120 s, 8 messages per side, 8 192 bytes).
+
+| Route | Auth | Notes |
+|---|---|---|
+| `POST /v1/contacts/channels` | B | `201 {channel_id, state, expires_at}`; `409 channel_limit` |
+| `POST /v1/contacts/channels/{channel_id}/claim` | — | `rl_ip_contact_claim`, `rl_global_contact_claim`. No credential is needed, so a device that **already belongs to another space** can claim: this is the joiner path. One successful claim per channel |
+| `POST /v1/contacts/channels/{channel_id}/messages` | B / P | as §4.6 |
+| `GET /v1/contacts/channels/{channel_id}/messages?after=&wait=` | B / P | as §4.6 |
+| `DELETE /v1/contacts/channels/{channel_id}` | B / P | as §4.6 |
+
+The relay carries opaque frames and never looks at them; the frame sequence, the `0xC1` version byte and the absence of any
+provisioning frame are in `contacts-v1.md` §4.
+
+The channel tables are `contact_channels` and `contact_messages` of the caller's space database (the same columns as `pairing_channels`
+and `pairing_messages`, §10.2); the routing index of channel numbers (§1.4) covers both, which is what makes the number pool shared.
+
+#### 4.15.2 Links and device sets
+
+A **link** has two halves, one in each space, each written only by its own space. It is **active** only when both exist and
+agree: each half records `own_anchor` and `peer_anchor` (32-byte Ed25519 keys, `contacts-v1.md` §3.1) and
+`A.own_anchor = B.peer_anchor`, `A.peer_anchor = B.own_anchor`. The relay compares bytes; it cannot tell whether an anchor is
+genuine.
+
+`PUT /v1/contacts/links/{peer_space_id}` — B. Body `{ "own_anchor": pubkey, "peer_anchor": pubkey, "generation": integer, "state": "registered" | "removed" }`
+(`state` default `registered`; `generation` ≥ 1 is the link generation of `contacts-v1.md` §5.1). Always `200 { "state": "registered" | "removed" }` for a valid request: **the answer never says whether
+the peer registered, removed or even exists.** Rules: `peer_space_id` is a uuid other than the caller's space; at most
+`contact_max_links` halves per space (`409 link_conflict` beyond); the `peer_anchor` of a registered half is unique in the space
+and so is `peer_space_id` (`409 link_conflict`: the same anchor under another space id). Registering again with other anchors
+for the same peer replaces them (a re-verification) **only with a strictly higher `generation`**; a half in state `removed` is
+revived only by a strictly higher `generation` too (`409 link_conflict` otherwise), so a device that merges an old record can never
+reopen a link the user removed. `removed` deactivates the link **and**, in one transaction under the contact
+lock, withdraws the caller's pending offers to the peer and refuses the peer's pending offers in the caller's inbox (blobs purged).
+A half in state `removed` stays as a tombstone for `event_retention_days`, so that the peer's deposits keep failing. Bucket
+`rl_device_contact_links`.
+
+`GET /v1/contacts/links` — B. `200 { "links": [ { "peer_space_id", "own_anchor", "peer_anchor", "generation", "state", "registered_at" } ] }` (`generation` is always present: a client reads an item without it as a malformed answer): the
+caller's **own halves only**, with no field that depends on the peer.
+
+`PUT /v1/contacts/device-set` — B. Body `{ "statement": b64 }`, a `DeviceSet` (`contacts-v1.md` §3.2). The relay checks: decoding;
+`space_id` is the caller's; **`signer` is the caller's `sign_pk`**; every listed entry is a **current non-revoked member** with the
+same `sign_pk` and `kx_pk` (a revoked device cannot be listed); and then `n`: above the stored highest `n` → replaces everything;
+equal with identical bytes → `200`; equal with **different** bytes → both are kept (at most two) and served (`201`); equal as a
+third distinct statement → `409 device_set_conflict`; below → `409 device_set_stale` (extension `n`). Violations of the first
+rules are `422 validation_failed` (`field = "/statement"`). The relay does not check continuity (it has no accepted history):
+contacts do (`contacts-v1.md` §3.3).
+
+`GET /v1/contacts/links/{peer_space_id}/device-set` — B. `200 { "n": integer, "statements": [b64, …] }` (one statement, or two for a
+fork). `404 not_found` — **one and the same answer** — if the link is not active, was removed by either side, never existed, or the
+peer has published nothing.
+
+`GET /v1/contacts/device-set` — B. The caller's **own** space: `200 { "n": integer, "statements": [b64, …] }`, the statement (or the two
+of a fork) of the highest stored `n`, byte for byte as published, which is how a publisher keeps the capability bits of its sibling
+devices when it signs the next `n`. `404 not_found` when the space has published nothing. Any current member may read it; no peer
+is involved and nothing depends on a link. Bucket `rl_device`.
+
+#### 4.15.3 Deposit
+
+Every route of this subsection is authenticated by the **sender's own session** (a revoked device gets `403 revoked` at once,
+§3.4) and names the peer in the path. **An inactive link, a link removed or blocked by the recipient, an unknown space and a
+space that never registered are the same `404 not_found`** (the sender's app shows "not accepted"). Only after that does the
+relay say `409 recipient_not_capable` (the peer's stored device set lists **no** contact-capable device, or none is stored): the
+sender is refused at once instead of waiting 7 days.
+
+- `POST /v1/contacts/links/{peer}/blobs` `{ "blob_id", "size" }` — **reserves** `size` bytes in the inbox budget (§8.4) before any byte
+  arrives; `1 ≤ size ≤ max_blob_bytes`; same idempotence as §4.9; `507 inbox_full` (extension `scope`: `unattached`, `link`, `sender`, `recipient`
+  or `relay`, **never a usage figure of the other space**). Response: BlobStatus (§4.9), whose `expires_at` is the end of the
+  **reservation** (`contact_reservation_ttl_secs` after the last activity).
+- `PATCH /v1/contacts/links/{peer}/blobs/{blob_id}`, `GET …/status`, `DELETE …/{blob_id}`: as §4.9, owner (the sender space) only;
+  bucket `rl_device_contact_parts`.
+- `POST /v1/contacts/links/{peer}/offers` `{ "offer_id": uuid, "envelope": b64, "blob_ids": [uuid] }` — `201` / `200` (idempotent: same
+  sender, `SHA-256(envelope)` and blobs → the original answer, else `409 offer_id_conflict`). Checks, in order: peer link (404);
+  `envelope` ≤ `contact_max_envelope_bytes` (16 384, else `413`); if bytes 0–7 are `TOFR` ‖ `u32be(1)` the header MUST match
+  (`offer_id` of the body, `sender_space_id` = the caller's, `recipient_space_id` = the peer, `1 ≤ n_rec ≤ 20`, exact length,
+  entries sorted without duplicate, **each `recipient_ed_pk` a contact-capable entry of the peer's stored device set and a current non-revoked member of the peer's space**, otherwise
+  `409 device_set_stale` with `n` (a revoked device that the peer has not yet removed from a published set is therefore refused, and
+  `recipient_not_capable` is computed over capable entries that are still members); two stored statements for the highest `n` also give `409 device_set_conflict`); another
+  `offer_format` is accepted unchecked (a newer sender); `blob_ids`: 1 to `max_blobs_per_item`, each blob reserved **for this link**
+  by this sender, **complete**, attached to nothing (`404` / `409 blob_incomplete` / `409 blob_attached`), total ≤
+  `max_item_blob_bytes`; pending offers of the link < `contact_max_pending_offers` (`409 offer_limit`). Effects (one transaction in
+  the peer's database, under the contact lock): row `pending`, `expires_at = now + contact_offer_ttl_secs`, the blobs **attached to the
+  offer** (they leave the reservation sweep and live as long as the offer, §8.3), `inbox_seq` + 1, doorbell (§4.15.7). **An offer is
+  visible to the recipient only from this commit on, when every blob is complete.** `201 { "offer_id", "created_at", "expires_at" }`.
+  Bucket `rl_device_contact_offers` (and `rl_device_contact_blobs` for the reservations).
+- `GET /v1/contacts/links/{peer}/offers/{offer_id}` — the sender's view: `200 { "state": "pending" | "accepted" | "not_accepted" | "withdrawn",
+  "created_at", "expires_at" }`. `pending` covers pending and claimed; **refused, expired and any offer dropped by a removal read
+  `not_accepted`**; `404` (uniform, link inactive) is read as `not_accepted` by the client.
+- `DELETE /v1/contacts/links/{peer}/offers/{offer_id}` — withdraw: `pending` with **no live lease** → `204`, blobs purged;
+  `claimed` with a live lease → `409 offer_claimed` (**withdrawal cannot cut in after `claim`**); `accepted` → `409 offer_closed`
+  (the client says "already received"); already withdrawn → `204`.
+
+#### 4.15.4 Inbox (recipient)
+
+An offer is visible, downloadable and answerable **only by the devices whose `sign_pk` is listed in its envelope header**.
+
+- `GET /v1/contacts/inbox` — B. `200 { "inbox_seq", "offers": [ { "offer_id", "sender_space_id", "envelope": b64, "envelope_size",
+  "blobs": [ { "blob_id", "size" } ], "state": "pending" | "claimed", "claimed_by_me": boolean, "created_at", "expires_at" } ],
+  "closed": [ { "offer_id", "outcome": "accepted" | "refused" | "withdrawn" | "expired" } ] }` (`closed` = the last 48 hours). No blob byte
+  is served by this route.
+  **The `blobs` of an offer are listed in no defined order** (the relay may sort them by id, or return them as it holds
+  them): the recipient matches them to the manifest **by `blob_id`**, and the order the signature binds (`contacts-v1.md` §6.5)
+  is the manifest's. The two sets must be equal (`offer_blob_mismatch`).
+- `GET /v1/contacts/inbox/{offer_id}/blobs/{blob_id}` and `HEAD` — as §4.9 (ranges), **only while the caller holds the live lease**
+  (`409 offer_not_claimed` otherwise): nothing is downloaded before the user agreed. Bucket `rl_device_contact_parts`.
+- `POST /v1/contacts/inbox/{offer_id}/claim` — `200 { "lease_expires_at" }`. `pending`, or `claimed` with an expired lease, becomes
+  `claimed` by the caller for `contact_claim_lease_secs` (900 s); the same device claiming again renews it (total at most 2 hours).
+  Another device's live lease → `409 offer_claimed`. **One device wins.**
+- `POST /v1/contacts/inbox/{offer_id}/release` — `204`: `claimed` by the caller → `pending` (a failure, a `stale_key_epoch` the client
+  gives up on, a crash handled at restart).
+- `POST /v1/contacts/inbox/{offer_id}/commit` `{ "item_id": uuid }` — `200`. Requires the caller's live lease; the item MUST exist in
+  **this space** (`items` row), posted by the caller (`item_id` unknown → `422 validation_failed`, `field = "/item_id"`). One
+  transaction: `accepted`, the `item_id` stored as the **receipt**, the blobs purged (files after the commit), budgets freed. Idempotent
+  for the same `item_id` (`200`); another → `409 offer_closed`.
+- `POST /v1/contacts/inbox/{offer_id}/refuse` — `204`: `pending`, or `claimed` by the caller → `refused`, blobs purged at once.
+  Another device's live lease → `409 offer_claimed`; `accepted` → `409 offer_closed`.
+
+```
+pending ──claim──► claimed ──commit──► accepted        (receipt = item_id, blobs purged)
+   │                  ├──release / lease expiry──► pending
+   │                  └──refuse (same device)──► refused
+   ├──refuse──► refused     ├──withdraw (sender, no live lease)──► withdrawn     └──7 days──► expired
+```
+
+A crash or a `stale_key_epoch` before `commit` lets the lease run out and the offer returns to `pending`: **the sender never reads
+`accepted` for a file the recipient lost.** An offer that reaches its 7 days while a lease is live expires when the lease ends.
+
+#### 4.15.5 Quotas, reservations and sweeps
+
+See §8.3 and §8.4 (amended): the inbox budget is separate from the space quota, counts reservations, and an unattached inbox blob is
+swept after `contact_reservation_ttl_secs`, **never** the blobs of an offer.
+
+#### 4.15.6 Capabilities
+
+`features` (§4.2, §3.3) gains `contacts`. A device announces that it can receive offers by the **capability bit of its entry in the
+published device set** (`contacts-v1.md` §3.2), not by a field of `DeviceRecord`: the bit travels inside a signed statement and
+therefore reaches the sender's `TrustStore` decisions, not the relay's word.
+
+#### 4.15.7 Doorbell
+
+Nothing is written into the recipient's event log (§4.10 is unchanged). A new offer, and any change of an offer's state that
+concerns a device (accepted or refused elsewhere, withdrawn, expired, a lease that lapsed back to `pending`, a link that was
+removed), rings the **devices of the recipient space** that the offer concerns. The relay rings under these rules:
+
+- **Only when the state changed.** A call that changes nothing (a repeated `DELETE`, `refuse` or `commit`, an offer that is already
+  closed) rings nobody. The rings are sent after the contact lock of §4.15.8 is released.
+- **Never the author.** The device that made the call (the one that refused or imported the offer, or that removed the link) is not
+  rung: only the other devices of the recipient space are, so that they dismiss the request. A sender is never rung: it reads the
+  status of its offers.
+- **Only contact-capable devices.** A device is rung only if it has the contact-capable bit in the latest device set stored for the
+  space (§4.15.2). The recipients are the devices of the envelope header; when the relay reads no list (an `offer_format` it does not
+  know) the offer concerns **every contact-capable member**, never every member: an older app would show a phantom item.
+- **Presence.** A new offer follows the ring decision of §6.1: a present device (§6.2) rings at `HIGH` priority, the others at
+  `NORMAL`, unless nobody is present, in which case all ring at `HIGH`. A change of state is always `NORMAL`.
+- **Rate.** There is no counter of its own: every push goes through the anti-burst window of §6.3 (one window of 2 s per device, what
+  arrives meanwhile is merged into one wake-up of the highest priority), and the new offers that start a burst are bounded by
+  `contact_max_pending_offers` and `rl_device_contact_offers` (§8.5).
+
+The doorbell reaches a device through its connection or its provider, with no data:
+
+- WebSocket (§5.2): `{ "type": "inbox", "seq": <inbox_seq> }`; the client calls `GET /v1/contacts/inbox`. An unknown type is ignored
+  by older clients. A device with an open connection is not pushed (§6.3). The doorbell carries no history: a client that
+  (re)connects its WebSocket (and therefore catches up the log on `ready`, §5.1 step 4) **treats the inbox as possibly changed**
+  and calls `GET /v1/contacts/inbox` too, because an `inbox` message sent while it was disconnected is lost. A client also forgets
+  the `seq` it last heard when its relay or its space changes.
+- Push, for a device with a token and no open connection, with one of **three providers**: FCM (§6.3), APNs (§6.4) and UnifiedPush
+  (`provider = "unifiedpush"`, §6.3). The payload is **constant** for FCM and UnifiedPush: the same as an item doorbell, `HIGH` for a
+  new offer, `NORMAL` for the other changes, with no identifier, name, count or type. The client builds a generic local notification
+  ("New request") after reading the inbox, and never offers an Accept action (`contacts-v1.md` §7.2).
+- APNs shows a distinct fixed text for the alert of a **new offer**: "Tomi", "New request" (the key `ios_push_request_body`, next to
+  `ios_push_body`, §6.4). The relay asks for it with its own kind of wake-up (`Urgency::Request`: it rings exactly like an item, and
+  only the `loc-key` differs). Apple learns **one bit more** for each alert: whether it announces an item or a request (§1.3).
+  Nothing else changes: no identifier, name or count. FCM and UnifiedPush are unchanged (a request is a `HIGH` doorbell for them).
+
+#### 4.15.8 Cross-space operations and the contact lock
+
+Rule 1 of §1.4 ("no request touches two spaces") is amended: the operations listed below touch the peer's space too. They run under
+**one relay-wide contact lock** (never held across a network wait), open **one database at a time** (a read or write transaction in
+the caller's space, closed, then one in the peer's space: **no nested transactions, no lock order to get wrong**), and re-check in the
+second transaction everything that the second space can check. They are: `PUT` of a link (when it removes), a deposit's reservation
+and offer creation, a withdrawal, a status read, a device-set read, and the cleanup of a deleted space. Reservations additionally take
+the reservation lock of §8.4 (contact lock first).
+
+When a space is **deleted** (§4.4.1, `admin reset`), the relay, in that order: removes its link halves; for each peer, removes the peer's
+half, drops the offers the deleted space deposited in the peer's inbox (blobs purged) and the peer's device-set statements are left
+alone (they belong to the peer). The deleted space's own inbox disappears with its folder. A peer then sees `404` (§4.15.3).
+
+#### 4.15.9 Error codes
+
+| `code` | HTTP | Meaning | Extensions |
+|---|---|---|---|
+| `link_conflict` | 409 | `contact_max_links` reached, or an anchor / peer already used by another link of this space | |
+| `recipient_not_capable` | 409 | the peer's device set lists no contact-capable device | |
+| `device_set_stale` | 409 | statement below the stored `n`, or a deposit sealed to a device the peer no longer lists | `n` |
+| `device_set_conflict` | 409 | third distinct statement for the same `n`, or a deposit while the peer's set is forked | `n` |
+| `offer_id_conflict` | 409 | `offer_id` already used with other content | |
+| `offer_limit` | 409 | too many pending offers on this link | `contact_max_pending_offers` |
+| `offer_claimed` | 409 | another device holds a live lease | |
+| `offer_not_claimed` | 409 | blob download without the live lease | |
+| `offer_closed` | 409 | the offer is `accepted`, `refused`, `withdrawn` or `expired` | |
+| `inbox_full` | 507 | inbox budget (§8.4) | `scope` |
+
+An unknown code is handled by its HTTP class (§2.5), so an older client degrades cleanly.
+
 ## 5. WebSocket `/v1/ws`: the doorbell
 
 The WebSocket carries **no data**: only wake-ups. It serves the Windows, CLI (`watch` mode) and Android clients
@@ -1814,7 +2079,8 @@ The WebSocket carries **no data**: only wake-ups. It serves the Windows, CLI (`w
    { "type": "ready", "head_seq": 43, "session_expires_at": "2026-11-04T10:00:02.000Z" }
    ```
    On failure: close with the code of §5.4 (no JSON error message).
-4. The client then starts a REST catch-up (§7.2): `ready` never replaces reading the log.
+4. The client then starts a REST catch-up (§7.2): `ready` never replaces reading the log. With the feature `contacts` it also treats its
+   inbox as possibly changed and reads it (§4.15.7).
 
 Text messages only, UTF-8 JSON, ≤ 4096 bytes. A binary or too-large message → close `4000`.
 After `ready`, the client's text messages are **ignored** (reserved for future versions).
@@ -1825,6 +2091,7 @@ After `ready`, the client's text messages are **ignored** (reserved for future v
 |--------|--------|------|
 | `ready` | `head_seq` (seq), `session_expires_at` (timestamp) | Authentication succeeded |
 | `wake` | `seq` (seq), `ring` (boolean) | New events, up to and including the indicated `seq`, are available; `ring` says whether **this** device must ring |
+| `inbox` | `seq` (integer) | Feature `contacts` (§4.15.7): the inbox of the space changed; call `GET /v1/contacts/inbox`. Sent only to the devices an offer is sealed to |
 
 ```json
 { "type": "wake", "seq": 44, "ring": true }
@@ -1995,13 +2262,13 @@ registration), over HTTP/2:
 | `apns-push-type` | `alert` | `background` |
 | `apns-priority` | `10` | `5` |
 | `apns-collapse-id` | `tomi` | absent |
-| body | `{"aps":{"alert":{"title-loc-key":"ios_push_title","loc-key":"ios_push_body"},"sound":"default","content-available":1}}` | `{"aps":{"content-available":1}}` |
+| body | `{"aps":{"alert":{"title-loc-key":"ios_push_title","loc-key":"ios_push_body"},"sound":"default","content-available":1}}`; for a new offer of a contact the same with `"loc-key":"ios_push_request_body"` (§4.15.7) | `{"aps":{"content-available":1}}` |
 
 Common headers: `apns-topic` = app identifier (`apns_topic`, default `eu.shaffe.tomi`), `apns-expiration` = now + 86,400 s,
 `authorization: bearer <provider token>`.
 
-- The body carries **no** identifier, type, `seq` or counter. The two keys designate fixed texts of the app
-  ("Tomi", "New item"): the notification is displayed at once, even if iOS has stopped the app, and only says
+- The body carries **no** identifier, type, `seq` or counter. The keys designate fixed texts of the app
+  ("Tomi", "New item", or "New request" for a contact's offer): the notification is displayed at once, even if iOS has stopped the app, and only says
   that something has arrived.
 - `content-available` lets iOS wake the app when it is willing to: the app synchronizes, displays its own
   notifications (type, sender, preview; never anything from a Hidden item), without their sound, then removes the
@@ -2810,6 +3077,13 @@ is unavoidable. If the relay's clock goes backwards, the `max(…)` rule keeps t
 | Presence | `present_until` passed = absent (no deletion needed) | `presence_ttl_secs` = 120 s |
 | Files of `spaces/<space_id>/blobs/` without a row in **this space's** database | at startup | — |
 | Routing entries of a deleted session or channel | at the same time as the row (§1.4, §3.3) | — |
+| Unattached inbox blob (a reservation without an offer) | `contact_reservation_ttl_secs` after the last activity | 3 600 s |
+| Offer (envelope, blobs, claim) | `contact_offer_ttl_secs` after its creation, or its answer (§4.15.4) | 604 800 s |
+| Row of a closed offer, receipt | `event_retention_days` after closing | 45 days |
+| Contact channel | at its `expires_at` (§4.6) | `pairing_ttl_secs` = 120 s |
+
+**The 24-hour sweep above applies to `blobs` only.** Inbox blobs live in their own table: an inbox blob attached to an offer is **never**
+swept before the offer ends, and one that is not attached is swept after `contact_reservation_ttl_secs`, not after 24 hours.
 
 Each cleanup, purge (§8.1) and compaction (§8.2) pass applies to **each space**, one after the other, in its own
 database and its own blob folder.
@@ -2854,6 +3128,16 @@ Inactive devices are **never** deleted automatically: only a human revokes them.
 - The sum of the per-space quotas is not checked: the real ceiling is `max_relay_bytes`, which the operator sizes
   according to the disk (including local backups, `infra/backup.md`) and the 10 % that the quota does not count
   (journal, index, WAL).
+
+**Inboxes (feature `contacts`, §4.15).** The inbox has **its own budget, separate from the space quota** (neither the sender's nor the
+recipient's `used_bytes` counts it). Five limits apply to each reservation (`POST …/blobs`) and each offer, in this order; the
+first that fails gives `507 inbox_full` with its `scope`: **`unattached`** (`contact_sender_unattached_bytes`: what one sender space holds reserved without an offer), **`link`** (`contact_max_pending_bytes` for the pair), **`sender`**
+(`contact_sender_bytes` over all recipients of one sender space), **`recipient`** (`contact_inbox_bytes` over all senders of one
+recipient space), **`relay`** (`contact_inbox_bytes_total`). **Reservations count**: the declared size is reserved at `POST …/blobs`,
+before the first byte, and released if the blob is abandoned, swept or purged. Inbox bytes are **added to the relay total** and to the
+disk guard (the third limit above), so they cannot push the relay past `max_relay_bytes`; the relay logs a `WARN` at 90 % of the relay-wide inbox budget, once an hour, like the other budgets; they are read for `others_used` of the
+other spaces. A **per-space quota is mandatory** when the feature is on, so that a person cannot fill the relay through the normal
+paths while the inbox is full. Contact reservations take the reservation lock after the contact lock (§4.15.8).
 ### 8.5 Rate limits
 
 Token buckets (*token bucket*): `rate` = refill per minute, `burst` = capacity. Exceeding → `429 rate_limited`
@@ -2881,6 +3165,17 @@ client is found, makes the header unusable: the TCP address (the proxy) is count
 | `rl_device_transfers` | per device: `POST /v1/transfers` | 10 / hour | 3 |
 | `rl_device_blob_parts` | per device: `PATCH` and `GET` of blobs | 1200 | 200 |
 | `rl_pairing_poll` | per channel and per side: `GET .../messages` | 60 | 10 |
+| `rl_device_contact_channels` | per device: `POST /v1/contacts/channels` | 10 / hour | 3 |
+| `rl_ip_contact_claim` | per IP: `POST /v1/contacts/channels/{id}/claim` | 5 | 5 |
+| `rl_global_contact_claim` | whole relay: contact `claim` | 60 | 20 |
+| `rl_device_contact_links` | per device: `PUT /v1/contacts/links/…` and `PUT /v1/contacts/device-set` | 60 / hour | 20 |
+| `rl_device_contact_blobs` | per device: `POST /v1/contacts/links/{peer}/blobs` | 120 / hour | 40 |
+| `rl_device_contact_offers` | per device: `POST /v1/contacts/links/{peer}/offers` | 30 / hour | 10 |
+| `rl_device_contact_parts` | per device: `PATCH` and `GET` of contact blobs (deposit and download) | 1200 | 200 |
+
+**Contacts have their own buckets** (the seven rows above and the `rl_pairing_poll`-style poll of a contact channel, same key per
+channel): they share nothing with `rl_global_claim`, `rl_device_pairing` or the open channels of pairing, so a contact exchange cannot
+starve a device pairing and the reverse. The other contact routes count in `rl_device` like any B route.
 
 `/healthz`, `/updates/`, `/.well-known/` and `/l/` have a separate per-IP limit (`rl_ip_static`, 120/min, burst 60).
 The counters are in memory (lost on restart, which is acceptable).
@@ -2951,6 +3246,8 @@ variable `TOMI_RELAY_<KEY IN UPPERCASE>`. Any unknown key makes startup fail (ty
 | `max_relay_bytes` | 1073741824 | total of the `used_bytes` of **all** spaces (§8.4); must be > 0 |
 | `max_space_bytes` | **absent** | default quota of a space (§8.4); optional key: absent, or `0`, means no per-space limit; otherwise at most 2^53−1 (9,007,199,254,740,991). A space's `admin quota` override, then the default set from the web panel (§8.7.1), take precedence over it. Environment variable: `TOMI_RELAY_MAX_SPACE_BYTES` |
 | `max_transfer_bytes`, `max_blobs_per_transfer`, `transfer_ttl_secs`, `transfer_max_open` | §2.8 | history transfers (§4.13) |
+| `contacts_enabled` | `false` | enables §4.15. **Requires `max_space_bytes` > 0** (else the relay refuses to start, exit code `1`) |
+| `contact_*` limits | §2.8 | contacts (§4.15) |
 | `max_item_state_bytes` | §2.8 | item-state events (§4.8) |
 | `min_free_disk_bytes` | 1073741824 | §8.4 |
 | `fcm_service_account_file` | absent | FCM disabled if absent |
@@ -3813,6 +4110,22 @@ its devices.
 - **A200** Given an item purged from the relay (item tombstone, or delivery), then the `attachment_tombstones` rows of its attachments are kept and a replay answers `200` without a second event; after `event_retention_days`, compaction deletes the event and its row.
 - **A201** Given an up-to-date relay, then `GET /v1/hello` and `SpaceState` (`GET /v1/space`) carry `features = ["attachment_tombstones", "push_listed"]`, followed by `push_fcm`, `push_apns` and `push_unifiedpush` for each push service that can send (A79g); given a space database at schema 1 without the table, then opening it for writing creates the table (additive migration, `user_version` unchanged), and a second opening changes nothing.
 - **A202** Given a request without a session token, then `401 unauthorized` and nothing is deleted.
+
+### 11.20 Contacts (§4.15)
+
+- Feature off: every route answers `404`; `features` does not list `contacts`; the relay refuses to start with the feature on and no `max_space_bytes`.
+- **Isolation**: a session of space S cannot read or write any row or file of another space through a contact route except the contact tables of the **peer of an active link**; an unknown, never-registered, removed and blocked peer give the **same** `404` (byte-identical body apart from `request_id`); no response says whether a peer registered or removed a link.
+- Link: active only when both halves exist and agree on both anchors; one link per `peer_anchor` and per peer space; removal withdraws the caller's pending offers and refuses the peer's.
+- Device set: signer = caller; listed devices are current non-revoked members; higher `n` replaces; two distinct statements for the highest `n` are both served; a third gives `409`; a revoked device cannot be listed.
+- **Deposit needs a live session of the sender's space**: a revoked device is cut at once (`403 revoked`), including mid-upload.
+- **Budgets**: reservations count; the four `scope`s of `inbox_full` fire in order; inbox bytes count in the relay total and not in either space's `used_bytes`; a reservation without an offer is swept after `contact_reservation_ttl_secs`; **a blob attached to an offer survives the 24-hour sweep and the 7-day offer lifetime**.
+- An offer is **listed only when all its blobs are complete**; it is visible only to the devices named in its envelope; no blob byte is served without a live lease.
+- **State machine**: two devices claiming at once → one wins; lease expiry returns the offer to `pending`; withdrawal fails after a live `claim`; `commit` needs the caller's lease and an existing item of the space; `stale_key_epoch` path (release) leaves the offer `pending`; terminal states purge the blobs.
+- **No capable device**: `409 recipient_not_capable` at once, **after** the uniform `404` for an inactive link.
+- Deletion of a space purges its link halves, the peers' halves, and the offers it deposited.
+- Buckets: contact exchange, claims, links, deposits and parts are separate from pairing's; exhausting one leaves the other untouched.
+- Nothing is written into the recipient's event log; the WebSocket `inbox` message reaches only the devices named in the envelope.
+
 
 ## 12. Annex B (non-normative): decisions made in this document, trade-offs, open points
 

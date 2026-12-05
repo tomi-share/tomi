@@ -165,11 +165,14 @@ public struct TomiItem: Identifiable, Hashable, Sendable {
     /// Never set together with `pinned` by the core; if both ever come, the UI shows it pinned.
     public var archived: Bool
     public var archivedAt: Date?
+    /// The contact this item came from, when it was made by accepting an offer; nil for any other item and for a hidden one.
+    public var provenance: Provenance?
 
     public init(
         id: String, content: ItemContent, sourceDevice: DeviceRef, createdAt: Date, expiresAt: Date? = nil,
         readPolicy: ReadPolicy = .normal, read: Bool = false, deliveries: [DeviceDelivery] = [],
-        pinned: Bool = false, pinnedAt: Date? = nil, archived: Bool = false, archivedAt: Date? = nil
+        pinned: Bool = false, pinnedAt: Date? = nil, archived: Bool = false, archivedAt: Date? = nil,
+        provenance: Provenance? = nil
     ) {
         self.id = id
         self.content = content
@@ -183,6 +186,7 @@ public struct TomiItem: Identifiable, Hashable, Sendable {
         self.pinnedAt = pinnedAt
         self.archived = archived
         self.archivedAt = archivedAt
+        self.provenance = provenance
     }
 
     /// Builds a readable item without spelling out `ItemContent.readable` (Kotlin `readableItem`).
@@ -190,14 +194,15 @@ public struct TomiItem: Identifiable, Hashable, Sendable {
         id: String, sourceDevice: DeviceRef, createdAt: Date, title: String? = nil, text: RichText? = nil,
         url: String? = nil, attachments: [Attachment] = [], secret: Bool = false, expiresAt: Date? = nil,
         readPolicy: ReadPolicy = .normal, read: Bool = false, deliveries: [DeviceDelivery] = [],
-        pinned: Bool = false, pinnedAt: Date? = nil, archived: Bool = false, archivedAt: Date? = nil
+        pinned: Bool = false, pinnedAt: Date? = nil, archived: Bool = false, archivedAt: Date? = nil,
+        provenance: Provenance? = nil
     ) -> TomiItem {
         TomiItem(
             id: id,
             content: .readable(ReadableContent(title: title, text: text, url: url, attachments: attachments, secret: secret)),
             sourceDevice: sourceDevice, createdAt: createdAt, expiresAt: expiresAt, readPolicy: readPolicy,
             read: read, deliveries: deliveries, pinned: pinned, pinnedAt: pinnedAt, archived: archived,
-            archivedAt: archivedAt
+            archivedAt: archivedAt, provenance: provenance
         )
     }
 

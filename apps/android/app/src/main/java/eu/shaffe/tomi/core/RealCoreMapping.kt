@@ -180,6 +180,7 @@ internal fun FfiItem.toDomain(): TomiItem? {
         pinnedAt = pinnedAtMs?.let(Instant::ofEpochMilli),
         archived = archived,
         archivedAt = archivedAtMs?.let(Instant::ofEpochMilli),
+        provenance = provenance?.toDomain(),
     )
 }
 

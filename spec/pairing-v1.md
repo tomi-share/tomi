@@ -67,7 +67,8 @@ and verification of the batch (§8), the history transfer announcement (§9), sp
 first device (§10), errors (§11) and secret hygiene (§12).
 
 Out of scope: the history transfer itself (`format-v1.md` §8.7, `api-v1.md` §4.13, §7.8),
-authentication to the relay (`api-v1.md` §3.3), key rotation.
+authentication to the relay (`api-v1.md` §3.3), key rotation, and the **contact exchange** between two people
+(`spec/contacts-v1.md` §4), which reuses the primitives of this document as a **different protocol** (§13).
 
 ---
 
@@ -888,7 +889,16 @@ Pairing secrets: the code (its two words), `ya`, `yb`, `K`, `ISK`, `K_I`, `K_J`,
   devices must then speak the same version; there is no negotiation in v1: A's version
   prevails, and N fails with `pairing_unsupported` if it does not speak it. The form of the code (§4) and of the link
   carries no version; a future different code will use another path (`/l/pair2`).
-- **Relay**: no change. It does not read the frames and applies `api-v1.md` §4.6 as is.
+- **Contact exchange** (`spec/contacts-v1.md` §4) is not a mode of this protocol and does not change it. It uses the same CPace
+  construction, word list and TLV rules, with **its own** purpose, routes (`/v1/contacts/channels`, `api-v1.md` §4.15.1), labels
+  (`tomi/contact/v1/xchg-…`, bound into `CI`, `ADa`, `ADb`, the commitment, the HKDF infos and the AAD, so a pairing session and a
+  contact session on the same code derive different keys), frame version byte (`0xC1`) and frame sequence, **which has no `provision` frame
+  and no tag from which a space key could be read**. A `PAIR_VERSION = 1` device that receives a contact frame fails with
+  `pairing_unsupported` at the first frame (§7.4) and sends nothing; the vectors `exchange.json` of `vectors/contacts-v1/` freeze this.
+  The joiner of a contact exchange is a device that **already has a space**, which §7.3 step N0 forbids for pairing: that path exists only in
+  the contact protocol. Nothing in §1 to §12 and in `vectors/pairing-v1/` changes.
+- **Relay**: no change to the pairing routes. It does not read the frames and applies `api-v1.md` §4.6 as is. A contact channel is a
+  separate resource with its own routes and limits (`api-v1.md` §4.15.1).
 
 ---
 

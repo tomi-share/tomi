@@ -39,6 +39,9 @@ final class FeedViewModel {
     /// The relay takes "remove this file everywhere" (`TomiCore.supportsAttachmentRemoval`); the screens offer that scope
     /// only then. False until `refreshAttachmentRemovalSupport` heard the core.
     var attachmentRemovalEverywhere = false
+    /// The item whose files the person is sending to a contact: the picker of the contacts shows over the stack while it is set
+    /// ("Send to a contact" of the menu of a card; Android `sendingItem`).
+    var contactPickerItem: TomiItem?
 
     init(core: any TomiCore, prefs: UserPrefs, gate: BiometricGate, network: NetworkMonitor, feedback: FeedbackCenter) {
         self.core = core
@@ -65,6 +68,68 @@ final class FeedViewModel {
 
     var visibleItems: [TomiItem] { FeedFiltering.apply(allItems, filter, query) }
     var sections: FeedSections { FeedSections.split(visibleItems) }
+
+    /// The relay offers contacts (never in the demo): "Send to a contact" is offered, the "Sent to contacts" section may show.
+    var contactsAvailable: Bool { !core.isDemo && core.contacts.state.available }
+
+    /// The contacts of the picker of an item: the ones that can be chosen.
+    var contactChoices: [Contact] { core.isDemo ? [] : core.contacts.selectable }
+
+    /// The files sent to contacts, newest first, for the "Sent to contacts" section: none while the relay does not offer contacts.
+    var sentOffers: [SentOfferRow] {
+        guard !core.isDemo else { return [] }
+        let contacts = core.contacts.state
+        return SentOffersLogic.rows(available: contacts.available, offers: contacts.outgoingOffers, contacts: contacts.contacts)
+    }
+
+    /// "Send to a contact": the files of `item` go to `peer`, who accepts first. **A tap starts the undo window** (`ItemSendWindow`, 3 s
+    /// like a send from the compose screen): the banner says "Sending…" with "Undo", and the files leave when the window is over. The
+    /// picker closes on the tap, and a second tap while one send waits does nothing (no double offer). Afterwards the person takes the
+    /// transfer back with "Withdraw" on its card while the contact has not answered. The core checks everything again (a hidden item,
+    /// anything but files, a contact that cannot receive...): a refusal is a message that never names the contact, and nothing was
+    /// sent. `ContactsCore.sendItem` marks the contact as used itself.
+    func sendItemToContact(_ item: TomiItem, peer: String) {
+        contactPickerItem = nil
+        let started = itemSendWindow.start { [weak self] in
+            guard let self else { return }
+            do {
+                _ = try await core.contacts.sendItem(peer: peer, itemId: item.id)
+                feedback.show(L10n.text("snackbar_offer_sent"))
+            } catch {
+                feedback.show(L10n.text(ContactMessages.key(of: error)))
+            }
+        }
+        guard started else { return }
+        feedback.show(L10n.text("snackbar_offer_sending"), actionTitle: L10n.text("action_undo")) { [weak self] in
+            self?.itemSendWindow.undo()
+        }
+    }
+
+    private let itemSendWindow = ItemSendWindow()
+
+    /// "Withdraw" on a sent offer (the recipient has not answered): the files leave the relay. Confirmed by the card.
+    func withdrawOffer(_ offerId: String) {
+        Task {
+            do {
+                try await core.contacts.withdraw(offerId: offerId)
+                feedback.show(L10n.text("snackbar_offer_withdrawn"))
+            } catch {
+                feedback.show(L10n.text(ContactMessages.key(of: error)))
+            }
+        }
+    }
+
+    /// "Clear" on a finished sent offer: removed from this device's list only, the recipient's copy is never touched. Confirmed by the card.
+    func dismissOffer(_ offerId: String) {
+        Task {
+            do {
+                try await core.contacts.dismissOffer(offerId: offerId)
+                feedback.show(L10n.text("snackbar_offer_cleared"))
+            } catch {
+                feedback.show(L10n.text(ContactMessages.key(of: error)))
+            }
+        }
+    }
 
     /// "Hors ligne" shows only when it matters: offline with something still queued here.
     var showsOfflineChip: Bool {

@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use serde::Serialize;
 
+use crate::add_contact::ContactFlow;
 use crate::clip_clears::ClipboardClears;
 use crate::core_api::TomiCore;
 use crate::departure::LeaveFlow;
@@ -59,6 +60,8 @@ pub struct PendingSetup {
 
 pub struct AppState {
     pub core: Arc<dyn TomiCore>,
+    /// "Add a contact" and "Verify again": the course of the screen, in Rust. One at a time.
+    pub contact_flow: Arc<ContactFlow>,
     /// Windows Hello, for the actions that ask it outside the departure screens (revoking a
     /// device).
     pub auth: Arc<dyn StrongAuth>,
@@ -80,6 +83,8 @@ pub struct AppState {
     pub clip_clears: Arc<ClipboardClears>,
     /// History offers already announced by a toast (one toast per offer).
     pub seen_offers: Mutex<HashSet<String>>,
+    /// What the toast of the requests knows of the last look (`request_notifier.rs`).
+    pub request_notifier: Mutex<crate::request_notifier::RequestNotifierState>,
     /// Devices the relay removed alone, taken from the core and not shown yet (once, to the
     /// window that is on screen).
     pub relay_notices: RelayNotices,

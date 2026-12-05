@@ -1,36 +1,53 @@
 package eu.shaffe.tomi.core
 
 import uniffi.tomi_core.AttachmentRemovalKind
+import uniffi.tomi_core.ContactStateKind
 import uniffi.tomi_core.CoreListener
+import uniffi.tomi_core.DemoConfig
+import uniffi.tomi_core.DemoDepartureMode
+import uniffi.tomi_core.DemoIncomingKind
+import uniffi.tomi_core.DispatchKind
+import uniffi.tomi_core.ExchangePhaseKind
 import uniffi.tomi_core.FfiAwaitedHistory
+import uniffi.tomi_core.FfiContact
+import uniffi.tomi_core.FfiContactConfirm
+import uniffi.tomi_core.FfiContactDevice
+import uniffi.tomi_core.FfiContactExchange
+import uniffi.tomi_core.FfiContactPrompt
 import uniffi.tomi_core.FfiDeparture
 import uniffi.tomi_core.FfiDepartureOutcome
 import uniffi.tomi_core.FfiDevice
 import uniffi.tomi_core.FfiDraft
 import uniffi.tomi_core.FfiHistoryAnnouncement
+import uniffi.tomi_core.FfiInboxReport
 import uniffi.tomi_core.FfiInviteOutcome
 import uniffi.tomi_core.FfiInviteSession
 import uniffi.tomi_core.FfiItem
 import uniffi.tomi_core.FfiJoinOutcome
 import uniffi.tomi_core.FfiJoinPrompt
 import uniffi.tomi_core.FfiJoinSession
+import uniffi.tomi_core.FfiOfferDraft
+import uniffi.tomi_core.FfiOutgoingOffer
 import uniffi.tomi_core.FfiPairingPeer
+import uniffi.tomi_core.FfiProvenance
 import uniffi.tomi_core.FfiRelayRevocation
+import uniffi.tomi_core.FfiRequest
+import uniffi.tomi_core.FfiRequestContact
+import uniffi.tomi_core.FfiRequestPreview
 import uniffi.tomi_core.FfiSyncReport
 import uniffi.tomi_core.FfiTransfer
 import uniffi.tomi_core.FfiVerifyPrompt
-import uniffi.tomi_core.DemoConfig
-import uniffi.tomi_core.DemoDepartureMode
-import uniffi.tomi_core.DemoIncomingKind
-import uniffi.tomi_core.DispatchKind
 import uniffi.tomi_core.InvitePhaseKind
 import uniffi.tomi_core.NoHandle
+import uniffi.tomi_core.OfferStateKind
 import uniffi.tomi_core.PairingOutcome
 import uniffi.tomi_core.ProvisionData
+import uniffi.tomi_core.RequestStatusKind
 import uniffi.tomi_core.ResumeKind
 import uniffi.tomi_core.RustTomiCoreInterface
 import uniffi.tomi_core.SpaceStateKind
 import uniffi.tomi_core.TomiException
+import uniffi.tomi_core.VerificationLevelKind
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -306,6 +323,194 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun updateUrl(): String? = unexpected()
 
+    // --- Contacts (crates/core/src/ffi/contacts.rs): nothing is available unless a test says so, and nothing is expected unless it is set up.
+    @Volatile
+    var contactsAvailableNow = false
+    var presentedNameImpl: () -> String = { throw AssertionError("presentedName was not expected") }
+    var setPresentedNameImpl: (String) -> Unit = { throw AssertionError("setPresentedName was not expected") }
+    var startContactInviteImpl: (VerificationLevelKind) -> FfiContactExchange =
+        { throw AssertionError("startContactInvite was not expected") }
+    var joinContactImpl: (String, VerificationLevelKind) -> FfiContactExchange = { _, _ -> throw AssertionError("joinContact was not expected") }
+    var publishDeviceSetImpl: () -> ULong = { throw AssertionError("publishDeviceSet was not expected") }
+    var refreshContactsImpl: () -> Unit = { throw AssertionError("refreshContacts was not expected") }
+    var refreshContactDevicesImpl: (String) -> FfiContact = { throw AssertionError("refreshContactDevices was not expected") }
+    var listContactsImpl: () -> List<FfiContact> = { throw AssertionError("listContacts was not expected") }
+    var contactImpl: (String) -> FfiContact = { throw AssertionError("contact was not expected") }
+    var recentContactsImpl: (UInt) -> List<FfiContact> = { throw AssertionError("recentContacts was not expected") }
+    var touchContactImpl: (String) -> Unit = { throw AssertionError("touchContact was not expected") }
+    var renameContactImpl: (String, String) -> FfiContact = { _, _ -> throw AssertionError("renameContact was not expected") }
+    var setFavouriteImpl: (String, Boolean) -> FfiContact = { _, _ -> throw AssertionError("setFavourite was not expected") }
+    var confirmContactDeviceImpl: (String, ByteArray) -> FfiContact = { _, _ -> throw AssertionError("confirmContactDevice was not expected") }
+    var removeContactImpl: (String) -> Unit = { throw AssertionError("removeContact was not expected") }
+    var blockContactImpl: (String) -> Unit = { throw AssertionError("blockContact was not expected") }
+    var unblockContactImpl: (String) -> Unit = { throw AssertionError("unblockContact was not expected") }
+    var sendOfferImpl: (String, FfiOfferDraft) -> String = { _, _ -> throw AssertionError("sendOffer was not expected") }
+    var sendItemToContactImpl: (String, String) -> String = { _, _ -> throw AssertionError("sendItemToContact was not expected") }
+    var withdrawOfferImpl: (String) -> Unit = { throw AssertionError("withdrawOffer was not expected") }
+    var dismissOutgoingOfferImpl: (String) -> Unit = { throw AssertionError("dismissOutgoingOffer was not expected") }
+    var listOutgoingOffersImpl: (String?) -> List<FfiOutgoingOffer> = { throw AssertionError("listOutgoingOffers was not expected") }
+    var outgoingOfferImpl: (String) -> FfiOutgoingOffer = { throw AssertionError("outgoingOffer was not expected") }
+    var syncInboxImpl: () -> FfiInboxReport = { throw AssertionError("syncInbox was not expected") }
+    var listRequestsImpl: () -> List<FfiRequest> = { throw AssertionError("listRequests was not expected") }
+    var requestImpl: (String) -> FfiRequest = { throw AssertionError("request was not expected") }
+    var acceptOfferImpl: (String, Boolean) -> String = { _, _ -> throw AssertionError("acceptOffer was not expected") }
+    var refuseOfferImpl: (String) -> Unit = { throw AssertionError("refuseOffer was not expected") }
+    var dismissRequestImpl: (String) -> Unit = { throw AssertionError("dismissRequest was not expected") }
+    var itemProvenanceImpl: (String) -> FfiProvenance? = { throw AssertionError("itemProvenance was not expected") }
+
+    // Not recorded in [calls]: RealTomiCore asks it at every state read, and the tests of the pairing compare the calls they see.
+    override fun contactsAvailable(): Boolean = contactsAvailableNow
+
+    override fun presentedName(): String {
+        record("presentedName")
+        return presentedNameImpl()
+    }
+
+    override fun setPresentedName(name: String) {
+        record("setPresentedName")
+        setPresentedNameImpl(name)
+    }
+
+    override fun startContactInvite(mode: VerificationLevelKind): FfiContactExchange {
+        record("startContactInvite:$mode")
+        return startContactInviteImpl(mode)
+    }
+
+    override fun joinContact(codeOrLink: String, mode: VerificationLevelKind): FfiContactExchange {
+        record("joinContact:$mode")
+        return joinContactImpl(codeOrLink, mode)
+    }
+
+    override fun publishDeviceSet(): ULong {
+        record("publishDeviceSet")
+        return publishDeviceSetImpl()
+    }
+
+    override fun refreshContacts() {
+        record("refreshContacts")
+        refreshContactsImpl()
+    }
+
+    override fun refreshContactDevices(peer: String): FfiContact {
+        record("refreshContactDevices:$peer")
+        return refreshContactDevicesImpl(peer)
+    }
+
+    override fun listContacts(): List<FfiContact> {
+        record("listContacts")
+        return listContactsImpl()
+    }
+
+    override fun contact(peer: String): FfiContact {
+        record("contact:$peer")
+        return contactImpl(peer)
+    }
+
+    override fun recentContacts(limit: UInt): List<FfiContact> {
+        record("recentContacts:$limit")
+        return recentContactsImpl(limit)
+    }
+
+    override fun touchContact(peer: String) {
+        record("touchContact:$peer")
+        touchContactImpl(peer)
+    }
+
+    override fun renameContact(peer: String, petname: String): FfiContact {
+        record("renameContact:$peer")
+        return renameContactImpl(peer, petname)
+    }
+
+    override fun setFavourite(peer: String, favourite: Boolean): FfiContact {
+        record("setFavourite:$peer:$favourite")
+        return setFavouriteImpl(peer, favourite)
+    }
+
+    override fun confirmContactDevice(peer: String, ed25519: ByteArray): FfiContact {
+        record("confirmContactDevice:$peer")
+        return confirmContactDeviceImpl(peer, ed25519)
+    }
+
+    override fun removeContact(peer: String) {
+        record("removeContact:$peer")
+        removeContactImpl(peer)
+    }
+
+    override fun blockContact(peer: String) {
+        record("blockContact:$peer")
+        blockContactImpl(peer)
+    }
+
+    override fun unblockContact(peer: String) {
+        record("unblockContact:$peer")
+        unblockContactImpl(peer)
+    }
+
+    override fun sendOffer(peer: String, draft: FfiOfferDraft): String {
+        record("sendOffer:$peer")
+        return sendOfferImpl(peer, draft)
+    }
+
+    override fun sendItemToContact(peer: String, itemId: String): String {
+        record("sendItemToContact:$peer:$itemId")
+        return sendItemToContactImpl(peer, itemId)
+    }
+
+    override fun withdrawOffer(offerId: String) {
+        record("withdrawOffer:$offerId")
+        withdrawOfferImpl(offerId)
+    }
+
+    override fun dismissOutgoingOffer(offerId: String) {
+        record("dismissOutgoingOffer:$offerId")
+        dismissOutgoingOfferImpl(offerId)
+    }
+
+    override fun listOutgoingOffers(peer: String?): List<FfiOutgoingOffer> {
+        record("listOutgoingOffers:$peer")
+        return listOutgoingOffersImpl(peer)
+    }
+
+    override fun outgoingOffer(offerId: String): FfiOutgoingOffer {
+        record("outgoingOffer:$offerId")
+        return outgoingOfferImpl(offerId)
+    }
+
+    override fun syncInbox(): FfiInboxReport {
+        record("syncInbox")
+        return syncInboxImpl()
+    }
+
+    override fun listRequests(): List<FfiRequest> {
+        record("listRequests")
+        return listRequestsImpl()
+    }
+
+    override fun request(offerId: String): FfiRequest {
+        record("request:$offerId")
+        return requestImpl(offerId)
+    }
+
+    override fun acceptOffer(offerId: String, keep: Boolean): String {
+        record("acceptOffer:$offerId:$keep")
+        return acceptOfferImpl(offerId, keep)
+    }
+
+    override fun refuseOffer(offerId: String) {
+        record("refuseOffer:$offerId")
+        refuseOfferImpl(offerId)
+    }
+
+    override fun dismissRequest(offerId: String) {
+        record("dismissRequest:$offerId")
+        dismissRequestImpl(offerId)
+    }
+
+    override fun itemProvenance(itemId: String): FfiProvenance? {
+        record("itemProvenance:$itemId")
+        return itemProvenanceImpl(itemId)
+    }
+
     private fun unexpected(): Nothing = throw AssertionError("not expected by the test")
 }
 
@@ -421,3 +626,163 @@ internal open class InviteFake(
 }
 
 internal val announcement = FfiHistoryAnnouncement("transfer-1", 812u, 340_000_000u)
+
+// --- Contacts: records and the exchange the test drives ----------------------------------------------------------------------------
+
+internal const val PEER = "11111111-2222-4333-8444-555555555555"
+
+internal fun ffiContactDevice(
+    key: Byte = 7,
+    fingerprint: String = "AAAA BBBB CCCC DDDD",
+    capable: Boolean = true,
+    confirmed: Boolean = true,
+) = FfiContactDevice(ByteArray(32) { key }, fingerprint, capable, confirmed)
+
+internal fun ffiContact(
+    peer: String = PEER,
+    petname: String = "Léa-PETNAME",
+    presented: String = "Léa-PRESENTED",
+    state: ContactStateKind = ContactStateKind.ACTIVE,
+    level: VerificationLevelKind? = VerificationLevelKind.IN_PERSON,
+    devices: List<FfiContactDevice> = listOf(ffiContactDevice()),
+    lastUsedMs: Long? = 1_793_836_800_000L,
+) = FfiContact(
+    peerSpaceId = peer,
+    petname = petname,
+    presentedName = presented,
+    state = state,
+    level = level,
+    favourite = true,
+    blocked = false,
+    generation = 3u,
+    lastUsedMs = lastUsedMs,
+    safetyCode = "9257 6426 4818 1552 7200",
+    devices = devices,
+    needsVerification = false,
+    canSend = state == ContactStateKind.ACTIVE && devices.any { it.confirmed && it.contactCapable },
+)
+
+internal fun ffiContactPrompt(
+    sas: String = "482 913",
+    displayName: String = "Léa-PRESENTED",
+    fullCodeRequired: Boolean = false,
+) = FfiContactPrompt(
+    sas = sas,
+    safetyCode = "9257 6426 4818 1552 7200",
+    displayName = displayName,
+    level = VerificationLevelKind.REMOTE,
+    reverify = false,
+    fullCodeRequired = fullCodeRequired,
+    peerSpaceId = PEER,
+    peerDeviceCount = 2u,
+)
+
+internal fun ffiProvenance(petname: String = "Léa-PETNAME") =
+    FfiProvenance(PEER, petname, VerificationLevelKind.IN_PERSON, 1_793_836_800_000L)
+
+internal fun ffiRequest(offerId: String = "offer-1", withContact: Boolean = true) = FfiRequest(
+    offerId = offerId,
+    contact = if (withContact) FfiRequestContact(PEER, "Léa-PETNAME", VerificationLevelKind.REMOTE, true) else null,
+    status = RequestStatusKind.PENDING,
+    receivedAtMs = 10L,
+    expiresAtMs = 20L,
+    handledElsewhere = false,
+    reason = null,
+    itemId = null,
+    preview = FfiRequestPreview(listOf("a-SECRET.pdf", "b-SECRET.png"), listOf(5uL, 6uL), 2u, 11uL, 3_600uL),
+)
+
+internal fun ffiOutgoingOffer(offerId: String = "offer-2", dismissable: Boolean = true) = FfiOutgoingOffer(
+    offerId = offerId,
+    peerSpaceId = PEER,
+    state = OfferStateKind.NOT_ACCEPTED,
+    createdAtMs = 1L,
+    atMs = 2L,
+    expiresAtMs = 3L,
+    nFiles = 2u,
+    totalBytes = 99uL,
+    names = listOf("x-SECRET.txt", ""),
+    withdrawable = false,
+    dismissable = dismissable,
+)
+
+/** A contact exchange that the test drives, like [InviteFake]. Every call is recorded in [events]; `cancel()` also releases a blocked wait. */
+internal open class ContactExchangeFake(
+    private val onWaitForPeer: () -> FfiContactPrompt = { ffiContactPrompt() },
+    private val onConfirm: (FfiContactConfirm) -> Unit = {},
+    private val onWaitDone: () -> FfiContact = { ffiContact() },
+) : FfiContactExchange(NoHandle) {
+    val events = CopyOnWriteArrayList<String>()
+    val confirms = CopyOnWriteArrayList<FfiContactConfirm>()
+    val cancelled = CountDownLatch(1)
+    val closed = CountDownLatch(1)
+    val enteredWait = CountDownLatch(1)
+
+    @Volatile
+    var blockUntilCancelled = false
+
+    @Volatile
+    var currentPhase = ExchangePhaseKind.AWAIT_PEER
+
+    @Volatile
+    var inRemoteMode = false
+
+    override fun code(): String? = "4821-crayon-renard"
+
+    override fun link(): String? = if (inRemoteMode) null else "https://relay.example.org/l/contact#4821-crayon-renard"
+
+    override fun qr(): String? = link()
+
+    override fun mode(): VerificationLevelKind = if (inRemoteMode) VerificationLevelKind.REMOTE else VerificationLevelKind.IN_PERSON
+
+    override fun channelId(): String = "4821"
+
+    override fun expiresInMs(): Long = 120_000L
+
+    override fun phase(): ExchangePhaseKind = currentPhase
+
+    override fun prompt(): FfiContactPrompt? = null
+
+    override fun outcome(): FfiContact? = null
+
+    override fun poll(waitSecs: UInt): ExchangePhaseKind = currentPhase
+
+    override fun waitForPeer(): FfiContactPrompt {
+        events += "waitForPeer"
+        enteredWait.countDown()
+        if (blockUntilCancelled) {
+            cancelled.await(10, TimeUnit.SECONDS)
+            throw pairingError("pairing_cancelled")
+        }
+        return onWaitForPeer().also { currentPhase = ExchangePhaseKind.VERIFY }
+    }
+
+    override fun confirm(confirm: FfiContactConfirm) {
+        events += "confirm"
+        confirms += confirm
+        onConfirm(confirm)
+        currentPhase = ExchangePhaseKind.AWAIT_CONFIRMATION
+    }
+
+    override fun waitDone(): FfiContact {
+        events += "waitDone"
+        enteredWait.countDown()
+        if (blockUntilCancelled) {
+            cancelled.await(10, TimeUnit.SECONDS)
+            throw pairingError("pairing_cancelled")
+        }
+        return onWaitDone().also { currentPhase = ExchangePhaseKind.DONE }
+    }
+
+    override fun cancel() {
+        events += "cancel"
+        currentPhase = ExchangePhaseKind.CANCELLED
+        cancelled.countDown()
+    }
+
+    override fun close() {
+        events += "close"
+        closed.countDown()
+        super.close()
+    }
+}

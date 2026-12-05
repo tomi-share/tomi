@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::contacts::provenance::provenance_of_item;
 use crate::crypto::{new_blob_id, new_item_id};
 use crate::envelope::seal_item;
 use crate::error::{CoreError, Result};
@@ -222,9 +223,14 @@ pub struct ItemView {
     pub archived: bool,
     /// Time of the decision to archive, null when not archived (or shown pinned).
     pub archived_at_ms: Option<i64>,
+    /// The contact this item came from, when it was made by accepting an offer
+    /// (`spec/contacts-v1.md` §7.4). `None` for every other item, for a hidden one and for one this
+    /// build cannot read. The name is the one the person gave the contact **when they accepted**.
+    pub provenance: Option<crate::contacts::ItemProvenance>,
 }
 
-// `content` is masked by its own Debug; device names are metadata, not content.
+// `content` is masked by its own Debug; device names are metadata, not content. The provenance
+// carries the name of a contact: only whether there is one is printed.
 impl std::fmt::Debug for ItemView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ItemView")
@@ -242,6 +248,7 @@ impl std::fmt::Debug for ItemView {
             .field("pinned_at_ms", &self.pinned_at_ms)
             .field("archived", &self.archived)
             .field("archived_at_ms", &self.archived_at_ms)
+            .field("has_provenance", &self.provenance.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -325,7 +332,7 @@ impl Engine {
                 .find(|d| d.device_id == id)
                 .map_or_else(|| "Appareil".to_owned(), |d| d.name.clone())
         };
-        let (content, expires_at_ms, read_policy) = match (row.status, &row.sealed) {
+        let (content, expires_at_ms, read_policy, provenance) = match (row.status, &row.sealed) {
             (ItemStatus::Readable, Some(sealed)) => {
                 let item = a.lsk.open_item(sealed, &row.item_id)?;
                 let files = db.files(&row.item_id)?;
@@ -368,12 +375,14 @@ impl Engine {
                     },
                     item.expires_at_ms,
                     item.read_policy,
+                    provenance_of_item(&item),
                 )
             }
             (ItemStatus::Unreadable(reason), _) => (
                 ItemContentView::Unreadable { reason },
                 None,
                 ReadPolicy::UntilExpiry,
+                None,
             ),
             _ => {
                 return Err(CoreError::Storage {
@@ -434,6 +443,7 @@ impl Engine {
             pinned_at_ms: pin.map(|p| i64::try_from(p.at_ms).unwrap_or(i64::MAX)),
             archived: archive.is_some(),
             archived_at_ms: archive.map(|a| i64::try_from(a.at_ms).unwrap_or(i64::MAX)),
+            provenance,
         })
     }
 
@@ -540,9 +550,31 @@ impl Engine {
             attachments,
             raw_payload: None,
         };
-        let result = self.with_crypto(|c, db, a| {
-            let envelope = seal_item(&item, c.ring.current()?)?;
-            if u64::try_from(envelope.len()).unwrap_or(u64::MAX) > limits.max_envelope_bytes {
+        let result = self.store_queued_item(&item, &staged, limits.max_envelope_bytes, now);
+        if let Err(e) = result {
+            cleanup(&staged, &self.store);
+            return Err(e);
+        }
+        self.notify();
+        Ok(id)
+    }
+
+    /// Stores an item this device makes in the feed as queued, with its files (already staged,
+    /// encrypted, under `files/`), and queues its `SendItem` operation and blob uploads, in one
+    /// transaction. The item is sealed under the current space key here. The caller removes its
+    /// staged files if this fails. Shared by [`enqueue`](Self::enqueue) and the import of an offer
+    /// accepted from a contact (`runtime::contacts::accept`).
+    pub(crate) fn store_queued_item(
+        &self,
+        item: &Item,
+        staged: &[BlobUpload],
+        max_envelope_bytes: u64,
+        now: i64,
+    ) -> Result<()> {
+        let id = item.id.clone();
+        self.with_crypto(|c, db, a| {
+            let envelope = seal_item(item, c.ring.current()?)?;
+            if u64::try_from(envelope.len()).unwrap_or(u64::MAX) > max_envelope_bytes {
                 return Err(CoreError::input("item too large for the relay"));
             }
             let blobs = staged
@@ -573,9 +605,9 @@ impl Engine {
                 ring: false,
                 send_status: Some(SendStatus::Queued),
             };
-            crate::runtime::engine::fill_readable(&mut row, &item, a)?;
+            crate::runtime::engine::fill_readable(&mut row, item, a)?;
             db.put_item(&row)?;
-            for (idx, (att, b)) in item.attachments.iter().zip(&staged).enumerate() {
+            for (idx, (att, b)) in item.attachments.iter().zip(staged).enumerate() {
                 db.put_file(&FileRow {
                     item_id: id.clone(),
                     idx: u32::try_from(idx).map_err(|_| CoreError::input("attachments"))?,
@@ -592,17 +624,11 @@ impl Engine {
             op.item_id = Some(id.clone());
             op.payload = Some(envelope);
             let op_id = db.enqueue_op(&op, now)?;
-            for b in &staged {
+            for b in staged {
                 db.put_blob_upload("op", &op_id.to_string(), b)?;
             }
             Ok(())
-        });
-        if let Err(e) = result {
-            cleanup(&staged, &self.store);
-            return Err(e);
-        }
-        self.notify();
-        Ok(id)
+        })
     }
 
     /// Encrypts `d.path` into the item's encrypted copy at rest, which is also the blob to
@@ -1727,7 +1753,8 @@ pub(crate) fn read_full(r: &mut impl Read, buf: &mut [u8]) -> std::io::Result<us
 mod debug_tests {
     use super::*;
 
-    const NEEDLES: [&str; 8] = [
+    const NEEDLES: [&str; 9] = [
+        "SECRET-PETNAME",
         "SECRET-TITLE",
         "SECRET-TEXT",
         "SECRET-HTML",
@@ -1791,6 +1818,12 @@ mod debug_tests {
             pinned_at_ms: None,
             archived: false,
             archived_at_ms: None,
+            provenance: Some(crate::contacts::ItemProvenance {
+                peer_space_id: "11111111-2222-4333-8444-555555555555".into(),
+                petname: "SECRET-PETNAME".into(),
+                level: crate::contacts::VerificationLevel::InPerson,
+                at_ms: 1,
+            }),
         };
         let draft = OutgoingDraft {
             id: None,
@@ -1824,5 +1857,7 @@ mod debug_tests {
             dbg.contains("item-1") && dbg.contains("secret: true"),
             "{dbg}"
         );
+        // Whether the item has a provenance is shown; who it came from is not.
+        assert!(dbg.contains("has_provenance: true"), "{dbg}");
     }
 }

@@ -7,6 +7,7 @@
 //! | transport trait (REST + doorbell) | [`transport`], [`http`] (feature `http`) | nothing |
 //! | orchestration (session, sync, outbox, history transfer) | [`engine`], [`actions`], [`transfer`] | store + transport trait |
 //! | pairing over the relay (founder, inviter, new device, resumption) | [`pairing`] | engine + the pure machines of [`crate::pairing`] |
+//! | contacts (exchange, device sets, links, the records of the person's devices) | [`contacts`] | engine + [`crate::contacts`] + [`crate::pairing::contact`] |
 //! | real engine + demo entered from it | [`unified`] | engine (+ `demo`) |
 //! | bindings (UniFFI, feature `ffi`) | `crate::ffi` | engine |
 //!
@@ -15,6 +16,8 @@
 //! any relay. The same double backs the demo mode of the apps (`demo`, feature `demo`).
 
 pub mod actions;
+pub mod contact_transport;
+pub mod contacts;
 #[cfg(feature = "demo")]
 pub mod demo;
 #[cfg(feature = "demo")]
@@ -29,6 +32,9 @@ pub mod http;
 mod leave;
 #[cfg(any(test, feature = "demo"))]
 pub(crate) mod mock;
+// The shared state of several `mock` relays: one relay, several spaces (contacts, §4.15).
+#[cfg(any(test, feature = "demo"))]
+pub(crate) mod mock_contacts;
 mod outbox;
 pub mod pairing;
 mod relay;
@@ -44,6 +50,11 @@ pub use actions::{
     AttachmentView, DeliveryState, DeliveryView, DeviceView, DispatchOutcome, DraftAttachment,
     DraftText, ItemContentView, ItemView, OutgoingDraft, SpaceStatus,
 };
+pub use contacts::{
+    ContactConfirm, ContactDeviceView, ContactExchange, ContactState, ContactView, ExchangePhase,
+    InboxReport, OfferDraft, OutgoingOfferView, RequestContact, RequestPreview, RequestStatus,
+    RequestView,
+};
 pub use engine::{
     Blocked, Clock, Engine, EngineConfig, Provision, RelayRevocation, SyncReport, SystemClock,
 };
@@ -55,5 +66,7 @@ pub use pairing::{
 pub use removal::AttachmentRemoval;
 pub use store::{DeviceState, ItemOrigin, SendStatus, Store};
 pub use transfer::TransferView;
-pub use transport::{RelayError, RelayTransport, Wake, WakeClosed, WakeSource};
+pub use transport::{
+    ContactFailure, RelayError, RelayTransport, Wake, WakeClosed, WakeEvent, WakeSource,
+};
 pub use unified::UnifiedCore;

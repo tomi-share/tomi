@@ -15,7 +15,7 @@
 
   // A finished job disappears by itself.
   $effect(() => {
-    const done = feed.jobs.filter((j) => j.state === "done" || j.state === "queued");
+    const done = feed.jobs.filter((j) => j.state === "done" || j.state === "queued" || j.state === "offered");
     // "Enregistré : il partira dès que le réseau revient" is longer to read.
     const timers = done.map((j) =>
       setTimeout(() => feed.dropJob(j.id), j.state === "queued" ? 6000 : 2500),
@@ -31,8 +31,13 @@
     return job.state === "sending" && job.totalBytes > 0 ? job.sentBytes / job.totalBytes : 0;
   }
 
-  async function cancel(id: string) {
-    await feed.run(() => api.cancelJob(id));
+  async function cancel(job: JobView) {
+    let undone = true;
+    await feed.run(async () => {
+      undone = await api.cancelJob(job.id);
+    });
+    // Too late: the files already left. An offer is taken back from "Sent to contacts" while nobody answered.
+    if (!undone && job.kind !== "item") feed.say(msg.contacts.recipientTooLate, "error", 7000);
   }
 </script>
 
@@ -44,7 +49,7 @@
         {#if job.state === "pending"}
           <!-- "Envoi dans 3 s · Annuler": the undo window. -->
           <span class="text">{msg.job.pending} <span class="tnum count">{format(msg.units.seconds, { s: seconds(job) })}</span></span>
-          <button class="action" type="button" onclick={() => cancel(job.id)}>{msg.job.cancel}</button>
+          <button class="action" type="button" onclick={() => cancel(job)}>{msg.job.cancel}</button>
         {:else if job.state === "sending"}
           <span class="text">
             {msg.job.sending}
@@ -54,13 +59,22 @@
         {:else if job.state === "done"}
           <Icon name="check" size={20} />
           <span class="text">{msg.job.done}</span>
+        {:else if job.state === "offered"}
+          <!-- Handed over: it waits for their answer, and "Sent to contacts" says where it stands. -->
+          <Icon name="check" size={20} />
+          <span class="text wrap">{msg.contacts.offerSentToast}</span>
         {:else if job.state === "queued"}
           <Icon name="schedule" size={20} />
           <span class="text wrap">{msg.job.queued}</span>
         {:else if job.state === "failed"}
           <Icon name="error" size={20} />
-          <span class="text wrap">{msg.job.failed} : {errorMessage(job.error)}</span>
-          <button class="action" type="button" onclick={() => feed.run(() => api.retryJob(job.id))}>{msg.job.retry}</button>
+          {#if job.kind !== "item"}
+            <!-- Nothing is kept for a retry (no copy is left behind): the person sends again. -->
+            <span class="text wrap">{format(msg.contacts.offerNotSent, { reason: errorMessage(job.error) })}</span>
+          {:else}
+            <span class="text wrap">{msg.job.failed} : {errorMessage(job.error)}</span>
+            <button class="action" type="button" onclick={() => feed.run(() => api.retryJob(job.id))}>{msg.job.retry}</button>
+          {/if}
           <button
             class="action quiet"
             type="button"

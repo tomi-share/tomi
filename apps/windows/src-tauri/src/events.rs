@@ -160,6 +160,13 @@ fn departure_changed(app: &AppHandle) {
 async fn space_changed(app: &AppHandle) {
     let _ = app.emit("space-changed", ());
     let state = app.state::<AppState>();
+    // The contacts, the requests received and the offers sent travel with the state of the space
+    // (a sync reads the inbox, an acceptance or a rename here ends in a change): the windows that
+    // show them read them again. Nothing to tell when the relay offers none.
+    if state.core.contacts().available() {
+        let _ = app.emit("contacts-changed", ());
+    }
+    follow_requests(app, &state).await;
     announce_new_devices(app, state.core.as_ref()).await;
     ring_for_relay_revocations(app, state.core.as_ref());
     if !may_notify(state.core.as_ref()) {
@@ -183,6 +190,58 @@ async fn space_changed(app: &AppHandle) {
             popover::open_history(&handle, Some("devices"));
         });
     }
+}
+
+/// A sync may have brought a request (a contact offers files): one generic toast, taken down when none waits
+/// for an answer any more. The decision is `request_notifier.rs` (the Android `RequestNotifier`); this is
+/// where it is shown: the same pattern as the other toasts (a fixed tag so that it is replaced and can be
+/// taken back, the person's switch for notifications, nothing for a PC that is in no space, nothing in the
+/// demo, nothing while the person is looking at Tomi).
+async fn follow_requests(app: &AppHandle, state: &AppState) {
+    let contacts = state.core.contacts();
+    let available = contacts.available();
+    let requests = if available {
+        // A look that failed is no look at all: what the last one saw stays.
+        let Ok(list) = contacts.requests().await else {
+            return;
+        };
+        list
+    } else {
+        Vec::new()
+    };
+    let notice = state
+        .request_notifier
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .observe(available, &requests);
+    // Never kept longer than something waits for an answer.
+    if notice.take_down {
+        let _ = actions::blocking(|| notify::remove(notify::REQUESTS_TAG)).await;
+    }
+    if notice.announce {
+        announce_request(app);
+    }
+}
+
+fn announce_request(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    if !may_notify(state.core.as_ref()) || state.core.is_demo() || !state.settings().notifications {
+        return;
+    }
+    // The person is looking at Tomi: the banner and the screen say it better.
+    if popover::is_user_active(app) {
+        return;
+    }
+    let handle = app.clone();
+    // One fixed toast for all the requests, replaced by the next. A click opens the Requests screen through
+    // the internal route of the window (never read from a link); no button: the answer is given there.
+    notify::show(
+        notify::request_toast(),
+        Some(notify::REQUESTS_TAG),
+        move |_| {
+            popover::open_history(&handle, Some("requests"));
+        },
+    );
 }
 
 /// A change of the space may have brought a device the relay removed on its own authority: the

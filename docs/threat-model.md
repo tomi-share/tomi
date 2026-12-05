@@ -339,6 +339,38 @@ transferred to another device are not reached. The default is **no expiry**, sec
 (hidden items only), 1 hour, 1 day, 7 days, 30 days. The relay purges what it holds at the latest after its maximum retention
 (30 days by default).
 
+## Contacts (relay side)
+
+Sending to a contact (`spec/contacts-v1.md`, `spec/api-v1.md` §4.15) is off by default on the relay (`contacts_enabled`); the apps have it only on a relay that offers it (`docs/FEATURES.md`).
+The relay learns the **social graph**: which spaces are linked, when, and when an offer is deposited, claimed, accepted, refused,
+withdrawn or expires, with its size and number of blobs; the content, the name of the contact and the files stay sealed. The push
+providers (Google, Apple, and a UnifiedPush distributor) learn the **time of a request**, as they do for an item; with the distinct
+iOS text of a new request (`ios_push_request_body`), Apple also learns whether an alert is an item or a request (`api-v1.md` §1.3). A contact can only cause
+wake-ups of the recipient through offers, and that is bounded: a pending cap per link (`contact_max_pending_offers`), the offer
+rate limit per device, one wake-up per device per anti-burst window, and no ring at all for a call that changes nothing, for the
+author, or for a device that is not contact-capable.
+
+## Contacts (devices)
+
+*Added with the owner decision of 2026-12-04.* What a device keeps for sending to a contact (`docs/contacts-direct-sharing.md`):
+
+- **Nothing in clear at rest.** The files chosen for an offer are copied, then sealed at once under a key of the device (Android
+  Keystore AES-GCM; on Apple `ShareSeal`, ChaCha20-Poly1305 to the app's key in its Keychain), in chunks bound to the draft, their
+  place and the end of the file, with the manifest (contact, names) sealed too and no file name on the disk. They wait in
+  `offer-staging/` for the end of the undo window and for the job that hands them to the core, **24 hours at most** (the job
+  survives a restart and waits for the network); the next start after that deletes them, and tells the person once that an offer was not sent. They are opened (into `offer-staging/<draft>/open/`)
+  only for the call to the core, which reads and encrypts them into its own store, and deleted right after. A hidden item is never
+  offered to a contact, so no secret passes here. The clear copy of the copy made from the system picker lasts the time of that copy.
+  Losing the key (the Keystore or Keychain entry is gone) makes the waiting offers unreadable: the job finds nothing and they are
+  never sent (nothing tells the person, which is a known gap).
+- **Sending an item of the feed** (the card menu) stages nothing: the core reads the item's own files. It has the same 3 s undo
+  window as every send.
+- **The recipient decides every time.** A request shows the names and sizes of the files, never their content, and nothing is
+  downloaded before the answer. Its notification is generic (no name, size or count, never an "Accept" action). The sender never
+  deletes the recipient's copy.
+- **A new device** of a person receives the signed link statements of the contacts when it is paired, whatever it answered about the
+  history (it would otherwise start with no contact). They are the statements already signed, never re-signed.
+
 ## Malicious content
 
 A compromised paired device is the only way to deliver hostile content to you, since a relay cannot forge items. Received

@@ -15,6 +15,9 @@ object NotificationChannels {
     const val FILES = "incoming_files"
     const val SECRETS = "incoming_secrets"
     const val DEVICES = "space_devices"
+
+    /** "New request": a contact wants to send files. Generic on every screen of the phone (RequestNotificationContent). */
+    const val REQUESTS = "contact_requests"
     private const val GROUP = "incoming"
 
     fun channelFor(kind: ItemKind): String = when (kind) {
@@ -37,6 +40,12 @@ object NotificationChannels {
                 // Outside the "received items" group: it is an alert about the space, not an incoming item. Private on the lock screen.
                 NotificationChannel(DEVICES, context.getString(R.string.channel_devices), NotificationManager.IMPORTANCE_HIGH).apply {
                     description = context.getString(R.string.channel_devices_desc)
+                    lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
+                    setShowBadge(false)
+                },
+                // Outside the "received items" group too: nothing was received yet, a contact asks. Private on the lock screen, no badge.
+                NotificationChannel(REQUESTS, context.getString(R.string.channel_requests), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = context.getString(R.string.channel_requests_desc)
                     lockscreenVisibility = NotificationCompat.VISIBILITY_PRIVATE
                     setShowBadge(false)
                 },

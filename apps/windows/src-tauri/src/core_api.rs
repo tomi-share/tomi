@@ -20,6 +20,11 @@
 //!   sessions run on threads of the host, and the webview reads a [`PairingView`] (and is told
 //!   when it changes) instead of waiting on them. Key material never reaches the webview;
 //!   the code, its link and the verification code do, because the user has to see them;
+//! * contacts and direct sharing ([`TomiCore::contacts`], `spec/contacts-v1.md`) are a trait of their
+//!   own, [`ContactsCore`], like the Kotlin `TomiCore.contacts`: the calls a window makes are the
+//!   same operations, but a contact exchange is driven by the window's calls on a session that
+//!   stays in Rust, and the files of an offer are paths the app vouches for, never ones the window
+//!   names (`crate::contacts`);
 //! * renaming and revoking a device (`rename_device`, `revoke_device`) mirror the Kotlin
 //!   `renameDevice` and `revokeDevice`. They go straight to the relay (no outbox): offline is an
 //!   error, not a queue. Android asks for strong biometrics before a revocation; this PC only
@@ -37,6 +42,7 @@ use async_trait::async_trait;
 use serde::Serialize;
 use tokio::sync::broadcast;
 
+use crate::contacts::{ContactsCore, NO_CONTACTS};
 use crate::error::AppError;
 use crate::model::{Device, Item, ItemDraft, ItemId, Transfer};
 use crate::qr::Qr;
@@ -712,6 +718,14 @@ pub trait TomiCore: Send + Sync {
     /// when no demo was entered.
     async fn leave_demo(&self) -> bool {
         false
+    }
+
+    // ---- contacts (`spec/contacts-v1.md`) ----
+
+    /// Contacts and direct sharing. The default is a core that has none (the stand-in core, the test
+    /// doubles): the lists are empty and every other call fails with `ContactFailure::Unavailable`.
+    fn contacts(&self) -> &dyn ContactsCore {
+        &NO_CONTACTS
     }
 
     /// The app quits: stops the background work and erases the decrypted copies.

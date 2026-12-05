@@ -41,12 +41,16 @@ What Tomi does and does not protect against is written down in the [threat model
 before reporting, since a report about a documented limit (no forward secrecy, relay metadata, biometrics being a gate in the
 app, a revoked device keeping what it already had) is not a vulnerability unless it shows the documentation to be wrong.
 
+Contacts are a relation between two single-person spaces ([`spec/contacts-v1.md`](spec/contacts-v1.md)): an item is never addressed to
+a recipient inside a space, and a contact can only deposit an offer that the recipient accepts and re-imports as an ordinary item.
+
 In scope: anything that breaks the properties described in [`AGENTS.md`](AGENTS.md) (golden rules), [`PROJECT.md`](PROJECT.md)
 and [`spec/`](spec/), for example:
 
 - the relay learning content, titles, keys or secret status of an item, or accepting forged or replayed envelopes;
 - a flaw in the pairing protocol, the item format, the signatures or the key handling in `crates/core`;
-- clear-text secrets at rest, in logs, in notifications or in an unprotected clipboard;
+- clear-text secrets at rest, in logs, in notifications or in an unprotected clipboard (the files waiting to be offered to a contact
+  included: they are sealed at rest, see the [threat model](docs/threat-model.md), "Contacts (devices)");
 - a malicious item (HTML, Markdown, link, attachment name) that escapes its sandbox or triggers an action without
   the user's consent;
 - a `tomi-share://` or App Link URL that does more than pre-fill a field;

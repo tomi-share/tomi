@@ -103,7 +103,7 @@ have been started by the wake-up), waits for `IncomingNotifier` to have taken th
 (`awaitPrimed`: otherwise the sync would make the new items part of that history and nothing would be announced), then calls
 `core.sync()`. The notifications are the existing ones (`IncomingNotifier` and `IncomingNotifications`): a hidden item, an
 unreadable one and an "after first read" one show nothing of themselves (`NotificationContent.isConcealed`), and nothing is
-shown while the app is on screen. A wake-up that arrives while a sync runs is queued behind it. A failed sync (offline) is not
+shown while the app is on screen. **Contact requests** (`docs/contacts-direct-sharing.md` §14.8) wake the app the same way, with the same constant payload (the relay rings the contact-capable devices only): `syncAfterWake` also waits for `RequestNotifier` to know the requests already held, then hands it the number of new requests the sync reported (`TomiCore.sync` returns a `SyncReport`), and the app posts ONE generic "New request" notification (channel `contact_requests`; no name, file, size or count; no button, never "Accept"; the tap opens the Requests screen), unless the app is on screen. A wake-up that arrives while a sync runs is queued behind it. A failed sync (offline) is not
 retried by the job: the next wake-up, the doorbell or the cursor catch-up covers it.
 
 ## 6. Settings, and the hint in the feed

@@ -204,6 +204,9 @@ use a new label; no raw key serves two purposes.
 | `tomi/v1/sig/attachment-tombstone` | signed prefix | §8.10.1 |
 | `tomi/v1/sig/relay-auth` | **reserved** for the relay authentication challenge (API spec) | — |
 
+The labels of the contact protocol (`tomi/contact/v1/…`) and of offers (`tomi/offer/v1/…`) are registered in `contacts-v1.md` §2 and
+extend this registry; none of the labels above is reused for them.
+
 Why tombstones are not "signed" with a subkey of the space key:
 the relay must be able to verify a tombstone in order to purge the item, and it holds no
 symmetric key. An Ed25519 signature from the device is verifiable by everyone, relay
@@ -305,6 +308,7 @@ re-serializes the JSON to verify it (integrity comes from the AEAD). Vectors: `p
 | `url` | string or `null` | no | | link |
 | `attachments` | array | no | `[]` | §5.4.3; the index in this array is the `attachment_index` of §6 |
 | `audience` | object or `null` | **reserved** | absent = whole space | recipients of a future multi-recipient sharing model (§5.8.1); never written in v1, ignored by a v1 reader whatever its value; **no cryptographic effect** |
+| `provenance` | object | no | absent | where an item came from, written **only by the device that imports a contact offer** (`contacts-v1.md` §7.4): `{"kind":"contact","space_id","offer_id","name","level","at"}`. Display information about the recipient's own copy, never authority; ignored by a reader that does not know it, and preserved (§5.4.4) |
 
 An emitter SHOULD fill in at least one of `text`, `url`, `attachments`. A reader
 accepts an empty item.
@@ -1016,7 +1020,7 @@ line is at most 2 097 152 bytes (`malformed_payload` beyond that).
 | `device` | `device_id`, `name`, `platform`, `revoked` (default `false`) | devices known to the sender, to name the author of an item even if revoked (which `GET /v1/devices` no longer returns) |
 | `item` | `payload` (object §5.4), `origin_seq` (seq of the original `item` event), `received_at` (ms), `read` (default `false`), `kept` (default `false`, "Keep", D33), `files` (default `[]`), `pin` (optional, `{pinned, at}`, §8.8.5), `archive` (optional, `{archived, at}`, §8.9.4), `removed_attachments` (optional, array of slots, §8.10.6) | `payload` is re-read with the rules of §5.4 (repeated keys refused); the exporter puts the payload in **exactly as it received it** (unknown fields included, §5.4.4), except removed entries, which are exported emptied (§8.10.6), with no raw line break outside strings (removed if any), and the importer keeps it as is; two items with the same `id` → `malformed_payload`; `files.length` = `payload.attachments.length`, otherwise `malformed_payload` |
 | `end` | `items`, `skipped`: `{unreadable, files_unavailable}` (defaults 0) | MUST be the last line; missing → `history_incomplete`; `items` ≠ number of `item` lines → `malformed_payload`; any data after → `malformed_payload` |
-| other `kind` | | ignored (additive change, §5.4.4); `member` is reserved (§5.8.3) |
+| other `kind` | | ignored (additive change, §5.4.4); `member` is reserved (§5.8.3); `contact` is reserved: no such line is written (the links of the contacts reach a new device as item states, `contacts-v1.md` §5), and a reader ignores it |
 
 `files[i]` corresponds to `payload.attachments[i]`: it is a **new blob**, encrypted in
 STREAM with a key `FK'` and a **fresh** prefix (never the `FK` nor the original prefix,
@@ -1163,7 +1167,8 @@ its `seq`, the ring of space keys:
    `malformed_envelope`.
 6. Content starting with the pin label: read `PinStatement` (exactly 153 bytes,
    otherwise `malformed_statement`). Content starting with the archive label: read
-   `ArchiveStatement` (§8.9.1, 157 bytes). Other content: **unknown type**.
+   `ArchiveStatement` (§8.9.1, 157 bytes). Content starting with `tomi/contact/v1/sig/link` or `tomi/contact/v1/sig/outgoing-offer`: read by a device that
+   implements `contacts-v1.md` §5, an **unknown type** for any other. Other content: **unknown type**.
    Content of an unknown type is neither applied nor discarded: the envelope is kept raw (like
    an `UpdateRequired` state, step 1) and reopened after each application update
    (`api-v1.md` §7.3). A type that has become known then follows steps 6 and 7; a type that is
@@ -1687,6 +1692,8 @@ without going through the code of `tomi-core`, then checks the public API on the
 - **No authentication of the emitter between members.** Items are encrypted with the
   shared space key, not signed: a member can forge an item "coming" from another
   member (`source_device` is only an indication). Acceptable for a single-user product.
+  **Exception**: a contact offer (`contacts-v1.md` §6) is signed by the sending device, inside the seal, and verified against the
+  sender's device set; it never enters this space as an item.
 - **No recipient and no partitioning.** The reserved field `audience` (§5.8.1) has no
   effect in v1 and will never, on its own, be a confidentiality boundary: every member of
   the space reads every item encrypted under the space key.

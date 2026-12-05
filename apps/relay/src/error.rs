@@ -75,6 +75,16 @@ pub enum Code {
     Internal,
     Unavailable,
     RelayFull,
+    LinkConflict,
+    RecipientNotCapable,
+    DeviceSetStale,
+    DeviceSetConflict,
+    OfferIdConflict,
+    OfferLimit,
+    OfferClaimed,
+    OfferNotClaimed,
+    OfferClosed,
+    InboxFull,
 }
 
 impl Code {
@@ -123,6 +133,16 @@ impl Code {
             Code::Internal => "internal",
             Code::Unavailable => "unavailable",
             Code::RelayFull => "relay_full",
+            Code::LinkConflict => "link_conflict",
+            Code::RecipientNotCapable => "recipient_not_capable",
+            Code::DeviceSetStale => "device_set_stale",
+            Code::DeviceSetConflict => "device_set_conflict",
+            Code::OfferIdConflict => "offer_id_conflict",
+            Code::OfferLimit => "offer_limit",
+            Code::OfferClaimed => "offer_claimed",
+            Code::OfferNotClaimed => "offer_not_claimed",
+            Code::OfferClosed => "offer_closed",
+            Code::InboxFull => "inbox_full",
         }
     }
 
@@ -143,7 +163,7 @@ impl Code {
             Code::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             Code::Internal => StatusCode::INTERNAL_SERVER_ERROR,
             Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-            Code::RelayFull => StatusCode::INSUFFICIENT_STORAGE,
+            Code::RelayFull | Code::InboxFull => StatusCode::INSUFFICIENT_STORAGE,
             _ => StatusCode::CONFLICT,
         }
     }
@@ -193,6 +213,16 @@ impl Code {
             Code::Internal => "Internal error",
             Code::Unavailable => "Service unavailable",
             Code::RelayFull => "Relay full",
+            Code::LinkConflict => "Link conflict",
+            Code::RecipientNotCapable => "Recipient cannot receive offers",
+            Code::DeviceSetStale => "Device set stale",
+            Code::DeviceSetConflict => "Device set conflict",
+            Code::OfferIdConflict => "Offer id conflict",
+            Code::OfferLimit => "Too many pending offers",
+            Code::OfferClaimed => "Offer claimed by another device",
+            Code::OfferNotClaimed => "Offer not claimed",
+            Code::OfferClosed => "Offer closed",
+            Code::InboxFull => "Inbox full",
         }
     }
 }

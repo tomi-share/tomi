@@ -33,6 +33,7 @@ use crate::model::{
 use crate::qr;
 use crate::secret::SecretText;
 
+mod contacts;
 mod departure;
 pub use departure::RelayMode;
 #[cfg(test)]
@@ -77,6 +78,8 @@ pub struct FakeCore {
     rotation_stalled: AtomicBool,
     /// Relay revocations not told yet (`take_relay_revocations` empties it).
     relay_revocations: Mutex<Vec<RelayRevocation>>,
+    /// The address book of the demo (`contacts.rs`).
+    contacts: contacts::DemoContacts,
     /// Test hook: the next attempt waits here (see `hold_next_attempt`).
     #[cfg(test)]
     held: Mutex<Option<Arc<departure::Hold>>>,
@@ -87,6 +90,7 @@ impl FakeCore {
         // Demo content of an earlier run is not worth keeping on disk.
         let _ = std::fs::remove_dir_all(&dir);
         let (tx, _) = broadcast::channel(64);
+        let contacts = contacts::DemoContacts::new(tx.clone());
         Self {
             dir,
             items: Mutex::new(Vec::new()),
@@ -99,6 +103,7 @@ impl FakeCore {
             skew_ms: AtomicI64::new(0),
             rotation_stalled: AtomicBool::new(false),
             relay_revocations: Mutex::new(Vec::new()),
+            contacts,
             #[cfg(test)]
             held: Mutex::new(None),
         }
@@ -407,6 +412,7 @@ impl TomiCore for FakeCore {
             pinned_at: None,
             archived: false,
             archived_at: None,
+            provenance: None,
         };
         self.lock().push(item.clone());
         self.emit(CoreEvent::ItemAdded(item));
@@ -774,6 +780,10 @@ impl TomiCore for FakeCore {
 
     async fn erase_without_proof(&self) -> Result<(), CoreError> {
         self.dep_erase_without_proof()
+    }
+
+    fn contacts(&self) -> &dyn crate::contacts::ContactsCore {
+        &self.contacts
     }
 
     fn shutdown(&self) {

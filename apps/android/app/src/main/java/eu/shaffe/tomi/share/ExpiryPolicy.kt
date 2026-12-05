@@ -42,6 +42,21 @@ object ExpiryPolicy {
     fun isAllowed(choice: ExpiryChoice, secret: Boolean, hasAttachment: Boolean): Boolean = choice in optionsFor(secret, hasAttachment)
 
     /**
+     * Choices offered for a file sent to a CONTACT: the same without "After first read" (a hidden item never goes to a contact, and nothing the
+     * sender sends can erase the recipient's copy). They mean a SUGGESTION: the recipient decides whether to apply it (spec/contacts-v1.md 7.5).
+     */
+    fun optionsForContact(): List<ExpiryChoice> = listOf(ExpiryChoice.Never, ExpiryChoice.Hour1, ExpiryChoice.Day1, ExpiryChoice.Day7, ExpiryChoice.Day30)
+
+    /** A choice kept when it can still be made for a contact, "Never" otherwise (the person turned from a hidden item to a contact). */
+    fun onRecipientIsContact(current: ExpiryChoice): ExpiryChoice = if (current in optionsForContact()) current else DEFAULT
+
+    /**
+     * The keep time suggested to the recipient, in seconds (1 to 2 592 000 for the core): null for "Never" (no suggestion) and for a choice a contact
+     * is never offered ("After first read" has no duration).
+     */
+    fun keepSecs(choice: ExpiryChoice): Long? = if (choice in optionsForContact()) choice.duration?.seconds else null
+
+    /**
      * Called when the "secret" switch or the attachments change. The user's choice is kept when it is still allowed; turning a
      * secret into plain content, or attaching a file, drops "after first read" back to [DEFAULT]. Turning the switch on never
      * adds an expiry.

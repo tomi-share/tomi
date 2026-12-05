@@ -103,6 +103,7 @@
   "macos_menu_feed": "Strumień",
   "ios_push_title": "Tomi",
   "ios_push_body": "Nowy element",
+  "ios_push_request_body": "Nowa prośba",
   "_mac_comment": "Wersja na Maca tekstów wspólnych z telefonami (strings-from-android.py): _mac_replacements są stosowane do każdego tekstu, _mac podaje cały tekst. „telefon” i „Mac” są rodzaju męskiego, ale odmieniają się inaczej (tego Maca, tym Macu): pary obejmują więc formę przypadku.",
   "_mac_replacements": [
     [
@@ -173,12 +174,12 @@
     "invite_auth_required_body": "Aby dodać urządzenie, potwierdź swoją tożsamość za pomocą Touch ID lub hasła tego Maca."
   },
   "_system": {
-    "NSCameraUsageDescription": "Tomi używa aparatu tylko do zeskanowania kodu QR parowania.",
+    "NSCameraUsageDescription": "Tomi używa aparatu tylko do zeskanowania kodu QR: urządzenia, do którego dołączasz, albo kontaktu, którego dodajesz.",
     "NSFaceIDUsageDescription": "Tomi prosi o Face ID przed pokazaniem, skopiowaniem lub udostępnieniem ukrytego elementu.",
     "NSPhotoLibraryAddUsageDescription": "Tomi zapisuje w Zdjęciach obrazy, które zdecydujesz się tam dodać."
   },
   "_system_mac": {
-    "NSCameraUsageDescription": "Tomi używa kamery tylko do zeskanowania kodu QR: urządzenia, do którego dołączasz, albo klucza instalacyjnego.",
+    "NSCameraUsageDescription": "Tomi używa kamery tylko do zeskanowania kodu QR: urządzenia, do którego dołączasz, kontaktu, którego dodajesz, albo klucza instalacyjnego.",
     "Send with Tomi": "Wyślij przez Tomi"
   }
 }

@@ -243,6 +243,20 @@ async fn purge_space(st: &AppState, space: &Arc<Space>, now: i64) -> Report {
         }
     }
 
+    // Contacts: leases, offers past their lifetime, reservations without an offer (§8.3).
+    if st.cfg.contacts_enabled {
+        let (stc, sp) = (st.clone(), Arc::clone(space));
+        let swept = tokio::task::spawn_blocking(move || {
+            let _g = stc.spaces.contact_lock();
+            crate::routes::contacts::sweep(&stc, &sp, now)
+        })
+        .await
+        .unwrap_or_default();
+        report.blobs_collected += swept.0;
+        // The doorbells wait for the contact lock to be released.
+        crate::routes::contacts::send_rings(st, swept.1).await;
+    }
+
     // Challenges, old sessions, pairing channels, orphan blobs.
     let orphan_ttl =
         i64::try_from(st.cfg.blob_orphan_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX);
@@ -255,10 +269,15 @@ async fn purge_space(st: &AppState, space: &Arc<Space>, now: i64) -> Report {
                 params![now.saturating_sub(SESSION_GRACE_MS)],
             )?;
             let mut s = tx.prepare("SELECT channel_id FROM pairing_channels WHERE expires_at <= ?1")?;
-            let channels: Vec<String> = s
+            let mut channels: Vec<String> = s
                 .query_map(params![now], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
             tx.execute("DELETE FROM pairing_channels WHERE expires_at <= ?1", params![now])?;
+            if let Ok(mut s) = tx.prepare("SELECT channel_id FROM contact_channels WHERE expires_at <= ?1") {
+                let more: Vec<String> = s.query_map(params![now], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+                channels.extend(more);
+                tx.execute("DELETE FROM contact_channels WHERE expires_at <= ?1", params![now])?;
+            }
             let mut s = tx.prepare(
                 "SELECT blob_id FROM blobs WHERE item_id IS NULL AND transfer_id IS NULL AND last_activity <= ?1",
             )?;

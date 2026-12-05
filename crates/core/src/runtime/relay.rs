@@ -195,6 +195,8 @@ impl Engine {
         if self.transport.relay_url() == want {
             return Ok(());
         }
+        // Another relay: what the doorbell of the old one said about an inbox means nothing here.
+        self.reset_inbox_hints();
         self.transport
             .set_relay(want.as_deref())
             .map_err(Into::into)

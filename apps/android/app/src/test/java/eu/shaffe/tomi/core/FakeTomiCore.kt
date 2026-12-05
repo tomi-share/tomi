@@ -30,6 +30,8 @@ class FakeTomiCore(
     private val dispatchLatencyMs: Long = 400,
     private val deliveryLatencyMs: Long = 2_000,
     startPaired: Boolean = false,
+    /** The contacts of this core; none by default ([ContactsCore.Unavailable]), a test hands a `FakeContactsCore` in. */
+    override val contacts: ContactsCore = ContactsCore.Unavailable,
 ) : TomiCore {
 
     private val me = Device(LOCAL_ID, "Pixel 8", DevicePlatform.Android, clock.instant(), isThisDevice = true)
@@ -75,8 +77,13 @@ class FakeTomiCore(
         itemsState.update { listOf(item) + it.filterNot { existing -> existing.id == item.id } }
     }
 
-    override suspend fun sync(pushToken: String?) {
+    /** What the next [sync] reports (tests: a push wake-up that brought requests). Read once, then back to [SyncReport.None]. */
+    @Volatile
+    var nextSyncReport: SyncReport = SyncReport.None
+
+    override suspend fun sync(pushToken: String?): SyncReport {
         // There is no relay. The real core fetches pending items and registers [pushToken] here.
+        return nextSyncReport.also { nextSyncReport = SyncReport.None }
     }
 
     override suspend fun dispatch(id: String): DispatchResult {

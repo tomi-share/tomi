@@ -10,6 +10,7 @@ import eu.shaffe.tomi.core.FakeTomiCore
 import eu.shaffe.tomi.core.PendingReason
 import eu.shaffe.tomi.core.RefusalReason
 import eu.shaffe.tomi.core.SpaceState
+import eu.shaffe.tomi.core.SyncReport
 import eu.shaffe.tomi.core.TomiCore
 import eu.shaffe.tomi.security.AuthOutcome
 import kotlinx.coroutines.CompletableDeferred
@@ -106,8 +107,9 @@ class LeaveSpaceViewModelTest {
             return eraseGate.await()
         }
 
-        override suspend fun sync(pushToken: String?) {
+        override suspend fun sync(pushToken: String?): SyncReport {
             calls += "sync"
+            return SyncReport.None
         }
 
         fun count(name: String) = calls.count { it == name }

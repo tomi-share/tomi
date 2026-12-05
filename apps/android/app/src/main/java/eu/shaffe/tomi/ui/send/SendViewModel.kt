@@ -7,17 +7,29 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.shaffe.tomi.AppContainer
 import eu.shaffe.tomi.R
+import eu.shaffe.tomi.core.Contact
+import eu.shaffe.tomi.core.ContactException
+import eu.shaffe.tomi.core.ContactFailure
+import eu.shaffe.tomi.core.TomiCore
 import eu.shaffe.tomi.deeplink.DeepLink
 import eu.shaffe.tomi.send.CancelOutcome
+import eu.shaffe.tomi.send.ContactOfferCoordinator
+import eu.shaffe.tomi.send.ContactSubmission
+import eu.shaffe.tomi.send.SendCoordinator
 import eu.shaffe.tomi.send.Submission
 import eu.shaffe.tomi.share.ExpiryChoice
 import eu.shaffe.tomi.share.ExpiryPolicy
+import eu.shaffe.tomi.share.OwnAuthorityCheck
+import eu.shaffe.tomi.share.ParsedShare
 import eu.shaffe.tomi.share.SecretDetector
 import eu.shaffe.tomi.share.SharePayloadParser
 import eu.shaffe.tomi.share.ShareInput
 import eu.shaffe.tomi.share.SharedStream
+import eu.shaffe.tomi.share.StreamPolicy
+import eu.shaffe.tomi.ui.contacts.ContactMessages
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
@@ -29,8 +41,18 @@ enum class SecretHint { None, SourceSensitive, Heuristic }
 /**
  * State of the compose screen. The clipboard is read only by [onPasted], which the screen calls from the
  * click handler of the "Paste" button.
+ *
+ * The recipient is the person's own devices until they choose a contact, and it is never restored from anywhere: a new draft always starts on
+ * [Recipient.MyDevices]. A contact gets files only, and never a hidden item ([RecipientLogic]); the core refuses both too.
  */
-class SendViewModel(private val container: AppContainer) : ViewModel() {
+class SendViewModel(
+    private val core: TomiCore,
+    private val ownAuthorities: OwnAuthorityCheck,
+    private val sendCoordinator: SendCoordinator,
+    private val contactOffers: ContactOfferCoordinator,
+) : ViewModel() {
+
+    constructor(container: AppContainer) : this(container.core, container.ownAuthorities, container.sendCoordinator, container.contactOffers)
 
     var title by mutableStateOf("")
         private set
@@ -58,8 +80,25 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
     var attachments by mutableStateOf<List<SharedStream>>(emptyList())
         private set
 
+    /** Who the draft goes to. [Recipient.MyDevices] on every start; changed only by the person ([onRecipientChange]). */
+    var recipient by mutableStateOf<Recipient>(Recipient.MyDevices)
+        private set
+
+    /** What the form does for the recipient and the draft (the section's hint, the switch, the expiry chips, Send). */
+    val recipientRules: RecipientRules
+        get() = RecipientLogic.rules(
+            recipient,
+            hasText = title.isNotBlank() || text.isNotBlank(),
+            hasFiles = attachments.isNotEmpty(),
+            secret = secret,
+        )
+
+    /** The contacts the "Recipient" section offers: none (the section is hidden) while the relay does not offer contacts. */
+    val contactChoices: StateFlow<List<Contact>> = core.contacts.selectable()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
     /** Names of the other devices of the space ("To PC-Bureau and PC-Maison"). */
-    val recipients: StateFlow<List<String>> = container.core.devices
+    val recipients: StateFlow<List<String>> = core.devices
         .map { devices -> devices.filterNot { it.isThisDevice }.map { it.name } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
@@ -69,6 +108,9 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
 
     private var pastedHtml: String? = null
     private var sending = false
+
+    /** What was just sent to a contact, while its undo window runs (null for a send to the person's own devices). */
+    private var contactSubmission: ContactSubmission? = null
 
     /** What was just sent, for "Undo": dropped by itself at the end of the undo window, whatever the screen does. */
     private val undoCopy = UndoCopy<Snapshot>(viewModelScope)
@@ -82,6 +124,7 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
         val locked: Boolean,
         val hint: SecretHint,
         val expiry: ExpiryChoice,
+        val recipient: Recipient,
     )
 
     /**
@@ -101,11 +144,14 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
             return
         }
         submission = null
+        contactSubmission = null
         undoCopy.clear()
         title = merged.title
         attachments = emptyList()
         text = merged.text
         pastedHtml = null
+        // A new draft starts on the person's own devices, whoever the previous one was for.
+        recipient = Recipient.MyDevices
         resetSecret()
         notice = if (link.droppedParameters) R.string.notice_params_dropped else null
     }
@@ -122,13 +168,33 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
 
     fun onSecretChange(value: Boolean) {
         if (secretLocked && !value) return
+        // The switch is off while a contact is chosen: hidden content stays on the person's own devices.
+        if (value && !recipientRules.secretSwitchEnabled) return
         secret = value
         expiry = ExpiryPolicy.onContentChanged(expiry, value, attachments.isNotEmpty())
         if (!value) secretHint = SecretHint.None
     }
 
     fun onExpiryChange(choice: ExpiryChoice) {
-        if (ExpiryPolicy.isAllowed(choice, secret, attachments.isNotEmpty())) expiry = choice
+        if (choice in recipientRules.expiryOptions) expiry = choice
+    }
+
+    /**
+     * The person chose a recipient in the section. A contact cannot be chosen while the content is hidden ([RecipientRules.contactsEnabled]); the
+     * expiry that a contact is never offered ("After reading") falls back to "Never". Whether the contact can receive is checked again when sending.
+     */
+    fun onRecipientChange(value: Recipient) {
+        if (value is Recipient.Contact && !recipientRules.contactsEnabled) return
+        recipient = value
+        expiry = if (value is Recipient.Contact) ExpiryPolicy.onRecipientIsContact(expiry) else ExpiryPolicy.onContentChanged(expiry, secret, attachments.isNotEmpty())
+    }
+
+    /** Hidden content turned on by itself (a sensitive clip, a password that was pasted): it never goes to a contact, so the recipient is the person's devices again. */
+    private fun hiddenContentTurnedOn() {
+        if (recipient is Recipient.Contact) {
+            recipient = Recipient.MyDevices
+            notice = R.string.notice_recipient_hidden
+        }
     }
 
     /**
@@ -150,11 +216,13 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
                 secretLocked = true
                 secretHint = SecretHint.SourceSensitive
                 expiry = ExpiryPolicy.onContentChanged(expiry, true, attachments.isNotEmpty())
+                hiddenContentTurnedOn()
             }
             SecretDetector.looksLikeSecret(clean) && !secret -> {
                 secret = true
                 secretHint = SecretHint.Heuristic
                 expiry = ExpiryPolicy.onContentChanged(expiry, true, attachments.isNotEmpty())
+                hiddenContentTurnedOn()
             }
         }
     }
@@ -177,11 +245,18 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
         leaveAfterSend = false
     }
 
-    val canSend: Boolean get() = (title.isNotBlank() || text.isNotBlank() || attachments.isNotEmpty()) && !sending
+    /** Something to send, and the recipient can have it as it is (a contact: files only, see [RecipientRules.canSend]). */
+    val canSend: Boolean
+        get() = (title.isNotBlank() || text.isNotBlank() || attachments.isNotEmpty()) && !sending && recipientRules.canSend
 
     fun send() {
         if (!canSend) return
         sending = true
+        val target = recipient as? Recipient.Contact
+        if (target != null) {
+            sendToContact(target)
+            return
+        }
         val input = ShareInput(
             subject = title,
             text = text,
@@ -189,17 +264,19 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
             streams = attachments,
             markedSensitive = secretLocked,
         )
-        val parsed = SharePayloadParser.parse(input, container.ownAuthorities)
+        val parsed = SharePayloadParser.parse(input, ownAuthorities)
         if (parsed.isEmpty) {
             sending = false
             return
         }
-        val current = Snapshot(title, text, pastedHtml, attachments, secret, secretLocked, secretHint, expiry)
+        val current = Snapshot(title, text, pastedHtml, attachments, secret, secretLocked, secretHint, expiry, recipient)
         viewModelScope.launch {
             try {
-                val sent = container.sendCoordinator.submit(parsed, secret, expiry)
+                val sent = sendCoordinator.submit(parsed, secret, expiry)
                 // `submission` first: a deadline already over expires on the spot and must be the last word on it.
                 submission = sent
+                // The banner is this item's now: an offer to a contact sent a moment before keeps its job, but "Undo" is no longer about it.
+                contactSubmission = null
                 undoCopy.keep(current, sent.deadline) { submission = null }
                 title = ""
                 text = ""
@@ -219,25 +296,81 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
+     * Sends the files to [target]: staged now, handed to the core by a background job after the undo window ([ContactOfferCoordinator]). The
+     * contact is looked up again first: one that was removed, blocked or suspended meanwhile is never sent to, and nothing goes to the person's own
+     * devices instead without them knowing (the recipient goes back to "My devices" and the draft stays as it is).
+     */
+    private fun sendToContact(target: Recipient.Contact) {
+        // The same filter as the path of the person's own devices (SharePayloadParser): never a file of Tomi itself, nor a scheme that is not
+        // a shared file. An offer is all or nothing: if one is refused none is sent, and the person is told.
+        val streams = attachments.filter { StreamPolicy.isAcceptableUri(it.uri, ownAuthorities) }
+        if (streams.size != attachments.size) {
+            sending = false
+            notice = ContactMessages.of(ContactFailure.FileInvalid)
+            return
+        }
+        val current = Snapshot(title, text, pastedHtml, attachments, secret, secretLocked, secretHint, expiry, target)
+        val keepSecs = RecipientLogic.keepSecs(target, expiry)
+        val chosen = expiry
+        viewModelScope.launch {
+            try {
+                val fresh = RecipientLogic.resolve(target, core.contacts.selectable().first())
+                if (fresh !is Recipient.Contact) {
+                    recipient = Recipient.MyDevices
+                    notice = R.string.notice_recipient_gone
+                    return@launch
+                }
+                val sent = contactOffers.submit(fresh.peer, streams, keepSecs)
+                contactSubmission = sent
+                // `submission` first: a deadline already over expires on the spot and must be the last word on it.
+                submission = Submission(sent.id, ParsedShare(null, null, null, streams, false), false, chosen, 0, sent.deadline)
+                undoCopy.keep(current, sent.deadline) {
+                    submission = null
+                    contactSubmission = null
+                }
+                title = ""
+                text = ""
+                pastedHtml = null
+                attachments = emptyList()
+                recipient = Recipient.MyDevices
+                resetSecret()
+                leaveAfterSend = true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ContactException) {
+                // Too large, the contact cannot receive any more...: nothing was staged, and the draft stays as it is.
+                notice = ContactMessages.of(e.reason)
+            } catch (_: Exception) {
+                notice = R.string.notice_send_failed
+            } finally {
+                sending = false
+            }
+        }
+    }
+
+    /**
      * Cancels the pending send and gives the text back for editing, or says "too late" if the item already left
-     * (the core decides, see [eu.shaffe.tomi.send.SendCoordinator.cancel]). Nothing is deleted in that case.
+     * (the core decides, see [eu.shaffe.tomi.send.SendCoordinator.cancel]). Nothing is deleted in that case. A send to a contact is undone
+     * until the end of its window only ([ContactOfferCoordinator.cancel]); after it, "Withdraw" on its card takes it back while they have not answered.
      */
     fun undo() {
         val sent = submission ?: return
+        val toContact = contactSubmission
         val saved = undoCopy.value
         viewModelScope.launch {
             val outcome = try {
-                container.sendCoordinator.cancel(sent)
+                if (toContact != null) contactOffers.cancel(toContact) else sendCoordinator.cancel(sent)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 null
             }
             submission = null
+            contactSubmission = null
             undoCopy.clear()
             when (outcome) {
                 CancelOutcome.Cancelled -> if (saved != null) restore(saved)
-                CancelOutcome.TooLate -> notice = R.string.notice_too_late
+                CancelOutcome.TooLate -> notice = if (toContact != null) R.string.notice_too_late_contact else R.string.notice_too_late
                 null -> notice = R.string.notice_undo_failed
             }
         }
@@ -249,6 +382,7 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
      */
     fun onBannerTimeout() {
         submission = null
+        contactSubmission = null
         undoCopy.clear()
     }
 
@@ -265,6 +399,8 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
         secretLocked = saved.locked
         secretHint = saved.hint
         expiry = saved.expiry
+        // The draft as it was, the contact included: chosen a moment ago by the person, in this same session, and visible on the screen.
+        recipient = saved.recipient
     }
 
     private fun resetSecret() {

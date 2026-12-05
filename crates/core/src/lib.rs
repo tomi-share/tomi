@@ -37,6 +37,7 @@
 
 mod archive;
 mod attachment_tombstone;
+pub mod contacts;
 mod crypto;
 mod device;
 mod envelope;
@@ -69,6 +70,7 @@ pub use archive::{
 pub use attachment_tombstone::{
     AttachmentTombstone, ATTACHMENT_TOMBSTONE_AT_MS_MAX, ATTACHMENT_TOMBSTONE_LEN,
 };
+pub use contacts::{DeviceSet, DeviceSetEntry, FLAG_CONTACT_CAPABLE};
 pub use crypto::{
     labels, new_blob_id, new_item_id, new_space_id, SpaceKey, KEY_LEN, NONCE_LEN, NONCE_PREFIX_LEN,
 };
@@ -80,7 +82,7 @@ pub use device::{
 pub use envelope::{
     open_item, read_envelope_header, seal_item, EnvelopeHeader, OpenedItem, ENVELOPE_HEADER_LEN,
 };
-pub use error::{CoreError, Result};
+pub use error::{ContactError, CoreError, Result};
 pub use format::{
     effective_format, encrypted_attachment_len, is_format_supported, API_VERSION,
     CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE, FORMAT_MAX, FORMAT_MIN, MAX_PAYLOAD_LEN, PAYLOAD_PAD_BLOCK,

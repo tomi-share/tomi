@@ -103,6 +103,7 @@
   "macos_menu_feed": "Feed",
   "ios_push_title": "Tomi",
   "ios_push_body": "Novo item",
+  "ios_push_request_body": "Nova solicitação",
   "_mac_comment": "A forma do Mac dos textos compartilhados com os celulares (strings-from-android.py): os _mac_replacements são aplicados a todos os textos, _mac dá um texto inteiro.",
   "_mac_replacements": [
     [
@@ -169,12 +170,12 @@
     "invite_auth_required_body": "Para adicionar um dispositivo, confirme sua identidade com o Touch ID ou a senha deste Mac."
   },
   "_system": {
-    "NSCameraUsageDescription": "O Tomi usa a câmera apenas para escanear o código QR de pareamento.",
+    "NSCameraUsageDescription": "O Tomi usa a câmera apenas para escanear um código QR: o de um dispositivo ao qual se juntar ou o de um contato que você está adicionando.",
     "NSFaceIDUsageDescription": "O Tomi pede o Face ID antes de mostrar, copiar ou compartilhar um item oculto.",
     "NSPhotoLibraryAddUsageDescription": "O Tomi salva em Fotos as imagens que você escolhe adicionar."
   },
   "_system_mac": {
-    "NSCameraUsageDescription": "O Tomi usa a câmera apenas para escanear um código QR: o de um dispositivo ao qual se juntar ou o de uma chave de instalação.",
+    "NSCameraUsageDescription": "O Tomi usa a câmera apenas para escanear um código QR: o de um dispositivo ao qual se juntar, o de um contato que você está adicionando ou o de uma chave de instalação.",
     "Send with Tomi": "Enviar com o Tomi"
   }
 }

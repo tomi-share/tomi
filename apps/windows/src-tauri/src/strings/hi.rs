@@ -27,6 +27,8 @@ pub const HI: Table = Table {
     toast_group_body: "इन्हें देखने के लिए Tomi खोलें",
     toast_title_new_device: "नया डिवाइस जोड़ा गया",
     toast_body_new_device: "{device} आपके Tomi स्पेस से जुड़ गया। यह आप नहीं थे? इसे निरस्त करें।",
+    toast_title_request: "नया अनुरोध",
+    toast_body_request: "देखने के लिए Tomi खोलें",
     hello_delete_space: "अपना Tomi स्पेस डिलीट करें। इस कार्रवाई को वापस नहीं लिया जा सकता: Windows Hello पुष्टि ज़रूरी है।",
     hello_erase: "सर्वर की पुष्टि के बिना इस PC से सब मिटाएँ। इस कार्रवाई को वापस नहीं लिया जा सकता: Windows Hello पुष्टि ज़रूरी है।",
     hello_revoke: "अपने Tomi स्पेस से एक डिवाइस निरस्त करें। स्पेस की कुंजियाँ बदल दी जाएँगी: Windows Hello पुष्टि ज़रूरी है।",

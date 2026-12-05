@@ -11,7 +11,7 @@
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use crate::archive::ArchiveBook;
@@ -29,6 +29,7 @@ use crate::runtime::store::{
 };
 use crate::runtime::transport::{
     ClientInfo, Event, EventData, Limits, RelayError, RelayTransport, SessionRequest, Wake,
+    WakeEvent,
 };
 use crate::tombstone::{DeletionScope, Tombstone};
 use crate::{
@@ -257,6 +258,10 @@ pub struct SyncReport {
     /// itself after a random delay of 0 to 30 s (`api-v1.md` §7.6), at the end of a later
     /// `sync` or from the doorbell loop: the app has nothing to call. Kept for compatibility.
     pub rotation_required: bool,
+    /// Offers received from contacts that are new requests waiting for the user (`runtime::contacts`
+    /// `Engine::sync_inbox`, run at the end of a sync when the relay offers contacts). `0` on a relay
+    /// without contacts and when the relay cannot be reached.
+    pub new_requests: u32,
 }
 
 type Listener = Arc<dyn Fn() + Send + Sync>;
@@ -300,9 +305,37 @@ pub struct Engine {
     /// A live joining session holds the sealed batch of this (new) device and waits for the
     /// inviter: [`Engine::resume_pairing`] leaves it alone (`runtime::pairing`).
     pub(crate) lot_held: AtomicBool,
+    /// Serialises the writes of the contacts (links, device sets, the registration of a link half
+    /// at the relay): one at a time, never across a long wait. Taken by the contact API and by the
+    /// end of an exchange, **never** by [`Engine::sync`] (which applies the records of the
+    /// person's other devices inside its own transaction).
+    pub(crate) contacts_lock: Mutex<()>,
+    /// A contact exchange is running on this device (one at a time, `contacts-v1.md` §4.1).
+    pub(crate) contact_exchange: AtomicBool,
+    /// This device sets its contact-capable bit in the device set it publishes
+    /// (`contacts::CAN_RECEIVE_OFFERS`; a test can override it).
+    pub(crate) offers_capable: AtomicBool,
+    /// Engine clock time from which the contacts are refreshed after a sync (`0`: at the first
+    /// one). A link that needs verification is refreshed at every sync whatever this says.
+    pub(crate) contacts_refresh_due_ms: AtomicI64,
+    /// The offers being sent that a thread works on right now (staging, upload, post): one thread
+    /// per offer, and the sweep of the staged files leaves these alone. Held for an instant only,
+    /// never across a network call (`runtime::contacts::offers`).
+    pub(crate) offers_running: Mutex<std::collections::BTreeSet<[u8; 16]>>,
+    /// Engine clock time from which the offers waiting for an answer are read again after a sync.
+    pub(crate) offers_poll_due_ms: AtomicI64,
+    /// The offers received from a contact that a thread works on right now (accepting, refusing,
+    /// recovering): one thread per offer, held for an instant only and never across a network call
+    /// (`runtime::contacts::accept`).
+    pub(crate) incoming_running: Mutex<std::collections::BTreeSet<[u8; 16]>>,
+    /// The inbox of the contacts is being read (one reader at a time).
+    pub(crate) inbox_running: AtomicBool,
+    /// Tests only: where the accepting of an offer stops as if the process had died.
+    #[cfg(test)]
+    pub(crate) incoming_crash: Mutex<Option<crate::runtime::contacts::AcceptStep>>,
     /// Serialises the departure attempts and the erasure without proof (`runtime::leave`).
     /// Global lock order: `departure_lock`, `sync_lock`, `dispatch_lock`, `transfer_lock`,
-    /// `inner`, the store.
+    /// `contacts_lock`, `inner`, the store.
     pub(crate) departure_lock: Mutex<()>,
     /// A rotation runs (automatic, or a revocation by the user).
     pub(crate) rotating: AtomicBool,
@@ -315,6 +348,13 @@ pub struct Engine {
     /// `max_ttl_secs` of the relay's limits, readable while `inner` is locked (the opening of an
     /// item runs inside `with_crypto`, which holds it): kept in step with `Inner::limits`.
     max_ttl_secs: AtomicU64,
+    /// Highest `seq` of an `inbox` doorbell (`api-v1.md` §4.15.7) seen on a doorbell connection: the
+    /// inbox of the space changed and the contacts runtime reads it. A hint only, never a cursor.
+    inbox_wake_seq: AtomicU64,
+    /// The inbox may have changed without a doorbell reaching this device: set on every (re)connect
+    /// of the doorbell and by an `inbox` message, cleared by the contacts runtime once it has read
+    /// the inbox ([`Engine::clear_inbox_may_have_changed`]).
+    inbox_stale: AtomicBool,
     /// The relay gate (`runtime::relay`): the pairings and creations holding the relay. While
     /// there is one, the relay does not change. Every decision about the relay (start of a
     /// session, `set_relay`, the end of a session, the settling) is taken **with this lock held**,
@@ -445,11 +485,23 @@ impl Engine {
             notify_pending: AtomicBool::new(false),
             listeners: Mutex::new(Vec::new()),
             lot_held: AtomicBool::new(false),
+            contacts_lock: Mutex::new(()),
+            contact_exchange: AtomicBool::new(false),
+            offers_capable: AtomicBool::new(crate::runtime::contacts::CAN_RECEIVE_OFFERS),
+            contacts_refresh_due_ms: AtomicI64::new(0),
+            offers_running: Mutex::new(std::collections::BTreeSet::new()),
+            offers_poll_due_ms: AtomicI64::new(0),
+            incoming_running: Mutex::new(std::collections::BTreeSet::new()),
+            inbox_running: AtomicBool::new(false),
+            #[cfg(test)]
+            incoming_crash: Mutex::new(None),
             departure_lock: Mutex::new(()),
             rotating: AtomicBool::new(false),
             doorbell_gate: Mutex::new(()),
             doorbell_waiting: AtomicU32::new(0),
             max_ttl_secs: AtomicU64::new(crate::DEFAULT_MAX_TTL_SECS),
+            inbox_wake_seq: AtomicU64::new(0),
+            inbox_stale: AtomicBool::new(false),
             relay_gate: Mutex::new(RelayState::default()),
             relay_default,
         };
@@ -480,6 +532,10 @@ impl Engine {
         // retried at the next purge.
         let _ = engine.purge_plaintext_cache();
         engine.sweep_legacy_plaintext()?;
+        // A request this device was accepting when the process stopped: its staged files are dropped and it
+        // goes back to waiting (the relay lease runs out; `sync` finishes or gives back the rest).
+        // Local only, and a failure must not prevent the start.
+        let _ = engine.recover_incoming_local();
         Ok(engine)
     }
 
@@ -811,6 +867,7 @@ impl Engine {
             .store(Limits::default().max_ttl_secs, Ordering::SeqCst);
         inner.limits = Limits::default();
         inner.server_offset_ms = 0;
+        self.reset_inbox_hints();
         if let Ok(mut f) = lock(&self.flags) {
             *f = Flags::default();
         }
@@ -1120,9 +1177,25 @@ impl Engine {
     /// Fetches and applies the relay log, drains the outbox, advances transfers. Only one
     /// run at a time: a concurrent call marks the running one as dirty and returns. Then,
     /// outside the sync lock, runs the automatic rotation if it is due (`api-v1.md` §7.6).
+    /// Then, when the relay offers contacts, reads again the device sets of the contacts that
+    /// need it (`Engine::refresh_contacts_if_due`), also outside the sync lock; its result never
+    /// changes the one of the sync. Then the offers being sent are advanced the same way
+    /// (`Engine::advance_offers_if_due`): an upload cut by a restart or the network goes on, and the
+    /// offers waiting for an answer are read again. Last, the offers received from contacts
+    /// are read (`Engine::sync_inbox`: new requests, closed offers, an acceptance a crash cut is
+    /// finished or given back), and `SyncReport::new_requests` counts the new ones.
     pub fn sync(&self) -> Result<SyncReport> {
-        let r = self.sync_serial();
+        let mut r = self.sync_serial();
         self.run_due_rotation();
+        self.refresh_contacts_if_due();
+        self.advance_offers_if_due();
+        // The offers contacts sent: read last, so that the devices of the contacts are fresh. Nothing
+        // here can fail the sync, and a relay that cannot be reached has just been told so.
+        if let Ok(report) = &mut r {
+            if !report.offline {
+                report.new_requests = self.receive_offers_if_due();
+            }
+        }
         r
     }
 
@@ -1275,6 +1348,58 @@ impl Engine {
         Ok(None)
     }
 
+    /// `inbox` from the WebSocket doorbell (`api-v1.md` §4.15.7): the inbox of the space changed. The
+    /// message carries a counter and nothing else, so this only remembers the highest `seq` and tells
+    /// the listeners (the apps read the inbox then); it never touches the log or the network.
+    ///
+    /// The listeners are told **only when the counter really went up**: a repeated or older `seq`
+    /// (a replayed message, a reordering) changes nothing and tells nobody.
+    pub fn handle_inbox_wake(&self, seq: u64) {
+        if self.inbox_wake_seq.fetch_max(seq, Ordering::SeqCst) < seq {
+            self.inbox_stale.store(true, Ordering::SeqCst);
+            self.notify();
+        }
+    }
+
+    /// The doorbell (re)connected: a message may have been missed while it was down, so the inbox is
+    /// treated as possibly changed, like the log which is caught up at the same moment
+    /// (`api-v1.md` §5.1 step 4, §4.15.7). Tells the listeners.
+    fn inbox_may_have_changed_on_connect(&self) {
+        self.inbox_stale.store(true, Ordering::SeqCst);
+        self.notify();
+    }
+
+    /// The inbox could not be read: it is still possibly changed.
+    pub(crate) fn mark_inbox_stale(&self) {
+        self.inbox_stale.store(true, Ordering::SeqCst);
+    }
+
+    /// Whether the inbox should be read: the doorbell (re)connected or sent an `inbox` message since
+    /// the last [`clear_inbox_may_have_changed`](Self::clear_inbox_may_have_changed). The apps read
+    /// the inbox when a listener fires and this is `true`.
+    pub fn inbox_may_have_changed(&self) -> bool {
+        self.inbox_stale.load(Ordering::SeqCst)
+    }
+
+    /// Called by the contacts runtime when it starts reading the inbox (before the read, so that a
+    /// message that arrives meanwhile sets the flag again).
+    pub fn clear_inbox_may_have_changed(&self) {
+        self.inbox_stale.store(false, Ordering::SeqCst);
+    }
+
+    /// What was learned from a relay is forgotten with the relay or the space: the doorbell counter
+    /// of another inbox means nothing here.
+    pub(crate) fn reset_inbox_hints(&self) {
+        self.inbox_wake_seq.store(0, Ordering::SeqCst);
+        self.inbox_stale.store(false, Ordering::SeqCst);
+    }
+
+    /// The highest `seq` of an `inbox` doorbell received so far (0 when none): the inbox needs a
+    /// read when this is above what the contacts runtime last read.
+    pub fn inbox_wake_seq(&self) -> u64 {
+        self.inbox_wake_seq.load(Ordering::SeqCst)
+    }
+
     /// Loop over a doorbell connection until it closes; returns the close code so the
     /// caller can apply [`Reconnect::for_close`](super::transport::Reconnect::for_close).
     pub fn run_wake_source(
@@ -1282,16 +1407,23 @@ impl Engine {
         source: &mut dyn super::transport::WakeSource,
         stop: &AtomicBool,
     ) -> super::transport::WakeClosed {
-        // A catch-up right after `ready` (§5.1 step 4).
+        // A catch-up right after `ready` (§5.1 step 4); the inbox is caught up the same way: the
+        // doorbell may have missed an `inbox` message while it was down.
         let _ = self.sync();
+        self.inbox_may_have_changed_on_connect();
         loop {
             // Stopped, or the device left the space meanwhile (nothing to sync any more).
             if stop.load(Ordering::SeqCst) || !self.is_provisioned() {
                 return super::transport::WakeClosed { code: None };
             }
-            match source.next() {
-                Ok(Some(w)) => {
+            match source.next_event() {
+                Ok(Some(WakeEvent::Log(w))) => {
                     let _ = self.handle_wake(w);
+                }
+                Ok(Some(WakeEvent::Inbox { seq })) => {
+                    self.handle_inbox_wake(seq);
+                    // The inbox changed: read it now (new requests, a closed offer), as a sync would.
+                    self.receive_offers_if_due();
                 }
                 Ok(None) => {}
                 Err(closed) => return closed,
@@ -1658,7 +1790,7 @@ impl Engine {
                 }
                 match c.ring.open_received_state(envelope, event_id, ev.seq) {
                     ReceivedItemState::Opened(opened) => {
-                        if self.apply_opened_state(c, db, &opened.state)? {
+                        if self.apply_opened_state(c, db, a, &opened.state)? {
                             Ok(())
                         } else {
                             // A state of a type this version does not know (spec §8.8.2,
@@ -1984,6 +2116,7 @@ impl Engine {
         &self,
         c: &mut Crypto,
         db: &Db<'_>,
+        a: &Active,
         state: &ItemStateKind,
     ) -> Result<bool> {
         match state {
@@ -2015,6 +2148,12 @@ impl Engine {
                 }
                 Ok(true)
             }
+            // The records of the contacts (`contacts-v1.md` §5): merged into the contact tables.
+            ItemStateKind::Link(_)
+            | ItemStateKind::OutgoingOffer(_)
+            | ItemStateKind::OfferOutcome(_) => {
+                self.apply_contact_state(c, db, a, state, self.clock.now_ms())
+            }
             ItemStateKind::Unknown => Ok(false),
         }
     }
@@ -2030,16 +2169,16 @@ impl Engine {
                 db.put_item(&row)?;
             }
         }
-        self.replay_pending_states(c, db)
+        self.replay_pending_states(c, db, a)
     }
 
     /// Replays the item states kept raw (unreadable format, or a type unknown to this
     /// version), oldest `seq` first. Those still unreadable or unknown stay in place.
-    fn replay_pending_states(&self, c: &mut Crypto, db: &Db<'_>) -> Result<()> {
+    fn replay_pending_states(&self, c: &mut Crypto, db: &Db<'_>, a: &Active) -> Result<()> {
         for (event_id, seq, _epoch, envelope) in db.pending_states()? {
             match c.ring.open_received_state(&envelope, &event_id, seq) {
                 ReceivedItemState::Opened(opened) => {
-                    if self.apply_opened_state(c, db, &opened.state)? {
+                    if self.apply_opened_state(c, db, a, &opened.state)? {
                         db.delete_pending_state(&event_id)?;
                     }
                 }
@@ -2055,7 +2194,9 @@ impl Engine {
     /// What identifies the code that reads the data: the same value means the same decoder,
     /// so replaying what it could not read would change nothing.
     pub(crate) fn decoder_version() -> String {
-        format!("{}+f{}", env!("CARGO_PKG_VERSION"), FORMAT_MAX)
+        // `c1`: this decoder reads the records of the contacts (`contacts-v1.md` §5). An older
+        // one kept them raw, so a device that just updated reads them again.
+        format!("{}+f{}+c1", env!("CARGO_PKG_VERSION"), FORMAT_MAX)
     }
 
     /// Called at every sync: replays what an older version could not read (spec §8.8.2,
@@ -2096,7 +2237,7 @@ impl Engine {
             }
             // Item states kept raw: unreadable format, or a type unknown to the previous
             // version (spec §8.8.2 step 6). Anything this version now knows is applied.
-            self.replay_pending_states(c, db)
+            self.replay_pending_states(c, db, a)
         })
     }
 
@@ -2313,6 +2454,10 @@ impl Engine {
         let now = self.clock.now_ms();
         let max_ttl = self.limits().max_ttl_secs;
         let mut expired_any = false;
+        // Read before the transaction (they take engine locks): the relay's time, and the offers a
+        // thread of this device is importing right now.
+        let server_now = self.server_now_ms();
+        let busy: Vec<[u8; 16]> = lock(&self.incoming_running)?.iter().copied().collect();
         let erased = self.with_crypto(|c, db, _a| {
             let mut erased = Vec::new();
             for row in db.items()? {
@@ -2337,6 +2482,20 @@ impl Engine {
             }
             db.prune_tombstones(now - crate::tombstone_retention_ms(max_ttl))?;
             db.prune_attachment_removals(now - ATTACHMENT_REMOVAL_RETENTION_MS)?;
+            // Contacts (`contacts-v1.md` §7.3, `api-v1.md` §4.15.4): a request nobody answered
+            // before the relay dropped the offer expires here, a lapsed claim goes back to
+            // pending, the ledger and the answered requests are forgotten after 30 days.
+            let now_u = u64::try_from(now).unwrap_or(0);
+            // Never the offers a thread of this device is importing: it renews its own lease. A lease is
+            // the relay's time, so a claim is judged stale only when both clocks say so.
+            let lapsed = now_u.min(u64::try_from(server_now).unwrap_or(now_u));
+            db.release_stale_contact_claims_except(lapsed, &busy)?;
+            db.expire_contact_requests_except(lapsed, &busy)?;
+            db.purge_contact_ledger(now_u)?;
+            let forget_before = now_u.saturating_sub(crate::contacts::LEDGER_RETENTION_MS);
+            db.prune_contact_requests(forget_before)?;
+            // The offers this person sent that ended long ago (still-pending ones stay).
+            db.prune_outgoing_offers(forget_before)?;
             let needed = db.raw_envelope_epochs()?;
             let dropped = c.ring.discard_expired(
                 u64::try_from(now).unwrap_or(0),

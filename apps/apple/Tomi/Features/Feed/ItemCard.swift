@@ -177,7 +177,12 @@ struct ItemCard: View {
     }
 
     private var sourceAndTime: String {
-        let source = outgoing ? L10n.text("source_this_phone") : item.sourceDevice.name
+        // An item accepted from a contact reads "From Léa" (the name given when it was accepted), whichever device made it.
+        let source: String = switch CardSources.of(item, outgoing: outgoing) {
+        case let .contact(petname): L10n.text("source_from_contact", petname)
+        case .thisDevice: L10n.text("source_this_phone")
+        case let .device(name): name
+        }
         return "\(source) · \(formatTimestamp(item.createdAt, now: Date()).text(yesterday: L10n.text("time_yesterday")))"
     }
 

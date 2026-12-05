@@ -13,6 +13,11 @@ struct FeedScreen: View {
     let onOpenItem: (String) -> Void
     let onDevices: () -> Void
     let onSend: () -> Void
+    /// The contacts of this person; nil hides the button (the relay does not offer contacts, or the demo).
+    var onContacts: (() -> Void)?
+    /// How many requests of the contacts wait for an answer: the banner under the header says so (0: none). Never who or what.
+    var pendingRequests = 0
+    var onOpenRequests: (() -> Void)?
     /// "Aide au partage": the first-launch explanation, reachable again.
     var onShareHelp: () -> Void = {}
     /// The departure of this device: banner, "Se déconnecter" and its dialogs.
@@ -76,7 +81,7 @@ struct FeedScreen: View {
         } bar: { axis in
             // At the bottom, the bar steps aside while typing a search (the keyboard is up).
             if axis == .vertical || !searchFocused {
-                FloatingToolbar(model: model, searching: $searching, axis: axis, onDevices: onDevices, onSend: onSend)
+                FloatingToolbar(model: model, searching: $searching, axis: axis, onDevices: onDevices, onSend: onSend, onContacts: onContacts)
             }
         }
         .onChange(of: searching) { _, now in searchFocused = now }
@@ -390,6 +395,9 @@ struct FeedScreen: View {
         let band = layout.topBand
         // While searching, the results are one flat list (no section titles): pinned first, then the others.
         let flat = FeedSearchDisplay.isFlat(query: model.query)
+        // Not an item of the feed: the files this person offered to contacts, with where each one stands. Not while filtering or searching.
+        let sent = model.sentOffers
+        let showsSent = SentOffersLogic.showsSection(filter: model.filter, query: model.query, rows: sent)
         return ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
@@ -422,13 +430,30 @@ struct FeedScreen: View {
                             .frame(maxWidth: TomiLayout.readableWidth)
                             .frame(maxWidth: .infinity)
                     }
-                    if model.loaded && sections.isEmpty {
+                    // A contact offered files: nothing comes in until the person says yes (Android `RequestsBanner`).
+                    if pendingRequests > 0, let onOpenRequests {
+                        RequestsBanner(count: pendingRequests, onOpen: onOpenRequests)
+                            .padding(.horizontal, TomiSpace.screen)
+                            .padding(.top, TomiSpace.s2)
+                            .frame(maxWidth: TomiLayout.readableWidth)
+                            .frame(maxWidth: .infinity)
+                    }
+                    if model.loaded && sections.isEmpty && !showsSent {
                         emptyState
                     } else {
                         LazyVStack(alignment: .leading, spacing: TomiSpace.s3) {
                             if !sections.pinned.isEmpty {
                                 if !flat { sectionHeader("section_pinned", count: sections.pinned.count, icon: .pinned) }
                                 ForEach(sections.pinned) { item in card(item, swipe: false) }
+                            }
+                            if showsSent {
+                                sectionHeader("feed_sent_title", count: sent.count, icon: nil)
+                                ForEach(sent) { row in
+                                    SentOfferCard(
+                                        offer: row.offer, recipientName: row.recipientName, showRecipient: true, busy: false,
+                                        onWithdraw: { model.withdrawOffer($0) }, onDismiss: { model.dismissOffer($0) }
+                                    )
+                                }
                             }
                             if !sections.recent.isEmpty {
                                 if !flat {

@@ -32,7 +32,8 @@ object FeedFiltering {
     }
 
     /**
-     * Local, case-insensitive search. A hidden ("Masqué") item is searched by its source device only: neither its
+     * Local, case-insensitive search. An item accepted from a contact is also found by the name this person gave the contact when they
+     * accepted it (its provenance). A hidden ("Masqué") item is searched by its source device only: neither its
      * title nor its content (text, link, file names) is ever searched, so typing in the search field cannot be used to
      * guess or to confirm anything about a hidden item, whether it is currently shown in clear or not.
      */
@@ -42,6 +43,7 @@ object FeedFiltering {
         val fields = buildList {
             add(item.sourceDevice.name)
             if (!item.secret) {
+                add(item.provenance?.petname)
                 add(item.title)
                 add(item.url)
                 add(item.text?.plain)

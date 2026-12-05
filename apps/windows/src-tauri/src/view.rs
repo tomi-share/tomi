@@ -10,7 +10,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::detect::ContentKind;
-use crate::model::{Delivery, DeviceRef, Item, ReadPolicy, SourceFormat, UnreadableReason};
+use crate::model::{
+    Delivery, DeviceRef, Item, Provenance, ReadPolicy, SourceFormat, UnreadableReason,
+};
 
 pub const PREVIEW_CHARS: usize = 400;
 
@@ -69,6 +71,33 @@ pub struct ItemView {
     pub archived: bool,
     /// Time of the decision to archive (ms), `null` when not (shown) archived.
     pub archived_at: Option<i64>,
+    /// The contact the files of this item came from (an accepted offer), `null` for any other
+    /// item. Never set for a hidden item. The name is the one this person gave the contact WHEN
+    /// they accepted: it does not follow a later rename. Its `Debug` is redacted (a name is
+    /// content).
+    pub provenance: Option<Provenance>,
+    /// The item can be forwarded to a contact ("Send to a contact" in its menu): see
+    /// [`can_send_to_contact`]. The menu also needs the relay to offer contacts.
+    pub can_send_to_contact: bool,
+}
+
+/// Whether "Send to a contact" is offered for the item: it can be read, is not hidden (neither a secret
+/// nor "After reading", which is hidden content too) and is FILES and nothing else: no title, no text,
+/// no link. The same rules as the core (`send_item_to_contact`: `secret_not_allowed`,
+/// `offer_files_only`), which refuses the others on its own; this only keeps a menu from offering what
+/// would fail. The Windows copy of Android's `ItemMenuLogic.canSendToContact`.
+pub fn can_send_to_contact(item: &Item) -> bool {
+    let empty = |s: &Option<String>| s.as_deref().is_none_or(str::is_empty);
+    !item.unreadable
+        && !item.secret
+        && item.read_policy == ReadPolicy::Normal
+        && !item.attachments.is_empty()
+        && empty(&item.title)
+        && empty(&item.url)
+        && item
+            .text
+            .as_ref()
+            .is_none_or(|t| t.plain.is_empty() && empty(&t.html) && empty(&t.markdown))
 }
 
 pub fn item_kind(item: &Item) -> ContentKind {
@@ -181,6 +210,14 @@ impl ItemView {
                 .is_shown_archived()
                 .then_some(item.archived_at)
                 .flatten(),
+            // An accepted offer is an ordinary item: a hidden one never carries a provenance, and
+            // if one ever did, it is not shown.
+            provenance: if secret {
+                None
+            } else {
+                item.provenance.clone()
+            },
+            can_send_to_contact: can_send_to_contact(item),
         }
     }
 }
@@ -236,7 +273,10 @@ pub fn matches_query(item: &Item, query: &str) -> bool {
     if item.secret {
         return false;
     }
-    item.title.as_deref().is_some_and(has)
+    // The name this person gave the contact WHEN they accepted: an accepted item is found by it ("from Léa").
+    // A hidden item has none (it never carries a provenance) and is not searched here at all.
+    item.provenance.as_ref().is_some_and(|p| has(&p.petname))
+        || item.title.as_deref().is_some_and(has)
         || item.url.as_deref().is_some_and(has)
         || item.text.as_ref().is_some_and(|t| has(&t.plain))
         || item.attachments.iter().any(|a| has(&a.name))
@@ -296,6 +336,7 @@ mod tests {
             pinned_at: None,
             archived: false,
             archived_at: None,
+            provenance: None,
         }
     }
 
@@ -315,6 +356,74 @@ mod tests {
             available: true,
             slot: None,
         }
+    }
+
+    // ---- "Send to a contact" (the cases of Android's `ItemMenuLogicTest`) ----
+
+    fn files_item() -> Item {
+        let mut i = base();
+        i.attachments = vec![attachment("devis.pdf", "application/pdf")];
+        i
+    }
+
+    #[test]
+    fn an_item_that_is_files_and_nothing_else_can_go_to_a_contact() {
+        assert!(can_send_to_contact(&files_item()));
+        assert!(ItemView::from_item(&files_item()).can_send_to_contact);
+        // Several files too.
+        let mut many = files_item();
+        many.attachments.push(attachment("b.png", "image/png"));
+        assert!(can_send_to_contact(&many));
+    }
+
+    #[test]
+    fn a_hidden_or_read_once_item_never_goes_to_a_contact() {
+        let mut secret = files_item();
+        secret.secret = true;
+        assert!(!can_send_to_contact(&secret));
+        assert!(!ItemView::from_item(&secret).can_send_to_contact);
+        let mut once = files_item();
+        once.read_policy = ReadPolicy::AfterFirstRead;
+        assert!(!can_send_to_contact(&once));
+    }
+
+    #[test]
+    fn a_title_a_text_or_a_link_keeps_an_item_from_going_to_a_contact() {
+        assert!(!can_send_to_contact(&text_item("court")));
+        let mut caption = files_item();
+        caption.text = Some(TextBody {
+            plain: "a caption".into(),
+            html: None,
+            markdown: None,
+        });
+        assert!(!can_send_to_contact(&caption));
+        let mut link = files_item();
+        link.url = Some("https://a.example".into());
+        assert!(!can_send_to_contact(&link));
+        let mut titled = files_item();
+        titled.title = Some("Devis".into());
+        assert!(!can_send_to_contact(&titled));
+        // No files at all.
+        assert!(!can_send_to_contact(&base()));
+    }
+
+    #[test]
+    fn a_text_with_nothing_in_any_flavour_is_no_text() {
+        let mut item = files_item();
+        item.text = Some(TextBody {
+            plain: String::new(),
+            html: Some(String::new()),
+            markdown: Some(String::new()),
+        });
+        item.title = Some(String::new());
+        assert!(can_send_to_contact(&item));
+    }
+
+    #[test]
+    fn an_unreadable_item_cannot_go_to_a_contact() {
+        let mut item = files_item();
+        item.unreadable = true;
+        assert!(!can_send_to_contact(&item));
     }
 
     fn text_item(t: &str) -> Item {
@@ -565,6 +674,42 @@ mod tests {
         assert!(is_listed(&kept, ItemFilter::Archives, "lundi"));
         assert!(!is_listed(&kept, ItemFilter::Archives, "mardi"));
         assert!(!is_listed(&recent, ItemFilter::Archives, "réunion"));
+    }
+
+    #[test]
+    fn the_search_finds_an_accepted_item_by_the_name_of_the_contact() {
+        let accepted = |name: &str| {
+            let mut i = text_item("devis.pdf");
+            i.provenance = Some(crate::model::Provenance {
+                peer_space_id: "p".into(),
+                petname: name.into(),
+                level: crate::contacts::VerificationLevel::InPerson,
+                accepted_at: 1,
+            });
+            i
+        };
+        let item = accepted("Léa");
+        assert!(matches_query(&item, "léa"));
+        assert!(matches_query(&item, "LÉA"));
+        assert!(!matches_query(&item, "marc"));
+        // Still found by its other fields.
+        assert!(matches_query(&item, "devis"));
+        assert!(is_listed(&item, ItemFilter::All, "Léa"));
+        // An item that came from nobody is not found by a contact's name.
+        assert!(!matches_query(&text_item("devis.pdf"), "Léa"));
+    }
+
+    #[test]
+    fn a_hidden_item_is_never_found_by_a_contact_name_even_if_one_was_handed_over() {
+        let mut hidden = secret_item();
+        hidden.provenance = Some(crate::model::Provenance {
+            peer_space_id: "p".into(),
+            petname: "Léa".into(),
+            level: crate::contacts::VerificationLevel::InPerson,
+            accepted_at: 1,
+        });
+        assert!(!matches_query(&hidden, "léa"));
+        assert!(matches_query(&hidden, "pixel"));
     }
 
     #[test]

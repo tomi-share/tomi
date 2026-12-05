@@ -17,10 +17,36 @@ use crate::error::{CoreError, Result};
 
 /// Number of words in a code.
 pub const CODE_WORDS: usize = 2;
-/// Path of the pairing link on the relay host.
-const LINK_PATH: &str = "/l/pair";
-/// Host of the `tomi-share://` form of the link.
-const DEEP_LINK_HOST: &str = "pair";
+
+/// What a code and its link are for. A pairing link adds a device to **this person's** space; a
+/// contact link starts a contact exchange between **two people** (`contacts-v1.md` §4.2). The two
+/// have their own path on the relay and their own `tomi-share://` host, so a link of one purpose
+/// is never read as the other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkPurpose {
+    /// `https://<relay>/l/pair#<code>`, `tomi-share://pair#<code>`.
+    Pair,
+    /// `https://<relay>/l/contact#<code>`, `tomi-share://contact#<code>`.
+    Contact,
+}
+
+impl LinkPurpose {
+    /// Path of the link on the relay host.
+    const fn path(self) -> &'static str {
+        match self {
+            LinkPurpose::Pair => "/l/pair",
+            LinkPurpose::Contact => "/l/contact",
+        }
+    }
+
+    /// Host of the `tomi-share://` form of the link.
+    const fn deep_link_host(self) -> &'static str {
+        match self {
+            LinkPurpose::Pair => "pair",
+            LinkPurpose::Contact => "contact",
+        }
+    }
+}
 
 /// A pairing code: the (public) channel identifier and the two secret words, as ranks.
 #[derive(Clone, PartialEq, Eq)]
@@ -95,8 +121,15 @@ impl PairingCode {
     /// The link carried by the QR code: `https://<relay_authority>/l/pair#<code>` (secret).
     /// The code is in the fragment, which a browser never sends to a server.
     pub fn link(&self, relay_authority: &str) -> String {
+        self.link_for(LinkPurpose::Pair, relay_authority)
+    }
+
+    /// The link of a purpose: `https://<relay_authority>/l/pair#<code>` or
+    /// `https://<relay_authority>/l/contact#<code>` (secret).
+    pub fn link_for(&self, purpose: LinkPurpose, relay_authority: &str) -> String {
         format!(
-            "https://{relay_authority}{LINK_PATH}#{}",
+            "https://{relay_authority}{}#{}",
+            purpose.path(),
             self.to_code_string()
         )
     }
@@ -104,7 +137,17 @@ impl PairingCode {
     /// The fallback form `tomi-share://pair#<code>` (secret). A QR code produced by Tomi always uses
     /// [`link`](Self::link).
     pub fn deep_link(&self) -> String {
-        format!("tomi-share://{DEEP_LINK_HOST}#{}", self.to_code_string())
+        self.deep_link_for(LinkPurpose::Pair)
+    }
+
+    /// The fallback form of a purpose: `tomi-share://pair#<code>` or `tomi-share://contact#<code>`
+    /// (secret).
+    pub fn deep_link_for(&self, purpose: LinkPurpose) -> String {
+        format!(
+            "tomi-share://{}#{}",
+            purpose.deep_link_host(),
+            self.to_code_string()
+        )
     }
 
     /// Reads a typed code (§4.4, rules 2 to 5): NFKD fold, three tokens, a channel number and
@@ -129,7 +172,19 @@ impl PairingCode {
     /// serves a reader whose relay is fixed (and the frozen vectors). Nothing but the
     /// fragment is read; a link never starts the pairing by itself.
     pub fn from_link(input: &str, relay_authority: &str) -> Result<Self> {
-        let refuse = || CoreError::input("not a Tomi pairing link");
+        Self::from_link_for(LinkPurpose::Pair, input, relay_authority)
+    }
+
+    /// [`from_link`](Self::from_link) for a purpose. A contact exchange takes place on the relay
+    /// the device already has: a link that names another authority, or one of the other purpose,
+    /// is refused (`contacts-v1.md` §4.1).
+    pub fn from_link_for(purpose: LinkPurpose, input: &str, relay_authority: &str) -> Result<Self> {
+        let refuse = || {
+            CoreError::input(match purpose {
+                LinkPurpose::Pair => "not a Tomi pairing link",
+                LinkPurpose::Contact => "not a Tomi contact link",
+            })
+        };
         let s = input.trim();
         let (scheme, rest) = s.split_once("://").ok_or_else(refuse)?;
         let (location, fragment) = rest.split_once('#').ok_or_else(refuse)?;
@@ -140,9 +195,10 @@ impl PairingCode {
         // The query string, if any, is ignored: no parameter is read.
         let path = path_and_query.split('?').next().unwrap_or_default();
         let ok = if scheme.eq_ignore_ascii_case("https") {
-            authority.eq_ignore_ascii_case(relay_authority) && path == LINK_PATH
+            authority.eq_ignore_ascii_case(relay_authority) && path == purpose.path()
         } else if scheme.eq_ignore_ascii_case("tomi-share") {
-            authority.eq_ignore_ascii_case(DEEP_LINK_HOST) && (path.is_empty() || path == "/")
+            authority.eq_ignore_ascii_case(purpose.deep_link_host())
+                && (path.is_empty() || path == "/")
         } else {
             false
         };
@@ -154,8 +210,13 @@ impl PairingCode {
 
     /// Reads whatever the user gave: a link (scan, App Link, `tomi-share://`) or a typed code.
     pub fn read(input: &str, relay_authority: &str) -> Result<Self> {
+        Self::read_for(LinkPurpose::Pair, input, relay_authority)
+    }
+
+    /// [`read`](Self::read) for a purpose.
+    pub fn read_for(purpose: LinkPurpose, input: &str, relay_authority: &str) -> Result<Self> {
         if input.contains("://") {
-            Self::from_link(input, relay_authority)
+            Self::from_link_for(purpose, input, relay_authority)
         } else {
             Self::parse(input)
         }

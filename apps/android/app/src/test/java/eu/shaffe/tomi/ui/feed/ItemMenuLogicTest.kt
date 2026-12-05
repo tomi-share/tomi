@@ -2,7 +2,10 @@ package eu.shaffe.tomi.ui.feed
 
 import eu.shaffe.tomi.core.Attachment
 import eu.shaffe.tomi.core.DeviceRef
+import eu.shaffe.tomi.core.ItemContent
+import eu.shaffe.tomi.core.ReadPolicy
 import eu.shaffe.tomi.core.RichText
+import eu.shaffe.tomi.core.UnreadableReason
 import eu.shaffe.tomi.core.TomiItem
 import eu.shaffe.tomi.core.readableItem
 import eu.shaffe.tomi.ui.feed.ItemMenuEntry.Archive
@@ -12,8 +15,10 @@ import eu.shaffe.tomi.ui.feed.ItemMenuEntry.Delete
 import eu.shaffe.tomi.ui.feed.ItemMenuEntry.Details
 import eu.shaffe.tomi.ui.feed.ItemMenuEntry.OpenLink
 import eu.shaffe.tomi.ui.feed.ItemMenuEntry.Pin
+import eu.shaffe.tomi.ui.feed.ItemMenuEntry.SendToContact
 import eu.shaffe.tomi.ui.feed.ItemMenuEntry.Share
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -79,6 +84,66 @@ class ItemMenuLogicTest {
     @Test
     fun anItemThatCannotBeArchivedOrSharedHasNoSuchEntry() {
         assertEquals(listOf(Pin, Details, Delete), entries(item(text = RichText("court")), canArchive = false, canShare = false))
+    }
+
+    // --- "Send to a contact": files and nothing else, never a hidden item ---
+
+    private val pdf = listOf(Attachment("a.pdf", "application/pdf", 10))
+
+    private fun withContacts(item: TomiItem, contactsAvailable: Boolean = true) =
+        ItemMenuLogic.entries(
+            item, revealed = false, canArchive = true, hasInlineCopy = CardTap.showsCopyButton(item), canShare = true,
+            contactsAvailable = contactsAvailable,
+        )
+
+    @Test
+    fun aFileItemOffersSendToAContactRightAfterShare() {
+        assertEquals(listOf(Share, SendToContact, Pin, Archive, Details, Delete), withContacts(item(attachments = pdf)))
+    }
+
+    @Test
+    fun noEntryWhileContactsAreNotAvailable() {
+        // The default (a caller that does not know contacts) and the demo, which has none.
+        assertFalse(SendToContact in entries(item(attachments = pdf)))
+        assertFalse(SendToContact in withContacts(item(attachments = pdf), contactsAvailable = false))
+    }
+
+    @Test
+    fun noEntryForAHiddenItem() {
+        assertFalse(SendToContact in withContacts(item(attachments = pdf, secret = true)))
+    }
+
+    @Test
+    fun noEntryForAnItemThatIsReadAndErasedOnFirstRead() {
+        // "After reading" is hidden content too: the core refuses it as a secret.
+        assertFalse(SendToContact in withContacts(item(attachments = pdf).copy(readPolicy = ReadPolicy.AfterFirstRead)))
+    }
+
+    @Test
+    fun noEntryForAnItemWithATitleATextOrALink() {
+        assertFalse(SendToContact in withContacts(item(text = RichText("court"))))
+        assertFalse(SendToContact in withContacts(item(attachments = pdf, text = RichText("a caption"))))
+        assertFalse(SendToContact in withContacts(item(attachments = pdf, url = "https://a.example")))
+        assertFalse(SendToContact in withContacts(readableItem(id = "1", sourceDevice = source, createdAt = now, title = "Devis", attachments = pdf)))
+        // An item with no file at all has nothing to send.
+        assertFalse(SendToContact in withContacts(item()))
+    }
+
+    @Test
+    fun aTextFlavourThatIsEmptyIsNoText() {
+        // The core counts an empty flavour as none: the entry stays for an item whose text is only empty strings.
+        assertTrue(SendToContact in withContacts(item(attachments = pdf, text = RichText(plain = "", html = "", markdown = ""))))
+    }
+
+    @Test
+    fun noEntryForAnItemThatCannotBeRead() {
+        val unreadable = TomiItem(
+            id = "1",
+            content = ItemContent.Unreadable(UnreadableReason.UpdateRequired),
+            sourceDevice = source,
+            createdAt = now,
+        )
+        assertFalse(SendToContact in withContacts(unreadable))
     }
 
     @Test

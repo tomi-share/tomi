@@ -578,7 +578,7 @@ const DUPLICATE_KEY_MSG: &str = "duplicate JSON key";
 /// wins, including for fields neither of them knows.
 ///
 /// Other syntax errors are left to the typed parse that follows.
-fn reject_duplicate_keys(json: &[u8]) -> Result<()> {
+pub(crate) fn reject_duplicate_keys(json: &[u8]) -> Result<()> {
     match serde_json::from_slice::<NoDuplicateKeys>(json) {
         Ok(_) => Ok(()),
         Err(e) if e.is_data() && e.to_string().contains(DUPLICATE_KEY_MSG) => {

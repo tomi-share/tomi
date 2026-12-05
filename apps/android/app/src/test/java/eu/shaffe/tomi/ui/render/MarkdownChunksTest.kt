@@ -384,7 +384,8 @@ class MarkdownChunksTest {
         val md = bigDocument()
         val parts = checked(md)
         assertEquals(md, rebuilt(md, parts))
-        assertTrue("chunks: ${parts.size}", parts.size in 4..40)
+        // The feature matrix of the repository is the document and grows with every feature: the bound follows its size (about one chunk per 2.8 KB today).
+        assertTrue("chunks: ${parts.size}", parts.size in 4..maxOf(40, md.length / 1_500))
         assertTrue(parts.all { it.markdown.length <= 12_000 })
         assertTrue(parts.none { it.asSource })
         // Every chunk holding table rows (but not the table's start) begins with the repeated header.

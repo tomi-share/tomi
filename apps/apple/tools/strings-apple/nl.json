@@ -103,6 +103,7 @@
   "macos_menu_feed": "Feed",
   "ios_push_title": "Tomi",
   "ios_push_body": "Nieuw item",
+  "ios_push_request_body": "Nieuw verzoek",
   "_mac_comment": "De Mac-formulering van teksten die met de telefoons worden gedeeld (strings-from-android.py): _mac_replacements worden op elke tekst toegepast, _mac geeft een hele tekst. „Telefoon” en „Mac” zijn allebei de-woorden (deze, hij), dus de vervangingen hoeven verder niets aan te passen.",
   "_mac_replacements": [
     [
@@ -165,12 +166,12 @@
     "invite_auth_required_body": "Bevestig je identiteit met Touch ID of het wachtwoord van deze Mac om een apparaat toe te voegen."
   },
   "_system": {
-    "NSCameraUsageDescription": "Tomi gebruikt de camera alleen om de QR-code voor het koppelen te scannen.",
+    "NSCameraUsageDescription": "Tomi gebruikt de camera alleen om een QR-code te scannen: die van een apparaat waarbij je aansluit, of die van een contact dat je toevoegt.",
     "NSFaceIDUsageDescription": "Tomi vraagt om Face ID voordat een verborgen item wordt getoond, gekopieerd of gedeeld.",
     "NSPhotoLibraryAddUsageDescription": "Tomi bewaart in Foto’s de afbeeldingen die je daar wilt toevoegen."
   },
   "_system_mac": {
-    "NSCameraUsageDescription": "Tomi gebruikt de camera alleen om een QR-code te scannen: die van een apparaat waarbij je aansluit, of die van een installatiesleutel.",
+    "NSCameraUsageDescription": "Tomi gebruikt de camera alleen om een QR-code te scannen: die van een apparaat waarbij je aansluit, die van een contact dat je toevoegt, of die van een installatiesleutel.",
     "Send with Tomi": "Versturen met Tomi"
   }
 }

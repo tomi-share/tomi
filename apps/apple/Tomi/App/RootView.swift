@@ -8,6 +8,14 @@ enum Route: Hashable {
     case send
     case devices
     case invite
+    /// The contacts of this person (other people's spaces they send files to), and one of them by its space id.
+    case contacts
+    case contact(String)
+    /// "Add a contact", and "Verify again" for the contact it is given (its space id).
+    case addContact
+    case verifyAgain(String)
+    /// The requests of the contacts (what they offered to send): from the banner of the feed, the contacts row and the notification.
+    case requests
     case onboarding
     /// The code file reader.
     case code(ViewerRequest)
@@ -136,11 +144,12 @@ private struct ReadyRoot: View {
             }
             #if os(macOS)
             // Escape on the Mac goes back one screen (`MacSurfaces.escape`). Not from a screen whose way back does
-            // more than leave (an invitation being shown, the first-launch page): they keep their own button.
+            // more than leave (an invitation being shown, the first-launch page, an exchange of contacts that goes back one step
+            // at a time): they keep their own button.
             .onChange(of: path.count, initial: true) { _, depth in container.stackDepth = depth }
             .onChange(of: container.backRequests) { _, _ in
                 switch path.last {
-                case .invite?, .onboarding?, nil: break
+                case .invite?, .onboarding?, .addContact?, .verifyAgain?, nil: break
                 default: path.removeLast()
                 }
             }
@@ -169,6 +178,11 @@ private struct ReadyRoot: View {
                 onOpenItem: { path.append(.item($0)) },
                 onDevices: { path.append(.devices) },
                 onSend: { path.append(.send) },
+                // Only on a relay that offers contacts (never in the demo).
+                onContacts: core.contacts.state.available ? { path.append(.contacts) } : nil,
+                // How many requests wait for an answer, and nothing else (never in the demo, nor while the relay offers no contacts).
+                pendingRequests: core.isDemo ? 0 : RequestLogic.bannerCount(available: core.contacts.state.available, requests: core.contacts.state.requests),
+                onOpenRequests: { path.append(.requests) },
                 onShareHelp: { path.append(.onboarding) },
                 leave: container.leave,
                 gate: container.gate,
@@ -203,6 +217,20 @@ private struct ReadyRoot: View {
                 path.append(.item(id))
             }
         }
+        // "Send to a contact" of the menu of a card: only contacts here (no "My devices" row). A tap on a row sends and closes it, with no
+        // confirm button and no undo window; "Withdraw" on the card of the feed takes it back while the contact has not answered.
+        .sheet(item: Binding(get: { feed.contactPickerItem }, set: { feed.contactPickerItem = $0 })) { item in
+            RecipientPicker(
+                contacts: feed.contactChoices, selected: nil, deviceNames: [], includeMyDevices: false, contactsEnabled: true,
+                onPick: { recipient in
+                    if case let .contact(peer, _) = recipient { feed.sendItemToContact(item, peer: peer) }
+                }
+            )
+        }
+        // A send to a contact that the job could not hand to the core: said once, with its reason (never a name, a file or a path), when
+        // the feed is in front (Android collects it only while the feed is started).
+        .onChange(of: container.contactSendOutcomes.pending, initial: true) { _, _ in showSendFailure() }
+        .onChange(of: path.isEmpty) { _, _ in showSendFailure() }
         // A code file: pushed on the stack.
         .onChange(of: feed.codeRequest) { _, request in
             guard let request else { return }
@@ -226,6 +254,39 @@ private struct ReadyRoot: View {
             DevicesScreen(core: core, gate: container.gate, feedback: container.feedback) { path.append(.invite) }
         case .invite:
             InviteScreen(core: core)
+        case .contacts:
+            ContactsScreen(
+                contacts: core.contacts,
+                onOpenContact: { path.append(.contact($0)) },
+                onOpenRequests: { path.append(.requests) },
+                onAddContact: core.contacts.state.available ? { path.append(.addContact) } : nil
+            )
+        case .requests:
+            RequestsScreen(contacts: core.contacts, feedback: container.feedback)
+        case let .contact(peer):
+            ContactSheetScreen(
+                contacts: core.contacts, peer: peer, feedback: container.feedback,
+                onBack: { if path.last == .contact(peer) { path.removeLast() } },
+                // Only while the relay offers contacts; the page shows the button for a suspended contact or one to verify again.
+                onVerifyAgain: core.contacts.state.available ? { path.append(.verifyAgain(peer)) } : nil
+            )
+        case .addContact:
+            AddContactScreen(
+                core: core,
+                onBack: { if path.last == .addContact { path.removeLast() } },
+                onFinished: { added in
+                    // The new contact's page replaces this screen.
+                    if let index = path.lastIndex(of: .addContact) { path.removeSubrange(index...) }
+                    path.append(.contact(added))
+                }
+            )
+        case let .verifyAgain(peer):
+            AddContactScreen(
+                core: core, reverifyPeer: peer,
+                onBack: { if path.last == .verifyAgain(peer) { path.removeLast() } },
+                // Back to the page that asked for it.
+                onFinished: { _ in if path.last == .verifyAgain(peer) { path.removeLast() } }
+            )
         case let .code(request):
             CodeFileScreen(request: request, model: feed, prefs: container.prefs, onClose: {
                 // With what was opened from it (its details): nothing of a hidden file stays a "back" away.
@@ -237,6 +298,12 @@ private struct ReadyRoot: View {
                 if path.last == .onboarding { path.removeLast() }
             }
         }
+    }
+
+    private func showSendFailure() {
+        guard path.isEmpty, let failure = container.contactSendOutcomes.pending else { return }
+        container.contactSendOutcomes.shown()
+        container.feedback.show(L10n.text("snackbar_offer_not_sent", L10n.text(ContactMessages.key(of: failure))))
     }
 
     private func takePendingRoute() {

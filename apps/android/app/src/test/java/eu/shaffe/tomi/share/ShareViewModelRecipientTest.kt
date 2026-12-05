@@ -1,0 +1,439 @@
+package eu.shaffe.tomi.share
+
+import eu.shaffe.tomi.core.ContactFailure
+import eu.shaffe.tomi.core.FakeContactsCore
+import eu.shaffe.tomi.core.FakeContactsCore.Companion.PEER_A
+import eu.shaffe.tomi.core.FakeContactsCore.Companion.fakeContact
+import eu.shaffe.tomi.core.FakeTomiCore
+import eu.shaffe.tomi.send.AttachmentStaging
+import eu.shaffe.tomi.send.ContactOfferCoordinator
+import eu.shaffe.tomi.send.ContactSendOutcomes
+import eu.shaffe.tomi.send.MemoryOfferStaging
+import eu.shaffe.tomi.send.RecordingOfferScheduler
+import eu.shaffe.tomi.send.SendCoordinator
+import eu.shaffe.tomi.send.SendScheduling
+import eu.shaffe.tomi.send.StagedAttachments
+import eu.shaffe.tomi.send.UndoDeadline
+import eu.shaffe.tomi.ui.send.Recipient
+import eu.shaffe.tomi.ui.send.RecipientHint
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/**
+ * The share target: the quick path (one tap) and the confirmation of a hidden item stay on "My devices"; only the options sheet opened from the
+ * "Sent" banner can choose a contact, and then it is files only and never hidden.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ShareViewModelRecipientTest {
+    private val lea = Recipient.Contact(PEER_A, "Léa")
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    private class RecordingSendScheduler : SendScheduling {
+        val scheduled = mutableListOf<String>()
+        val cancelled = mutableListOf<String>()
+        override fun schedule(itemId: String, deadline: UndoDeadline) {
+            scheduled += itemId
+        }
+
+        override fun ensureScheduled(itemId: String) = Unit
+        override fun cancel(itemId: String) {
+            cancelled += itemId
+        }
+    }
+
+    /** The staging of the person's own devices: copies nothing, counts its calls, and can wait for a test to let it end. */
+    private class CountingStaging : AttachmentStaging {
+        var calls = 0
+        var gate: CompletableDeferred<Unit>? = null
+
+        override suspend fun stage(draftId: String, streams: List<SharedStream>): StagedAttachments {
+            calls++
+            gate?.await()
+            return StagedAttachments(emptyList(), 0)
+        }
+
+        override fun cleanup(draftId: String) = Unit
+    }
+
+    private class Harness(
+        val vm: ShareViewModel,
+        val contacts: FakeContactsCore,
+        val sendScheduler: RecordingSendScheduler,
+        val offerScheduler: RecordingOfferScheduler,
+        val offerStaging: MemoryOfferStaging,
+        val elapsed: LongArray,
+        val sendStaging: CountingStaging,
+    )
+
+    private fun TestScope.harness(): Harness {
+        val fake = FakeContactsCore().also { it.contactsState.value = listOf(fakeContact(PEER_A, "Léa")) }
+        val core = FakeTomiCore(backgroundScope, contacts = fake, startPaired = true)
+        val elapsed = longArrayOf(10_000L)
+        val sendScheduler = RecordingSendScheduler()
+        val sendStaging = CountingStaging()
+        val sendCoordinator = SendCoordinator(core, sendScheduler, sendStaging, elapsedRealtimeMs = { elapsed[0] }, newId = { "item-1" })
+        val offerScheduler = RecordingOfferScheduler()
+        val offerStaging = MemoryOfferStaging()
+        val offers = ContactOfferCoordinator(
+            fake, offerScheduler, offerStaging, ContactSendOutcomes(),
+            elapsedRealtimeMs = { elapsed[0] }, newId = { "draft-1" }, ioDispatcher = Dispatchers.Unconfined,
+        )
+        return Harness(ShareViewModel(core, OwnAuthorityCheck { false }, sendCoordinator, offers), fake, sendScheduler, offerScheduler, offerStaging, elapsed, sendStaging)
+    }
+
+    private fun files(vararg names: String, size: Long? = 10) = ShareInput(streams = names.map { SharedStream("content://x/$it", "application/pdf", it, size) })
+
+    private fun Harness.share(input: ShareInput) = vm.start { input }
+
+    private fun Harness.options() {
+        vm.openOptions()
+        assertTrue(vm.state.value is ShareUiState.Options)
+    }
+
+    // --- the quick path ---
+
+    @Test
+    fun `the quick path goes to my devices and never asks the contacts anything`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf"))
+
+        assertTrue(h.vm.state.value is ShareUiState.Sent)
+        assertEquals(listOf("item-1"), h.sendScheduler.scheduled)
+        assertTrue(h.offerScheduler.scheduled.isEmpty())
+        assertTrue(h.contacts.calls.isEmpty())
+    }
+
+    @Test
+    fun `the confirmation of a hidden item has no recipient and cannot get one`() = runTest {
+        val h = harness()
+        h.share(ShareInput(text = "Hx7!pQ2-secret", markedSensitive = true))
+
+        val confirm = h.vm.state.value as ShareUiState.Confirm
+        assertNull("only the options sheet has a recipient", h.vm.rulesOf(confirm))
+        h.vm.onRecipientChange(lea)
+        assertEquals("nothing changes", confirm, h.vm.state.value)
+        h.vm.confirm()
+        assertTrue(h.vm.state.value is ShareUiState.Sent)
+        assertTrue(h.offerScheduler.scheduled.isEmpty())
+    }
+
+    // --- the options sheet ---
+
+    @Test
+    fun `the options sheet starts on my devices`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf"))
+        h.options()
+        assertEquals(Recipient.MyDevices, (h.vm.state.value as ShareUiState.Options).recipient)
+    }
+
+    @Test
+    fun `files chosen for a contact in the options sheet are staged for the offer job`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf", "plan.png"))
+        h.options()
+        h.vm.onRecipientChange(lea)
+        h.vm.onExpiryChange(ExpiryChoice.Day1)
+
+        h.vm.confirm()
+
+        val sent = h.vm.state.value as ShareUiState.SentToContact
+        assertEquals("draft-1", sent.submission.id)
+        assertEquals(PEER_A, h.offerStaging.read("draft-1")!!.peer)
+        assertEquals(86_400L, h.offerStaging.read("draft-1")!!.keepSecs)
+        assertEquals(listOf("devis.pdf", "plan.png"), h.offerStaging.read("draft-1")!!.files.map { it.name })
+        assertEquals("only the quick send of before was scheduled, and Options cancelled it", listOf("item-1"), h.sendScheduler.cancelled)
+        assertTrue(h.contacts.calls.none { it.startsWith("sendOffer") })
+    }
+
+    @Test
+    fun `a shared text or link blocks a contact in the options sheet`() = runTest {
+        for (text in listOf("a caption", "https://a.example/devis")) {
+            val h = harness()
+            h.share(ShareInput(text = text, streams = files("devis.pdf").streams))
+            h.options()
+            h.vm.onRecipientChange(lea)
+            val options = h.vm.state.value as ShareUiState.Options
+            assertEquals(text, RecipientHint.FilesOnly, h.vm.rulesOf(options)!!.hint)
+
+            h.vm.confirm()
+
+            assertEquals("nothing was sent", options, h.vm.state.value)
+            assertTrue(h.offerStaging.dirs.isEmpty())
+        }
+    }
+
+    @Test
+    fun `files with only a subject go to a contact without it, and the sheet says so`() = runTest {
+        val h = harness()
+        h.share(ShareInput(subject = "Devis", streams = files("devis.pdf").streams))
+        h.options()
+        h.vm.onRecipientChange(lea)
+        val options = h.vm.state.value as ShareUiState.Options
+        val rules = h.vm.rulesOf(options)!!
+        assertTrue("the subject is not text for a contact", rules.canSend)
+        assertTrue(rules.subjectDropped)
+        assertEquals(RecipientHint.Approval, rules.hint)
+
+        h.vm.confirm()
+
+        assertTrue(h.vm.state.value is ShareUiState.SentToContact)
+        assertEquals(listOf("devis.pdf"), h.offerStaging.read("draft-1")!!.files.map { it.name })
+        // The subject is nowhere in what was staged.
+        assertFalse(h.offerStaging.dirs.values.flatMap { it.values }.any { it.contains("Devis") })
+    }
+
+    @Test
+    fun `the subject line is only for a contact`() = runTest {
+        val h = harness()
+        h.share(ShareInput(subject = "Devis", streams = files("devis.pdf").streams))
+        h.options()
+        assertFalse("my devices keep the subject", h.vm.rulesOf(h.vm.state.value)!!.subjectDropped)
+    }
+
+    @Test
+    fun `some of the files left out before the sheet make the offer incomplete and it is not sent`() = runTest {
+        val h = harness()
+        val names = (1..21).map { "f$it.pdf" }.toTypedArray()
+        h.share(files(*names))
+        // The person's own devices got the first twenty, as always.
+        assertTrue(h.vm.state.value is ShareUiState.Sent)
+        h.options()
+        val options = h.vm.state.value as ShareUiState.Options
+        assertEquals(1, options.parsed.droppedStreams)
+        h.vm.onRecipientChange(lea)
+        val rules = h.vm.rulesOf(h.vm.state.value)!!
+        assertEquals(RecipientHint.FilesIncomplete, rules.hint)
+        assertFalse(rules.canSend)
+
+        h.vm.confirm()
+
+        assertTrue(h.offerStaging.dirs.isEmpty())
+        assertTrue(h.vm.state.value is ShareUiState.Options)
+    }
+
+    // --- a file the sending app flagged ---
+
+    @Test
+    fun `a sensitive flag of the sending app stays locked into the options sheet and keeps the contacts off`() = runTest {
+        val h = harness()
+        h.share(ShareInput(streams = files("releve.pdf").streams, markedSensitive = true))
+        assertTrue((h.vm.state.value as ShareUiState.Confirm).secretLocked)
+        h.vm.confirm()
+        assertTrue(h.vm.state.value is ShareUiState.Sent)
+
+        h.options()
+
+        val options = h.vm.state.value as ShareUiState.Options
+        assertTrue(options.secretLocked)
+        assertTrue(options.secret)
+        h.vm.onSecretChange(false)
+        assertTrue("the switch stays on", (h.vm.state.value as ShareUiState.Options).secret)
+        h.vm.onRecipientChange(lea)
+        assertEquals(Recipient.MyDevices, (h.vm.state.value as ShareUiState.Options).recipient)
+        val rules = h.vm.rulesOf(h.vm.state.value)!!
+        assertFalse(rules.contactsEnabled)
+        assertEquals(RecipientHint.HiddenContent, rules.hint)
+    }
+
+    @Test
+    fun `content that only looks like a secret never goes to a contact from the options either`() = runTest {
+        val h = harness()
+        h.share(ShareInput(text = "Tr0ub4dor&3"))
+        val confirm = h.vm.state.value as ShareUiState.Confirm
+        assertFalse(confirm.secretLocked)
+        // The person turns the switch off in the confirmation and sends.
+        h.vm.onSecretChange(false)
+        h.vm.confirm()
+        h.options()
+
+        val options = h.vm.state.value as ShareUiState.Options
+        assertFalse(options.secret)
+        assertTrue(options.parsed.looksSecret)
+        h.vm.onRecipientChange(lea)
+        assertEquals(Recipient.MyDevices, (h.vm.state.value as ShareUiState.Options).recipient)
+        assertFalse(h.vm.rulesOf(h.vm.state.value)!!.contactsEnabled)
+    }
+
+    // --- a second tap ---
+
+    @Test
+    fun `two taps on Send make one send to a contact`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf"))
+        h.options()
+        h.vm.onRecipientChange(lea)
+        val gate = CompletableDeferred<Unit>()
+        h.offerStaging.stageGate = gate
+
+        h.vm.confirm()
+        assertTrue("the sheet disables its button", h.vm.busy.value)
+        h.vm.confirm()
+        gate.complete(Unit)
+
+        assertEquals(1, h.offerStaging.stageCalls)
+        assertEquals(1, h.offerScheduler.scheduled.size)
+        assertFalse(h.vm.busy.value)
+        assertTrue(h.vm.state.value is ShareUiState.SentToContact)
+    }
+
+    @Test
+    fun `two taps on Send of the confirmation make one send to my devices`() = runTest {
+        val h = harness()
+        h.share(ShareInput(text = "Tr0ub4dor&3", markedSensitive = true))
+        val gate = CompletableDeferred<Unit>()
+        h.sendStaging.gate = gate
+
+        h.vm.confirm()
+        h.vm.confirm()
+        gate.complete(Unit)
+
+        assertEquals(1, h.sendStaging.calls)
+        assertEquals(listOf("item-1"), h.sendScheduler.scheduled)
+        assertFalse(h.vm.busy.value)
+    }
+
+    @Test
+    fun `a send that fails frees the button again`() = runTest {
+        val h = harness()
+        h.share(files("big.iso", size = 26L * 1024 * 1024))
+        h.options()
+        h.vm.onRecipientChange(lea)
+        h.vm.confirm()
+        assertFalse(h.vm.busy.value)
+    }
+
+    @Test
+    fun `under a contact the switch cannot be turned on and After reading is not offered`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf"))
+        h.options()
+        h.vm.onRecipientChange(lea)
+
+        h.vm.onSecretChange(true)
+        h.vm.onExpiryChange(ExpiryChoice.AfterFirstRead)
+
+        val options = h.vm.state.value as ShareUiState.Options
+        assertFalse(options.secret)
+        assertEquals(ExpiryChoice.Never, options.expiry)
+        assertEquals(lea, options.recipient)
+    }
+
+    @Test
+    fun `a contact cannot be chosen while the options hide the content`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf"))
+        h.options()
+        h.vm.onSecretChange(true)
+        h.vm.onRecipientChange(lea)
+        assertEquals(Recipient.MyDevices, (h.vm.state.value as ShareUiState.Options).recipient)
+    }
+
+    @Test
+    fun `my devices in the options sheet sends as the quick path does`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf"))
+        h.options()
+        h.vm.confirm()
+        assertTrue(h.vm.state.value is ShareUiState.Sent)
+        assertTrue(h.offerScheduler.scheduled.isEmpty())
+    }
+
+    @Test
+    fun `a contact removed meanwhile leaves the sheet on my devices and sends nothing`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf"))
+        h.options()
+        h.vm.onRecipientChange(lea)
+        h.contacts.contactsState.value = emptyList()
+
+        h.vm.confirm()
+
+        assertEquals(Recipient.MyDevices, (h.vm.state.value as ShareUiState.Options).recipient)
+        assertTrue(h.offerStaging.dirs.isEmpty())
+    }
+
+    @Test
+    fun `a limit exceeded ends in a card with the reason and no name`() = runTest {
+        val h = harness()
+        h.share(files("big.iso", size = 26L * 1024 * 1024))
+        h.options()
+        h.vm.onRecipientChange(lea)
+
+        h.vm.confirm()
+
+        assertEquals(ShareUiState.ContactFailed(ContactFailure.TooLarge), h.vm.state.value)
+    }
+
+    // --- undo ---
+
+    @Test
+    fun `undo of a send to a contact before the deadline stops the job`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf"))
+        h.options()
+        h.vm.onRecipientChange(lea)
+        h.vm.confirm()
+        var done = false
+
+        h.vm.undo { done = true }
+
+        assertTrue(done)
+        assertEquals(listOf("draft-1"), h.offerScheduler.cancelled)
+        assertTrue(h.offerStaging.dirs.isEmpty())
+    }
+
+    @Test
+    fun `undo after the deadline says the transfer left, and its card withdraws it`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf"))
+        h.options()
+        h.vm.onRecipientChange(lea)
+        h.vm.confirm()
+        h.elapsed[0] += SendCoordinator.UNDO_WINDOW_MS + 1
+        var done = false
+
+        h.vm.undo { done = true }
+
+        assertFalse(done)
+        assertEquals(ShareUiState.TooLateContact, h.vm.state.value)
+        assertTrue(h.offerScheduler.cancelled.isEmpty())
+    }
+
+    @Test
+    fun `options from the banner of a contact send bring the sheet back on that contact`() = runTest {
+        val h = harness()
+        h.share(files("devis.pdf"))
+        h.options()
+        h.vm.onRecipientChange(lea)
+        h.vm.confirm()
+
+        h.vm.openOptions()
+
+        val options = h.vm.state.value as ShareUiState.Options
+        assertEquals(lea, options.recipient)
+        assertTrue(h.offerStaging.dirs.isEmpty())
+    }
+}

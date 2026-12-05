@@ -27,6 +27,8 @@ pub const TR: Table = Table {
     toast_group_body: "Görüntülemek için Tomi’yi açın",
     toast_title_new_device: "Yeni cihaz eklendi",
     toast_body_new_device: "{device} Tomi alanınıza katıldı. Siz değil misiniz? Erişimini kesin.",
+    toast_title_request: "Yeni istek",
+    toast_body_request: "Görmek için Tomi’yi açın",
     hello_delete_space: "Tomi alanınızı silin. Bu işlem geri alınamaz: bir Windows Hello doğrulaması gerekir.",
     hello_erase: "Bu bilgisayarı sunucu onayı olmadan temizleyin. Bu işlem geri alınamaz: bir Windows Hello doğrulaması gerekir.",
     hello_revoke: "Tomi alanınızdaki bir cihazın erişimini kesin. Alan anahtarları yenilenir: bir Windows Hello doğrulaması gerekir.",

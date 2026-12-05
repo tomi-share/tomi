@@ -27,6 +27,8 @@ pub const ZH: Table = Table {
     toast_group_body: "打开 Tomi 查看",
     toast_title_new_device: "已添加新设备",
     toast_body_new_device: "“{device}”已加入你的 Tomi 空间。不是你本人？请吊销它。",
+    toast_title_request: "新请求",
+    toast_body_request: "打开 Tomi 查看",
     hello_delete_space: "删除你的 Tomi 空间。此操作无法撤销：需要进行 Windows Hello 验证。",
     hello_erase:
         "在服务器未确认的情况下抹掉这台电脑。此操作无法撤销：需要进行 Windows Hello 验证。",

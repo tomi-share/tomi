@@ -11,6 +11,7 @@ import {
   type JobView,
   type RenderMode,
   type RevealedSecret,
+  type SentOfferRow,
 } from "./api";
 import { errorMessage, msg, relayNoticeText } from "./i18n";
 import { archiveAction, type ArchiveAction } from "./itemLogic";
@@ -37,6 +38,15 @@ export type Flash = {
 class Feed {
   items = $state<ItemView[]>([]);
   jobs = $state<JobView[]>([]);
+  /**
+   * "Sent to contacts": the offers this person made, newest first. Empty while the relay does not offer contacts and
+   * while the feed is filtered or searched (Rust decides, `sent_offers.rs`).
+   */
+  sent = $state<SentOfferRow[]>([]);
+  /** A call on a card of "Sent to contacts" is running: the buttons wait. */
+  sentBusy = $state(false);
+  /** The relay offers contacts and this PC can use them (the "Send to a contact" of the menu of an item). */
+  contactsAvailable = $state(false);
   filter = $state<ItemFilter>("all");
   query = $state("");
   loaded = $state(false);
@@ -109,6 +119,7 @@ class Feed {
   });
 
   #seq = 0;
+  #sentSeq = 0;
   #revealTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #flashTimer: ReturnType<typeof setTimeout> | undefined;
   #focusTimer: ReturnType<typeof setTimeout> | undefined;
@@ -126,6 +137,35 @@ class Feed {
       await this.refreshDetail();
     } catch (e) {
       this.fail(e);
+    }
+    await this.refreshSent();
+  }
+
+  /** The cards of "Sent to contacts" and whether the contacts are offered. A failed read keeps what is on screen. */
+  async refreshSent(): Promise<void> {
+    const seq = ++this.#sentSeq;
+    try {
+      const [view, available] = await Promise.all([
+        api.contactsSentView(this.filter, this.query),
+        api.contactsAvailable(),
+      ]);
+      if (seq !== this.#sentSeq) return; // a newer read is in flight
+      this.sent = view.rows;
+      this.contactsAvailable = available;
+    } catch {
+      // Not paired, store unavailable...: the section stays as it was.
+    }
+  }
+
+  /** "Withdraw" or "Clear" on a card of "Sent to contacts": one at a time, then the cards are read again. */
+  async actOnSent(action: () => Promise<unknown>, success?: string): Promise<boolean> {
+    if (this.sentBusy) return false;
+    this.sentBusy = true;
+    try {
+      return await this.run(action, success);
+    } finally {
+      this.sentBusy = false;
+      await this.refreshSent();
     }
   }
 
@@ -295,6 +335,7 @@ class Feed {
     this.held = {};
     this.items = [];
     this.jobs = [];
+    this.sent = [];
     this.unread = 0;
     this.closeDetail();
     this.viewer = null;
@@ -434,6 +475,8 @@ class Feed {
     const rest = this.jobs.filter((j) => j.id !== job.id);
     // Final states are shown briefly by the job bar; the list keeps them out.
     this.jobs = job.state === "cancelled" ? rest : [...rest, job];
+    // An offer that was handed over is a card of "Sent to contacts" now.
+    if (job.state === "offered") void this.refreshSent();
   }
 
   /** Subscribes to the Rust events. Returns the cleanup function. */
@@ -441,6 +484,7 @@ class Feed {
     const unlisten = await Promise.all([
       events.itemsChanged(() => void this.refresh()),
       events.spaceChanged(() => void this.refreshStatus()),
+      events.contactsChanged(() => void this.refreshSent()),
       events.relayRevocations(() => void this.takeRelayNotices()),
       events.sessionLocked(() => this.hideAllValues()),
       events.jobChanged((job) => this.#upsertJob(job)),

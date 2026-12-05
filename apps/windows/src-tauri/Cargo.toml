@@ -49,6 +49,9 @@ thiserror = "2"
 uuid = { version = "1", features = ["v4"] }
 tokio = { version = "1", features = ["time", "sync", "rt", "macros"] }
 url = "2"
+# Accents of the contact search: the canonical decomposition (NFD) of a name. Already in the tree through
+# `url` (idna), at the same version: the lock only gains an edge.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 ammonia = "4"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 base64 = "0.23"

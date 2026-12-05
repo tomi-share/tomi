@@ -27,6 +27,8 @@ pub const ID: Table = Table {
     toast_group_body: "Buka Tomi untuk melihatnya",
     toast_title_new_device: "Perangkat baru ditambahkan",
     toast_body_new_device: "{device} bergabung ke ruang Tomi Anda. Bukan Anda? Cabut perangkat tersebut.",
+    toast_title_request: "Permintaan baru",
+    toast_body_request: "Buka Tomi untuk melihatnya",
     hello_delete_space: "Hapus ruang Tomi Anda. Tindakan ini tidak dapat diurungkan: verifikasi Windows Hello diperlukan.",
     hello_erase: "Bersihkan PC ini tanpa konfirmasi dari server. Tindakan ini tidak dapat diurungkan: verifikasi Windows Hello diperlukan.",
     hello_revoke: "Cabut perangkat dari ruang Tomi Anda. Kunci ruang akan diperbarui: verifikasi Windows Hello diperlukan.",

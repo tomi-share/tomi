@@ -1,8 +1,11 @@
 mod account_auth;
 mod actions;
+mod add_contact;
 mod clip_clears;
 mod clipboard;
 mod commands;
+mod contact_view;
+mod contacts;
 mod core_api;
 mod deeplink;
 mod departure;
@@ -11,6 +14,7 @@ mod detect;
 mod draft;
 mod error;
 mod events;
+mod executable_names;
 mod expiry;
 // The in-memory stand-in of the demo mode: tests and debug builds only, never a release.
 #[cfg(any(test, debug_assertions))]
@@ -28,10 +32,14 @@ mod popover;
 mod qr;
 mod queue;
 mod real_core;
+mod recipient;
 mod relay_notices;
 mod render;
+mod request_notifier;
+mod request_view;
 mod secret;
 mod sendto;
+mod sent_offers;
 mod session_watch;
 mod settings;
 mod shortcut;
@@ -138,6 +146,9 @@ pub fn run() {
             commands::stage_blob,
             commands::discard_staged,
             commands::send_draft,
+            commands::recipient_state,
+            commands::recipient_picker,
+            commands::send_to_contact,
             commands::cancel_job,
             commands::retry_job,
             commands::dismiss_job,
@@ -180,6 +191,58 @@ pub fn run() {
             commands::pairing_dismiss,
             commands::pairing_complete_word,
             commands::pairing_read_input,
+            commands::contacts_available,
+            commands::contacts_add_open,
+            commands::contacts_add_state,
+            commands::contacts_add_select_mode,
+            commands::contacts_add_continue,
+            commands::contacts_add_save_name,
+            commands::contacts_add_live_call,
+            commands::contacts_add_show_code,
+            commands::contacts_add_enter_code,
+            commands::contacts_add_submit_code,
+            commands::contacts_add_confirm,
+            commands::contacts_add_different,
+            commands::contacts_add_back,
+            commands::contacts_add_retry,
+            commands::contacts_add_close,
+            commands::contacts_list_view,
+            commands::contacts_sheet,
+            commands::contacts_safety_code,
+            commands::contacts_list,
+            commands::contacts_recent,
+            commands::contacts_get,
+            commands::contacts_pending_count,
+            commands::contacts_requests_view,
+            commands::contacts_requests_seen,
+            commands::contacts_request_accept,
+            commands::contacts_request_refuse,
+            commands::contacts_request_block,
+            commands::contacts_request_dismiss,
+            commands::contacts_outgoing_offers,
+            commands::contacts_presented_name,
+            commands::contacts_set_presented_name,
+            commands::contacts_start_invite,
+            commands::contacts_join,
+            commands::contacts_exchange_view,
+            commands::contacts_exchange_await_peer,
+            commands::contacts_exchange_confirm,
+            commands::contacts_exchange_await_done,
+            commands::contacts_exchange_cancel,
+            commands::contacts_rename,
+            commands::contacts_set_favourite,
+            commands::contacts_confirm_device,
+            commands::contacts_refresh_all,
+            commands::contacts_refresh_devices,
+            commands::contacts_remove,
+            commands::contacts_block,
+            commands::contacts_unblock,
+            commands::contacts_send_item,
+            commands::contacts_sent_view,
+            commands::contacts_withdraw_offer,
+            commands::contacts_dismiss_offer,
+            commands::contacts_sync_inbox,
+            commands::contacts_item_provenance,
             commands::take_pair_link,
             commands::take_setup_link,
             commands::set_shortcut,
@@ -294,8 +357,25 @@ fn setup(app: &mut tauri::App) -> SetupResult {
         paths.clone(),
     );
 
+    // "Add a contact": its course lives in Rust. The window is told, without a payload, that it moved
+    // (to the big window only: what it shows are codes), and asks for the view.
+    let contact_flow = add_contact::ContactFlow::new(
+        Arc::new(add_contact::CoreContacts(core.clone())),
+        tauri::async_runtime::handle().inner().clone(),
+    );
+    {
+        let mut moved = contact_flow.subscribe();
+        let h = handle.clone();
+        tauri::async_runtime::spawn(async move {
+            while moved.changed().await.is_ok() {
+                let _ = h.emit_to(popover::HISTORY, "contacts-add-changed", ());
+            }
+        });
+    }
+
     app.manage(AppState {
         core,
+        contact_flow,
         secret_gate: unlock::SecretGate::new(auth.clone()),
         auth,
         departure: departure.clone(),
@@ -307,6 +387,7 @@ fn setup(app: &mut tauri::App) -> SetupResult {
         paths,
         clip_clears: Arc::new(ClipboardClears::default()),
         seen_offers: Mutex::new(HashSet::new()),
+        request_notifier: Mutex::new(request_notifier::RequestNotifierState::default()),
         pending_prefill: Mutex::new(None),
         pending_pair: Mutex::new(None),
         pending_setup: Mutex::new(None),
@@ -327,6 +408,9 @@ fn setup(app: &mut tauri::App) -> SetupResult {
         session_watch::start(move || {
             if let Some(state) = h.try_state::<AppState>() {
                 state.secret_gate.close();
+                // A code on screen, or a comparison, does not survive a lock: the exchange is
+                // closed at the relay and the codes are dropped.
+                state.contact_flow.abort();
             }
             let _ = h.emit(session_watch::HIDE_EVENT, ());
         });

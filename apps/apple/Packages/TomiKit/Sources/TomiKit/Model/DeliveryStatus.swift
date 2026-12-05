@@ -17,6 +17,9 @@ public enum DeliveryStatus: Hashable, Sendable {
     public static func of(_ item: TomiItem, localDeviceId: String) -> DeliveryStatus {
         if !item.isOutgoing(localDeviceId: localDeviceId) { return .received }
         let deliveries = item.deliveries
+        // An item accepted from a contact is made by the accepting device, but nothing was sent from it: it was received. A delivery that
+        // failed or expired is still a fact about the item and passes through (the usual states below).
+        if item.provenance != nil && deliveries.allSatisfy({ $0.state == .delivered }) { return .received }
         if deliveries.isEmpty { return .sent }
         if deliveries.contains(where: { $0.state == .failed }) { return .failed }
         if deliveries.contains(where: { $0.state == .queued }) { return .queued }

@@ -106,6 +106,20 @@ pub struct Config {
     pub transfer_ttl_secs: u64,
     pub transfer_max_open: u64,
     pub max_item_state_bytes: u64,
+    /// Contacts and direct offers (`api-v1.md` §4.15). Off by default; on, it needs `max_space_bytes`.
+    pub contacts_enabled: bool,
+    pub contact_max_envelope_bytes: u64,
+    pub contact_offer_ttl_secs: u64,
+    pub contact_claim_lease_secs: u64,
+    pub contact_reservation_ttl_secs: u64,
+    pub contact_max_pending_offers: u64,
+    pub contact_max_pending_bytes: u64,
+    pub contact_sender_bytes: u64,
+    pub contact_sender_unattached_bytes: u64,
+    pub contact_inbox_bytes: u64,
+    pub contact_inbox_bytes_total: u64,
+    pub contact_max_links: u64,
+    pub contact_channels_max_open: u64,
     pub min_free_disk_bytes: u64,
 
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -148,6 +162,13 @@ pub struct Config {
     pub rl_device_transfers: Rate,
     pub rl_device_blob_parts: Rate,
     pub rl_pairing_poll: Rate,
+    pub rl_device_contact_channels: Rate,
+    pub rl_ip_contact_claim: Rate,
+    pub rl_global_contact_claim: Rate,
+    pub rl_device_contact_links: Rate,
+    pub rl_device_contact_blobs: Rate,
+    pub rl_device_contact_offers: Rate,
+    pub rl_device_contact_parts: Rate,
 
     pub log_format: LogFormat,
 }
@@ -190,6 +211,19 @@ impl Default for Config {
             transfer_ttl_secs: 604_800,
             transfer_max_open: 2,
             max_item_state_bytes: 4096,
+            contacts_enabled: false,
+            contact_max_envelope_bytes: 16_384,
+            contact_offer_ttl_secs: 604_800,
+            contact_claim_lease_secs: 900,
+            contact_reservation_ttl_secs: 3600,
+            contact_max_pending_offers: 5,
+            contact_max_pending_bytes: 104_857_600,
+            contact_sender_bytes: 134_217_728,
+            contact_sender_unattached_bytes: 104_857_600,
+            contact_inbox_bytes: 524_288_000,
+            contact_inbox_bytes_total: 536_870_912,
+            contact_max_links: 500,
+            contact_channels_max_open: 2,
             min_free_disk_bytes: 1_073_741_824,
             fcm_service_account_file: None,
             fcm_project_id: None,
@@ -214,6 +248,13 @@ impl Default for Config {
             rl_device_transfers: Rate::per_hour(10.0, 3),
             rl_device_blob_parts: Rate::new(1200.0, 200),
             rl_pairing_poll: Rate::new(60.0, 10),
+            rl_device_contact_channels: Rate::per_hour(10.0, 3),
+            rl_ip_contact_claim: Rate::new(5.0, 5),
+            rl_global_contact_claim: Rate::new(60.0, 20),
+            rl_device_contact_links: Rate::per_hour(60.0, 20),
+            rl_device_contact_blobs: Rate::per_hour(120.0, 40),
+            rl_device_contact_offers: Rate::per_hour(30.0, 10),
+            rl_device_contact_parts: Rate::new(1200.0, 200),
             log_format: LogFormat::Json,
         }
     }
@@ -283,6 +324,13 @@ impl Config {
             )));
         }
         self.trusted_nets()?;
+        // A per-space quota is mandatory when contacts are on (`api-v1.md` §8.4): the inbox must not be
+        // the only thing that bounds a person who can reach the relay through the normal paths.
+        if self.contacts_enabled && self.configured_space_quota().is_none() {
+            return Err(ConfigError::Invalid(
+                "contacts_enabled needs max_space_bytes to be set to a value above 0".into(),
+            ));
+        }
         // The panel signs in with a passkey bound to the host of `public_url`, and its cookie is
         // `Secure`: both need an https URL with a domain name.
         if self.admin_web && crate::admin_web::origin_and_rp_id(&self.public_url).is_none() {
@@ -363,6 +411,13 @@ impl Config {
             rl_device_transfers: huge,
             rl_device_blob_parts: huge,
             rl_pairing_poll: huge,
+            rl_device_contact_channels: huge,
+            rl_ip_contact_claim: huge,
+            rl_global_contact_claim: huge,
+            rl_device_contact_links: huge,
+            rl_device_contact_blobs: huge,
+            rl_device_contact_offers: huge,
+            rl_device_contact_parts: huge,
             ..Self::default()
         }
     }

@@ -8,6 +8,12 @@ use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
 use crate::actions::{self, blocking, DeleteScope, RevealedSecret, SaveResult};
+use crate::add_contact::AddContactView;
+use crate::contact_view::{self, ContactFilter, ContactListView, ContactSheet};
+use crate::contacts::{
+    self, Contact, ContactFailure, ExchangePrompt, ExchangeView, InboxReport, OutgoingOffer,
+    Provenance, VerificationLevel,
+};
 use crate::core_api::{CoreStatus, PairingOptions, PairingView, RelayRevocation, SpaceState};
 use crate::departure::{Cancelled, DepartureSnapshot};
 use crate::detect::{self, ContentKind};
@@ -19,9 +25,13 @@ use crate::ingest::{self, FilesResult};
 use crate::model::{now_ms, Attachment, AttachmentRemoval, Device, SourceFormat, Transfer};
 #[cfg(any(test, debug_assertions))]
 use crate::model::{Item, ReadPolicy, TextBody, UnreadableReason};
+use crate::notify;
 use crate::popover;
 use crate::queue::JobView;
+use crate::recipient::{self, FormShape, PickerModel, Recipient, RecipientHint, RecipientState};
 use crate::render::{self, RenderMode, Rendered};
+use crate::request_view::{self, RequestsView};
+use crate::sent_offers::{self, SentOffersView};
 use crate::settings::Settings;
 use crate::shortcut;
 use crate::state::{AppState, PendingPair, PendingSetup, PrefillPayload};
@@ -512,10 +522,8 @@ pub async fn discard_staged(state: State<'_, AppState>, path: String) -> AppResu
     .await
 }
 
-/// Validates the composed item and queues it (sent after the cancellation window).
-#[tauri::command]
-pub async fn send_draft(state: State<'_, AppState>, input: DraftInput) -> AppResult<JobView> {
-    // Said now, not after the cancellation window: this PC cannot send yet.
+/// Said now, not after the cancellation window: this PC cannot send yet.
+fn ensure_can_send(state: &AppState) -> AppResult<()> {
     let status = state.core.status();
     if let Some(code) = status.unavailable {
         return Err(AppError::with(
@@ -529,6 +537,13 @@ pub async fn send_draft(state: State<'_, AppState>, input: DraftInput) -> AppRes
     if status.space != SpaceState::Active {
         return Err(AppError::new("error.blocked"));
     }
+    Ok(())
+}
+
+/// Validates the composed item and queues it (sent after the cancellation window).
+#[tauri::command]
+pub async fn send_draft(state: State<'_, AppState>, input: DraftInput) -> AppResult<JobView> {
+    ensure_can_send(&state)?;
     let mut input = input;
     // The front end is not trusted for paths, sizes, names or mime types: every path must
     // be one Rust vouches for (staged, dropped, picked, sent to), is re-read from the
@@ -1098,6 +1113,722 @@ pub async fn complete_onboarding(state: State<'_, AppState>) -> AppResult<Settin
     state.update_settings(|s| s.onboarding_done = true)
 }
 
+// ---------------------------------------------------------------- contacts
+
+// Contacts and direct sharing (`crate::contacts`, `spec/contacts-v1.md`): thin wrappers over
+// `TomiCore::contacts`, and the list and the page of the window (`crate::contact_view`). A name or a
+// code is content: these commands never log one, and an error carries the name of the failure only.
+// The window drives an exchange with the id it was given. The files of an offer are paths the app
+// vouches for (`contacts::offer_files`), never ones the window names.
+//
+// **What the popover may read.** The names of the contacts (a recipient to choose) and nothing that is
+// a code: the safety code and everything an exchange shows (the code, the QR code, the 6 digits) go to
+// the big window only, which is excluded from screen capture (`popover::open_history`). So the
+// `Contact` of every command here has no safety code (it is `[]`), and the commands that carry a code
+// refuse any other window ([`history_only`]).
+
+/// Refuses a window that is not the big one: the popover never shows a code of the contacts.
+fn history_only(window: &tauri::WebviewWindow) -> AppResult<()> {
+    if window.label() == popover::HISTORY {
+        Ok(())
+    } else {
+        Err(AppError::new("error.internal"))
+    }
+}
+
+/// Whether the relay offers contacts (and this PC can use them). No network: hide the contacts
+/// when it is `false`.
+#[tauri::command]
+pub async fn contacts_available(state: State<'_, AppState>) -> AppResult<bool> {
+    Ok(state.core.contacts().available())
+}
+
+/// The list of the window for a filter and a search: the recents, the letters, the counts, the
+/// requests that wait (a count). No code, no device. Empty and `available: false` when the contacts
+/// are not available.
+#[tauri::command]
+pub async fn contacts_list_view(
+    state: State<'_, AppState>,
+    filter: Option<ContactFilter>,
+    query: Option<String>,
+) -> AppResult<ContactListView> {
+    let contacts = state.core.contacts();
+    if !contacts.available() {
+        return Ok(ContactListView::unavailable());
+    }
+    let (list, requests) = (contacts.list().await?, contacts.requests().await?);
+    Ok(contact_view::build_list(
+        &list,
+        &requests,
+        filter.unwrap_or_default(),
+        &query.unwrap_or_default(),
+    ))
+}
+
+/// The page of one contact: who they are, their devices, the offers sent to them. No code, no key.
+/// `ContactNotFound` once the contact is gone.
+#[tauri::command]
+pub async fn contacts_sheet(state: State<'_, AppState>, peer: String) -> AppResult<ContactSheet> {
+    let contacts = state.core.contacts();
+    let contact = contacts.contact(&peer).await?;
+    let offers = contacts.outgoing_offers().await?;
+    Ok(contact_view::build_sheet(&contact, &offers))
+}
+
+/// The safety code of a contact, in groups, for the "Show" of its page. Big window only: it is read
+/// when the person asks, shown, and dropped by the page as soon as it is hidden again.
+#[tauri::command]
+pub async fn contacts_safety_code(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    peer: String,
+) -> AppResult<Vec<String>> {
+    history_only(&window)?;
+    window
+        .set_content_protected(true)
+        .map_err(|_| AppError::new("error.internal"))?;
+    let contact = state.core.contacts().contact(&peer).await?;
+    Ok(contact.safety_code.groups())
+}
+
+/// The contacts, without their safety codes.
+#[tauri::command]
+pub async fn contacts_list(state: State<'_, AppState>) -> AppResult<Vec<Contact>> {
+    let list = state.core.contacts().list().await?;
+    Ok(list.into_iter().map(Contact::without_code).collect())
+}
+
+/// The contacts last sent to, most recent first, without their safety codes.
+#[tauri::command]
+pub async fn contacts_recent(state: State<'_, AppState>, limit: usize) -> AppResult<Vec<Contact>> {
+    let list = state.core.contacts().recent(limit).await?;
+    Ok(list.into_iter().map(Contact::without_code).collect())
+}
+
+/// One contact, without its safety code.
+#[tauri::command]
+pub async fn contacts_get(state: State<'_, AppState>, peer: String) -> AppResult<Contact> {
+    Ok(state.core.contacts().contact(&peer).await?.without_code())
+}
+
+/// The offers sent, newest first. Empty while the contacts are not available.
+#[tauri::command]
+pub async fn contacts_outgoing_offers(state: State<'_, AppState>) -> AppResult<Vec<OutgoingOffer>> {
+    Ok(state.core.contacts().outgoing_offers().await?)
+}
+
+/// The name this person presents in an exchange, `null` until one is set.
+#[tauri::command]
+pub async fn contacts_presented_name(state: State<'_, AppState>) -> AppResult<Option<String>> {
+    Ok(state.core.contacts().presented_name().await?)
+}
+
+#[tauri::command]
+pub async fn contacts_set_presented_name(
+    state: State<'_, AppState>,
+    name: String,
+) -> AppResult<()> {
+    Ok(state.core.contacts().set_presented_name(&name).await?)
+}
+
+/// Starts an exchange as the inviter: the view holds the code and, in person, the QR code. Big
+/// window only.
+#[tauri::command]
+pub async fn contacts_start_invite(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    mode: VerificationLevel,
+) -> AppResult<ExchangeView> {
+    history_only(&window)?;
+    Ok(state.core.contacts().start_invite(mode).await?)
+}
+
+/// Joins the exchange of the person who shows a typed code or a pasted link (never a link that
+/// opened by itself: the user pressed "Ajouter"). The input is wiped once read. Big window only.
+#[tauri::command]
+pub async fn contacts_join(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    code_or_link: String,
+    mode: VerificationLevel,
+) -> AppResult<ExchangeView> {
+    let input = Zeroizing::new(code_or_link);
+    history_only(&window)?;
+    Ok(state.core.contacts().join(&input, mode).await?)
+}
+
+/// The exchange as it is now. No network. Big window only (it holds the code).
+#[tauri::command]
+pub async fn contacts_exchange_view(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    id: String,
+) -> AppResult<ExchangeView> {
+    history_only(&window)?;
+    Ok(state.core.contacts().exchange_view(&id)?)
+}
+
+/// Waits (minutes at most) until the codes can be compared. Big window only (it brings the codes).
+#[tauri::command]
+pub async fn contacts_exchange_await_peer(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    id: String,
+) -> AppResult<ExchangePrompt> {
+    history_only(&window)?;
+    Ok(state.core.contacts().exchange_await_peer(&id).await?)
+}
+
+/// The user compared the codes and confirmed.
+#[tauri::command]
+pub async fn contacts_exchange_confirm(
+    state: State<'_, AppState>,
+    id: String,
+    petname: Option<String>,
+    full_code_compared: Option<bool>,
+) -> AppResult<()> {
+    let petname = petname.as_deref().and_then(contact_view::petname_submitted);
+    Ok(state
+        .core
+        .contacts()
+        .exchange_confirm(&id, petname.as_deref(), full_code_compared.unwrap_or(false))
+        .await?)
+}
+
+/// Waits until the link is stored, and returns the contact (without its safety code).
+#[tauri::command]
+pub async fn contacts_exchange_await_done(
+    state: State<'_, AppState>,
+    id: String,
+) -> AppResult<Contact> {
+    Ok(state
+        .core
+        .contacts()
+        .exchange_await_done(&id)
+        .await?
+        .without_code())
+}
+
+/// The user refused or left the screen. Safe at any time, with an id that is not there.
+#[tauri::command]
+pub async fn contacts_exchange_cancel(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    state.core.contacts().exchange_cancel(&id).await;
+    Ok(())
+}
+
+/// Renames a contact. The name is cleaned like the core wants it (no control character, at most 255
+/// bytes, trimmed); a blank one is refused before anything is sent.
+#[tauri::command]
+pub async fn contacts_rename(
+    state: State<'_, AppState>,
+    peer: String,
+    petname: String,
+) -> AppResult<Contact> {
+    let Some(petname) = contact_view::petname_submitted(&petname) else {
+        return Err(ContactFailure::Unexpected.into());
+    };
+    Ok(state
+        .core
+        .contacts()
+        .rename(&peer, &petname)
+        .await?
+        .without_code())
+}
+
+#[tauri::command]
+pub async fn contacts_set_favourite(
+    state: State<'_, AppState>,
+    peer: String,
+    favourite: bool,
+) -> AppResult<Contact> {
+    Ok(state
+        .core
+        .contacts()
+        .set_favourite(&peer, favourite)
+        .await?
+        .without_code())
+}
+
+/// Confirms a new device of a contact, named by its fingerprint.
+#[tauri::command]
+pub async fn contacts_confirm_device(
+    state: State<'_, AppState>,
+    peer: String,
+    fingerprint: String,
+) -> AppResult<Contact> {
+    Ok(state
+        .core
+        .contacts()
+        .confirm_device(&peer, &fingerprint)
+        .await?
+        .without_code())
+}
+
+#[tauri::command]
+pub async fn contacts_refresh_all(state: State<'_, AppState>) -> AppResult<()> {
+    Ok(state.core.contacts().refresh_all().await?)
+}
+
+#[tauri::command]
+pub async fn contacts_refresh_devices(
+    state: State<'_, AppState>,
+    peer: String,
+) -> AppResult<Contact> {
+    Ok(state
+        .core
+        .contacts()
+        .refresh_devices(&peer)
+        .await?
+        .without_code())
+}
+
+#[tauri::command]
+pub async fn contacts_remove(state: State<'_, AppState>, peer: String) -> AppResult<()> {
+    Ok(state.core.contacts().remove(&peer).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_block(state: State<'_, AppState>, peer: String) -> AppResult<()> {
+    Ok(state.core.contacts().block(&peer).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_unblock(state: State<'_, AppState>, peer: String) -> AppResult<()> {
+    Ok(state.core.contacts().unblock(&peer).await?)
+}
+
+/// The contacts the composer and the item menu may offer, without their safety codes: none while the
+/// relay does not offer contacts (never in the demo of the real core).
+async fn selectable_contacts(state: &AppState) -> AppResult<Vec<Contact>> {
+    let contacts = state.core.contacts();
+    if !contacts.available() {
+        return Ok(Vec::new());
+    }
+    Ok(contacts
+        .list()
+        .await?
+        .into_iter()
+        .map(Contact::without_code)
+        .collect())
+}
+
+/// What the "Recipient" control of the composer shows (`recipient.rs`, the rules of Android's
+/// `RecipientLogic`): whether it is there, who is chosen now (a contact that went away is back to "My
+/// devices", `gone`), and what the rest of the form does for them. The popover may read it: names and
+/// nothing else, no code, no device.
+#[tauri::command]
+pub async fn recipient_state(
+    state: State<'_, AppState>,
+    peer: Option<String>,
+    form: FormShape,
+) -> AppResult<RecipientState> {
+    let contacts = selectable_contacts(&state).await?;
+    Ok(recipient::state(&contacts, peer.as_deref(), form))
+}
+
+/// The lines of the picker of a recipient for a search (`my_devices`: the composer's picker has the
+/// "My devices" row, the one of an item has not).
+#[tauri::command]
+pub async fn recipient_picker(
+    state: State<'_, AppState>,
+    query: Option<String>,
+    my_devices: bool,
+) -> AppResult<PickerModel> {
+    let contacts = selectable_contacts(&state).await?;
+    Ok(recipient::picker_model(
+        &contacts,
+        &query.unwrap_or_default(),
+        my_devices,
+    ))
+}
+
+/// Offers the files of the composer to a contact, who has to accept: queued like an item (the same
+/// "Envoi dans 3 s · Annuler" window, then handed to the core). **Files only, never a hidden item**:
+/// the rules of the control are applied again here, because the window is not trusted, and the core
+/// refuses the same things on its own. The expiry becomes a SUGGESTED keep time. Every path must be one
+/// Rust vouches for; one that cannot be read refuses the whole offer.
+#[tauri::command]
+pub async fn send_to_contact(
+    state: State<'_, AppState>,
+    peer: String,
+    input: DraftInput,
+) -> AppResult<JobView> {
+    ensure_can_send(&state)?;
+    let contacts = selectable_contacts(&state).await?;
+    if contacts.is_empty() && !state.core.contacts().available() {
+        return Err(ContactFailure::Unavailable.into());
+    }
+    let recipient = Recipient::Contact(peer.clone());
+    if recipient::resolve(&recipient, &contacts) != recipient {
+        // Gone, blocked, suspended or not ready: nothing is sent, and the window says why.
+        let failure = contacts.iter().find(|c| c.peer_space_id == peer).map_or(
+            ContactFailure::ContactNotFound,
+            |c| match recipient::availability(c) {
+                recipient::ContactAvailability::Blocked => ContactFailure::ContactBlocked,
+                recipient::ContactAvailability::Suspended => ContactFailure::Suspended,
+                _ => ContactFailure::NoConfirmedRecipient,
+            },
+        );
+        return Err(failure.into());
+    }
+    let nonblank = |s: &Option<String>| s.as_deref().is_some_and(|v| !v.trim().is_empty());
+    let has_text = input
+        .text
+        .as_ref()
+        .is_some_and(|t| !t.plain.trim().is_empty())
+        || nonblank(&input.url);
+    let rules = recipient::rules(
+        &recipient,
+        FormShape {
+            has_text,
+            has_files: !input.attachments.is_empty(),
+            secret: input.secret,
+            // A subject that came alone with the files is left out, never sent.
+            subject_only: nonblank(&input.title) && !has_text,
+        },
+    );
+    match rules.hint {
+        RecipientHint::HiddenContent => return Err(ContactFailure::HiddenNotAllowed.into()),
+        RecipientHint::FilesOnly => return Err(ContactFailure::FilesOnly.into()),
+        RecipientHint::AttachFiles => return Err(AppError::new("error.empty_draft")),
+        RecipientHint::Approval | RecipientHint::None => {}
+    }
+    // The window is not trusted for the expiry either: one a contact is not offered is "Jamais".
+    let expiry = if rules.expiry_options.contains(&input.expiry) {
+        input.expiry
+    } else {
+        expiry::default_choice()
+    };
+    let keep_secs = recipient::keep_secs(&recipient, expiry);
+    let registry = state.paths.clone();
+    let declared = input.attachments;
+    let files = blocking(move || contacts::offer_files(&registry, &declared)).await??;
+    Ok(state.queue.enqueue_offer(peer, files, keep_secs))
+}
+
+/// The "Sent to contacts" section of the feed for its filter and search: the offers sent, newest first,
+/// each with the name this person gives the recipient now. Empty while the contacts are not available
+/// and while the feed is filtered or searched (`sent_offers.rs`).
+#[tauri::command]
+pub async fn contacts_sent_view(
+    state: State<'_, AppState>,
+    filter: Option<ItemFilter>,
+    query: Option<String>,
+) -> AppResult<SentOffersView> {
+    let contacts = state.core.contacts();
+    if !contacts.available() {
+        return Ok(SentOffersView { rows: Vec::new() });
+    }
+    let (offers, list) = (contacts.outgoing_offers().await?, contacts.list().await?);
+    Ok(sent_offers::view(
+        true,
+        &offers,
+        &list,
+        filter.unwrap_or_default(),
+        &query.unwrap_or_default(),
+    ))
+}
+
+/// Queues the files of an item of the feed for a contact, who has to accept: the same 3 s undo window as every
+/// send (the job bar offers "Annuler", `cancel_job`), then the offer is handed to the core (and can be withdrawn
+/// from "Sent to contacts" until the contact answers). Rust refuses a hidden item and anything but files when the
+/// job runs. Safe against a double click: the same item to the same contact comes back as the job that is there.
+#[tauri::command]
+pub async fn contacts_send_item(
+    state: State<'_, AppState>,
+    peer: String,
+    item_id: String,
+) -> AppResult<JobView> {
+    Ok(state.queue.enqueue_forward(peer, item_id))
+}
+
+#[tauri::command]
+pub async fn contacts_withdraw_offer(
+    state: State<'_, AppState>,
+    offer_id: String,
+) -> AppResult<()> {
+    Ok(state.core.contacts().withdraw(&offer_id).await?)
+}
+
+#[tauri::command]
+pub async fn contacts_dismiss_offer(state: State<'_, AppState>, offer_id: String) -> AppResult<()> {
+    Ok(state.core.contacts().dismiss_offer(&offer_id).await?)
+}
+
+/// Reads the inbox (a "refresh" gesture). No file is downloaded.
+#[tauri::command]
+pub async fn contacts_sync_inbox(state: State<'_, AppState>) -> AppResult<InboxReport> {
+    Ok(state.core.contacts().sync_inbox().await?)
+}
+
+// The requests (`crate::request_view`): the Requests screen and its answers. What a request holds (who asks,
+// the names and sizes of the files) is content: every command that carries it is for the big window only. The
+// popover may know a count, nothing else. An answer fails with the recipient's sentence, not the sender's.
+
+/// How many requests wait for an answer: a count, nothing else (for the popover and the banner). Zero while
+/// the contacts are not available.
+#[tauri::command]
+pub async fn contacts_pending_count(state: State<'_, AppState>) -> AppResult<usize> {
+    let contacts = state.core.contacts();
+    if !contacts.available() {
+        return Ok(0);
+    }
+    Ok(request_view::pending_count(
+        &contacts
+            .requests()
+            .await
+            .map_err(request_view::request_error)?,
+    ))
+}
+
+/// The Requests screen: the open requests newest first (the first pending one expanded, or `chosen`), the
+/// answered ones, the counts. Big window only.
+#[tauri::command]
+pub async fn contacts_requests_view(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    chosen: Option<String>,
+) -> AppResult<RequestsView> {
+    history_only(&window)?;
+    request_view::view(state.core.contacts(), chosen.as_deref())
+        .await
+        .map_err(request_view::request_error)
+}
+
+/// The person looks at the Requests screen: the toast that announced a request goes.
+#[tauri::command]
+pub async fn contacts_requests_seen(window: tauri::WebviewWindow) -> AppResult<()> {
+    history_only(&window)?;
+    blocking(|| notify::remove(notify::REQUESTS_TAG)).await?;
+    Ok(())
+}
+
+/// Accepts a request: its files become an item (its id comes back). `keep` is the box "Keep them for ...
+/// only": it counts only if the sender suggested a keep time. Nothing the card would not allow is sent.
+#[tauri::command]
+pub async fn contacts_request_accept(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    offer_id: String,
+    keep: bool,
+) -> AppResult<String> {
+    history_only(&window)?;
+    request_view::accept(state.core.contacts(), &offer_id, keep)
+        .await
+        .map_err(request_view::request_error)
+}
+
+/// Refuses a request: the sender reads "not accepted" and nothing else.
+#[tauri::command]
+pub async fn contacts_request_refuse(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    offer_id: String,
+) -> AppResult<()> {
+    history_only(&window)?;
+    request_view::refuse(state.core.contacts(), &offer_id)
+        .await
+        .map_err(request_view::request_error)
+}
+
+/// Refuses the request, then blocks its sender. The window asks first.
+#[tauri::command]
+pub async fn contacts_request_block(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    offer_id: String,
+) -> AppResult<()> {
+    history_only(&window)?;
+    request_view::block(state.core.contacts(), &offer_id)
+        .await
+        .map_err(request_view::request_error)
+}
+
+/// Forgets an answered request.
+#[tauri::command]
+pub async fn contacts_request_dismiss(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    offer_id: String,
+) -> AppResult<()> {
+    history_only(&window)?;
+    request_view::dismiss(state.core.contacts(), &offer_id)
+        .await
+        .map_err(request_view::request_error)
+}
+
+/// Where an item came from, `null` for an item that came from no contact.
+#[tauri::command]
+pub async fn contacts_item_provenance(
+    state: State<'_, AppState>,
+    item_id: String,
+) -> AppResult<Option<Provenance>> {
+    Ok(state.core.contacts().item_provenance(&item_id).await?)
+}
+
+// "Add a contact" and "Verify again" (`crate::add_contact`): the course lives in Rust, the window
+// sends its clicks and reads the view. Every one of these commands is for the big window only: the
+// view holds the codes (the code to show, the QR code, the 6 digits, the 20 digits).
+
+/// Starts a fresh flow, from the first step (ending any that was going). `reverify_peer`: the contact
+/// to verify again.
+#[tauri::command]
+pub async fn contacts_add_open(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    reverify_peer: Option<String>,
+) -> AppResult<()> {
+    history_only(&window)?;
+    window
+        .set_content_protected(true)
+        .map_err(|_| AppError::new("error.internal"))?;
+    state.contact_flow.open(reverify_peer);
+    Ok(())
+}
+
+/// Where the flow is, with the codes it shows.
+#[tauri::command]
+pub async fn contacts_add_state(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<AddContactView> {
+    history_only(&window)?;
+    Ok(state.contact_flow.view())
+}
+
+#[tauri::command]
+pub async fn contacts_add_select_mode(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    mode: VerificationLevel,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.select_mode(mode);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_add_continue(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.continue_from_mode();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_add_save_name(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    name: String,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.save_presented_name(&name);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_add_live_call(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.confirm_live_call();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_add_show_code(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.show_my_code();
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn contacts_add_enter_code(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.enter_code();
+    Ok(())
+}
+
+/// The code typed or pasted by the person, once they pressed "Connect". Wiped once read.
+#[tauri::command]
+pub async fn contacts_add_submit_code(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    code: String,
+) -> AppResult<()> {
+    let code = Zeroizing::new(code);
+    history_only(&window)?;
+    state.contact_flow.submit_code(code);
+    Ok(())
+}
+
+/// "Identical": the name this person gives the contact, and their tick on "I compared all 20 digits".
+#[tauri::command]
+pub async fn contacts_add_confirm(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+    petname: String,
+    full_code_compared: Option<bool>,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state
+        .contact_flow
+        .confirm(&petname, full_code_compared.unwrap_or(false));
+    Ok(())
+}
+
+/// "Different": the codes do not match.
+#[tauri::command]
+pub async fn contacts_add_different(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.different();
+    Ok(())
+}
+
+/// One step back, closing an open exchange. `false`: nowhere to go back to, the window leaves.
+#[tauri::command]
+pub async fn contacts_add_back(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<bool> {
+    history_only(&window)?;
+    Ok(state.contact_flow.back())
+}
+
+#[tauri::command]
+pub async fn contacts_add_retry(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.retry();
+    Ok(())
+}
+
+/// The screen is left (the tab changed, "Cancel", "Close"): the exchange is closed at the relay and
+/// what the flow held is dropped. Safe at any time.
+#[tauri::command]
+pub async fn contacts_add_close(
+    state: State<'_, AppState>,
+    window: tauri::WebviewWindow,
+) -> AppResult<()> {
+    history_only(&window)?;
+    state.contact_flow.abort();
+    Ok(())
+}
+
 // ---------------------------------------------------------------- windows
 
 #[tauri::command]
@@ -1167,6 +1898,7 @@ pub fn demo_item(source: crate::model::DeviceRef, kind: &str) -> AppResult<Item>
         pinned_at: None,
         archived: false,
         archived_at: None,
+        provenance: None,
     };
     let text = |plain: &str, md: Option<&str>| TextBody {
         plain: plain.to_string(),

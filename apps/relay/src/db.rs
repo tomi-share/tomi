@@ -409,6 +409,72 @@ CREATE TABLE IF NOT EXISTS attachment_tombstones (
 ) WITHOUT ROWID;
 ";
 
+/// Contacts (`api-v1.md` §4.15), in each space database: the halves of the links, the latest signed device
+/// set of the space (at most two statements for the highest `n`), and the **inbox** (offers deposited by
+/// other spaces and their blobs). An **additive** migration like [`ATTACHMENT_TOMBSTONES_SCHEMA`]; a relay
+/// of the previous version ignores the tables. Inbox blobs have their own table on purpose: the 24-hour
+/// sweep of `blobs` must never reach a blob attached to a 7-day offer.
+pub const CONTACTS_SCHEMA: &str = r"
+CREATE TABLE IF NOT EXISTS contact_links (
+  peer_space    BLOB PRIMARY KEY,
+  own_anchor    BLOB NOT NULL,
+  peer_anchor   BLOB NOT NULL,
+  generation    INTEGER NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('registered', 'removed')),
+  registered_at INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE UNIQUE INDEX IF NOT EXISTS contact_links_peer_anchor
+  ON contact_links (peer_anchor) WHERE state = 'registered';
+CREATE TABLE IF NOT EXISTS contact_device_sets (
+  statement BLOB PRIMARY KEY,
+  n         INTEGER NOT NULL,
+  at        INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS inbox_blobs (
+  blob_id       BLOB PRIMARY KEY,
+  sender_space  BLOB NOT NULL,
+  size          INTEGER NOT NULL,
+  upload_offset INTEGER NOT NULL DEFAULT 0,
+  complete      INTEGER NOT NULL DEFAULT 0,
+  offer_id      BLOB,
+  last_activity INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS inbox_offers (
+  offer_id      BLOB PRIMARY KEY,
+  sender_space  BLOB NOT NULL,
+  sender_device TEXT NOT NULL,
+  envelope      BLOB NOT NULL,
+  envelope_hash BLOB NOT NULL,
+  recipients    BLOB NOT NULL,
+  state         TEXT NOT NULL CHECK (state IN ('pending', 'claimed', 'accepted', 'refused', 'withdrawn', 'expired', 'dropped')),
+  created_at    INTEGER NOT NULL,
+  expires_at    INTEGER NOT NULL,
+  claim_device  TEXT,
+  lease_until   INTEGER,
+  claim_started INTEGER,
+  item_id       BLOB,
+  closed_at     INTEGER,
+  seq           INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS inbox_offers_sender ON inbox_offers (sender_space, state);
+CREATE TABLE IF NOT EXISTS contact_channels (
+  channel_id   TEXT PRIMARY KEY,
+  creator      TEXT NOT NULL,
+  state        TEXT NOT NULL,
+  token_hash   BLOB,
+  created_at   INTEGER NOT NULL,
+  expires_at   INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contact_messages (
+  channel_id   TEXT NOT NULL REFERENCES contact_channels(channel_id) ON DELETE CASCADE,
+  idx          INTEGER NOT NULL,
+  side         TEXT NOT NULL,
+  body         BLOB NOT NULL,
+  PRIMARY KEY (channel_id, idx)
+);
+CREATE TABLE IF NOT EXISTS inbox_counter (id INTEGER PRIMARY KEY CHECK (id = 1), seq INTEGER NOT NULL);
+";
+
 /// Poison-tolerant lock: a panicking request must not take the relay down with it.
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -450,7 +516,7 @@ impl Db {
             path,
             SCHEMA,
             SCHEMA_VERSION,
-            &[ATTACHMENT_TOMBSTONES_SCHEMA],
+            &[ATTACHMENT_TOMBSTONES_SCHEMA, CONTACTS_SCHEMA],
             true,
         )
     }
@@ -463,7 +529,7 @@ impl Db {
             path,
             SCHEMA,
             SCHEMA_VERSION,
-            &[ATTACHMENT_TOMBSTONES_SCHEMA],
+            &[ATTACHMENT_TOMBSTONES_SCHEMA, CONTACTS_SCHEMA],
             false,
         )
     }
