@@ -40,6 +40,28 @@ class UserPrefsTest {
         assertTrue(prefs.onboardingDone)
         assertEquals(null, prefs.preferredRenderMode)
     }
+
+    @Test
+    fun updateCheckIsOnByDefaultAndNeverLooked() {
+        val prefs = UserPrefs(MemoryPrefs())
+        assertTrue(prefs.updateCheckEnabled)
+        assertEquals(0L, prefs.updateLastAttemptMs)
+        assertFalse(prefs.updateLastAttemptOk)
+    }
+
+    @Test
+    fun updateChoicesSurviveANewSession() {
+        val storage = MemoryPrefs()
+        UserPrefs(storage).apply {
+            updateCheckEnabled = false
+            updateLastAttemptMs = 1234L
+            updateLastAttemptOk = true
+        }
+        val again = UserPrefs(storage)
+        assertFalse(again.updateCheckEnabled)
+        assertEquals(1234L, again.updateLastAttemptMs)
+        assertTrue(again.updateLastAttemptOk)
+    }
 }
 
 /** In-memory SharedPreferences: the tests need the behaviour of the storage, not Android. */

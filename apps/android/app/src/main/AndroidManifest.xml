@@ -7,8 +7,10 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <!-- Only to label queued items "waiting for network". -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- The Rust core talks to the relay (HTTPS + WebSocket) from its own sockets: nothing else in the app may use the network.
-         Received markdown and HTML are rendered offline on purpose (MarkdownGuard, HtmlSanitizer); the Android review still lists
+    <!-- The Rust core talks to the relay (HTTPS + WebSocket) from its own sockets: nothing else in the app may use the network, with ONE
+         exception: the `foss` build's updater (update/GitHubUpdateBackend.kt) asks GitHub for the latest release and downloads its APK. It
+         sends no identifier and nothing of the space (a generic User-Agent only), can be switched off, and does not exist in the `play`
+         build nor in a build without BuildConfig.UPDATE_MANIFEST_URL. Received markdown and HTML are rendered offline on purpose (MarkdownGuard, HtmlSanitizer); the Android review still lists
          hardening that isolation as a precondition of this permission (parser flags aligned with the renderer: done, MarkdownEngineConfig;
          instrumented md4c test on a device: still to do). -->
     <uses-permission android:name="android.permission.INTERNET" />

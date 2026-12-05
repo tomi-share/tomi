@@ -52,7 +52,25 @@ class UserPrefs(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_PUSH_HINT_DISMISSED, false)
         set(value) = prefs.edit { putBoolean(KEY_PUSH_HINT_DISMISSED, value) }
 
+    /** The switch "Check for updates automatically" (`foss` build with an update address only). On by default; the check can always be asked for by hand. */
+    var updateCheckEnabled: Boolean
+        get() = prefs.getBoolean(KEY_UPDATE_CHECK, true)
+        set(value) = prefs.edit { putBoolean(KEY_UPDATE_CHECK, value) }
+
+    /** Time of the last look for an update (wall clock, ms), whatever its outcome; 0 = never. */
+    var updateLastAttemptMs: Long
+        get() = prefs.getLong(KEY_UPDATE_LAST_ATTEMPT, 0L)
+        set(value) = prefs.edit { putLong(KEY_UPDATE_LAST_ATTEMPT, value) }
+
+    /** Whether that last look reached GitHub and understood the answer (a failed one is repeated sooner, see UpdatePolicy). */
+    var updateLastAttemptOk: Boolean
+        get() = prefs.getBoolean(KEY_UPDATE_LAST_OK, false)
+        set(value) = prefs.edit { putBoolean(KEY_UPDATE_LAST_OK, value) }
+
     companion object {
+        private const val KEY_UPDATE_CHECK = "update_check_enabled"
+        private const val KEY_UPDATE_LAST_ATTEMPT = "update_last_attempt_ms"
+        private const val KEY_UPDATE_LAST_OK = "update_last_attempt_ok"
         const val DEFAULT_CODE_WRAP = false
         private const val KEY_PUSH_HINT_DISMISSED = "push_hint_dismissed"
         const val KEY_CODE_WRAP = "code_wrap"

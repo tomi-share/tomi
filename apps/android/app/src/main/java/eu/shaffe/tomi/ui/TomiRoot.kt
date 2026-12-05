@@ -38,6 +38,7 @@ import eu.shaffe.tomi.ui.pairing.WelcomeScreen
 import eu.shaffe.tomi.ui.send.SendScreen
 import eu.shaffe.tomi.ui.send.SendViewModel
 import eu.shaffe.tomi.ui.push.PushSettingsScreen
+import eu.shaffe.tomi.ui.update.UpdateSettingsScreen
 import eu.shaffe.tomi.ui.viewer.ImageViewerScreen
 
 private object Routes {
@@ -59,6 +60,9 @@ private object Routes {
 
     /** Notifications: the wake-up by push. */
     const val PUSH = "push"
+
+    /** Updates: the daily look for a newer version (`foss` build). */
+    const val UPDATES = "updates"
     const val ITEM = "item/{id}"
     fun item(id: String) = "item/$id"
 
@@ -164,6 +168,8 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onDevices = { nav.navigate(Routes.DEVICES) { launchSingleTop = true } },
                 onShareHelp = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } },
                 onPushSettings = { nav.navigate(Routes.PUSH) { launchSingleTop = true } },
+                updates = container.updates,
+                onUpdateSettings = { nav.navigate(Routes.UPDATES) { launchSingleTop = true } },
                 onOpenItem = { nav.navigate(Routes.item(it)) { launchSingleTop = true } },
                 onOpenImage = { id, slot -> nav.navigate(Routes.viewer(id, slot)) { launchSingleTop = true } },
                 onOpenCodeFile = { id, slot -> nav.navigate(Routes.code(id, slot)) { launchSingleTop = true } },
@@ -188,6 +194,9 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
         }
         composable(Routes.PUSH) {
             PushSettingsScreen(container.push, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.UPDATES) {
+            container.updates?.let { UpdateSettingsScreen(it, onBack = { nav.popBackStack() }) }
         }
         composable(Routes.ITEM, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
             val itemId = entry.arguments?.getString("id").orEmpty()
