@@ -611,4 +611,31 @@
     <string name="push_hint_action">Set up</string>
     <string name="push_distributors_link">See the distributors</string>
     <string name="push_status_relay_none">Your relay doesn’t send wake-ups (the service isn’t switched on there). New items appear when you open Tomi.</string>
+
+    <!-- Updates: the self-update of the `foss` build (GitHub releases). Not in the `play` build. -->
+    <string name="update_banner_title">Update %1$s available</string>
+    <string name="update_banner_text">Tomi downloads it from GitHub and checks that it is signed with Tomi’s key. You confirm the installation.</string>
+    <string name="update_action_install">Install</string>
+    <string name="update_action_open_settings">Open settings</string>
+    <string name="update_action_retry">Try again</string>
+    <string name="update_permission_title">Allow the installation</string>
+    <string name="update_permission_text">Android needs your permission once before Tomi can install an update. Open the settings, switch it on for Tomi, then come back.</string>
+    <string name="update_downloading">Downloading the update…</string>
+    <string name="update_verifying">Checking the update…</string>
+    <string name="update_installing">Waiting for your confirmation in the Android installer…</string>
+    <string name="update_ready_title">Update %1$s ready</string>
+    <string name="update_ready_text">The update is downloaded and checked. Confirm the installation to finish.</string>
+    <string name="update_error_title">Update failed</string>
+    <string name="update_error_text">Tomi couldn’t install the update. It will try again later.</string>
+    <string name="menu_updates">Updates</string>
+    <string name="update_title">Updates</string>
+    <string name="update_switch">Check for updates automatically</string>
+    <string name="update_switch_desc">About once a day, Tomi asks GitHub for the latest version. Nothing about you or your space is sent; GitHub sees your IP address, as for any download.</string>
+    <string name="update_version">Installed version: %1$s</string>
+    <string name="update_last_check">Last check: %1$s</string>
+    <string name="update_check_now">Check now</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">Tomi is up to date.</string>
+    <string name="update_found">A new version is available.</string>
+    <string name="update_check_failed">Couldn’t check. Tomi will try again later.</string>
 </resources>

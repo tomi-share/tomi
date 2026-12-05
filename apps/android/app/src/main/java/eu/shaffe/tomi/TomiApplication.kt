@@ -35,6 +35,9 @@ import eu.shaffe.tomi.send.WorkManagerSendScheduler
 import eu.shaffe.tomi.share.OwnAuthorityCheck
 import eu.shaffe.tomi.share.PackageManagerOwnAuthorityCheck
 import eu.shaffe.tomi.share.SharingShortcut
+import eu.shaffe.tomi.update.FlavorUpdates
+import eu.shaffe.tomi.update.UpdateController
+import eu.shaffe.tomi.update.UpdatePrefs
 import eu.shaffe.tomi.ui.code.TomiCodeHighlightPlugin
 import eu.shaffe.tomi.ui.feed.clearRenderCaches
 import eu.shaffe.tomi.ui.render.warmUpTextRendering
@@ -165,6 +168,35 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
     )
 
     /**
+     * The self-update of the `foss` build: null where there is none (`play` build, or no update address, see FlavorUpdates). It only looks
+     * when the app comes to the foreground ([trackForeground]) and installs nothing without a tap on "Install".
+     */
+    val updates: UpdateController? = FlavorUpdates.create(app)?.let { backend ->
+        UpdateController(
+            backend = backend,
+            prefs = object : UpdatePrefs {
+                override var enabled: Boolean
+                    get() = prefs.updateCheckEnabled
+                    set(value) {
+                        prefs.updateCheckEnabled = value
+                    }
+                override var lastAttemptMs: Long
+                    get() = prefs.updateLastAttemptMs
+                    set(value) {
+                        prefs.updateLastAttemptMs = value
+                    }
+                override var lastAttemptOk: Boolean
+                    get() = prefs.updateLastAttemptOk
+                    set(value) {
+                        prefs.updateLastAttemptOk = value
+                    }
+            },
+            scope = scope,
+            nowMs = System::currentTimeMillis,
+        )
+    }
+
+    /**
      * What a push wake-up does: one sync, with no screen. The notifications are the app's own and come from the feed that the sync fills
      * ([IncomingNotifier]); it waits for the notifier to have taken the existing history first, or the new items would be part of it.
      */
@@ -276,7 +308,10 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_START -> foreground.value = true
+                    Lifecycle.Event.ON_START -> {
+                        foreground.value = true
+                        updates?.onForeground()
+                    }
                     Lifecycle.Event.ON_STOP -> {
                         foreground.value = false
                         // The 2-minute authentication must not outlive the app session: whoever is handed the phone after the user

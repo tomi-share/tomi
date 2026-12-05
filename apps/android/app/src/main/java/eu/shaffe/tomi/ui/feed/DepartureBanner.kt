@@ -105,6 +105,8 @@ internal fun BannerCard(
     text: String,
     progress: Boolean,
     modifier: Modifier = Modifier,
+    /** With [progress]: how far it is (0..1), for a bar that fills; null = a bar that only says "busy". */
+    progressFraction: Float? = null,
     buttons: (@Composable () -> Unit)? = null,
 ) {
     Surface(
@@ -122,7 +124,13 @@ internal fun BannerCard(
                 if (title != null) Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (progress) LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 8.dp))
+            if (progress) {
+                if (progressFraction == null) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 8.dp))
+                } else {
+                    LinearProgressIndicator(progress = { progressFraction }, modifier = Modifier.fillMaxWidth().padding(end = 8.dp))
+                }
+            }
             if (buttons != null) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { buttons() }
             }

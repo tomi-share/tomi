@@ -127,6 +127,8 @@ import eu.shaffe.tomi.ui.render.PreviewKind
 import eu.shaffe.tomi.ui.render.RenderModes
 import eu.shaffe.tomi.ui.theme.TomiLogo
 import eu.shaffe.tomi.ui.theme.TomiTheme
+import eu.shaffe.tomi.ui.update.UpdateBanner
+import eu.shaffe.tomi.update.UpdateController
 import eu.shaffe.tomi.ui.common.containerViewModel
 import kotlinx.coroutines.launch
 
@@ -148,6 +150,9 @@ fun FeedScreen(
     onOpenCodeFile: (itemId: String, slot: Int) -> Unit,
     /** The Notifications screen (wake-up by push). Not offered in the demo, which has no relay to be woken by. */
     onPushSettings: () -> Unit = {},
+    /** The self-update of the `foss` build (null where there is none) and its Updates screen. Not offered in the demo. */
+    updates: UpdateController? = null,
+    onUpdateSettings: () -> Unit = {},
     /** The send that just left the compose screen, still within its undo window (null otherwise). */
     sentSubmission: Submission? = null,
     /** "Undo" / "Options" of that banner: takes the item back into the compose screen. */
@@ -230,6 +235,7 @@ fun FeedScreen(
                         onClearFilter = { viewModel.setFilter(FeedFilter.All) },
                         onShareHelp = onShareHelp,
                         onPushSettings = onPushSettings.takeIf { !inDemo && pushPanelOffered },
+                        onUpdateSettings = onUpdateSettings.takeIf { updates != null && !inDemo },
                         onLeave = leaveViewModel::open.takeIf { canOfferLeave },
                         modifier = modifier,
                     )
@@ -238,6 +244,10 @@ fun FeedScreen(
                     if (inDemo) DemoBanner(onLeave = viewModel::leaveDemo)
                     if (rotationStalled) RotationStalledBanner()
                     if (pushHint && !inDemo) PushHintBanner(onSetUp = onPushSettings, onDismiss = pushHintViewModel::dismiss)
+                    if (updates != null && !inDemo) {
+                        val updateState by updates.banner.collectAsStateWithLifecycle()
+                        UpdateBanner(updateState, updates)
+                    }
                     DepartureBanner(
                         state = departureBanner,
                         onRetry = onRetryDeparture,
@@ -562,6 +572,8 @@ private fun FeedHeader(
     onShareHelp: () -> Unit,
     /** Null in the demo. */
     onPushSettings: (() -> Unit)?,
+    /** Null in the demo and in a build without self-update. */
+    onUpdateSettings: (() -> Unit)?,
     /** Null while a departure is pending or running: the banner of the feed handles it. */
     onLeave: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -615,6 +627,15 @@ private fun FeedHeader(
                         onClick = {
                             menuOpen = false
                             onPushSettings()
+                        },
+                    )
+                }
+                if (onUpdateSettings != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.menu_updates)) },
+                        onClick = {
+                            menuOpen = false
+                            onUpdateSettings()
                         },
                     )
                 }

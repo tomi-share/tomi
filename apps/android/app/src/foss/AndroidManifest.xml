@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Only the `foss` build, which is distributed outside any store and updates itself (update/GitHubUpdateBackend.kt). A special
+         access, off until the person grants it: nothing is asked at install, the person allows it for Tomi in Android's settings when they tap "Install"
+         on an update. The `play` build has no such permission (the Play Store updates it, and Play forbids it). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- Answer of the system installer to the update session. Not exported: only the PendingIntent of that session reaches it. -->
+        <receiver
+            android:name=".update.UpdateInstallReceiver"
+            android:exported="false" />
+    </application>
+</manifest>
