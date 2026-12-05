@@ -35,7 +35,17 @@ class StagingSealTest {
         val back = File(dir, "back")
         seal.openFile(sealed, back, "d/file/0")
         assertArrayEquals("size $size", plain, back.readBytes())
-        if (size > 0) assertFalse("the plaintext is not in the sealed file", sealed.readBytes().toList().windowed(minOf(size, 32)).contains(plain.take(minOf(size, 32))))
+        // Only for a file long enough that a match cannot be chance: one byte of a short file is found in 30 random bytes now and then.
+        if (size >= 32) assertFalse("the plaintext is not in the sealed file", contains(sealed.readBytes(), plain.copyOf(32)))
+    }
+
+    private fun contains(haystack: ByteArray, needle: ByteArray): Boolean {
+        for (start in 0..haystack.size - needle.size) {
+            var i = 0
+            while (i < needle.size && haystack[start + i] == needle[i]) i++
+            if (i == needle.size) return true
+        }
+        return false
     }
 
     @Test
