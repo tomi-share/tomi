@@ -359,7 +359,8 @@ decryption error never deletes an item: it is shown as unreadable.
   secrets the build is a labelled, unsigned or debug-only workflow artifact and is never published. The release key and its
   fingerprint are not configured yet: until then no APK is published by CI.
 - **Windows:** the installer has a checksum and a build provenance attestation, but is **not code-signed** (SmartScreen warns).
-  There is no auto-update.
+  Self-update: see below.
+- **Updates (Android `foss` and Windows):** the apps check GitHub Releases (`latest-android.json`, `latest-windows.json`, attached to every stable release) and install nothing without the person tapping Install. This makes **github.com a new network peer** (before, an app only talked to its relay): it sees an IP address and a generic User-Agent, no identifier and nothing about the space; the check can be turned off in both apps, and the `play` build and forks without a manifest URL have none. The manifest is a pointer, not an authority. Windows: the installer must verify against a minisign public key compiled into the app (the private key is a CI secret of the `release` environment: its compromise lets its holder push an update to every installed copy; the manifest version is not signed, a rollback is limited by the "strictly newer" rule). Android: the APK must match the manifest SHA-256 and size, have a higher `versionCode` and be signed by the key of the installed app (Android enforces it again), so a hostile manifest cannot install a foreign APK. See [`RELEASES.md`](RELEASES.md#automatic-updates).
 - **Relay binaries:** a checksum only; no attestation.
 - **iOS:** built from source; TestFlight or App Store distribution is planned.
 - How to verify a download: [`RELEASES.md`](RELEASES.md#verifying-a-download). Dependencies are pinned by lockfiles and
@@ -451,7 +452,7 @@ Not commitments. In rough order of value for cost:
    would not open relay backups older than about two months. This is not per-message forward secrecy, which Tomi does not
    provide.
 7. **An optional printable recovery key** for the "all devices lost" case (`format-v1.md` §13).
-8. **Windows code signing** (SignPath Foundation or an alternative), a verified update channel ([`RELEASES.md`](RELEASES.md)),
+8. **Windows code signing** (SignPath Foundation or an alternative), the update channel (done, see above; its key and the first real update still to be tried),
    the Android release key, and an attestation for the relay binaries.
 9. **Less metadata for the relay** (for example signed or hidden device names, padding of file sizes). This changes the
    protocol and the operator's ability to choose which device to revoke.
