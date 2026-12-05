@@ -29,7 +29,10 @@ name: Release apps
 #      release, verifies the attestation of every file, then publishes. A stable release is created once and never touched
 #      again: no --clobber, and an existing release for the tag stops the run (a tag is never reused).
 #
-# Secrets and variables are the ones of build-apps.yml (ANDROID_RELEASE_*, ANDROID_RELEASE_CERT_SHA256, TOMI_RELAY_URL).
+# Secrets and variables are the ones of build-apps.yml (ANDROID_RELEASE_*, ANDROID_RELEASE_CERT_SHA256, TOMI_RELAY_URL), plus the update
+# channel key of the `release` environment (TAURI_SIGNING_PRIVATE_KEY and its optional _PASSWORD): `publish` signs the Windows installer
+# with it and writes `latest-windows.json` / `latest-android.json` (.github/scripts/update-manifests.sh), the files that the installed apps
+# read. docs/RELEASES.md, "Automatic updates".
 
 on:
   push:
@@ -133,6 +136,15 @@ jobs:
             echo "::error title=Release::The commit ${GITHUB_SHA} is not on main. Releases are cut from main only: merge first, then tag."
             exit 1
           fi
+      # An installer built with the placeholder key would be signed for the update channel but never accepted by any installed copy
+      # (it does not even look for updates): stop before spending the build.
+      - name: The updater public key is configured
+        if: steps.tag.outputs.publish == 'true' && steps.tag.outputs.windows == 'true'
+        run: |
+          if grep -q 'TOMI-UPDATER-PUBKEY-NOT-CONFIGURED' apps/windows/src-tauri/tauri.conf.json; then
+            echo "::error title=Updater key::plugins.updater.pubkey in apps/windows/src-tauri/tauri.conf.json is still the placeholder: the installer would ship without self-update. Generate the key pair and put the public key there first (docs/RELEASES.md, 'Automatic updates')."
+            exit 1
+          fi
       - name: The repository is public
         if: steps.tag.outputs.publish == 'true' && github.event.repository.private
         run: |
@@ -175,6 +187,9 @@ jobs:
     if: needs.prepare.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The update channel key (TAURI_SIGNING_PRIVATE_KEY) is an environment secret, like the Android signing key: only main and the
+    # release tags can read it (docs/RELEASES.md, "Automatic updates").
+    environment: release
     permissions:
       contents: write
     env:
@@ -189,6 +204,37 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dl
+      # Update channel, Windows: the installer that this run built is signed with the updater key (minisign, the format of
+      # tauri-plugin-updater), AFTER Authenticode signing, on the very file that is published. The key never reaches the step that
+      # installs the npm dependencies. A carried installer brings its own earlier `.sig` instead (see `carry` below).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: needs.prepare.outputs.windows == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/windows/package-lock.json
+      - name: Install the Tauri CLI (no key, no scripts)
+        if: needs.prepare.outputs.windows == 'true'
+        working-directory: apps/windows
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Sign the installer for the update channel
+        if: needs.prepare.outputs.windows == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+            echo "::error title=Updater key::The environment secret TAURI_SIGNING_PRIVATE_KEY is not set: the installer cannot be signed for the update channel (docs/RELEASES.md, 'Automatic updates')."
+            exit 1
+          fi
+          exe="$(find dl -name tomi-windows-setup.exe | head -n 1)"
+          test -n "$exe"
+          mkdir -p updater
+          cp "$exe" updater/tomi-windows-setup.exe
+          (cd apps/windows && npx --no-install tauri signer sign "$GITHUB_WORKSPACE/updater/tomi-windows-setup.exe")
+          test -s updater/tomi-windows-setup.exe.sig
+          cmp "$exe" updater/tomi-windows-setup.exe
       - name: Create the release
         env:
           EVENT: ${{ github.event_name }}
@@ -267,13 +313,26 @@ jobs:
             test -n "$exe"
             export ASSET_EXE="tomi-windows-${VERSION}-setup.exe"
             stage "$exe" "$ASSET_EXE"
+            # Its update-channel signature (previous step), under the name of the file it signs.
+            cp updater/tomi-windows-setup.exe.sig "assets/${ASSET_EXE}.sig"
             built="${built:+$built,}windows"
           else
             carry '^tomi-windows-[0-9]+\.[0-9]+\.[0-9]+-setup\.exe$' Windows
             export ASSET_EXE="$CARRIED_NAME"
             windows_carried="$CARRIED_FROM"
             WINDOWS_SIGNED=false
+            # The update-channel signature goes with the file it signs. An installer built before the updater existed has none and
+            # cannot be offered to the installed apps: the first release after the updater was added must build Windows.
+            if ! gh release download "$CARRIED_FROM" --dir carried --pattern "${CARRIED_NAME}.sig" 2>/dev/null || [ ! -s "carried/${CARRIED_NAME}.sig" ]; then
+              echo "::error title=Updater::${CARRIED_NAME} (from ${CARRIED_FROM}) has no update-channel signature (.sig): it was built before the updater existed. Build Windows in this release."
+              exit 1
+            fi
+            cp "carried/${CARRIED_NAME}.sig" assets/
           fi
+
+          # The manifests the installed apps read (`releases/latest/download/latest-*.json`). They describe the FILES, not the release.
+          ANDROID_CERT_SHA256="$CERT" GITHUB_REPOSITORY="$GH_REPO" \
+            bash .github/scripts/update-manifests.sh "$TAG" "assets/${ASSET_APK}" "assets/${ASSET_EXE}" "assets/${ASSET_EXE}.sig" assets
           ls -l assets
 
           BUILT="$built" ANDROID_CARRIED="$android_carried" WINDOWS_CARRIED="$windows_carried" \
@@ -288,8 +347,10 @@ jobs:
           gh release create "$TAG" "${ref[@]}" --draft --latest --title "$title" --notes-file notes.md assets/*
 
           # Never publish what a user could not verify: every file must carry an attestation made by this repository's workflow.
+          # (The checksums, the update-channel signature and the two manifests are derived from the files and are not attested themselves:
+          # the updater signature and the APK's own signing certificate are what the installed apps check.)
           for f in assets/*; do
-            case "$f" in *.sha256) continue ;; esac
+            case "$f" in *.sha256|*.sig|*.json) continue ;; esac
             gh attestation verify "$f" --repo "$GH_REPO"
           done
 
