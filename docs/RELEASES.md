@@ -449,8 +449,67 @@ Account and project configuration need a SignPath account and cannot be done fro
 
 Even with a certificate, SmartScreen reputation builds up with downloads: a signed installer can still show a warning at first.
 If the SignPath route does not work out, the alternatives are Microsoft's Azure Trusted Signing (check current availability and
-eligibility) or an EV/OV certificate, wired into the same job. Later: the Tauri updater, with a minisign public key embedded in
-`tauri.conf.json` and the private key kept in CI secrets only, so that installed copies update through a verified channel.
+eligibility) or an EV/OV certificate, wired into the same job. The update channel below is independent of Authenticode: it works
+with an unsigned installer too.
+
+## Automatic updates
+
+Installed copies of the Android app (the `foss` build) and of the Windows app look for a newer release on GitHub, tell the person,
+and install it **only when they confirm**. Nothing is ever installed silently. The source is the repository's "Latest" release
+(rule 6), so the apps never see a development build, a relay release or a draft. What each app sees is two small files that
+`release-apps.yml` attaches to every stable release:
+
+| File | Read by | Content |
+|---|---|---|
+| `latest-windows.json` | the Windows app (`tauri-plugin-updater`) | Tauri's static format: `version`, `notes`, `pub_date`, and for `windows-x86_64` the `url` of `tomi-windows-X.Y.Z-setup.exe` and its `signature` |
+| `latest-android.json` | the Android app | `version_name`, `version_code`, `url` of the APK, `sha256`, `size`, `cert_sha256`, `notes_url` |
+| `tomi-windows-X.Y.Z-setup.exe.sig` | (the content is inside `latest-windows.json`) | the minisign signature of the installer, kept as a file so that a later partial release can carry it with the installer |
+
+The URLs the apps use are `https://github.com/tomi-share/tomi/releases/latest/download/latest-windows.json` and `.../latest-android.json`.
+They are written by `.github/scripts/update-manifests.sh` in the `publish` job. **A manifest describes a file, not the release**: a
+partial release carries the other app's file over, so the version in a manifest is the version of its file (read from the file name,
+and for Android from the APK itself), never the tag. An app updates only to a version higher than its own, so a carried file can
+never make an app "update" to what it already runs, nor loop.
+
+How each file is trusted:
+
+- **Windows**: the installer is signed with a minisign key (Tauri's updater key) **after** Authenticode signing, on the exact file that
+  is published (step "Sign the installer for the update channel": `tauri signer sign`; the key is only in the environment of that step,
+  not in the one that installs the npm dependencies). The public key is in `apps/windows/src-tauri/tauri.conf.json`
+  (`plugins.updater.pubkey`) and the app refuses a download that does not verify. A manifest alone cannot make the app run
+  something: whoever could replace the manifest on GitHub still cannot sign.
+- **Android**: the APK must match the `sha256` and `size` of the manifest, have a higher `versionCode`, the app's own package name and
+  **the same signing certificate as the installed app** (and the manifest's `cert_sha256`). Android's installer enforces the
+  signing certificate again. The installer screen is the system's.
+
+Both manifests are attached to the draft with everything else, so, like every file, they are immutable once published. They are not
+attested (they are derived from the files, and the checks above are what the apps rely on); the files they point to are.
+
+### One-time setup (owner)
+
+1. Generate the updater key pair on a trusted machine, never in the repository: `cd apps/windows && npx tauri signer generate -w tomi-updater.key`
+   (choose a password). It prints the public key.
+2. Put the **public** key in `apps/windows/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`), replacing the placeholder, and commit it.
+3. Store the private key and its password as environment secrets of `release`:
+   `gh secret set --env release TAURI_SIGNING_PRIVATE_KEY < tomi-updater.key` and `gh secret set --env release TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+4. Keep an **offline backup** of the private key and its password in two separate places: installed copies only accept updates signed
+   by this key. If it is lost, they can never update themselves again; people would have to install the new version by hand once
+   (which is also the recovery if the key is ever burned: publish the new public key in a release, and say so in the notes).
+5. The first stable release after the updater exists must **build Windows** (a carried installer from before has no `.sig`), and its
+   publish job stops with a clear error otherwise. Then, to test the channel for real, install the previous release and let it update.
+
+### What to know
+
+- The private key is a release-signing key: leaking it would let its holder push an update to every installed Windows copy. That is
+  why it lives in the `release` environment (main and `v*` tags only) and why only the final installer ever meets it.
+- The apps contact **github.com** (and its download hosts) to check, which the relay-only model did not do before: the request carries
+  an IP address and a generic User-Agent, no identifier and nothing about the space. Both apps have a switch to turn the automatic
+  check off. See [`threat-model.md`](threat-model.md).
+- A fork that publishes its own builds sets its own manifest URL and key: [`FORKING.md`](FORKING.md).
+- Android's `play` build has no self-updater (the Play Store does that, and Play forbids the permission it would need).
+- Failure modes: a release run stops with "no update-channel signature" when it carries over a Windows installer that has no `.sig`;
+  with "TAURI_SIGNING_PRIVATE_KEY is not set" when the secret is missing; the apps themselves stay quiet when GitHub is unreachable
+  and retry at the next check.
 
 ## Not done yet
 
