@@ -8,6 +8,7 @@
   import JobBar from "../lib/JobBar.svelte";
   import Logo from "../lib/Logo.svelte";
   import RotationBanner from "../lib/RotationBanner.svelte";
+  import UpdateBanner from "../lib/UpdateBanner.svelte";
   import StatusBanner from "../lib/StatusBanner.svelte";
   import { feed } from "../lib/feed.svelte";
   import { msg } from "../lib/i18n";
@@ -108,6 +109,7 @@
     <StatusBanner link />
     <DepartureBanner />
     <RotationBanner link />
+    <UpdateBanner />
     {#if feed.canSend}
       <Composer bind:this={composer} />
     {/if}

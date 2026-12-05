@@ -48,6 +48,9 @@ installable next to the official app, change it too (and `DeepLinkParser`).
   `%LOCALAPPDATA%`), the window titles and the installer settings.
 - `apps/windows/src-tauri/src/notify.rs`: the `AUMID` constant (notifications), keep it equal to the identifier.
 - Sign the installer with your own certificate (the official builds are unsigned development builds).
+- Self-update: `plugins.updater` in the same file holds the manifest endpoint (your repository) and the minisign public key
+  of your own update key. Keep the placeholder key to ship without updates; never reuse the official key
+  ([updates.md](updates.md)).
 
 The DPAPI entropy label in `wrapkey.rs` is an internal cryptographic label, not an identity: leave it unless you know
 why you change it (changing it makes existing wrapped keys unreadable).

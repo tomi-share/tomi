@@ -26,6 +26,7 @@ use crate::settings::Settings;
 use crate::shortcut;
 use crate::state::{AppState, PendingPair, PendingSetup, PrefillPayload};
 use crate::unlock;
+use crate::updater;
 use crate::view::{self, ItemFilter, ItemView};
 
 // ---------------------------------------------------------------- feed
@@ -1122,6 +1123,46 @@ pub async fn open_window(app: AppHandle, tab: Option<String>) -> AppResult<()> {
 pub async fn quit_app(app: AppHandle) -> AppResult<()> {
     app.exit(0);
     Ok(())
+}
+
+// ---------------------------------------------------------------- updates (updater.rs)
+
+/// Where the self-update is (also pushed by the `update-changed` event).
+#[tauri::command]
+pub fn update_state(app: AppHandle) -> updater::UpdateView {
+    updater::view(&app)
+}
+
+/// "Rechercher des mises à jour": looks now, whatever the setting says, and downloads what it
+/// finds. Answers when that is over; the windows follow it through `update-changed`.
+#[tauri::command]
+pub async fn update_check_now(app: AppHandle) -> updater::UpdateView {
+    updater::check(&app).await;
+    updater::view(&app)
+}
+
+/// "Installer et redémarrer": the only way an update is installed.
+#[tauri::command]
+pub async fn update_install(app: AppHandle) -> AppResult<()> {
+    updater::install(&app).await
+}
+
+/// "Plus tard" on the banner.
+#[tauri::command]
+pub fn update_dismiss(app: AppHandle) {
+    updater::dismiss(&app);
+}
+
+#[tauri::command]
+pub async fn set_update_check(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> AppResult<Settings> {
+    let settings = state.update_settings(|s| s.update_check = enabled)?;
+    use tauri::Emitter;
+    let _ = app.emit(updater::CHANGED_EVENT, updater::view(&app));
+    Ok(settings)
 }
 
 // ---------------------------------------------------------------- demo (fake core only)

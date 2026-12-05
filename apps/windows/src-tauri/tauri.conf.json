@@ -58,6 +58,15 @@
     }
   },
   "plugins": {
+    "updater": {
+      "pubkey": "TOMI-UPDATER-PUBKEY-NOT-CONFIGURED",
+      "endpoints": [
+        "https://github.com/tomi-share/tomi/releases/latest/download/latest-windows.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    },
     "deep-link": {
       "desktop": {
         "schemes": ["tomi-share"]
