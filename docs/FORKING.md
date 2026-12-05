@@ -39,6 +39,13 @@ repository secrets and publishes nothing without it: a fork that has not configu
 builds, but gets an unsigned, clearly named APK as a workflow artifact. Setup:
 [RELEASES.md](RELEASES.md#android-release-signing).
 
+Self-update: the `foss` build looks for updates only for the official application id (`eu.shaffe.tomi`), at
+`https://github.com/tomi-share/tomi/releases/latest/download/latest-android.json`. A fork with its own id has **no updater** (no
+screen, no request) until it sets `-PtomiUpdateManifestUrl=https://github.com/<owner>/<repo>/releases/latest/download/latest-android.json`
+(https only; empty = off). The APK is installed only if it is signed by the key of the installed app, so a fork updates itself
+with its own builds, signed with its own key; the manifest format is in [RELEASES.md](RELEASES.md#automatic-updates). The `play`
+build never has an updater.
+
 The `tomi-share://` URL scheme in `AndroidManifest.xml` is shared by every build that declares it: if your fork must be
 installable next to the official app, change it too (and `DeepLinkParser`).
 

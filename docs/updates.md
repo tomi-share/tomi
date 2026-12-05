@@ -1,8 +1,8 @@
 # Updates
 
 How an installed Tomi learns that a newer version exists, and how it gets it. This page is the contract between the
-release workflow (`release-apps.yml`, [RELEASES.md](RELEASES.md)) and the apps. It describes the **Windows** app; the
-Android section is added with the Android updater.
+release workflow (`release-apps.yml`, [RELEASES.md](RELEASES.md#automatic-updates)) and the apps, for **Windows** and for **Android**
+(`foss` build). The release side (how the manifests and the signature are produced) is in RELEASES.md.
 
 Decisions (owner):
 
@@ -110,3 +110,23 @@ placeholder to ship without updates. It must never reuse the official key ([FORK
 - A compromise of the CI environment that holds the private key is a compromise of every installed copy (see RELEASES.md,
   "Integrity of published artifacts").
 - 32-bit and ARM64 Windows are not built; the manifest only has `windows-x86_64`.
+
+## Android (`foss` build only)
+
+Code: `apps/android/app/src/foss/` and `app/src/main/java/eu/shaffe/tomi/update/` (the `play` build has a no-op stub: no updater and no
+`REQUEST_INSTALL_PACKAGES`, which Google Play forbids).
+
+- **When:** when the app comes to the foreground, at most once per 24 h (1 h after a failure), and on "Check now"; setting "Check for
+  updates automatically" on by default. No background job, no notification: a banner on top of the feed and a "Updates" screen in the
+  overflow menu.
+- **Manifest** `latest-android.json`, read at `https://github.com/tomi-share/tomi/releases/latest/download/latest-android.json`
+  (`BuildConfig.UPDATE_MANIFEST_URL`; empty, hence off, for the `play` flavor and for any application id other than the official one
+  unless `-PtomiUpdateManifestUrl` is given): `version_name`, `version_code`, `url`, `sha256`, `size`, `cert_sha256`, `notes_url`.
+  As on Windows these describe the **APK file**, which may be carried over by a partial release.
+- **Trust:** HTTPS only (redirects included); size and SHA-256 equal the manifest; package name is ours; `version_code` strictly higher
+  than the installed one; the signing certificate of the downloaded APK equals the one of the installed app (and `cert_sha256` when
+  present). The person taps Install; without the "install unknown apps" permission the banner opens that settings page first.
+  `PackageInstaller` runs with `USER_ACTION_REQUIRED`: the confirmation is the system's, never skipped. Android refuses a different
+  signer again by itself. The downloaded file is deleted after use or failure.
+- **No manifest authority:** a hostile manifest can only point to an APK signed with the installed app's key, so it cannot install anything
+  foreign; rollback is stopped by `version_code`.

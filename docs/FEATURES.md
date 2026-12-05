@@ -6,7 +6,7 @@ This file is used to **spot differences between platforms and keep them at zero*
 in `docs/archive/apple-spec-implementation.md`; the non-negotiable rules are in `AGENTS.md`. Nothing is repeated
 here: this file refers to those documents.
 
-**Last updated: 2026-11-30.**
+**Last updated: 2026-12-05.**
 
 **Maintenance rule: update this file with every new feature or behaviour change** (same commit as the code). A
 feature that changes on one platform changes the row for all platforms; any new avoidable gap goes under "Open gaps".
@@ -289,7 +289,7 @@ Charter: `design/tomi/tokens.json` (reference) and `design/tomi/brand-guidelines
 | Windows release (installer) | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | 🟡 unsigned NSIS (`tomi-windows-setup.exe`) built by `build-apps.yml` (manual trigger) and published to an immutable `windows-dev-<run>` pre-release with a `.sha256` and a build provenance attestation | SmartScreen may warn: the installer is not code-signed (`docs/RELEASES.md`). Stable releases come from `vX.Y.Z` tags, one release with Android and Windows (`release-apps.yml`, not run yet) and need `ALLOW_UNSIGNED_WINDOWS_RELEASE`. |
 | iOS distribution (TestFlight) | ➖ | ➖ | ➖ | ➖ | ❌ not done: Release archive, App Groups / Background Modes capabilities and signing team to be set up by the maintainer | ❌ no organised distribution: built and signed on the maintainer's Mac (decision A12), TestFlight left aside | ➖ | `Tomi` and `Tomi Dev` schemes; **never archive with the Dev configuration** (the `Tomi Dev` scheme archives with `Release`, which has no developer tools). |
 | Artifact signing | ➖ | 🟡 SHA-256 only (`release-relay.yml`; no attestation) | ➖ | 🟡 signed with the release key once configured (not yet), plus SHA-256 and attestation | 🚧 local signing via `Signing.local.xcconfig` | 🟡 local signing with the team of `Signing.local.xcconfig` and a profile (required by `keychain-access-groups`), sandbox and hardened runtime; no Developer ID, no notarisation; a badly signed build says so on screen (`Phase.misconfigured`) | 🟡 SHA-256 and attestation, no code signing | `ci.yml`: "la CI ne signe rien" (CI signs nothing, the release workflow is `build-apps.yml`). |
-| Automatic updates | ➖ | 🟡 route `GET /updates/{*path}` | ➖ | ➖ | ➖ | ❌ no updater (local build; `docs/macos-app.md` §5.2) | ❌ no updater plugin (`createUpdaterArtifacts: false`) |  |
+| Automatic updates | ➖ | 🟡 route `GET /updates/{*path}` (no longer how the apps update) | ➖ | 🟡 `foss` only: check at most once per 24 h when the app comes to the foreground (setting, on by default; "Check now"), banner, then download, checks (SHA-256, size, package, higher `versionCode`, same signing certificate) and the system installer after the person taps Install; never silent; the `play` build and forks without a manifest URL have none; not tried on a phone | ➖ | ❌ no updater (local build; `docs/macos-app.md` §5.2) | 🟡 `updater.rs`: check 45 s after start then about daily (setting, on by default), background download with the minisign signature verified, install only on "Install and restart" (per user, no UAC; same clean exit as a quit); off while the public key in `tauri.conf.json` is the placeholder; not tried on a real release | Source: GitHub Releases (`latest-windows.json`, `latest-android.json`, `docs/RELEASES.md` "Automatic updates", `docs/updates.md`). A new network peer: github.com. |
 | Server deployment (`infra/`) | ➖ | 🟡 Caddy, nginx, systemd, `backup.sh`, `deploy.sh` not run; relay not installed on the production host as of 6 Nov. | ➖ | ➖ | ➖ | ➖ | ➖ | See `infra/README.md`. |
 | `tomi` CLI | ➖ | ➖ | ❌ shell (prints the version only) | ➖ | ➖ | ➖ | ➖ | `PROJECT.md` announced it as shipped in v1. |
 
@@ -332,7 +332,7 @@ Items marked ✅ in the code that have not yet been run on a physical device:
 17. **Android: unconditional background clipboard clearing** (it may overwrite a more recent copy); background purge of the plaintext copy to verify.
 18. ~~**`device_set_mismatch` alert** not exposed by the core~~ — done (`rotation_stalled()` and a calm banner on every app, see §11).
 19. **Release and CI**: Android and Windows (APK / installer) are delivered by hand, without a reproducible workflow; CI of `apps/windows` limited to `npm run check`, the front-end build and `cargo test` (`windows-app` job, no clippy, no installer); no artifact signing (relay included).
-20. **Windows: no updater** (`createUpdaterArtifacts: false`).
+20. ~~**Windows: no updater**~~ — done (`updater.rs`, `docs/updates.md`); it stays off until the owner puts the update public key in `tauri.conf.json`.
 21. **Windows: texts written by hand** (`fr.ts`) instead of derived from `strings.xml` (drift possible).
 22. **Theme**: no manual Light / Dark setting on Android and iOS (Windows has one).
 23. **PDF / video / Office thumbnails** produced only by iOS (Android and Windows send without them).
