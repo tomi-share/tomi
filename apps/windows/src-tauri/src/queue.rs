@@ -168,12 +168,15 @@ impl SendQueue {
         let queue = self.clone();
         tauri::async_runtime::spawn(async move {
             tokio::select! {
-                _ = tokio::time::sleep(queue.inner.delay) => {}
+                // The cancellation first: when it and the timer are ready at the same poll,
+                // "Annuler" already answered "cancelled", so the item must not go.
+                biased;
                 _ = rx => {
                     queue.cleanup(&draft);
                     queue.set_state(&id, JobState::Cancelled);
                     return;
                 }
+                _ = tokio::time::sleep(queue.inner.delay) => {}
             }
             // Past this point the job can no longer be cancelled.
             if let Some(job) = queue.jobs().get_mut(&id) {

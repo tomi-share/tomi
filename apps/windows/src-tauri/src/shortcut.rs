@@ -134,16 +134,27 @@ pub fn rebind<R: tauri::Runtime>(
         .parse()
         .map_err(|_| AppError::new("shortcut.invalid"))?;
     let gs = app.global_shortcut();
-    // Another app (or Windows) already owns it: RegisterHotKey fails.
-    gs.register(shortcut).map_err(|_| {
-        AppError::with(
-            "shortcut.conflict",
-            serde_json::json!({ "shortcut": normalized }),
-        )
-    })?;
+    // Already ours: the default, taken at start because the saved shortcut was not free. It is
+    // not `old` (the settings still name the saved one), and registering it again would fail
+    // and be reported as a conflict with another program.
+    if !gs.is_registered(shortcut) {
+        // Another app (or Windows) already owns it: RegisterHotKey fails.
+        gs.register(shortcut).map_err(|_| {
+            AppError::with(
+                "shortcut.conflict",
+                serde_json::json!({ "shortcut": normalized }),
+            )
+        })?;
+    }
     if let Some(old) = old {
         if let Ok(old_shortcut) = old.parse::<Shortcut>() {
             let _ = gs.unregister(old_shortcut);
+        }
+        // That default goes too once another shortcut was chosen: Tomi answers to one.
+        if let Ok(fallback) = DEFAULT_SHORTCUT.parse::<Shortcut>() {
+            if fallback != shortcut && gs.is_registered(fallback) {
+                let _ = gs.unregister(fallback);
+            }
         }
     }
     Ok(normalized)

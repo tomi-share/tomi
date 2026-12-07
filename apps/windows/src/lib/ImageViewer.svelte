@@ -104,7 +104,11 @@
     });
   });
 
+  /** The load whose answer is still wanted: an older one that answers late is dropped. */
+  let loadSeq = 0;
+
   async function load(itemId: string) {
+    const seq = ++loadSeq;
     status = "loading";
     src = null;
     reset();
@@ -112,10 +116,13 @@
     name = entry.name;
     try {
       const img = await api.readImage(itemId, entry.slot);
+      // Another image was asked for meanwhile (two quick "next"): showing this one under the
+      // name and the position of the other would make "Delete" remove the wrong image.
+      if (seq !== loadSeq) return;
       src = img.dataUrl;
       status = "ready";
     } catch (e) {
-      fail(e);
+      if (seq === loadSeq) fail(e);
     }
   }
 
@@ -284,26 +291,26 @@
   onkeydown={onKey}
 >
   <header class="bar">
-    <button class="ghost icon" type="button" aria-label={msg.viewer.close} onclick={close}>
+    <button class="ghost icon" type="button" title={msg.viewer.close} aria-label={msg.viewer.close} onclick={close}>
       <Icon name="close" size={24} />
     </button>
     <span class="mono ellipsis grow name">{name}</span>
     {#if entries.length > 1}
-      <button class="ghost icon" type="button" aria-label={msg.viewer.previous} onclick={() => go(-1)}>
+      <button class="ghost icon" type="button" title={msg.viewer.previous} aria-label={msg.viewer.previous} onclick={() => go(-1)}>
         <span class="flip"><Icon name="chevron_right" size={24} /></span>
       </button>
       <span class="tnum small" aria-live="polite">{format(msg.viewer.position, { n: position + 1, total: entries.length })}</span>
-      <button class="ghost icon" type="button" aria-label={msg.viewer.next} onclick={() => go(1)}>
+      <button class="ghost icon" type="button" title={msg.viewer.next} aria-label={msg.viewer.next} onclick={() => go(1)}>
         <Icon name="chevron_right" size={24} />
       </button>
     {/if}
-    <button class="ghost icon" type="button" aria-label={msg.viewer.zoomOut} disabled={status !== "ready" || scale <= MIN} onclick={() => zoom(1 / 1.25)}>
+    <button class="ghost icon" type="button" title={msg.viewer.zoomOut} aria-label={msg.viewer.zoomOut} disabled={status !== "ready" || scale <= MIN} onclick={() => zoom(1 / 1.25)}>
       <span aria-hidden="true">−</span>
     </button>
     <button class="ghost" type="button" disabled={status !== "ready"} title={msg.viewer.fit} onclick={reset}>
       <span class="tnum">{Math.round(scale * 100)} %</span>
     </button>
-    <button class="ghost icon" type="button" aria-label={msg.viewer.zoomIn} disabled={status !== "ready" || scale >= MAX} onclick={() => zoom(1.25)}>
+    <button class="ghost icon" type="button" title={msg.viewer.zoomIn} aria-label={msg.viewer.zoomIn} disabled={status !== "ready" || scale >= MAX} onclick={() => zoom(1.25)}>
       <span aria-hidden="true">+</span>
     </button>
     <button class="ghost icon" type="button" title={msg.card.save} aria-label={msg.card.save} onclick={save}>

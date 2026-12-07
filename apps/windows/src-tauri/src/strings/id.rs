@@ -24,6 +24,8 @@ pub const ID: Table = Table {
     toast_title_offer: "Riwayat ditawarkan",
     toast_from: "dari {device}",
     toast_group_title: "{n} item baru",
+
+    toast_files_count: "{n} file",
     toast_group_body: "Buka Tomi untuk melihatnya",
     toast_title_new_device: "Perangkat baru ditambahkan",
     toast_body_new_device: "{device} bergabung ke ruang Tomi Anda. Bukan Anda? Cabut perangkat tersebut.",

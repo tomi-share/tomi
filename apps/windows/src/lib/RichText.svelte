@@ -33,6 +33,24 @@
     if (rendered?.rendered.kind !== "document") docReady = false;
   });
 
+  /**
+   * A second `load` for the same document means the frame went somewhere else (a link followed
+   * from the keyboard: a sandboxed frame can still navigate itself): it is made again from the
+   * document, never left on another page.
+   */
+  let frameGen = $state(0);
+  let loadedDoc: string | null = null;
+  function onDocLoad(srcdoc: string) {
+    if (docReady && loadedDoc === srcdoc) {
+      docReady = false;
+      loadedDoc = null;
+      frameGen += 1;
+      return;
+    }
+    loadedDoc = srcdoc;
+    docReady = true;
+  }
+
   /** A card of a plain text needs no round trip: the preview is the text. */
   const needsRender = $derived(expanded || item.hasMarkdown || item.rich);
   const modes = $derived(rendered?.modes ?? []);
@@ -111,16 +129,19 @@
   {/if}
 
   {#if rendered?.rendered.kind === "document"}
+    {@const srcdoc = rendered.rendered.srcdoc}
     <!-- Shown once loaded (`ready`): no flash of the initial blank document while the srcdoc loads. -->
-    <iframe
-      class="doc"
-      class:ready={docReady}
-      onload={() => (docReady = true)}
-      sandbox=""
-      title={msg.card.details}
-      srcdoc={rendered.rendered.srcdoc}
-      style:height="{docHeight}px"
-    ></iframe>
+    {#key frameGen}
+      <iframe
+        class="doc"
+        class:ready={docReady}
+        onload={() => onDocLoad(srcdoc)}
+        sandbox=""
+        title={msg.card.details}
+        {srcdoc}
+        style:height="{docHeight}px"
+      ></iframe>
+    {/key}
   {:else if rendered?.rendered.kind === "plain" && shownMode === "source"}
     <pre
       bind:this={box}

@@ -49,6 +49,7 @@ pub struct Table {
     pub toast_title_offer: &'static str,
     pub toast_from: &'static str,
     pub toast_group_title: &'static str,
+    pub toast_files_count: &'static str,
     pub toast_group_body: &'static str,
     pub toast_title_new_device: &'static str,
     pub toast_body_new_device: &'static str,
@@ -236,6 +237,10 @@ pub fn toast_from(device: &str) -> String {
 pub fn toast_group_title(n: usize) -> String {
     table().toast_group_title.replace("{n}", &n.to_string())
 }
+/// Body of the toast of an item with several files (always two or more).
+pub fn toast_files_count(n: usize) -> String {
+    table().toast_files_count.replace("{n}", &n.to_string())
+}
 pub fn toast_group_body() -> &'static str {
     table().toast_group_body
 }
@@ -331,6 +336,7 @@ mod tests {
                 ("tooltip_unread_one", t.tooltip_unread_one),
                 ("tooltip_unread_other", t.tooltip_unread_other),
                 ("toast_group_title", t.toast_group_title),
+                ("toast_files_count", t.toast_files_count),
             ] {
                 assert!(text.contains("{n}"), "{name}.{field}");
             }

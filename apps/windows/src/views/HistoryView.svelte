@@ -76,7 +76,12 @@
   {/if}
 
   <main class="content">
-    {#if tab === "history"}
+    <!--
+      The history stays mounted under the other tabs, and the composer under its button: what was
+      typed or attached is a draft, and a visit to "Devices" or a second click on "Send" must not
+      throw it away (with its staged files) without a word.
+    -->
+    <div class="history" class:off={tab !== "history"}>
       <div class="tools">
         <div class="search">
           <span class="search-icon"><Icon name="search" size={20} /></span>
@@ -109,25 +114,30 @@
           {/each}
         </div>
         {#if feed.canSend}
-          <button class="primary send" aria-expanded={composing} onclick={() => (composing = !composing)}>
-            <Icon name="send" size={20} />
-            {msg.composer.send}
+          <!-- Open, it folds the composer away: not the label of the composer's own "Send". -->
+          <button class="send" class:primary={!composing} aria-expanded={composing} onclick={() => (composing = !composing)}>
+            <Icon name={composing ? "close" : "send"} size={20} />
+            {composing ? msg.common.close : msg.composer.send}
           </button>
         {/if}
       </div>
       <StatusBanner />
       <section class="list scroll">
-        {#if composing && feed.canSend}
-          <div class="compose"><Composer /></div>
+        {#if feed.canSend}
+          <div class="compose" hidden={!composing}>
+            <!-- Files dropped on the window go to the composer: it shows itself to say so. -->
+            <Composer onfiles={() => (composing = true)} />
+          </div>
         {/if}
         <JobBar />
         <FeedList wide />
       </section>
-    {:else if tab === "settings"}
+    </div>
+    {#if tab === "settings"}
       <SettingsPanel />
     {:else if tab === "devices"}
       <DevicesPanel />
-    {:else}
+    {:else if tab === "onboarding"}
       <OnboardingPanel ondone={() => (tab = "history")} />
     {/if}
   </main>
@@ -189,6 +199,17 @@
     flex-direction: column;
     padding: var(--space-3) var(--space-4);
     gap: var(--space-3);
+  }
+  .history {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+  .history.off,
+  .compose[hidden] {
+    display: none;
   }
   .tools {
     display: flex;

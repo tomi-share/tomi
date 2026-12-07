@@ -153,6 +153,9 @@
   }
 
   function platformLabel(p: string): string {
+    // Names of systems, the same in every language (an iPhone or a Mac was listed as "Other").
+    if (p === "ios") return "iOS";
+    if (p === "macos") return "macOS";
     return p === "windows" ? msg.devices.platforms.windows : p === "android" ? msg.devices.platforms.android : msg.devices.platforms.other;
   }
 
@@ -189,7 +192,7 @@
       <li class="card">
         <div class="row">
           <span class="avatar" aria-hidden="true">
-            <Icon name={d.platform === "android" ? "smartphone" : "computer"} size={24} />
+            <Icon name={d.platform === "android" || d.platform === "ios" ? "smartphone" : "computer"} size={24} />
           </span>
           <div class="grow">
             <div class="name">

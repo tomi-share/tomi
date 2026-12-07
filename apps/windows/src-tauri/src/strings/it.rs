@@ -24,6 +24,8 @@ pub const IT: Table = Table {
     toast_title_offer: "Cronologia offerta",
     toast_from: "da {device}",
     toast_group_title: "{n} nuovi elementi",
+
+    toast_files_count: "{n} file",
     toast_group_body: "Apri Tomi per vederli",
     toast_title_new_device: "Nuovo dispositivo aggiunto",
     toast_body_new_device: "{device} è entrato nel tuo spazio Tomi. Non sei stato tu? Revocalo.",

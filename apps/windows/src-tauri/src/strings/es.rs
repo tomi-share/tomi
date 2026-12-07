@@ -24,6 +24,8 @@ pub const ES: Table = Table {
     toast_title_offer: "Historial ofrecido",
     toast_from: "de {device}",
     toast_group_title: "{n} elementos nuevos",
+
+    toast_files_count: "{n} archivos",
     toast_group_body: "Abre Tomi para verlos",
     toast_title_new_device: "Nuevo dispositivo agregado",
     toast_body_new_device: "{device} se unió a tu espacio Tomi. ¿No fuiste tú? Revócalo.",

@@ -24,6 +24,8 @@ pub const JA: Table = Table {
     toast_title_offer: "履歴の提供があります",
     toast_from: "{device}から",
     toast_group_title: "{n}件の新しいアイテム",
+
+    toast_files_count: "{n}個のファイル",
     toast_group_body: "Tomiを開いて表示",
     toast_title_new_device: "新しいデバイスが追加されました",
     toast_body_new_device: "{device}がTomiのスペースに加わりました。心当たりがない場合は無効化してください。",

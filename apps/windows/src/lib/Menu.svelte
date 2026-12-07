@@ -131,6 +131,7 @@
     bind:this={button}
     class="ghost icon"
     type="button"
+    title={label}
     aria-label={label}
     aria-haspopup="menu"
     aria-expanded={open}

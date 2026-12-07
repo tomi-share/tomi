@@ -56,6 +56,7 @@ pub async fn attachment_paths(app: &AppHandle, item: &Item) -> AppResult<Vec<Pat
             .ok_or_else(|| AppError::new("error.nothing_to_open"))?;
         out.push(state.core.attachment_path(&item.id, slot).await?);
     }
+    crate::events::note_plaintext_use();
     if !item.outgoing {
         let to_mark = out.clone();
         blocking(move || {
@@ -86,6 +87,7 @@ pub async fn attachment_path_of_slot(
         .core
         .attachment_path(&item.id, slot)
         .await?;
+    crate::events::note_plaintext_use();
     if !item.outgoing {
         let to_mark = path.clone();
         blocking(move || {
@@ -569,8 +571,9 @@ pub async fn run_toast_action(app: &AppHandle, id: &str, action: Option<&str>) {
     };
     // A hidden item is never copied nor opened from a toast (no window to own Windows Hello,
     // and one click must not hand over a secret): the popover shows it, where "Afficher" and
-    // "Copier" ask Windows Hello.
-    if item.secret {
+    // "Copier" ask Windows Hello. Same for an item that its first read erases everywhere, hidden
+    // or not: its toast is the concealed one too, and its "Open" button must not consume it.
+    if crate::notify::is_concealed(&item) {
         popover::show_item(app, id);
         return;
     }

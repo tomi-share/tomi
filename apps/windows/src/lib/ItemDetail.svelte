@@ -22,8 +22,10 @@
   let root: HTMLElement | undefined = $state();
   let confirmDelete = $state(false);
 
+  // The keyboard is on this screen when it opens, and again when a viewer opened from it closes
+  // (the viewer took the focus with it: Ctrl+C / O / S, Del and Alt+← would no longer be heard).
   $effect(() => {
-    root?.focus();
+    if (feed.viewer === null && feed.code === null) root?.focus();
   });
 
   // Opening a received item reads it (never a hidden one: showing it does).
@@ -48,7 +50,11 @@
   const gone = $derived(item ? consumedButShown(item, revealed) : false);
 
   function close() {
+    // Back on the card the detail was opened from, so that the keyboard keeps its place in the
+    // list (a caller that knows better, after an archive or a delete, focuses its own next).
+    const id = feed.detailId;
     feed.closeDetail();
+    void feed.focusCard(id);
   }
 
   /** Archive / unarchive, then back to the list (the banner "Archivé · Annuler" is shown there). */
@@ -96,7 +102,10 @@
       return;
     }
     const inField = e.target instanceof HTMLElement && e.target.closest("input, textarea, select");
-    if (inField || !item) return;
+    // A dialog or a menu of a file row is open inside this screen: the keys are its own (Del in
+    // "Delete the file?" must not open "Delete this item?" on top of it).
+    const inOverlay = e.target instanceof HTMLElement && e.target.closest('[role="alertdialog"], [role="dialog"], [role="menu"]');
+    if (inField || inOverlay || !item) return;
     const ctrl = e.ctrlKey && !e.altKey && !e.shiftKey;
     const key = e.key.toLowerCase();
     // Ctrl+S and Ctrl+O would open the browser's own dialogs: always taken, done only when offered.

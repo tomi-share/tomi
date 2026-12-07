@@ -10,6 +10,7 @@
   import RotationBanner from "../lib/RotationBanner.svelte";
   import UpdateBanner from "../lib/UpdateBanner.svelte";
   import StatusBanner from "../lib/StatusBanner.svelte";
+  import { focusOnMount } from "../lib/actions";
   import { feed } from "../lib/feed.svelte";
   import { msg } from "../lib/i18n";
 
@@ -117,6 +118,7 @@
 
     {#if searching}
       <input
+        use:focusOnMount
         type="search"
         placeholder={msg.popover.search}
         aria-label={msg.popover.search}

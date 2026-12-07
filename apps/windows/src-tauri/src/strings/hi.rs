@@ -24,6 +24,8 @@ pub const HI: Table = Table {
     toast_title_offer: "इतिहास ऑफ़र किया गया",
     toast_from: "{device} से",
     toast_group_title: "{n} नए आइटम",
+
+    toast_files_count: "{n} फ़ाइलें",
     toast_group_body: "इन्हें देखने के लिए Tomi खोलें",
     toast_title_new_device: "नया डिवाइस जोड़ा गया",
     toast_body_new_device: "{device} आपके Tomi स्पेस से जुड़ गया। यह आप नहीं थे? इसे निरस्त करें।",

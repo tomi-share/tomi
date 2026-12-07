@@ -18,6 +18,9 @@
 
   const MAX_FILE_BYTES = 25 * 1024 * 1024;
 
+  /** Files are being dropped on the window: a composer that is folded away shows itself. */
+  let { onfiles = undefined }: { onfiles?: () => void } = $props();
+
   let text = $state("");
   let title = $state("");
   let url = $state("");
@@ -89,10 +92,13 @@
     getCurrentWebview()
       .onDragDropEvent((e) => {
         const p = e.payload;
-        if (p.type === "enter") dropping = true;
-        else if (p.type === "leave") dropping = false;
+        if (p.type === "enter") {
+          dropping = true;
+          onfiles?.();
+        } else if (p.type === "leave") dropping = false;
         else if (p.type === "drop") {
           dropping = false;
+          onfiles?.();
           void addPaths(p.paths);
         }
       })
@@ -204,12 +210,15 @@
     const cd = e.clipboardData;
     if (!cd) return;
     const files = Array.from(cd.files);
-    if (files.length) {
+    const plain = cd.getData("text/plain");
+    // Cells of a spreadsheet, a slide, a note: the clipboard carries the text AND a picture of
+    // it. The text is what was copied; the picture alone (a screenshot) has no text beside it.
+    const pictureOfText = plain !== "" && files.every((f) => f.type.startsWith("image/"));
+    if (files.length && !pictureOfText) {
       e.preventDefault();
       void stageFiles(files);
       return;
     }
-    const plain = cd.getData("text/plain");
     if (!plain) return;
     e.preventDefault();
     const start = area?.selectionStart ?? text.length;
@@ -231,7 +240,14 @@
       title = d.title ?? "";
       return;
     }
-    text = text.slice(0, start) + plain + text.slice(end);
+    if (area) {
+      // Through the field itself, so that the caret ends after what was pasted (assigning the
+      // whole text sends it to the end, and the next keystrokes with it).
+      area.setRangeText(plain, Math.min(start, area.value.length), Math.min(end, area.value.length), "end");
+      text = area.value;
+    } else {
+      text = text.slice(0, start) + plain + text.slice(end);
+    }
     if (!secret && wasEmpty && d && (d.kind === "richText" || (d.sourceFormat && d.sourceFormat !== "plain"))) {
       rich = { plain, html, format: d.sourceFormat };
     }
