@@ -79,8 +79,8 @@ This command writes: it goes through the socket of the running relay (`admin.soc
 The browser must support access keys (WebAuthn); the relay requires user verification (fingerprint,
 face or passcode), not just the presence of the key.
 
-**As soon as a key is registered, enrolment is closed** for good: its addresses answer 404, and any
-remaining code is useless. There is only one key and one administrator per relay.
+**As soon as a key is registered, this enrolment is closed**: its addresses answer 404, and any
+remaining code is useless. Another key (5 at most per relay) needs a new `admin web enroll` (see below).
 
 ## 5. Manage the path and the account: over SSH only
 
