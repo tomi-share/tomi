@@ -43,10 +43,10 @@ env:
   CARGO_NDK_VERSION: "4.1.2"
 
 # Actions pinned by full commit SHA (the readable tag is in a comment).
-#   actions/checkout                 v6.1.0   d23441a48e516b6c34aea4fa41551a30e30af803
+#   actions/checkout                 v7.0.1   3d3c42e5aac5ba805825da76410c181273ba90b1
 #   dtolnay/rust-toolchain           master   683b588c487a69d01f6c6ddf40f036ff682cc2c8 (no version tags: the SHA + `toolchain:` fix the Rust version)
 #   Swatinem/rust-cache              v2.9.3   d1527c8f67ef9af357290475d4af4b0fab8f12e0
-#   actions/setup-java               v5.7.0   b6effb05e454b25005698d916606bdc6ffcbf961
+#   actions/setup-java               v6.3.0   d1374f8ac74474200d16ef8ecee22c7ae7a51880
 #   android-actions/setup-android    v4.0.4   be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
 #   gradle/actions/setup-gradle      v6.4.1   8da46b539cd8fe6ab27ca75128919a18d757604c
 #   actions/upload-artifact          v7.0.2   cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -118,11 +118,14 @@ jobs:
           # crates/core: a change of the core must not wake a macOS runner, billed 10x the quota.
           # The Android texts and the tokens of the charter count: the catalog and TomiTokens.swift
           # derive from them.
-          apple="$(matches '^(apps/apple/|design/tomi/tokens\.json$|apps/android/app/src/main/res/values/strings\.xml$|\.github/workflows/ci\.yml$)')"
+          # Every language counts (`values/` and `values-fr/`, `values-de/`...): the generator reads them all, and a
+          # translation changed alone would otherwise skip the check and leave a stale catalog for the next pull request.
+          apple="$(matches '^(apps/apple/|design/tomi/tokens\.json$|apps/android/app/src/main/res/values[^/]*/strings\.xml$|\.github/workflows/ci\.yml$)')"
           # Apple, full job (iOS Rust core + app + tests on a simulator): it embeds the core.
-          apple_app="$(matches '^(apps/apple/|crates/core/|Cargo\.(toml|lock)$|design/tomi/tokens\.json$|apps/android/app/src/main/res/values/strings\.xml$|\.github/workflows/ci\.yml$)')"
-          # Windows: the Tauri app (its own workspace) and the core it embeds.
-          windows="$(matches '^(apps/windows/|crates/core/|\.github/workflows/ci\.yml$)')"
+          apple_app="$(matches '^(apps/apple/|crates/core/|Cargo\.(toml|lock)$|design/tomi/tokens\.json$|apps/android/app/src/main/res/values[^/]*/strings\.xml$|\.github/workflows/ci\.yml$)')"
+          # Windows: the Tauri app (its own workspace) and the core it embeds. The root Cargo.toml counts: the core
+          # takes its dependencies from it (`[workspace.dependencies]`).
+          windows="$(matches '^(apps/windows/|crates/core/|Cargo\.toml$|\.github/workflows/ci\.yml$)')"
 
           # No Android project in the repository: nothing to build.
           if [ "$android" = "true" ] && [ ! -f apps/android/gradlew ]; then
@@ -277,7 +280,8 @@ jobs:
       - name: cargo-ndk and native libraries
         run: |
           cargo install cargo-ndk --locked --version "$CARGO_NDK_VERSION"
-          cargo ndk -t arm64-v8a -t x86_64 -o apps/android/app/src/main/jniLibs build -p tomi-core --locked
+          # `--features demo`, like the Gradle task `buildTomiCoreLibs` (docs/DEV.md): Gradle packages either copy.
+          cargo ndk -t arm64-v8a -t x86_64 -o apps/android/app/src/main/jniLibs build -p tomi-core --features demo --locked
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           # Only runs on the main branch write the Gradle cache.
@@ -324,7 +328,8 @@ jobs:
       - name: No difference with the sources of truth
         run: |
           set -euo pipefail
-          generated="apps/apple/Packages/TomiDesign/Sources/TomiDesign/TomiTokens.swift apps/apple/Tomi/Resources/Localizable.xcstrings"
+          # Everything the two scripts write (strings-from-android.py also writes the two catalogs of the system texts).
+          generated="apps/apple/Packages/TomiDesign/Sources/TomiDesign/TomiTokens.swift apps/apple/Tomi/Resources/Localizable.xcstrings apps/apple/Tomi/Resources/InfoPlist.xcstrings apps/apple/TomiMac/InfoPlist.xcstrings"
           if ! git diff --quiet -- $generated; then
             echo "::error title=Apple generated files::The derived files no longer match their sources. Run \`just apple-project\` (or the two scripts of apps/apple/tools) and commit the result."
             git --no-pager diff --stat -- $generated
