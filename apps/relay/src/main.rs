@@ -190,6 +190,14 @@ fn fail(msg: impl std::fmt::Display) -> u8 {
 
 /// A relay (or an `admin` command) that could not open its data: prints why and returns its exit
 /// code, [`tomi_relay::spaces::EXIT_DATA_REFUSED`] if the cause is the data (`api-v1.md` §10.1).
+/// Said when a command that changes the relay finds it running and could not reach it. On Unix a
+/// running relay answers on its socket, which only the user it runs as may open: the usual cause
+/// is a command run as someone else, and stopping a healthy relay is not the remedy.
+#[cfg(unix)]
+const RUNNING_RELAY_HINT: &str = "\nthis command changes the relay, and a running relay did not answer on its administration socket: run the command as the user the relay runs as (the socket is private to that user), or stop the relay first";
+#[cfg(not(unix))]
+const RUNNING_RELAY_HINT: &str = "\nthis command changes the relay: stop the relay first (there is no administration socket on this platform)";
+
 fn fail_start(e: &anyhow::Error, hint: &str) -> u8 {
     let code = tomi_relay::spaces::start_exit_code(e);
     fail(format!("{e:#}{hint}"));
@@ -346,14 +354,10 @@ async fn administer(config: Option<PathBuf>, cmd: AdminCommand) -> u8 {
     let state = match app::open(cfg, opts).await {
         Ok(s) => s,
         Err(e) => {
-            return fail_start(
-                &e,
-                if exclusive {
-                    "\nthis command changes the relay: stop the relay first (there is no administration socket on this platform)"
-                } else {
-                    ""
-                },
-            )
+            // The hint is for the one failure it explains: a relay is running and holds the
+            // data directory. Any other failure (a permission, a broken file) speaks for itself.
+            let held = exclusive && format!("{e:#}").contains(app::DATA_DIR_IN_USE);
+            return fail_start(&e, if held { RUNNING_RELAY_HINT } else { "" });
         }
     };
     print(&admin::run(&state, cmd).await)
