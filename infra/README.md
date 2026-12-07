@@ -99,18 +99,18 @@ release of the repository.
 
 ### Why not cross-compile from Windows?
 
-Verified: the current relay code (pure Rust) cross-compiles from Windows to
-`x86_64-unknown-linux-musl` with `rustup target add x86_64-unknown-linux-musl` and the `rust-lld`
-linker shipped with Rust (variable `CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld`). But as soon as the relay
-embeds C code (SQLite via SQLx, `ring`...), a cross C compiler is also needed (zig/`cargo-zigbuild`, WSL or Docker:
-none of them is installed on the build machine).
+The Rust part cross-compiles from Windows to `x86_64-unknown-linux-musl` with
+`rustup target add x86_64-unknown-linux-musl` and the `rust-lld` linker shipped with Rust (variable
+`CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld`). But the relay embeds C code (SQLite, bundled by `rusqlite`),
+so a cross C compiler is needed as well (zig/`cargo-zigbuild`, WSL or Docker: none of them is installed on the build
+machine).
 The GitHub Actions build does not have this problem and guarantees a reproducible binary. Keep it as a
 fallback only.
 
 Another fallback: build on the server itself (`rustup`, `cargo build --release -p tomi-relay`). It is
 slow and memory-hungry on a small instance (2 GB or more recommended).
 
-> **Graviton instance (`aarch64`)?** In `release-relay.yml`, replace `TARGET` and `ASSET` with
+> **Graviton instance (`aarch64`)?** In `release-relay.yml`, replace the `target` and `asset` of the Linux entry of the build matrix with
 > `aarch64-unknown-linux-musl` and install a cross compiler (or use an `ubuntu-24.04-arm` runner).
 > `install.sh` and `update.sh` refuse a binary built for another architecture than the machine.
 

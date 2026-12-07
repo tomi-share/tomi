@@ -75,7 +75,7 @@ in the [code signing policy](docs/CODE_SIGNING_POLICY.md). Whatever its signatur
 | **Relay** (`apps/relay`) | Implemented, with multi-space support. |
 | **Android, Windows, iOS** | Built on the real core. Remaining differences between platforms are tracked in [`docs/FEATURES.md`](docs/FEATURES.md). |
 | **CLI** (`crates/cli`) | Early stage. |
-| **Mobile push** | Not implemented yet: clients are notified over WebSocket while the app is running. |
+| **Mobile push** | Android: wake-up through UnifiedPush (and Firebase Cloud Messaging in the `play` flavor), see [`docs/push-android.md`](docs/push-android.md). iPhone (APNs): written, not in service yet ([`docs/push-apns.md`](docs/push-apns.md)). Everywhere, clients are notified over WebSocket while the app is running. |
 
 ## Build from source
 
@@ -97,7 +97,7 @@ full developer guide.
 ```
 tomi/
   apps/
-    relay/          # Rust: Axum + tokio-tungstenite + SQLx, the blind relay server
+    relay/          # Rust: Axum + tokio-tungstenite + rusqlite (SQLite), the blind relay server
     windows/        # Rust + Tauri, Svelte frontend
     android/        # Kotlin + Jetpack Compose
     apple/          # SwiftUI (iOS)
