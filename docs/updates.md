@@ -18,7 +18,7 @@ Decisions (owner):
 
 ### What the person sees
 
-- Settings > Updates: "Check for updates automatically" (on by default), the state of the last check, "Check now", and
+- Settings > Updates: "Check for updates automatically" (**off by default**: opt-in, since it contacts GitHub), the state of the last check, "Check now", and
   "Install and restart" once a version is ready.
 - A calm banner in the popover and the full window when a version is ready: "Tomi X.Y.Z is ready. [Later] [Install and
   restart]". "Later" hides it until the next start (the settings keep the button).
@@ -117,7 +117,7 @@ Code: `apps/android/app/src/foss/` and `app/src/main/java/eu/shaffe/tomi/update/
 `REQUEST_INSTALL_PACKAGES`, which Google Play forbids).
 
 - **When:** when the app comes to the foreground, at most once per 24 h (1 h after a failure), and on "Check now"; setting "Check for
-  updates automatically" on by default. No background job, no notification: a banner on top of the feed and a "Updates" screen in the
+  updates automatically" **off by default** (opt-in, since it contacts GitHub; "Check now" works either way). No background job, no notification: a banner on top of the feed and a "Updates" screen in the
   overflow menu.
 - **Manifest** `latest-android.json`, read at `https://github.com/tomi-share/tomi/releases/latest/download/latest-android.json`
   (`BuildConfig.UPDATE_MANIFEST_URL`; empty, hence off, for the `play` flavor and for any application id other than the official one

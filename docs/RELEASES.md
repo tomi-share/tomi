@@ -503,8 +503,7 @@ attested (they are derived from the files, and the checks above are what the app
 - The private key is a release-signing key: leaking it would let its holder push an update to every installed Windows copy. That is
   why it lives in the `release` environment (main and `v*` tags only) and why only the final installer ever meets it.
 - The apps contact **github.com** (and its download hosts) to check, which the relay-only model did not do before: the request carries
-  an IP address and a generic User-Agent, no identifier and nothing about the space. Both apps have a switch to turn the automatic
-  check off. See [`threat-model.md`](threat-model.md).
+  an IP address and a generic User-Agent, no identifier and nothing about the space. The automatic check is **opt-in** in both apps: off until the person turns it on in the settings ("Check now" works either way). See [`threat-model.md`](threat-model.md).
 - A fork that publishes its own builds sets its own manifest URL and key: [`FORKING.md`](FORKING.md).
 - Android's `play` build has no self-updater (the Play Store does that, and Play forbids the permission it would need).
 - Failure modes: a release run stops with "no update-channel signature" when it carries over a Windows installer that has no `.sig`;

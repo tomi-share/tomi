@@ -31,7 +31,8 @@ pub struct Settings {
     /// cleanup that follows a departure). The only proof the start-up cleanup trusts: a PC that
     /// was never paired has nothing to clean, whatever `onboarding_done` says.
     pub belonged_to_space: bool,
-    /// Look for a new version of Tomi by itself (about once a day, `updater.rs`). A new version is
+    /// Look for a new version of Tomi by itself (about once a day, `updater.rs`). OFF until the person
+    /// turns it on (it contacts github.com); "Check now" works either way. A new version is
     /// never installed without a click, whatever this says.
     pub update_check: bool,
 }
@@ -49,7 +50,7 @@ impl Default for Settings {
             sendto_stamp: None,
             autostart_initialised: false,
             belonged_to_space: false,
-            update_check: true,
+            update_check: false,
         }
     }
 }
@@ -90,8 +91,8 @@ mod tests {
         assert!(!s.onboarding_done);
         assert!(!s.belonged_to_space);
         assert!(
-            s.update_check,
-            "update checks are on until the person turns them off"
+            !s.update_check,
+            "update checks are opt-in: off until the person turns them on"
         );
         assert_eq!(s.render_mode, None);
     }

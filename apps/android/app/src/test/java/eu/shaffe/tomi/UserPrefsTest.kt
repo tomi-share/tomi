@@ -42,9 +42,9 @@ class UserPrefsTest {
     }
 
     @Test
-    fun updateCheckIsOnByDefaultAndNeverLooked() {
+    fun updateCheckIsOptInAndNeverLooked() {
         val prefs = UserPrefs(MemoryPrefs())
-        assertTrue(prefs.updateCheckEnabled)
+        assertFalse(prefs.updateCheckEnabled)
         assertEquals(0L, prefs.updateLastAttemptMs)
         assertFalse(prefs.updateLastAttemptOk)
     }
@@ -58,7 +58,7 @@ class UserPrefsTest {
             updateLastAttemptOk = true
         }
         val again = UserPrefs(storage)
-        assertFalse(again.updateCheckEnabled)
+        assertTrue(again.updateCheckEnabled)
         assertEquals(1234L, again.updateLastAttemptMs)
         assertTrue(again.updateLastAttemptOk)
     }
