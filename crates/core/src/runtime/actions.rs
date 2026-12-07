@@ -11,7 +11,7 @@ use crate::error::{CoreError, Result};
 use crate::format::{encrypted_attachment_len, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE};
 use crate::item::{Attachment, Item, ItemText, ReadPolicy, SourceFormat, Thumbnail};
 use crate::runtime::engine::{
-    jitter_i64, lock, Active, Blocked, Crypto, Engine, FEATURES_KEY, FEATURE_PUSH_LISTED,
+    jitter_i64, lock, Active, BlobGate, Blocked, Crypto, Engine, FEATURES_KEY, FEATURE_PUSH_LISTED,
 };
 use crate::runtime::outbox::StepErr;
 use crate::runtime::store::{
@@ -300,10 +300,14 @@ impl Engine {
         })
     }
 
+    /// One item of the feed. Like [`list_items`](Self::list_items), an item past its explicit
+    /// expiration is not returned, even while its erasure is still to come.
     pub fn get_item(&self, item_id: &str) -> Result<Option<ItemView>> {
+        let now = self.clock.now_ms();
         let server_now = self.server_now_ms();
         self.read_crypto(|c, a| {
             self.store.read(|db| match db.item(item_id)? {
+                Some(row) if row.payload_expires_at_ms.is_some_and(|t| now >= t) => Ok(None),
                 Some(row) => Ok(Some(self.view_of(c, a, db, &row, server_now)?)),
                 None => Ok(None),
             })
@@ -1277,6 +1281,11 @@ impl Engine {
         let Some(row) = self.store.read(|db| db.item(item_id))? else {
             return Ok(None);
         };
+        // Past its expiration: no longer served, even before the periodic task erased it.
+        let now = self.clock.now_ms();
+        if row.payload_expires_at_ms.is_some_and(|t| now >= t) {
+            return Ok(None);
+        }
         let Some(sealed) = row.sealed.as_ref() else {
             return Ok(None);
         };
@@ -1345,6 +1354,11 @@ impl Engine {
                         db.delete_file(item_id, index)?;
                         return Ok(None);
                     }
+                    // The item itself erased while downloading (deleted, read "after reading",
+                    // expired): its rows went with it, and a row without its item is refused.
+                    if !db.item_exists(item_id)? {
+                        return Ok(None);
+                    }
                     db.put_file(&FileRow {
                         state: FileState::Done,
                         path: Some(rel.clone()),
@@ -1374,6 +1388,9 @@ impl Engine {
             }
             Err(StepErr::Relay(RelayError::Api(p))) if p.status == 404 => {
                 self.live_tx(a, |db| {
+                    if !db.item_exists(item_id)? {
+                        return Ok(());
+                    }
                     db.put_file(&FileRow {
                         state: FileState::Unavailable,
                         ..file.clone()
@@ -1568,14 +1585,26 @@ impl Engine {
     ) -> std::result::Result<String, StepErr> {
         let total = encrypted_attachment_len(att.size);
         let staging = self.store.file_path(&format!("dl/{}.part", att.blob_id));
+        // One download of a blob at a time: two of them (a double tap, a tap during the import
+        // of the history) would append to the same staging file, and the one that ends last
+        // would write past the end of the copy the other one had already put in place.
+        let _one = BlobGate::enter(&self.downloading, &att.blob_id);
+        let rel = encrypted_file_name(item_id, index);
+        let dest = self.store.file_path(&rel);
+        // The download we waited for put the copy in place: nothing to fetch again.
+        if !staging.exists()
+            && dest.exists()
+            && decrypt_file(&dest, None, item_id, index, att).is_ok()
+        {
+            return Ok(rel);
+        }
         self.fetch_blob(&att.blob_id, total, &staging)?;
         if let Err(e) = decrypt_file(&staging, None, item_id, index, att) {
             // Tampered or truncated: do not keep the bytes.
             let _ = std::fs::remove_file(&staging);
             return Err(e.into());
         }
-        let rel = encrypted_file_name(item_id, index);
-        std::fs::rename(&staging, self.store.file_path(&rel))?;
+        std::fs::rename(&staging, &dest)?;
         Ok(rel)
     }
 

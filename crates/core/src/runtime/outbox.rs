@@ -97,12 +97,25 @@ fn classify_api(
                 .unwrap_or(i64::MAX / 2),
             reason: code,
         },
+        // Says nothing about the operation: kept, and the pass stops as when offline.
+        _ if answer_proves_nothing(&code) => Outcome::Offline(code),
         _ if status >= 500 => Outcome::Defer {
             delay_ms: backoff_ms(attempts),
             reason: code,
         },
         _ => Outcome::Fail(code),
     }
+}
+
+/// Answers that are about the relay or the session, never about the request: a relay that
+/// hosts no space right now (`409 space_not_initialized`, e.g. started on an unmounted volume,
+/// `api-v1.md` §1.4) and a session refused again right after its renewal. An operation that
+/// meets one is neither sent nor refused: it waits (§7.7, "replay until success").
+pub(crate) fn answer_proves_nothing(code: &str) -> bool {
+    matches!(
+        code,
+        "space_not_initialized" | "unauthorized" | "session_expired"
+    )
 }
 
 fn step_outcome(e: StepErr, attempts: u32) -> Result<Outcome> {

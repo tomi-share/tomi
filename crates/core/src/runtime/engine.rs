@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use crate::archive::ArchiveBook;
 use crate::device::DeviceKeys;
@@ -326,6 +326,41 @@ pub struct Engine {
     /// The relay of a device that keeps none: `EngineConfig::default_relay_url`, else the one the
     /// transport was made with.
     pub(crate) relay_default: Option<String>,
+    /// Blobs being downloaded ([`BlobGate`]): one download per blob at a time. Taken alone, for
+    /// the time of the download, and never while it is held is another engine lock waited for.
+    pub(crate) downloading: (Mutex<HashSet<String>>, Condvar),
+}
+
+/// Holds one blob id in [`Engine::downloading`] for the time of its download; a second
+/// download of the same blob waits for the first one to end. Other blobs are not held up.
+pub(crate) struct BlobGate<'a> {
+    gate: &'a (Mutex<HashSet<String>>, Condvar),
+    blob_id: String,
+}
+
+impl<'a> BlobGate<'a> {
+    pub(crate) fn enter(gate: &'a (Mutex<HashSet<String>>, Condvar), blob_id: &str) -> Self {
+        let mut busy = gate.0.lock().unwrap_or_else(PoisonError::into_inner);
+        while busy.contains(blob_id) {
+            busy = gate.1.wait(busy).unwrap_or_else(PoisonError::into_inner);
+        }
+        busy.insert(blob_id.to_owned());
+        Self {
+            gate,
+            blob_id: blob_id.to_owned(),
+        }
+    }
+}
+
+impl Drop for BlobGate<'_> {
+    fn drop(&mut self) {
+        self.gate
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(&self.blob_id);
+        self.gate.1.notify_all();
+    }
 }
 
 impl std::fmt::Debug for Engine {
@@ -452,6 +487,7 @@ impl Engine {
             max_ttl_secs: AtomicU64::new(crate::DEFAULT_MAX_TTL_SECS),
             relay_gate: Mutex::new(RelayState::default()),
             relay_default,
+            downloading: (Mutex::new(HashSet::new()), Condvar::new()),
         };
         engine.load()?;
         engine.load_relay();
@@ -480,6 +516,12 @@ impl Engine {
         // retried at the next purge.
         let _ = engine.purge_plaintext_cache();
         engine.sweep_legacy_plaintext()?;
+        // The periodic task runs "at startup" too (`api-v1.md` §7.3): an item past its
+        // expiration is erased even when the relay cannot be reached (offline, revoked device),
+        // not only at the end of a sync that went through. A failure must not prevent the start.
+        if engine.is_provisioned() {
+            let _ = engine.maintenance();
+        }
         Ok(engine)
     }
 
@@ -949,28 +991,25 @@ impl Engine {
                     }
                     "update_required" => {
                         self.set_verdict(Verdict::Other);
-                        self.set_blocked(
+                        return Err(self.block(
                             &active,
                             Blocked::UpdateRequired {
                                 update_url: p.update_url.clone(),
                             },
-                        );
-                        return Err(blocked_err("update required"));
+                        ));
                     }
                     "format_unsupported" => {
                         self.set_verdict(Verdict::Other);
-                        self.set_blocked(
+                        return Err(self.block(
                             &active,
                             Blocked::FormatUnsupported {
                                 limited_by: p.limited_by.clone(),
                             },
-                        );
-                        return Err(blocked_err("format unsupported"));
+                        ));
                     }
                     "revoked" => {
                         self.set_verdict(Verdict::Other);
-                        self.set_blocked(&active, Blocked::Revoked);
-                        return Err(blocked_err("revoked"));
+                        return Err(self.block(&active, Blocked::Revoked));
                     }
                     "space_not_initialized" => {
                         self.set_not_found(&active);
@@ -989,6 +1028,15 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// Marks `active` as blocked and gives the error to return. The reason is the Debug form of
+    /// [`Blocked`], the one spelling the apps read (`reason` starting with `UpdateRequired`): the
+    /// call that finds the block out must say it like every later one.
+    fn block(&self, active: &Arc<Active>, b: Blocked) -> CoreError {
+        let err = blocked_err(&format!("{b:?}"));
+        self.set_blocked(active, b);
+        err
     }
 
     /// `active` is the identity the challenge is signed with; the session is installed only if it
@@ -1142,6 +1190,9 @@ impl Engine {
             self.sync_dirty.store(false, Ordering::SeqCst);
             self.dirty_again.store(false, Ordering::SeqCst);
             if let Err(e) = self.sync_once(&mut report) {
+                // Local expiry does not wait for the relay: a pass that stopped early (offline,
+                // 5xx, blocked device) still erases what is past its date.
+                let _ = self.maintenance();
                 return match e {
                     CoreError::Network { .. } => {
                         report.offline = true;
@@ -1172,15 +1223,19 @@ impl Engine {
     fn sync_once(&self, report: &mut SyncReport) -> Result<()> {
         self.ensure_session()?;
         self.retry_update_required_if_updated()?;
+        // One full resync per pass: a relay that refuses the cursor again right after it must
+        // not keep this loop (and the sync lock) forever.
+        let mut resynced = false;
         loop {
             let after = self.store.read(|db| db.cursor())?;
             let page = match self.authed(|| self.transport.events(after, 200)) {
                 Ok(p) => p,
                 Err(RelayError::Api(p))
-                    if p.code == "cursor_expired" || p.code == "cursor_ahead" =>
+                    if !resynced && (p.code == "cursor_expired" || p.code == "cursor_ahead") =>
                 {
                     self.full_resync()?;
                     report.full_resync = true;
+                    resynced = true;
                     continue;
                 }
                 Err(e) => return Err(e.into()),
@@ -1188,7 +1243,7 @@ impl Engine {
             let items_before = self.store.read(|db| db.item_count())?;
             for ev in &page.events {
                 if self.blocked() == Some(Blocked::Revoked) {
-                    return Err(blocked_err("revoked"));
+                    return Err(blocked_err("Revoked"));
                 }
                 self.apply_event(ev)?;
                 report.events_applied += 1;
@@ -1813,6 +1868,12 @@ impl Engine {
                 to_device_id,
                 ..
             } => {
+                // The event is unsigned and the id is the relay's: it names a staging directory
+                // (`export/<id>`, `import/<id>`) that is erased when the transfer ends, so
+                // anything but a UUID (`..`, a path) is refused before it is stored.
+                if !is_transfer_id(transfer_id) {
+                    return self.diag(db, "history_transfer_refused", "transfer id");
+                }
                 if *to_device_id == a.device_id && db.transfer(transfer_id)?.is_none() {
                     // The transfer the inviter announced at pairing: the user already said yes
                     // (`pairing-v1.md` §9 step 5). Any other follows the usual rule.
@@ -1835,6 +1896,9 @@ impl Engine {
                 transfer_id,
                 outcome,
             } => {
+                if !is_transfer_id(transfer_id) {
+                    return self.diag(db, "history_transfer_refused", "transfer id");
+                }
                 if let Some(mut t) = db.transfer(transfer_id)? {
                     t.updated_at_ms = now;
                     t.outcome = Some(outcome.clone());
@@ -1854,7 +1918,15 @@ impl Engine {
                     } else if t.role == "import" && !is_final_state(&t.state) {
                         t.state = "failed".into();
                         t.error = Some(format!("closed by the relay: {outcome}"));
+                        // A final state is never stepped again: what every other ending erases
+                        // (`finish_transfer_row`) goes here too, or the downloaded index parts
+                        // and the key that opens them would stay for good.
+                        t.history_key_sealed = None;
+                        t.temp_key_sealed = None;
                         db.put_transfer(&t)?;
+                        let _ = std::fs::remove_dir_all(
+                            self.store.file_path(&format!("import/{transfer_id}")),
+                        );
                     }
                 }
                 Ok(())
@@ -2498,6 +2570,12 @@ pub(crate) fn blocked_err(reason: &str) -> CoreError {
 
 pub(crate) fn is_final_state(state: &str) -> bool {
     matches!(state, "done" | "failed" | "cancelled" | "declined")
+}
+
+/// `true` for the only shape a transfer id may have: a canonical UUID. The id is used as a
+/// directory name under `export/` and `import/`, and it may come from the relay.
+pub(crate) fn is_transfer_id(id: &str) -> bool {
+    crate::crypto::parse_uuid(id, "transfer id").is_ok()
 }
 
 /// Device ids that the trust store now lists as revoked.

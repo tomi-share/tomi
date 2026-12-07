@@ -633,6 +633,30 @@ fn relay_refusals_are_classified() {
     assert_eq!(op.next_attempt_at_ms, w.clock_now() + 42_000);
 }
 
+#[test]
+fn a_relay_that_hosts_no_space_right_now_does_not_fail_what_waits() {
+    let w = World::new(2, 2);
+    w.e(0).sync().unwrap();
+    // A relay started on an unmounted volume answers `409 space_not_initialized` everywhere:
+    // that says nothing about the item, which must wait instead of being marked failed.
+    let id = w.e(0).enqueue(text("x")).unwrap();
+    w.relay
+        .fail_next("post_item", problem(409, "space_not_initialized"));
+    assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::RetryLater);
+    assert_eq!(w.e(0).store.read(|db| db.pending_ops()).unwrap().len(), 1);
+    assert_ne!(
+        w.e(0).get_item(&id).unwrap().unwrap().send_status,
+        Some(SendStatus::Failed)
+    );
+    // The relay is back: the item goes.
+    w.clock.advance(120_000);
+    w.e(0).sync().unwrap();
+    assert_eq!(
+        w.e(0).get_item(&id).unwrap().unwrap().send_status,
+        Some(SendStatus::Sent)
+    );
+}
+
 impl World {
     fn clock_now(&self) -> i64 {
         use crate::runtime::Clock;
@@ -1661,6 +1685,54 @@ fn cursor_ahead_after_a_relay_restore_resets_the_cursor() {
     assert!(r.full_resync);
     assert_eq!(r.cursor, head - 3);
     assert_eq!(w.e(1).list_items().unwrap().len(), 2);
+}
+
+#[test]
+fn a_relay_that_keeps_refusing_the_cursor_does_not_make_sync_loop() {
+    let w = World::new(2, 2);
+    send(&w, 0, text("1"));
+    // The cursor is refused again right after the full resync: one resync per pass, then the
+    // pass ends with the relay's answer instead of resyncing for ever under the sync lock.
+    for _ in 0..2 {
+        w.relay.fail_next("events", problem(410, "cursor_expired"));
+    }
+    let err = w.e(1).sync().unwrap_err();
+    assert!(matches!(err, crate::CoreError::Relay { ref code, .. } if code == "cursor_expired"));
+    // The second refusal was the last one queued: syncing works again afterwards.
+    w.e(1).sync().unwrap();
+    let later = send(&w, 0, text("2"));
+    w.e(1).sync().unwrap();
+    assert!(w.e(1).get_item(&later).unwrap().is_some());
+}
+
+#[test]
+fn a_transfer_id_that_is_not_a_uuid_is_never_stored_nor_used_as_a_path() {
+    let w = World::new(2, 2);
+    w.e(1).sync().unwrap();
+    let files = w.e(1).store.files_dir().to_path_buf();
+    std::fs::create_dir_all(&files).unwrap();
+    let witness = files.join("witness");
+    std::fs::write(&witness, b"kept").unwrap();
+    // The event is unsigned: a relay can name the transfer as it likes.
+    for (n, hostile) in ["..", "../..", "a/b", ""].into_iter().enumerate() {
+        w.relay.inject_events(vec![Event {
+            seq: w.relay.head() + 1 + n as u64,
+            at_ms: w.clock_now(),
+            data: EventData::HistoryTransfer {
+                transfer_id: hostile.into(),
+                from_device_id: w.nodes[0].id.clone(),
+                to_device_id: w.nodes[1].id.clone(),
+                total_bytes: 1,
+                expires_at_ms: w.clock_now() + 60_000,
+            },
+        }]);
+    }
+    w.e(1).sync().unwrap();
+    assert!(w.e(1).store.read(|db| db.transfers()).unwrap().is_empty());
+    // Answering it (as the app would for a transfer it listed) erases no directory either.
+    w.e(1).decline_import("..").unwrap();
+    w.e(1).cancel_transfer("../..").unwrap();
+    assert_eq!(std::fs::read(&witness).unwrap(), b"kept");
 }
 
 #[test]
