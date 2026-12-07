@@ -1388,11 +1388,17 @@ button.sort .dir {
   gap: var(--space-4);
 }
 
-/* Le QR reste noir sur blanc dans les deux thèmes. */
-.token-qr svg {
+/* Le QR reste noir sur blanc dans les deux thèmes. La page le dessine dans un <canvas> : sans
+   taille ici il garderait la sienne (plus de 200 px) et déborderait de sa boîte. */
+.token-qr > div {
   flex: none;
+}
+
+.token-qr canvas {
+  display: block;
   width: 7.5rem;
   height: 7.5rem;
+  image-rendering: pixelated;
   background: #ffffff;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-sm);
@@ -2004,7 +2010,7 @@ dialog.confirm::backdrop {
     max-width: 12rem;
   }
 
-  .token-qr svg {
+  .token-qr canvas {
     width: 10rem;
     height: 10rem;
   }
@@ -3021,7 +3027,7 @@ dialog.confirm {
   display: block;
 }
 
-.stepup[data-state="pending"] .stepup[data-state="pending"] #su-ok,
+.stepup[data-state="pending"] #su-ok,
 .stepup[data-state="pending"] .pk-line,
 .stepup[data-state="limit"] #su-ok,
 .stepup[data-state="limit"] .pk-line,
@@ -3072,8 +3078,7 @@ dialog.confirm {
   dialog.confirm {
     max-height: calc(100dvh - var(--space-6));
   }
-
-  .stepup }
+}
 
 /* ===== desktop : densité, survols, raccourcis clavier, boîtes centrées ===== */
 
