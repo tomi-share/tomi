@@ -68,7 +68,8 @@ public enum CancelOutcome: Sendable, Hashable {
 /// after the undo window. Used by the send screen, and later by the share extension (PR-8).
 @MainActor
 public final class SendCoordinator {
-    public static let undoWindowMs: Int64 = 3_000
+    /// `nonisolated`: it is the default of a parameter, read outside the main actor (Swift 6 would refuse it otherwise).
+    public nonisolated static let undoWindowMs: Int64 = 3_000
 
     private let core: any TomiCore
     private let scheduler: SendScheduling
