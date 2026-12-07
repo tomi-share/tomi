@@ -2,9 +2,9 @@ name: Build apps
 
 # Builds the Android APK and the Windows installer (NSIS) on demand, then publishes them to the
 # GitHub pre-releases `android-dev-<run>` and `windows-dev-<run>` (one immutable pre-release per run, the last three
-# are kept; docs/RELEASES.md). Manual trigger only: a Windows runner counts
-# double against the quota of private repositories (limited minutes per month on the Free plan), so
-# there is no build on every push. macOS / iOS: deliberately absent (a macOS runner costs 10x the rate).
+# are kept; docs/RELEASES.md). Manual trigger only: a build here is a published, signed pre-release, so it
+# is cut on purpose, never on every push (CI builds and tests every PR, see ci.yml). macOS / iOS: absent,
+# the app cannot be signed in CI yet (docs/RELEASES.md).
 #
 # Android publishing rules (docs/RELEASES.md has the setup):
 #   - Only the non-debuggable `release` variant, signed with the dedicated RELEASE key from the repository
