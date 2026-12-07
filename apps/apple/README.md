@@ -79,13 +79,14 @@ In Debug, `-TomiDebugScreenCaptured YES` shows this cover in the simulator.
 
 ### Continuous integration (`.github/workflows/ci.yml`)
 
-A macOS runner counts **10x** against the quota of private repositories, so the Apple CI has three levels.
+The repository is public, so GitHub-hosted macOS runners cost no quota. The Apple CI still has three levels, so that a
+change only wakes the jobs it can break.
 
 | Job | Runner | When | What it does |
 |---|---|---|---|
-| `Apple (generated files up to date)` | Linux (free) | every PR touching `apps/apple/`, `design/tomi/tokens.json` or the Android texts | replays `tokens-to-swift.py` and `strings-from-android.py`, fails if the committed `TomiTokens.swift` or `Localizable.xcstrings` differ |
+| `Apple (generated files up to date)` | Linux | every PR touching `apps/apple/`, `design/tomi/tokens.json` or the Android texts | replays `tokens-to-swift.py` and `strings-from-android.py`, fails if the committed `TomiTokens.swift` or `Localizable.xcstrings` differ |
 | `Apple (TomiKit, TomiDesign)` | `macos-latest` | same | `swift test` of the two pure packages (a few minutes) |
-| `Apple (iOS core, app, simulator)` | `xcode-27` | push to `main`, or manual run with the `apple_app` box ticked | Rust core for the iOS and macOS targets in debug, XCFramework, `xcodegen`, TomiRuntime and app tests on a simulator, tests of the Mac app (unsigned) |
+| `Apple (iOS core, app, simulator)` | `xcode-27` | every PR, push to `main` or manual run that touches `apps/apple/`, `crates/core/`, `Cargo.toml`/`Cargo.lock`, the tokens or the Android strings | Rust core for the iOS and macOS targets in debug, XCFramework, `xcodegen`, TomiRuntime and app tests on a simulator, tests of the Mac app (unsigned) |
 
 The third job runs on the **`xcode-27`** image, a preview at GitHub: it is the only one with the iOS 27 SDK, which
 `toolbarVerticalEdge` (iOS 27.1) requires. `macos-latest` only has the iOS 26 SDK and would not build the app. When
