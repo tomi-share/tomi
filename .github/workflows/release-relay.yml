@@ -27,7 +27,7 @@ env:
   RUST_VERSION: "1.99"
 
 # Actions pinned by full commit SHA (readable tag in a comment):
-#   actions/checkout          v6.1.0   d23441a48e516b6c34aea4fa41551a30e30af803
+#   actions/checkout          v7.0.1   3d3c42e5aac5ba805825da76410c181273ba90b1
 #   dtolnay/rust-toolchain    master   683b588c487a69d01f6c6ddf40f036ff682cc2c8
 #   Swatinem/rust-cache       v2.9.3   d1527c8f67ef9af357290475d4af4b0fab8f12e0
 #   actions/upload-artifact   v7.0.2   cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -153,7 +153,9 @@ jobs:
           for sum in *.sha256; do sha256sum --check "$sum"; done
           # `--latest=false`: the repository's "Latest" release is the app release (release-apps.yml), never a relay one.
           flags=(--latest=false)
-          case "$TAG_NAME" in
+          # A pre-release is a version with a suffix (`relay-v0.6.0-beta.1`). The version, not the tag: the hyphen of
+          # `relay-v` itself made every relay release a pre-release.
+          case "${TAG_NAME#relay-v}" in
             *-*) flags+=(--prerelease) ;;
           esac
           gh release create "$TAG_NAME" \
@@ -181,7 +183,8 @@ jobs:
             exit 0
           fi
           out="${RUNNER_TEMP}/deploy-hook.out"
-          code="$(curl -sS -o "$out" -w '%{http_code}' -X POST "$FORGE_DEPLOY_URL")"
+          # A hook that cannot be reached must not turn a published release red either: `|| true`, and a time limit.
+          code="$(curl -sS --max-time 30 -o "$out" -w '%{http_code}' -X POST "$FORGE_DEPLOY_URL" || true)"
           echo "Deploy hook answered HTTP ${code}"
           cat "$out" 2>/dev/null || true
           case "$code" in

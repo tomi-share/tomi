@@ -137,7 +137,7 @@ jobs need the `id-token` and `attestations` permissions that the caller grants.
 **Development builds** (`build-apps.yml`, `publish` job). One pre-release per run, tagged `android-dev-<run>` and
 `windows-dev-<run>` (`<run>` is the run number, with `-rN` on a re-run). The job refuses to publish a tag that already exists as
 a published release, deletes a leftover draft of the same tag, creates the pre-release as a draft with `--latest=false`, then
-publishes it, and finally **prunes**: the last `KEEP_DEV_BUILDS` (3) releases of each prefix are kept, the older ones are deleted
+publishes it, and finally **prunes**: the last `KEEP_DEV_BUILDS` (3) releases of each prefix, by run number, are kept, the older ones are deleted
 with their tag (`gh release delete --cleanup-tag`). Pruning only matches the `<product>-dev-` prefix, so stable tags are never touched.
 
 **Stable releases** (`release-apps.yml`), three jobs:

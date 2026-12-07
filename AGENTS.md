@@ -114,8 +114,9 @@ Identifiers: application id `eu.shaffe.tomi`, URL scheme `tomi-share://`.
   (`docs/push-android.md`).
 - **Windows**: in `apps/windows/src-tauri`: `cargo check` and `cargo test`; in `apps/windows`: `npm run check`.
 - **iOS**: Swift packages under `apps/apple/Packages`; the app project is generated with XcodeGen from `apps/apple/project.yml`.
-- **Apple generated files** (`Localizable.xcstrings`, `TomiTokens.swift`) are derived, and CI ("Apple (generated files up to date)")
-  fails when they are stale. So **any change to `apps/android/app/src/main/res/values/strings.xml`,
+- **Apple generated files** (`Localizable.xcstrings`, the two `InfoPlist.xcstrings`, `TomiTokens.swift`) are derived, and CI
+  ("Apple (generated files up to date)") fails when they are stale. So **any change to a `strings.xml` of
+  `apps/android/app/src/main/res/` (`values/` or a translation, `values-fr/`...),
   a file of `apps/apple/tools/strings-apple/` or `design/tomi/tokens.json` must ship in the same commit as the regenerated files**,
   even for an Android-only change. Regenerate with `just apple-project` (or `python3 -I apps/apple/tools/strings-from-android.py`
   and `tokens-to-swift.py` from `apps/apple`). With no working Python (e.g. the Windows Store stub), edit the catalog by hand

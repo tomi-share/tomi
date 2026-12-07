@@ -9,7 +9,7 @@ the other documents describe intent and use cases.
 - Repository root: your local clone (for example `<repo>`), on Windows or any other platform. The commands below use PowerShell on Windows.
 - Rust 1.99 (MSVC). In a new PowerShell session, refresh the PATH before calling `cargo`:
   `$env:PATH = [System.Environment]::GetEnvironmentVariable("PATH","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("PATH","User")`
-- Android: SDK in `%LOCALAPPDATA%\Android\sdk` (`ANDROID_HOME`), platform 37.2 (`platforms;android-37.2`), build-tools 36.0.0, NDK 27, JDK 21 (Gradle 9.9.1 and AGP 9.5.1 through the wrapper;
+- Android: SDK in `%LOCALAPPDATA%\Android\sdk` (`ANDROID_HOME`), platform 37.2 (`platforms;android-37.2`), build-tools 36.0.0, NDK 27, JDK 21 (Gradle 9.9.3 and AGP 9.5.3 through the wrapper;
   the SDK platform and build-tools are downloaded by AGP when missing).
   `minSdk 33`, `compileSdk 37.2`, `targetSdk 36`. Physical test device: any Android 16 phone.
 - Not installed by default: `gradle` (use the wrapper), `just`. Do not assume a tool is missing or present; check.
@@ -20,7 +20,8 @@ the other documents describe intent and use cases.
 ## Conventions
 
 - **Code, identifiers, comments, and technical error messages: English.**
-  **Documentation: English. User-facing UI strings: French** (the default locale; keep them externalized).
+  **Documentation: English. User-facing UI strings follow the language of the device; English is the reference and the
+  fallback** (keep them externalized; how to add a language: [LOCALIZATION.md](LOCALIZATION.md)).
 - No `unsafe` without a written justification. No `unwrap()` / `expect()` outside tests.
 - Dependencies: well-known, maintained crates/libraries, with versions pinned by `Cargo.lock` / Gradle catalogs.
   Flag any unusual package name. Never write a cryptographic primitive yourself.
@@ -109,4 +110,4 @@ see [RELEASES.md](RELEASES.md).
 - Relay address for CI builds: the repository variable TOMI_RELAY_URL (see Environment).
 - Optional secret FORGE_DEPLOY_URL: URL of a deploy hook called after a relay release is published (see infra/forge/); the step does nothing when the secret is absent.
 - Android: `libtomi_core.so` is built with `--features demo` (entering the demo from "Join your space"), in two places that must stay in agreement: the Gradle task `buildTomiCoreLibs` (`app/build.gradle.kts`) and the `cargo ndk` pre-step of `ci.yml` (same in the `just android-ndk-libs` recipe).
-- Windows app CI (`ci.yml`, job `windows-app`, on `windows-latest`, on every push/PR touching `apps/windows/`, `crates/core/` or `ci.yml`): `npm ci`, `npm run check`, `npm run build` in `apps/windows`, then `cargo test --locked` in `apps/windows/src-tauri`. No clippy and no installer (the installer stays in `build-apps.yml`). Counts double against the quota.
+- Windows app CI (`ci.yml`, job `windows-app`, on `windows-latest`, on every push/PR touching `apps/windows/`, `crates/core/`, the root `Cargo.toml` or `ci.yml`): `npm ci`, `npm run check`, `npm run build` in `apps/windows`, then `cargo test --locked` in `apps/windows/src-tauri`. No clippy and no installer (the installer stays in `build-apps.yml`). Counts double against the quota.
