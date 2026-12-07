@@ -2,8 +2,7 @@ name: Release relay
 
 # Triggered by a `relay-vX.Y.Z` tag: builds tomi-relay for Linux (static musl binary, the production
 # binary of the EC2/Caddy deployment, independent of glibc) AND for Windows x64 (msvc, to run/test the
-# relay locally on a PC), and publishes both to a GitHub release. The release is only visible to people
-# with access to the repository (it may be private). Download it from a PC with
+# relay locally on a PC), and publishes both to a GitHub release. Download it from a PC with
 # `gh release download` (see infra/README.md); no GitHub token needs to be placed on the EC2 host.
 # `workflow_dispatch` only builds the artifacts, without publishing.
 #

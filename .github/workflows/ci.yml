@@ -4,12 +4,14 @@ name: CI
 # Path filters: the `changes` job computes what changed and each build job is conditioned on it
 # (a `paths:` filter at workflow level would not allow filtering job by job).
 #
-# Apple: a macOS runner counts 10x against the quota of private repositories, hence three levels.
-#   1. `apple-generated` (Linux, free)  : are the derived files up to date? On every PR.
-#   2. `apple-packages`  (macOS, ~5 min): TomiKit and TomiDesign, pure Swift packages. On every PR.
+# Apple: three levels, from the cheapest. The repository is public, so GitHub-hosted macOS runners cost
+# no quota; the levels remain so that a change only wakes the jobs that it can break (and a PR is not
+# kept waiting 30 minutes for a change that touches no Apple file).
+#   1. `apple-generated` (Linux)        : are the derived files up to date? On every PR touching Apple files.
+#   2. `apple-packages`  (macOS, ~5 min): TomiKit and TomiDesign, pure Swift packages. Same.
 #   3. `apple-app`       (macOS, ~30 min): iOS and macOS Rust core, iOS app and tests on a simulator,
-#      tests of the Mac app (unsigned). Only on a push to main or on a manual run with the
-#      `apple_app` box ticked.
+#      tests of the Mac app (unsigned). On every PR, push to main or manual run that touches Apple files,
+#      the core, the workspace manifests, the design tokens or the Android strings.
 # Job 3 runs on the `xcode-27` image (Xcode 27.2, iOS 27 SDK): `macos-latest` only has the iOS 26
 # SDK and cannot compile `toolbarVerticalEdge` (iOS 27.1). It is a preview image at GitHub; if the
 # label goes away, switch to `macos-latest` once Xcode 27 is its default.
@@ -19,11 +21,6 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
-    inputs:
-      apple_app:
-        description: "Full Apple job (iOS core + app + simulator): macOS runner, 10x the quota"
-        type: boolean
-        default: false
 
 # Minimal rights for all jobs; no job needs to write.
 permissions:
@@ -115,7 +112,7 @@ jobs:
           # Spec: vectors and the crate that reads them.
           spec="$(matches '^(spec/|crates/core/|Cargo\.(toml|lock)$|\.github/workflows/ci\.yml$)')"
           # Apple, cheap jobs (check on Linux, pure Swift packages on macOS). Deliberately without
-          # crates/core: a change of the core must not wake a macOS runner, billed 10x the quota.
+          # crates/core: the pure Swift packages do not embed the core (the full job below does).
           # The Android texts and the tokens of the charter count: the catalog and TomiTokens.swift
           # derive from them.
           apple="$(matches '^(apps/apple/|design/tomi/tokens\.json$|apps/android/app/src/main/res/values/strings\.xml$|\.github/workflows/ci\.yml$)')"
@@ -353,13 +350,11 @@ jobs:
         run: swift test --package-path apps/apple/Packages/TomiDesign
 
   # The full job: Rust core compiled for iOS and packaged as an XCFramework, Xcode project
-  # regenerated, then TomiRuntime and the app tested on a simulator. Expensive, so never on a PR.
+  # regenerated, then TomiRuntime and the app tested on a simulator. Long (~30 min), so only when a file it builds changed.
   apple-app:
     name: Apple (iOS core, app, simulator)
     needs: changes
-    if: >-
-      needs.changes.outputs.apple_app == 'true'
-      && (github.ref == 'refs/heads/main' || inputs.apple_app)
+    if: needs.changes.outputs.apple_app == 'true'
     # Preview image: the only one with Xcode 27 (iOS 27 SDK). See the header of the file.
     runs-on: xcode-27
     timeout-minutes: 60
