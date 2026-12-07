@@ -52,9 +52,9 @@ class UserPrefs(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_PUSH_HINT_DISMISSED, false)
         set(value) = prefs.edit { putBoolean(KEY_PUSH_HINT_DISMISSED, value) }
 
-    /** The switch "Check for updates automatically" (`foss` build with an update address only). On by default; the check can always be asked for by hand. */
+    /** The switch "Check for updates automatically" (`foss` build with an update address only). Off by default (opt-in: it contacts GitHub); the check can always be asked for by hand. */
     var updateCheckEnabled: Boolean
-        get() = prefs.getBoolean(KEY_UPDATE_CHECK, true)
+        get() = prefs.getBoolean(KEY_UPDATE_CHECK, false)
         set(value) = prefs.edit { putBoolean(KEY_UPDATE_CHECK, value) }
 
     /** Time of the last look for an update (wall clock, ms), whatever its outcome; 0 = never. */
