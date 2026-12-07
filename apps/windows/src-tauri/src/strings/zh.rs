@@ -24,6 +24,8 @@ pub const ZH: Table = Table {
     toast_title_offer: "收到历史记录提议",
     toast_from: "来自 {device}",
     toast_group_title: "{n} 个新条目",
+
+    toast_files_count: "{n} 个文件",
     toast_group_body: "打开 Tomi 查看",
     toast_title_new_device: "已添加新设备",
     toast_body_new_device: "“{device}”已加入你的 Tomi 空间。不是你本人？请吊销它。",

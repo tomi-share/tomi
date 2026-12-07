@@ -24,6 +24,8 @@ pub const NL: Table = Table {
     toast_title_offer: "Geschiedenis aangeboden",
     toast_from: "van {device}",
     toast_group_title: "{n} nieuwe items",
+
+    toast_files_count: "{n} bestanden",
     toast_group_body: "Open Tomi om ze te bekijken",
     toast_title_new_device: "Nieuw apparaat toegevoegd",
     toast_body_new_device: "{device} neemt nu deel aan je Tomi-ruimte. Was jij dit niet? Trek de toegang in.",

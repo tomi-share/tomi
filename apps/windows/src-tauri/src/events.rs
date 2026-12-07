@@ -302,6 +302,19 @@ pub async fn purge_loop(app: AppHandle) {
     }
 }
 
+/// When a decrypted copy was last handed out to be opened, dragged out or copied as a file.
+static LAST_PLAINTEXT_USE: std::sync::Mutex<Option<Instant>> = std::sync::Mutex::new(None);
+
+/// Records that a decrypted copy was just handed out: the minute of grace of
+/// [`plaintext_janitor`] counts from now, not from the last time a window was seen in use.
+pub fn note_plaintext_use() {
+    *LAST_PLAINTEXT_USE.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
+}
+
+fn last_plaintext_use() -> Option<Instant> {
+    *LAST_PLAINTEXT_USE.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 /// The decrypted copies of attachments (opened, dragged out, copied as files) are kept
 /// on disk only while someone is around: once no Tomi window has been in use for a
 /// minute, the core erases them. Files a program still holds open stay until the next
@@ -314,6 +327,13 @@ pub async fn plaintext_janitor(app: AppHandle) {
         if popover::is_user_active(&app) {
             idle_since = Instant::now();
             continue;
+        }
+        // The windows are only looked at every 15 s: a visit that fits between two looks (the
+        // popover opened, "Open" clicked, the popover hidden on blur) is never seen, and the
+        // copy it asked for would go at the next look, before the viewer has read it. A copy
+        // handed out is a use, at the time it was handed out.
+        if let Some(used) = last_plaintext_use() {
+            idle_since = idle_since.max(used);
         }
         if idle_since.elapsed() >= PLAINTEXT_GRACE {
             let core = app.state::<AppState>().core.clone();

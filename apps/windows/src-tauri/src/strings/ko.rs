@@ -24,6 +24,8 @@ pub const KO: Table = Table {
     toast_title_offer: "기록 전송 제안",
     toast_from: "보낸 기기: {device}",
     toast_group_title: "새 항목 {n}개",
+
+    toast_files_count: "파일 {n}개",
     toast_group_body: "Tomi를 열어 확인하세요",
     toast_title_new_device: "새 기기 추가됨",
     toast_body_new_device: "{device}이(가) 내 Tomi 공간에 참여했어요. 직접 추가하지 않았나요? 해지하세요.",

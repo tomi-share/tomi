@@ -95,12 +95,19 @@
     }
   }
 
+  /** The load whose answer is still wanted: an older one that answers late is dropped. */
+  let loadSeq = 0;
+
   async function load(itemId: string) {
+    const seq = ++loadSeq;
     status = "loading";
     query = "";
     current = 0;
     try {
       const file = await api.readCodeFile(itemId, entries[position].slot);
+      // Another tab was chosen meanwhile: its text must not be replaced by this one ("Copy
+      // file" would copy the other file).
+      if (seq !== loadSeq) return;
       original = file.text;
       // Same display text as Android: uniform line ends, tabs as 4 spaces.
       const display = file.text.replace(/\r\n?/g, "\n").replaceAll("\t", "    ");
@@ -108,7 +115,7 @@
       colour(display, file.name);
       status = "ready";
     } catch (e) {
-      fail(e);
+      if (seq === loadSeq) fail(e);
     }
   }
 
@@ -232,6 +239,9 @@
       searchInput?.select();
     } else {
       query = "";
+      // The field that had the focus is gone: back on the screen, or Ctrl+F and F3 would
+      // no longer be heard.
+      root?.focus();
     }
   }
 
@@ -315,7 +325,7 @@
   onkeydown={onKey}
 >
   <header class="bar">
-    <button class="ghost icon" type="button" aria-label={msg.code.close} onclick={close}>
+    <button class="ghost icon" type="button" title={msg.code.close} aria-label={msg.code.close} onclick={close}>
       <Icon name="arrow_back" size={24} />
     </button>
     <div class="grow tabs" role="tablist" aria-label={msg.code.title}>
@@ -374,10 +384,10 @@
         aria-label={msg.code.search}
       />
       <span class="muted small tnum counter" aria-live="polite">{counter}</span>
-      <button class="ghost icon" type="button" aria-label={msg.code.previous} disabled={hits.length === 0} onclick={() => go(-1)}>
+      <button class="ghost icon" type="button" title={msg.code.previous} aria-label={msg.code.previous} disabled={hits.length === 0} onclick={() => go(-1)}>
         <span class="up"><Icon name="expand_more" size={20} /></span>
       </button>
-      <button class="ghost icon" type="button" aria-label={msg.code.next} disabled={hits.length === 0} onclick={() => go(1)}>
+      <button class="ghost icon" type="button" title={msg.code.next} aria-label={msg.code.next} disabled={hits.length === 0} onclick={() => go(1)}>
         <Icon name="expand_more" size={20} />
       </button>
     </div>

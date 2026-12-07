@@ -1570,7 +1570,12 @@ impl TomiCore for RealCore {
                 };
                 Ok(Some(named_copy(&open_dir, &wanted, index, &name, &cached)?))
             })
-            .await?;
+            .await;
+        // Again once the copy is written: a purge that ran while it was being downloaded and
+        // decrypted (seconds) cleared the flag before the file existed, and every later purge
+        // would then find "nothing to do" and leave the copy until Tomi quits.
+        self.plaintext_dirty.store(true, Ordering::SeqCst);
+        let path = path?;
         path.ok_or_else(|| CoreError::NotFound(format!("{id}#{index}")))
     }
 

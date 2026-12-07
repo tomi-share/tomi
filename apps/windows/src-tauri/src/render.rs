@@ -171,6 +171,10 @@ const DARK: DocPalette = DocPalette {
 
 /// Wraps an *already sanitised* fragment in the final document. `dark` follows the theme of
 /// the window (the document cannot read it: it is sandboxed).
+///
+/// A link is shown, never followed: a sandboxed frame may still navigate *itself*, which
+/// would replace the preview by the page of the link (or by the browser's "blocked" page), so
+/// links take no click (`pointer-events:none`). The card opens the link of a link item.
 pub fn wrap_document(sanitized_body: &str, dark: bool) -> String {
     let p = if dark { DARK } else { LIGHT };
     format!(
@@ -188,7 +192,7 @@ pre code{{background:none;padding:0}}\
 table{{border-collapse:collapse}}\
 td,th{{border:1px solid {border};padding:2px 6px}}\
 blockquote{{margin:0 0 0 4px;padding-left:10px;border-left:3px solid {border}}}\
-a{{color:{link}}}</style></head><body>{sanitized_body}</body></html>",
+a{{color:{link};pointer-events:none}}</style></head><body>{sanitized_body}</body></html>",
         scheme = p.scheme,
         text = p.text,
         code_bg = p.code_bg,

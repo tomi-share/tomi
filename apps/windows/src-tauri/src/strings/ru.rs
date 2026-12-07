@@ -24,6 +24,8 @@ pub const RU: Table = Table {
     toast_title_offer: "Предложена история",
     toast_from: "с устройства {device}",
     toast_group_title: "Новых элементов: {n}",
+
+    toast_files_count: "Файлов: {n}",
     toast_group_body: "Откройте Tomi, чтобы посмотреть их",
     toast_title_new_device: "Добавлено новое устройство",
     toast_body_new_device: "Устройство «{device}» присоединилось к вашему пространству Tomi. Это не вы? Отзовите его.",

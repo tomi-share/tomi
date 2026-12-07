@@ -59,7 +59,7 @@
           <span class="text wrap">{msg.job.queued}</span>
         {:else if job.state === "failed"}
           <Icon name="error" size={20} />
-          <span class="text wrap">{msg.job.failed} : {errorMessage(job.error)}</span>
+          <span class="text wrap">{msg.job.failed} · {errorMessage(job.error)}</span>
           <button class="action" type="button" onclick={() => feed.run(() => api.retryJob(job.id))}>{msg.job.retry}</button>
           <button
             class="action quiet"

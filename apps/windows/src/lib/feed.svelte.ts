@@ -169,7 +169,9 @@ class Feed {
       if (this.detailId === id) this.detail = view;
     } catch {
       // Gone (deleted here or elsewhere, expired): the screen shows "introuvable" or closes.
-      if (this.detailId === id) this.detail = null;
+      // Except a read-once item that is being shown: the core erased it when its value came on
+      // screen, and the copy held for that time is all there is to read it in full from.
+      if (this.detailId === id) this.detail = this.held[id] ?? null;
     }
   }
 
@@ -427,13 +429,22 @@ class Feed {
   }
 
   release(id: string): void {
+    const wasHeld = id in this.held;
     delete this.held[id];
+    // Its detail screen was showing the held copy: masked again, it has nothing left to show.
+    if (wasHeld && this.detailId === id) void this.refreshDetail();
   }
 
   #upsertJob(job: JobView): void {
-    const rest = this.jobs.filter((j) => j.id !== job.id);
     // Final states are shown briefly by the job bar; the list keeps them out.
-    this.jobs = job.state === "cancelled" ? rest : [...rest, job];
+    if (job.state === "cancelled") {
+      this.jobs = this.jobs.filter((j) => j.id !== job.id);
+      return;
+    }
+    // In place: appended at each progress event, two sends under way would swap places for ever.
+    const at = this.jobs.findIndex((j) => j.id === job.id);
+    if (at === -1) this.jobs = [...this.jobs, job];
+    else this.jobs = this.jobs.map((j, i) => (i === at ? job : j));
   }
 
   /** Subscribes to the Rust events. Returns the cleanup function. */

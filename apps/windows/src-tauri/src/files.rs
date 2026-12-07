@@ -8,7 +8,8 @@ use crate::model::Attachment;
 
 const RESERVED_NAMES: &[&str] = &[
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
-    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "CONIN$",
+    "CONOUT$",
 ];
 const MAX_NAME_CHARS: usize = 120;
 
@@ -52,7 +53,13 @@ pub fn sanitize_file_name(name: &str) -> String {
         let keep = MAX_NAME_CHARS - ext.chars().count();
         cleaned = cleaned.chars().take(keep).collect::<String>() + &ext;
     }
-    let stem = cleaned.split('.').next().unwrap_or("").to_ascii_uppercase();
+    // Windows ignores spaces between a device name and the dot: `NUL .txt` is the NUL device.
+    let stem = cleaned
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ')
+        .to_ascii_uppercase();
     if cleaned.is_empty() || cleaned == "." || cleaned == ".." {
         return "fichier".to_string();
     }
@@ -583,6 +590,9 @@ mod tests {
         assert_eq!(sanitize_file_name(".."), "fichier");
         assert_eq!(sanitize_file_name("CON.txt"), "_CON.txt");
         assert_eq!(sanitize_file_name("nul"), "_nul");
+        // Spaces before the dot do not make another name of a device.
+        assert_eq!(sanitize_file_name("NUL .txt"), "_NUL .txt");
+        assert_eq!(sanitize_file_name("conout$"), "_conout$");
         assert_eq!(sanitize_file_name("tab\tname"), "tab_name");
     }
 

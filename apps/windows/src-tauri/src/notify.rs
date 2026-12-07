@@ -36,7 +36,7 @@ fn short(s: &str, max: usize) -> String {
 /// everywhere; the interface only lets the user choose that policy for a hidden item, but the core
 /// does not require it, so another client may send one that is not hidden. Same rule on Android
 /// (`NotificationContent.isConcealed`).
-fn is_concealed(item: &Item) -> bool {
+pub(crate) fn is_concealed(item: &Item) -> bool {
     item.secret || item.read_policy == ReadPolicy::AfterFirstRead
 }
 
@@ -86,7 +86,7 @@ pub fn single_toast(item: &Item) -> ToastContent {
         ),
         ContentKind::Files => (
             strings::toast_title_files(),
-            Some(format!("{} fichiers", item.attachments.len())),
+            Some(strings::toast_files_count(item.attachments.len())),
         ),
         ContentKind::Text | ContentKind::RichText => (
             strings::toast_title_text(),

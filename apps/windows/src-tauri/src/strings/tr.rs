@@ -24,6 +24,8 @@ pub const TR: Table = Table {
     toast_title_offer: "Geçmiş sunuldu",
     toast_from: "gönderen: {device}",
     toast_group_title: "{n} yeni öğe",
+
+    toast_files_count: "{n} dosya",
     toast_group_body: "Görüntülemek için Tomi’yi açın",
     toast_title_new_device: "Yeni cihaz eklendi",
     toast_body_new_device: "{device} Tomi alanınıza katıldı. Siz değil misiniz? Erişimini kesin.",

@@ -24,6 +24,8 @@ pub const FR: Table = Table {
     toast_title_offer: "Historique proposé",
     toast_from: "de {device}",
     toast_group_title: "{n} nouveaux éléments",
+
+    toast_files_count: "{n} fichiers",
     toast_group_body: "Ouvre Tomi pour les consulter",
     toast_title_new_device: "Nouvel appareil ajouté",
     toast_body_new_device: "{device} a rejoint ton espace Tomi. Ce n'est pas toi ? Révoque-le.",
