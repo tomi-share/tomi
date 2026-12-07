@@ -380,10 +380,18 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           targets: aarch64-apple-ios,aarch64-apple-ios-sim,x86_64-apple-ios,aarch64-apple-darwin,x86_64-apple-darwin
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      # `--debug`: CI checks that it compiles, runs and passes the tests, not performance.
+      # `--debug`: CI checks that it compiles, runs and passes the tests, not performance, and a
+      # release build with LTO for five targets is far longer. But a core with NO optimisation runs
+      # its crypto (Argon2, signatures) so slowly that one test that opens a core takes 40 to 170 s on
+      # the runner, and the departure test is killed ("Test crashed with signal kill"). So the debug
+      # profile of this job only is optimised (`opt-level` 2, no debug info): the repository's own
+      # profiles and the local builds are untouched.
       # Same script as `just apple-core`, hence the same XCFramework as locally: iOS and macOS
       # slices (the Mac app is tested further down).
       - name: Rust core for iOS and macOS (XCFramework)
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: "2"
+          CARGO_PROFILE_DEV_DEBUG: "0"
         run: bash apps/apple/tools/build-core.sh --debug
       - name: XcodeGen
         run: brew install xcodegen
