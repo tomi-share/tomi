@@ -10,6 +10,11 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 ## [Unreleased]
 
 ### Added
+- Contacts (Android, iOS, macOS, Windows, relay, core): send files directly to another person's space on the same relay.
+  A contact is added in person or on a live call, every transfer is accepted or refused by the recipient and re-imported
+  as a new item of their own space, and the notification carries no name, size or count. **Off by default on the relay**
+  (`contacts_enabled = false`, which needs `max_space_bytes`): nothing changes for an existing deployment until the
+  operator turns it on. `spec/contacts-v1.md`, `spec/api-v1.md` §4.15, `docs/contacts-direct-sharing.md`.
 - Windows and Android (`foss` build): automatic updates from GitHub Releases, **opt-in** (off by default, with a one-time
   "Keep Tomi up to date?" banner and a switch in the settings; "Check now" always works). Notify, then confirm: nothing is
   installed without a click. Windows verifies a minisign signature of the installer; Android checks the size, the SHA-256, the
