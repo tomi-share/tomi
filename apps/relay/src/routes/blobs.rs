@@ -234,6 +234,14 @@ pub async fn patch(
     let caller = ctx.dev()?.clone();
     let me = caller.device_id.clone();
     let space = ctx.space()?.clone();
+    // One part of a blob at a time, and the offset is read *under* that guard: a part that read
+    // the offset before another one committed, and went on once that one was done, would cut
+    // the file back to its stale offset (`set_len` below) and lose bytes already counted.
+    let free = lock(&st.blob_busy).insert(id);
+    let _guard = free.then(|| BusyGuard {
+        set: &st.blob_busy,
+        id,
+    });
     let row = space
         .db
         .read(move |tx| {
@@ -267,13 +275,10 @@ pub async fn patch(
             u64::try_from(size).unwrap_or(0),
         ));
     }
-    if !lock(&st.blob_busy).insert(id) {
+    // Another part of this blob is being written.
+    if !free {
         return Err(mismatch(current));
     }
-    let _guard = BusyGuard {
-        set: &st.blob_busy,
-        id,
-    };
 
     // Stream the part to the file.
     let path = blobstore::path(&space.dir, &id);

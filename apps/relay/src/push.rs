@@ -87,6 +87,9 @@ pub const HEALTH_UNIFIEDPUSH: &str = "unifiedpush";
 /// The keys of [`health_key`], in the order `admin status` lists them.
 pub const HEALTH_KEYS: [&str; 3] = [HEALTH_FCM, HEALTH_APNS, HEALTH_UNIFIEDPUSH];
 
+/// How long a row of `push_events` is kept: the window `admin status` counts over (7 days).
+pub(crate) const PUSH_EVENTS_KEPT_MS: i64 = 7 * 86_400_000;
+
 /// A sender that can be switched off and on while the relay runs (UnifiedPush, from the web
 /// panel). Off, it sends nothing and answers [`PushError::Unsupported`]: the registration is kept
 /// (§4.5), exactly as for a service that was never configured. The state is asked at every
@@ -370,9 +373,18 @@ impl Worker {
                     return true;
                 }
                 Err(PushError::InvalidArgument) => {
-                    tracing::error!(
-                        "push: the provider rejected a message as invalid (relay bug), token kept"
-                    );
+                    if key == HEALTH_UNIFIEDPUSH {
+                        // The endpoint is the device's own distributor (one that asks for a
+                        // sign-in, or for Web Push encryption, which is not served): its
+                        // refusal is not a fault of this relay, and must not read as one.
+                        tracing::error!(
+                            "push: a UnifiedPush distributor refused the wake-up (its own answer, not a relay fault), registration kept"
+                        );
+                    } else {
+                        tracing::error!(
+                            "push: the provider rejected a message as invalid (relay bug), token kept"
+                        );
+                    }
                     return true;
                 }
                 Err(PushError::AuthFailure) => {
@@ -425,6 +437,12 @@ impl Worker {
                 tx.execute(
                     "INSERT INTO push_events (at, kind) VALUES (?1, 'unregistered')",
                     params![now],
+                )?;
+                // Only the last 7 days are ever read (`admin status`): older rows go, or the
+                // table would grow for ever.
+                tx.execute(
+                    "DELETE FROM push_events WHERE at < ?1",
+                    params![now - PUSH_EVENTS_KEPT_MS],
                 )?;
                 Ok(())
             })

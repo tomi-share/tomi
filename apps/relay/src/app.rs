@@ -27,6 +27,10 @@ use crate::spaces::{data_refused, Space, Spaces};
 use crate::state::{AppState, Inner, PairingWatch};
 use crate::unifiedpush::{UnifiedPushPoster, UnifiedPushSender};
 
+/// Start of the error given when another process holds the data directory (`relay.lock`): the
+/// administration commands recognise it to explain what to do.
+pub const DATA_DIR_IN_USE: &str = "another tomi-relay is using";
+
 /// How push is wired.
 #[derive(Clone, Default)]
 pub enum PushChoice {
@@ -128,7 +132,7 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
             .map_err(|e| data_refused(anyhow::Error::new(e).context("cannot open relay.lock")))?;
         f.try_lock().map_err(|e| match e {
             std::fs::TryLockError::WouldBlock => {
-                anyhow::anyhow!("another tomi-relay is using {}", cfg.data_dir.display())
+                anyhow::anyhow!("{DATA_DIR_IN_USE} {}", cfg.data_dir.display())
             }
             std::fs::TryLockError::Error(e) => {
                 data_refused(anyhow::Error::new(e).context("cannot lock relay.lock"))

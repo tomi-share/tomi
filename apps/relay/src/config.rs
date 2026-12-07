@@ -315,6 +315,32 @@ impl Config {
                 )));
             }
         }
+        // A bucket that never refills, or holds nothing, refuses everyone for good after the
+        // first request (there is no "0 = no limit" here, unlike `max_space_bytes`).
+        for (name, rate) in [
+            ("rl_ip_public", self.rl_ip_public),
+            ("rl_ip_space_create", self.rl_ip_space_create),
+            ("rl_ip_auth", self.rl_ip_auth),
+            ("rl_ip_claim", self.rl_ip_claim),
+            ("rl_global_claim", self.rl_global_claim),
+            ("rl_ip_ws", self.rl_ip_ws),
+            ("rl_ip_static", self.rl_ip_static),
+            ("rl_device", self.rl_device),
+            ("rl_device_items", self.rl_device_items),
+            ("rl_device_tombstones", self.rl_device_tombstones),
+            ("rl_device_item_states", self.rl_device_item_states),
+            ("rl_device_presence", self.rl_device_presence),
+            ("rl_device_pairing", self.rl_device_pairing),
+            ("rl_device_transfers", self.rl_device_transfers),
+            ("rl_device_blob_parts", self.rl_device_blob_parts),
+            ("rl_pairing_poll", self.rl_pairing_poll),
+        ] {
+            if !(rate.per_minute.is_finite() && rate.per_minute > 0.0) || rate.burst == 0 {
+                return Err(ConfigError::Invalid(format!(
+                    "{name}: per_minute must be greater than 0 and burst at least 1 (a rate limit cannot be switched off with 0)"
+                )));
+            }
+        }
         Ok(())
     }
 

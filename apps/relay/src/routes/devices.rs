@@ -51,6 +51,14 @@ pub async fn register(State(st): State<AppState>, req: Request) -> ApiResult<Res
     let caller = ctx.dev()?.clone();
     let space = ctx.space()?.clone();
     let (cfg, now) = (st.cfg.clone(), ctx.now);
+    // The registration and its entry in the routing index are one unit that a client hanging up
+    // must not cut in two: the write commits on its own thread whatever happens to this request,
+    // and a device that is in the database but not in the index is refused at every sign-in
+    // until the relay restarts. So the unit runs as its own task (dropping the request drops the
+    // wait, not the task), like the deletion of a space.
+    let (st2, space2) = (st.clone(), space.clone());
+    let record = tokio::spawn(async move {
+    let (st, space) = (st2, space2);
     // A key and a `device_id` are unique across the relay: nobody else registers one between
     // the check below and the entry in the routing index.
     let registry = st.spaces.lock_registry().await;
@@ -163,6 +171,10 @@ pub async fn register(State(st): State<AppState>, req: Request) -> ApiResult<Res
     st.spaces.add_device(&new_device.0, &new_device.1, space.id);
     drop(registry);
     st.apply(&space, fx).await;
+    Ok::<_, ApiError>(record)
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("registration task: {e}")))??;
     Ok(json(StatusCode::CREATED, record))
 }
 
