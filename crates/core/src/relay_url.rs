@@ -77,12 +77,16 @@ impl BaseUrl {
 fn parse_base_url(url: &str) -> Result<BaseUrl> {
     let bad = |why: &str| CoreError::input(format!("relay URL: {why}"));
     let trimmed = url.trim().trim_end_matches('/');
-    let (tls, rest) = if let Some(r) = trimmed.strip_prefix("https://") {
-        (true, r)
-    } else if let Some(r) = trimmed.strip_prefix("http://") {
-        (false, r)
+    // A scheme is not case sensitive (`Https://`, as a keyboard's automatic capital writes it):
+    // the link readers below accept it too, and the URL is rebuilt in lower case.
+    let must_be_https = || CoreError::input("the relay URL must be https://");
+    let (scheme, rest) = trimmed.split_once("://").ok_or_else(must_be_https)?;
+    let tls = if scheme.eq_ignore_ascii_case("https") {
+        true
+    } else if scheme.eq_ignore_ascii_case("http") {
+        false
     } else {
-        return Err(CoreError::input("the relay URL must be https://"));
+        return Err(must_be_https());
     };
     if rest
         .chars()
@@ -600,6 +604,8 @@ mod tests {
             "https://relay.example.org/",
             "https://relay.example.org:8443/prefix",
             "https://[2001:db8::1]:8443",
+            "HTTPS://relay.example.org",
+            "Https://Relay.Example.org/",
         ] {
             assert!(check_relay_url(ok).is_ok(), "{ok}");
         }

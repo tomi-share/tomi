@@ -31,8 +31,8 @@ use crate::history::{
 };
 use crate::item::Attachment;
 use crate::runtime::actions::{local_attachment, read_full};
-use crate::runtime::engine::{fill_readable, is_final_state, Engine};
-use crate::runtime::outbox::StepErr;
+use crate::runtime::engine::{fill_readable, is_final_state, is_transfer_id, Engine};
+use crate::runtime::outbox::{answer_proves_nothing, StepErr};
 use crate::runtime::store::{
     BlobUpload, Db, DeviceRow, DeviceState, FileRow, FileState, ItemOrigin, ItemRow, ItemStatus,
     TransferRow,
@@ -197,9 +197,14 @@ impl Engine {
             db.delete_blob_uploads("transfer", &t.transfer_id)?;
             db.put_transfer(&t)
         })?;
-        for sub in ["export", "import"] {
-            let _ =
-                std::fs::remove_dir_all(self.store.file_path(&format!("{sub}/{}", t.transfer_id)));
+        // Never a directory named by anything but a transfer id (a row stored by an older build
+        // from a relay event could carry `..`).
+        if is_transfer_id(&t.transfer_id) {
+            for sub in ["export", "import"] {
+                let _ = std::fs::remove_dir_all(
+                    self.store.file_path(&format!("{sub}/{}", t.transfer_id)),
+                );
+            }
         }
         Ok(())
     }
@@ -232,6 +237,16 @@ impl Engine {
         let rows = self.store.read(|db| db.transfers())?;
         for t in rows.into_iter().filter(|t| !is_final_state(&t.state)) {
             let id = t.transfer_id.clone();
+            if !is_transfer_id(&id) {
+                // Stored by a build that took the relay's id as it came: ended here, without a
+                // request and without touching a path made from it.
+                let mut t = t;
+                t.state = "failed".into();
+                t.error = Some("transfer id".into());
+                t.updated_at_ms = self.clock.now_ms();
+                self.finish_transfer_row(&t)?;
+                continue;
+            }
             let result = if t.role == "export" {
                 self.step_export(t)
             } else {
@@ -241,6 +256,10 @@ impl Engine {
                 Ok(()) => {}
                 // Not reachable now: keep the task, try again later.
                 Err(CoreError::Network { .. } | CoreError::Blocked { .. }) => {}
+                // The relay cannot answer for this task now (overloaded, rate limit, no space
+                // mounted, session to renew): same, the task waits.
+                Err(CoreError::Relay { status, ref code })
+                    if status >= 500 || status == 429 || answer_proves_nothing(code) => {}
                 Err(e) => {
                     // A local failure ends this task, not the others.
                     if let Some(mut t) = self.store.read(|db| db.transfer(&id))? {
@@ -281,7 +300,9 @@ impl Engine {
                         match self.upload_blob(b) {
                             Ok(()) => {}
                             Err(StepErr::Relay(RelayError::Api(p)))
-                                if p.status < 500 && p.status != 429 =>
+                                if p.status < 500
+                                    && p.status != 429
+                                    && !answer_proves_nothing(&p.code) =>
                             {
                                 return self.fail_transfer(&mut t, &p.code, false);
                             }
@@ -301,7 +322,11 @@ impl Engine {
                         }
                         // Too many open transfers to that device: wait.
                         Err(RelayError::Api(p)) if p.code == "transfer_limit" => return Ok(()),
-                        Err(RelayError::Api(p)) if p.status < 500 && p.status != 429 => {
+                        Err(RelayError::Api(p))
+                            if p.status < 500
+                                && p.status != 429
+                                && !answer_proves_nothing(&p.code) =>
+                        {
                             let code = if p.code == "payload_too_large" {
                                 "too_large"
                             } else {
@@ -880,8 +905,10 @@ impl Engine {
             t.files_done += 1;
             let kept = self.store.tx(|db| {
                 // Removed while it downloaded: the row stays gone, the file goes.
-                let gone = db.item_exists(&row.item_id)?
-                    && db.attachment_removal(&row.item_id, file.idx)?.is_some();
+                // (Its item erased meanwhile — deleted, read "after reading", expired — is the
+                // same case: a row for it would have no item to belong to.)
+                let gone = !db.item_exists(&row.item_id)?
+                    || db.attachment_removal(&row.item_id, file.idx)?.is_some();
                 if !gone {
                     db.put_file(&new_state)?;
                 }

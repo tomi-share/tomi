@@ -6,7 +6,7 @@ This file is used to **spot differences between platforms and keep them at zero*
 in `docs/archive/apple-spec-implementation.md`; the non-negotiable rules are in `AGENTS.md`. Nothing is repeated
 here: this file refers to those documents.
 
-**Last updated: 2026-12-05.**
+**Last updated: 2026-12-07.**
 
 **Maintenance rule: update this file with every new feature or behaviour change** (same commit as the code). A
 feature that changes on one platform changes the row for all platforms; any new avoidable gap goes under "Open gaps".
@@ -223,7 +223,7 @@ Golden rule 3 in `AGENTS.md`; exact list of protected screens: see the iOS notes
 | Pin (shared, encrypted, last writer wins) | ✅ `pin`/`unpin` (`pin.rs`) | ✅ `POST /v1/item-states` (opaque envelope) | ➖ | ✅ | ✅ | ✅ as on iOS (card context menu, Detail bar) | ✅ `pin_item` | `spec/pin-contract.md`. Does not prevent relay purging. |
 | Synced archive (excludes pinned items) | ✅ `archive`/`unarchive` (`archive.rs`) | ✅ same `item-states` route | ➖ | ✅ | ✅ | ✅ as on iOS, without the swipe: card menu, Detail bar and accessibility action (`TomiMac/SwipeToArchive.swift`); "Archived · Undo" | ✅ `archive_item` | `spec/archive-contract.md`, vectors `archive.json`. Never marks an item as read. |
 | Unknown item states kept (`pending_states`) | ✅ replayed when the decoder changes | ➖ | ➖ | ➖ | ➖ | ➖ | ➖ | No cap on a device that is never updated (core, known). |
-| Local expiry + relay purge | ✅ expired items hidden; relay-side purge (`maintenance.rs`) | ✅ periodic passes | ➖ | ✅ | ✅ | ✅ as on iOS (the core hides expired items; remaining time on the card) | ✅ | Relay purging does not erase the local copy. |
+| Local expiry + relay purge | ✅ expired items hidden (`list_items`, `get_item`, `attachment_path`) and erased by `maintenance`: when the core opens, at the end of every sync and after a sync that failed (offline, 5xx, revoked device); relay-side purge (`maintenance.rs`) | ✅ periodic passes | ➖ | ✅ | ✅ | ✅ as on iOS (the core hides expired items; remaining time on the card) | ✅ | Relay purging does not erase the local copy. Local erasure does not need the relay: a device that is offline or revoked still erases what is past its date at its next start or sync attempt. |
 | "Après lecture" (read once) | ✅ `mark_read` → `delete_everywhere` | ✅ tombstone | ➖ | ✅ | ✅ | ✅ as on iOS; the displayed item stays on screen until it hides again (15 s on the Mac, or surface left) | ✅ `consume_revealed` after actual display | Windows: an "après lecture" secret item is consumed only while the window is in the foreground. |
 | Delete here | ✅ `delete_local` | ✅ via `ack` | ➖ | ✅ "Supprimer…" (Delete…) dialog (this device / everywhere); a file or an image asks first too | ✅ `deleteLocal`, "Supprimer…" (Delete…) dialog (this device / everywhere) | ✅ as on iOS | ✅ "Supprimer…" (Delete…) dialog in the card and the Detail | The item cannot come back on this device and has no "Undo", so it always asks. **Left to align:** the confirmation for ONE file or image removed from this device on iOS (Android and Windows ask). |
 | Delete everywhere (signed tombstone) | ✅ `delete_everywhere` | ✅ `POST /v1/tombstones` | ➖ | ✅ confirmation | ✅ confirmation | ✅ as on iOS, with confirmation | ✅ confirmation | Files deleted AFTER the SQL commit. |

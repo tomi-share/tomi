@@ -186,7 +186,18 @@ impl Engine {
         relay_url: Option<&str>,
     ) -> Result<Arc<JoinSession>> {
         // N0: this device is not part of a space, and a lot left by a stop is settled first.
-        self.resume_pairing()?;
+        match self.resume_pairing() {
+            Ok(_) => {}
+            // Founder keys whose relay cannot say (down, mistyped, not a relay) must not stand
+            // in the way of joining another device's space: the user is moving on, the rule of
+            // `drop_founder_of_another_relay`. The join's provisioning erases them. A verified
+            // batch stays strict: it can still make this device a member.
+            Err(CoreError::Network { .. } | CoreError::Relay { .. })
+                if !self
+                    .store
+                    .read(|db| db.secret_exists(super::JOINER_PENDING))? => {}
+            Err(e) => return Err(e),
+        }
         if self.is_provisioned() {
             return Err(CoreError::input("device already provisioned"));
         }
@@ -243,13 +254,16 @@ impl Engine {
             Ok(c) => c,
             Err(RelayError::Api(p)) => {
                 return Err(match (p.status, p.code.as_str()) {
-                    (404, _) | (409, "channel_closed") => CoreError::PairingExpired,
+                    // The relay's own "no such channel". Any other 404 (a web site, a relay
+                    // behind a path the address leaves out) is not a relay answering about the
+                    // code: saying "code expired" would send the user to make new codes forever.
+                    (404, "not_found") | (409, "channel_closed") => CoreError::PairingExpired,
                     (409, "channel_claimed") => CoreError::PairingTaken,
                     _ => CoreError::Relay {
                         status: p.status,
                         code: p.code.clone(),
                     },
-                })
+                });
             }
             Err(e) => return Err(e.into()),
         };
@@ -580,6 +594,10 @@ impl JoinSession {
     /// The acknowledgement send met a closed channel after the batch was stored: read the
     /// channel state once (`wait=0`) to decide (R2 of the lot 2 review).
     fn resolve_after_ack(&self, d: &mut Driver) -> Result<bool> {
+        // The channel no longer takes a frame: the acknowledgement left in the outbox would be
+        // posted again by `pump` (which deposits before it reads), meet the same `409`, and the
+        // state would never be read.
+        d.cur.outbox.clear();
         match self.wire.pump(&mut d.cur, 0) {
             Ok(p) => match p.state {
                 // The inviter registered this device and completed the channel.
@@ -606,6 +624,14 @@ impl JoinSession {
             // The channel is gone, or the session ran out, before "completed" was read: the
             // relay tells whether the inviter registered this device (`pairing-v1.md` §11.4).
             Err(CoreError::PairingExpired) => return self.settle_unknown(),
+            // The acknowledgement was still waiting (its first answer was lost) and its replay
+            // met a closed channel: the inviter may have read the first copy and completed the
+            // pairing. Read the state, as `advance` does, before concluding "cancelled".
+            Err(CoreError::PairingCancelled)
+                if !d.cur.outbox.is_empty() && !self.wire.is_cancelled() =>
+            {
+                return self.resolve_after_ack(d)
+            }
             Err(e) => return Err(e),
         };
         match pumped.state {

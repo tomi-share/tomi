@@ -41,7 +41,9 @@ pub fn effective_format(active_format_max: &[u32]) -> Option<u32> {
 pub fn encrypted_attachment_len(size: u64) -> u64 {
     let chunk = CHUNK_SIZE as u64;
     let chunks = if size == 0 { 1 } else { size.div_ceil(chunk) };
-    size + chunks * TAG_LEN as u64
+    // `size` may come from another device's payload (any u64): never overflow on it. The
+    // product cannot overflow (`chunks` is at most 2^48).
+    size.saturating_add(chunks * TAG_LEN as u64)
 }
 
 #[cfg(test)]
@@ -67,5 +69,7 @@ mod tests {
         assert_eq!(encrypted_attachment_len(0), 16);
         assert_eq!(encrypted_attachment_len(65_536), 65_552);
         assert_eq!(encrypted_attachment_len(65_537), 65_537 + 32);
+        // A size announced by a payload is not trusted: no overflow, no wrap-around.
+        assert_eq!(encrypted_attachment_len(u64::MAX), u64::MAX);
     }
 }
