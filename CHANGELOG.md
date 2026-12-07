@@ -10,6 +10,11 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 ## [Unreleased]
 
 ### Added
+- Contacts (Android, iOS, macOS, Windows, relay, core): send files directly to another person's space on the same relay.
+  A contact is added in person or on a live call, every transfer is accepted or refused by the recipient and re-imported
+  as a new item of their own space, and the notification carries no name, size or count. **Off by default on the relay**
+  (`contacts_enabled = false`, which needs `max_space_bytes`): nothing changes for an existing deployment until the
+  operator turns it on. `spec/contacts-v1.md`, `spec/api-v1.md` §4.15, `docs/contacts-direct-sharing.md`.
 - Community files for the public repository: `SECURITY.md`, `CODE_OF_CONDUCT.md`, `TRADEMARKS.md`, issue and pull
   request templates, `CODEOWNERS`, Dependabot configuration and a dependency audit workflow (`cargo-deny`, `npm audit`).
 - `docs/FORKING.md`: where the identity of each platform lives, for forks that distribute their own build.
