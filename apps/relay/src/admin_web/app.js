@@ -808,7 +808,8 @@
     if (navigator.clipboard && navigator.clipboard.writeText) {
       return navigator.clipboard.writeText(text).then(
         function () {
-          say(what + ' copié.');
+          // "Commande copiée", "Empreinte copiée" ; "Jeton copié", "Lien copié", "Identifiant copié".
+          say(what + (what === 'Commande' || what === 'Empreinte' ? ' copiée.' : ' copié.'));
           return true;
         },
         function () {
@@ -953,12 +954,19 @@
     hideToken();
     stopSession();
     selectedSpace = null;
+    // What was read under the session that ended is not shown again under the next one: the
+    // devices of the space in the address are read afresh at the next `route()`.
+    lastSpace = null;
+    data.devices = [];
     closeSheet();
     if ($('stepup').open) {
       $('stepup').close();
     }
     if ($('confirm-dialog').open) {
       $('confirm-dialog').close();
+    }
+    if ($('shortcuts') && $('shortcuts').open) {
+      $('shortcuts').close();
     }
   }
 
@@ -978,11 +986,13 @@
     return !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
   }
 
-  function describeFailure(err) {
+  // `withCode`: the screen has a code to check (the enrollment); the sign-in has none.
+  function describeFailure(err, withCode) {
     if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
       return 'Opération annulée ou expirée. Réessaie.';
     }
-    return 'Échec. Réessaie, ou vérifie le code.';
+    return withCode ? 'Échec. Réessaie, ou vérifie le code.' :
+      'Connexion refusée. Réessaie avec une clé d’accès enregistrée sur ce relais.';
   }
 
   function enroll(event) {
@@ -1023,7 +1033,7 @@
         showAuth('login');
       })
       .catch(function (err) {
-        say(describeFailure(err), 'error');
+        say(describeFailure(err, true), 'error');
         $('code').focus();
       })
       .then(function () {
@@ -1115,6 +1125,31 @@
     });
   }
 
+  // ----- a write of the session (no passkey): one at a time, and never silent -------------------
+  //
+  // `start` sends the request and returns its promise. A second click while it is on its way does
+  // nothing (two requests would be two changes and two lines of the journal), and a request that
+  // never came back is said: the page cannot tell whether the relay did it.
+
+  var writing = {};
+
+  function writeOnce(key, start) {
+    if (writing[key]) {
+      return Promise.resolve();
+    }
+    writing[key] = true;
+    return start().then(
+      function (v) {
+        writing[key] = false;
+        return v;
+      },
+      function () {
+        writing[key] = false;
+        say('Le relais n’a pas répondu. Actualise pour voir l’état réel.', 'error');
+      }
+    );
+  }
+
   // ----- the simple confirmation (session only): "Annuler" has the focus -----------------------
 
   var confirmFocus = null;
@@ -1145,6 +1180,7 @@
         ok.removeEventListener('click', onOk);
         cancel.removeEventListener('click', onCancel);
         dlg.removeEventListener('cancel', onCancel);
+        dlg.removeEventListener('close', onCancel);
         if (dlg.open) {
           dlg.close();
         }
@@ -1162,6 +1198,9 @@
       ok.addEventListener('click', onOk);
       cancel.addEventListener('click', onCancel);
       dlg.addEventListener('cancel', onCancel);
+      // Closed from outside (the session ended): that is a "no", and the listeners go. Left in
+      // place, this "OK" would answer yes to the next question asked, for this action too.
+      dlg.addEventListener('close', onCancel);
       dlg.showModal();
       cancel.focus();
     });
@@ -1395,6 +1434,7 @@
         if (r.status !== 200 || !r.data || !r.data.publicKey) {
           throw new Error('failed');
         }
+        // The sheet shows what the SERVER is about to act on, not what the page read earlier.
         if (cfg.summary) {
           cfg.summary(r.data.summary || {});
         }
@@ -1460,6 +1500,11 @@
           return;
         }
         clearTimeout(stepTimer);
+        // The 2-minute limit aborted the request itself: the sheet already says "expired", which
+        // the abort must not turn into "cancelled on your device".
+        if (su.getAttribute('data-state') === 'expired') {
+          return;
+        }
         if (err && err.resp) {
           stepFromStatus(err.resp);
         } else if (err && err.message === 'session') {
@@ -1521,9 +1566,8 @@
     var kind = d.ceiling;
     var cap = kind && CAPS[kind] ? d.max + ' ' + CAPS[kind] + (d.window_secs >= 86400 ? ' par 24 h' : ' par heure') : 'plafond du relais';
     var wait = Number(d.retry_after) || 0;
-    if (d.cli) {
-      textOf('su-cmd', d.cli);
-    }
+    // The command already shown is the page's own, with the real identifiers, ready to paste:
+    // the server's `cli` is the generic form (`--space <id>`), so it does not replace it.
     return {
       cap: cap,
       next: wait ? 'La prochaine sera possible dans ' + fmtDuration(wait) + '.' : ''
@@ -1544,7 +1588,13 @@
 
   function onStepOk() {
     var state = su.getAttribute('data-state');
-    if (state === 'error' || state === 'changed') {
+    if (state === 'pending') {
+      // The passkey is being asked: a second request would replace the challenge on the server
+      // and turn the answer to the first one into a counted refusal.
+      return;
+    }
+    if (state === 'error' || state === 'changed' || state === 'lastdevice' || state === 'devicekey') {
+      // The button reads "Actualiser" in these four states.
       closeStep();
       refreshAll();
     } else if (state === 'closed') {
@@ -1600,6 +1650,13 @@
       okLabel: 'Retirer avec ma clé d’accès',
       cmd: devices.map(function (d) { return 'tomi-relay admin revoke --space ' + id + ' ' + d.id; }).join('\n'),
       cmdNote: 'Sur le serveur : immédiat, sans confirmation.',
+      // What the server is about to act on, as it reads it now (the page's list may be old).
+      summary: function (s) {
+        if (s.devices && s.devices.length) {
+          this.recap = s.devices.map(recapDevice);
+          fillRecap(this);
+        }
+      },
       action: function () {
         return { type: 'revoke_devices', space_id: id, device_ids: ids.slice() };
       },
@@ -1618,6 +1675,23 @@
     if (!s) {
       return;
     }
+    // The figures of the sheet: the page's own at first, the server's once it has answered.
+    function recapOf(members, usedBytes, fresh) {
+      return [
+        recapFact('Appareils', plural(members, 'appareil', 'appareils') +
+          (fresh ? '' : ', dont ' + s.active + ' actif' + (s.active > 1 ? 's' : ''))),
+        recapFact('Contenu', plural(s.items, 'élément', 'éléments') + ' · ' + fmtBytes(usedBytes)),
+        recapFact('Dernière activité', s.last_activity_at ? rel(s.last_activity_at) : 'jamais'),
+        recapFact('Créé', fmtDate(s.created_at).split(' ')[0])
+      ];
+    }
+    function conseqOf(members, days) {
+      return [
+        [(members > 1 ? 'Ses ' + members + ' appareils le perdent' : 'Son appareil le perd') + ' tout de suite.', 'strong'],
+        ['Rien n’est effacé sur les appareils.', ''],
+        ['Corbeille ' + plural(days, 'jour', 'jours') + ' ; restauration sur le serveur.', 'good']
+      ];
+    }
     openStep({
       from: from,
       icon: 'delete',
@@ -1625,17 +1699,18 @@
       sub: 'Espace ' + id,
       facts: true,
       expect: id,
-      recap: [
-        recapFact('Appareils', plural(s.members, 'appareil', 'appareils') + ', dont ' + s.active + ' actif' + (s.active > 1 ? 's' : '')),
-        recapFact('Contenu', plural(s.items, 'élément', 'éléments') + ' · ' + fmtBytes(s.used_bytes)),
-        recapFact('Dernière activité', s.last_activity_at ? rel(s.last_activity_at) : 'jamais'),
-        recapFact('Créé', fmtDate(s.created_at).split(' ')[0])
-      ],
-      conseq: [
-        [(s.members > 1 ? 'Ses ' + s.members + ' appareils le perdent' : 'Son appareil le perd') + ' tout de suite.', 'strong'],
-        ['Rien n’est effacé sur les appareils.', ''],
-        ['Corbeille 7 jours ; restauration sur le serveur.', 'good']
-      ],
+      recap: recapOf(s.members, s.used_bytes, false),
+      conseq: conseqOf(s.members, 7),
+      // What the server is about to delete, as it counts it now (the page's row may be old).
+      summary: function (sv) {
+        if (typeof sv.members !== 'number') {
+          return;
+        }
+        var same = sv.members === s.members;
+        this.recap = recapOf(sv.members, typeof sv.used_bytes === 'number' ? sv.used_bytes : s.used_bytes, !same);
+        this.conseq = conseqOf(sv.members, Number(sv.trash_days) || 7);
+        fillRecap(this);
+      },
       pk: pkLine('space_deletions'),
       okLabel: 'Supprimer avec ma clé d’accès',
       cmd: 'tomi-relay admin reset --space ' + id + ' --confirm ' + id,
@@ -1684,6 +1759,16 @@
       pk: pkLine('invitations'),
       okLabel: rotate ? 'Remplacer avec ma clé d’accès' : 'Créer avec ma clé d’accès',
       cmd: rotate ? 'tomi-relay admin invite --rotate' : 'tomi-relay admin invite --new',
+      // How many invitations the server is about to replace, as it counts them now.
+      summary: function (sv) {
+        if (!rotate || typeof sv.replaced !== 'number' || sv.replaced === pending) {
+          return;
+        }
+        this.conseq[0] = [(sv.replaced > 1 ? 'Les ' + sv.replaced + ' invitations en attente cessent' :
+          sv.replaced === 1 ? 'L’invitation en attente cesse' : 'Aucune invitation en attente ne cesse') +
+          ' de marcher tout de suite.', 'strong'];
+        fillRecap(this);
+      },
       action: function () {
         return { type: 'create_invitation', mode: mode };
       },
@@ -1731,6 +1816,13 @@
       okLabel: 'Vider avec ma clé d’accès',
       cmd: ids.map(function (id) { return 'tomi-relay admin trash purge --space ' + id + ' --confirm ' + id; }).join('\n'),
       cmdNote: 'Sur le serveur : un espace à la fois.',
+      // The entries are the ones listed (the server refuses any other set); their total size is
+      // the server's.
+      summary: function (sv) {
+        if (typeof sv.size_bytes === 'number') {
+          textOf('su-sub', plural(rows.length, 'espace', 'espaces') + ' · ' + fmtBytes(sv.size_bytes));
+        }
+      },
       action: function () {
         return { type: 'empty_trash', space_ids: ids.slice(), confirm: $('su-input').value.trim().toLowerCase() };
       },
@@ -2017,7 +2109,10 @@
     clear(body);
     var rows = sortedBy(data.spaces, sorts.spaces, sortValue);
     textOf('spaces-count', plural(rows.length, 'espace', 'espaces'));
-    $('spaces-empty').hidden = rows.length > 0;
+    // A read that failed is not an empty relay: the error and "Réessayer" stand alone.
+    var unread = !$('spaces-error').hidden;
+    $('spaces-retry').hidden = !unread;
+    $('spaces-empty').hidden = rows.length > 0 || unread;
     $('spaces-table').hidden = rows.length === 0;
     $('spaces-sort').value = sorts.spaces.key;
     Array.prototype.forEach.call(document.querySelectorAll('#spaces-table button.sort'), function (b) {
@@ -2385,10 +2480,10 @@
         text: 'L’espace pourra occuper tout le disque du relais, dans la limite du total.',
         ok: 'Sans limite'
       }).then(function (yes) {
-        return yes ? send(false) : undefined;
+        return yes ? writeOnce('space-quota', function () { return send(false); }) : undefined;
       });
     }
-    return send(false);
+    return writeOnce('space-quota', function () { return send(false); });
   }
 
   // ===== invitations ================================================================================
@@ -2409,7 +2504,7 @@
       list.appendChild(li);
     });
     list.hidden = !n;
-    $('inv-empty').hidden = !!n;
+    $('inv-empty').hidden = !!n || !$('invitations-error').hidden;
     $('inv-actions').hidden = !n;
     textOf('inv-count', String(n));
     textOf('inv-cap', capLine('invitations'));
@@ -2502,20 +2597,22 @@
       if (!yes) {
         return;
       }
-      api('POST', 'api/invitations/cancel', {}).then(function (r) {
-        if (r.status === 401) {
-          lostSession();
-          return;
-        }
-        if (r.status !== 200 || !r.data) {
-          say('Les invitations n’ont pas été invalidées.', 'error');
-          return;
-        }
-        data.invitations = r.data.invitations || [];
-        hideToken();
-        renderInvitations();
-        say(plural(r.data.cancelled, 'invitation invalidée', 'invitations invalidées'));
-        refreshStatusOnly();
+      writeOnce('invitations-cancel', function () {
+        return api('POST', 'api/invitations/cancel', {}).then(function (r) {
+          if (r.status === 401) {
+            lostSession();
+            return;
+          }
+          if (r.status !== 200 || !r.data) {
+            say('Les invitations n’ont pas été invalidées.', 'error');
+            return;
+          }
+          data.invitations = r.data.invitations || [];
+          hideToken();
+          renderInvitations();
+          say(plural(r.data.cancelled, 'invitation invalidée', 'invitations invalidées'));
+          refreshStatusOnly();
+        });
       });
     });
   }
@@ -2695,7 +2792,7 @@
         return refreshAll();
       });
     }
-    return send(false);
+    return writeOnce('default-quota', function () { return send(false); });
   }
 
   function submitQuota(event) {
@@ -2739,19 +2836,21 @@
   }
 
   function savePush(value, okText) {
-    return api('POST', 'api/push', { unifiedpush: value }).then(function (r) {
-      if (r.status === 401) {
-        lostSession();
-        return;
-      }
-      if (r.status !== 200 || !r.data) {
-        say('Le réglage n’a pas été enregistré.', 'error');
-        return;
-      }
-      data.push = r.data;
-      renderPush();
-      say(okText);
-      return refreshAll();
+    return writeOnce('push', function () {
+      return api('POST', 'api/push', { unifiedpush: value }).then(function (r) {
+        if (r.status === 401) {
+          lostSession();
+          return;
+        }
+        if (r.status !== 200 || !r.data) {
+          say('Le réglage n’a pas été enregistré.', 'error');
+          return;
+        }
+        data.push = r.data;
+        renderPush();
+        say(okText);
+        return refreshAll();
+      });
     });
   }
 
@@ -3089,6 +3188,11 @@
     var changed = space !== lastSpace;
     selectedSpace = space;
     lastSpace = space;
+    if (changed) {
+      // The quota form belongs to the space it was opened on: left open, it would write that
+      // space's value to the one selected next.
+      closeQuotaForm();
+    }
     if (space && changed) {
       data.devices = [];
       renderDetail();
