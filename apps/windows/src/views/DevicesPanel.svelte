@@ -66,8 +66,21 @@
     if (await feed.run(() => api.answerHistory(t.id, accept))) await load();
   }
 
+  /** Transfers whose cancellation was asked and has not come back yet. */
+  let cancelling = $state<string[]>([]);
+
+  /**
+   * The core finishes the step it is in (a file being sent or fetched) before it stops, which can take a while: the button
+   * says so at once instead of looking as if the click was lost, and cannot be pressed twice.
+   */
   async function cancel(t: Transfer) {
-    if (await feed.run(() => api.cancelTransfer(t.id))) await load();
+    if (cancelling.includes(t.id)) return;
+    cancelling = [...cancelling, t.id];
+    try {
+      if (await feed.run(() => api.cancelTransfer(t.id))) await load();
+    } finally {
+      cancelling = cancelling.filter((id) => id !== t.id);
+    }
   }
 
   /** The sentence for a failed device action. Without network nothing is queued, unlike a send. */
@@ -308,7 +321,10 @@
               {/if}
             </div>
             {#if t.phase === "running"}
-              <button class="ghost" onclick={() => cancel(t)}>{msg.transfer.cancel}</button>
+              {@const stopping = cancelling.includes(t.id)}
+              <button class="ghost" disabled={stopping} aria-busy={stopping} onclick={() => cancel(t)}>
+                {stopping ? `${msg.departure.cancellingTitle}…` : msg.transfer.cancel}
+              </button>
             {/if}
           </div>
         </li>
