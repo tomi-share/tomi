@@ -487,16 +487,12 @@ attested (they are derived from the files, and the checks above are what the app
 
 ### One-time setup (owner)
 
-1. Generate the updater key pair on a trusted machine, never in the repository: `cd apps/windows && npx tauri signer generate -w tomi-updater.key`
-   (choose a password). It prints the public key.
-2. Put the **public** key in `apps/windows/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`), replacing the placeholder, and commit it.
-3. Store the private key and its password as environment secrets of `release`:
-   `gh secret set --env release TAURI_SIGNING_PRIVATE_KEY < tomi-updater.key` and `gh secret set --env release TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-4. Keep an **offline backup** of the private key and its password in two separate places: installed copies only accept updates signed
-   by this key. If it is lost, they can never update themselves again; people would have to install the new version by hand once
-   (which is also the recovery if the key is ever burned: publish the new public key in a release, and say so in the notes).
-5. The first stable release after the updater exists must **build Windows** (a carried installer from before has no `.sig`), and its
-   publish job stops with a clear error otherwise. Then, to test the channel for real, install the previous release and let it update.
+The key pair is generated on a trusted machine and never enters the repository: the private key and its password become secrets of
+the `release` environment (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`), the **public** key is committed in
+`apps/windows/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`). The exact commands (which print neither the key nor its
+password), how the trust works in an open-source repository, the offline backup and what to do if the key is lost or leaked are in
+[updates.md](updates.md#keys-and-setup-maintainer-guide). The first stable release after the updater exists must **build Windows**
+(a carried installer from before has no `.sig`), and its publish job stops with a clear error otherwise.
 
 ### What to know
 
