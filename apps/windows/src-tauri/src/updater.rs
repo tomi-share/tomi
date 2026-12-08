@@ -25,6 +25,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{RemoteRelease, Update, UpdaterExt};
 
+use crate::core_api::SpaceState;
 use crate::error::{AppError, AppResult};
 use crate::queue::JobState;
 use crate::state::AppState;
@@ -271,6 +272,30 @@ impl Machine {
     }
 }
 
+/// What decides whether the one-time "Keep Tomi up to date?" suggestion is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PromptInputs {
+    /// This build has an update key and an endpoint.
+    pub configured: bool,
+    /// This PC is in a real space that works (paired, active), not the demo space.
+    pub in_real_space: bool,
+    /// The welcome screens are over.
+    pub onboarded: bool,
+    /// The automatic check is already on.
+    pub enabled: bool,
+    /// The suggestion was answered once.
+    pub answered: bool,
+    /// An update banner is on screen: that one comes first.
+    pub update_banner: bool,
+}
+
+/// Calm and rare: only a configured build, only a person settled in a real space (never during the
+/// welcome, the pairing or the demo), only while the check is off, only once (the answer is
+/// remembered), and never on top of an update banner.
+pub fn should_prompt(i: PromptInputs) -> bool {
+    i.configured && i.in_real_space && i.onboarded && !i.enabled && !i.answered && !i.update_banner
+}
+
 /// What the windows get: the machine, the setting and whether this build can update at all.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -284,6 +309,8 @@ pub struct UpdateView {
     pub last_check: LastCheck,
     /// Show the banner (a ready update the person has not put off).
     pub banner: bool,
+    /// Show the one-time suggestion to turn the automatic check on ([`should_prompt`]).
+    pub prompt: bool,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -339,12 +366,31 @@ fn configured(app: &AppHandle) -> bool {
 pub fn view(app: &AppHandle) -> UpdateView {
     let state = app.state::<UpdaterState>();
     let machine = state.machine();
+    let app_state = app.state::<AppState>();
+    let (enabled, answered, onboarded) = {
+        let s = app_state.settings();
+        (s.update_check, s.update_prompt_answered, s.onboarding_done)
+    };
+    let status = app_state.core.status();
+    let configured = configured(app);
+    let banner = machine.banner();
     UpdateView {
-        configured: configured(app),
-        enabled: app.state::<AppState>().settings().update_check,
+        configured,
+        enabled,
         phase: machine.phase().clone(),
         last_check: machine.last(),
-        banner: machine.banner(),
+        banner,
+        prompt: should_prompt(PromptInputs {
+            configured,
+            in_real_space: status.paired
+                && status.space == SpaceState::Active
+                && status.unavailable.is_none()
+                && !app_state.core.is_demo(),
+            onboarded,
+            enabled,
+            answered,
+            update_banner: banner,
+        }),
     }
 }
 
@@ -704,6 +750,73 @@ mod tests {
         assert!(m.begin_install().is_some());
     }
 
+    fn settled() -> PromptInputs {
+        PromptInputs {
+            configured: true,
+            in_real_space: true,
+            onboarded: true,
+            enabled: false,
+            answered: false,
+            update_banner: false,
+        }
+    }
+
+    #[test]
+    fn the_suggestion_is_shown_to_a_settled_person() {
+        assert!(should_prompt(settled()));
+    }
+
+    #[test]
+    fn the_suggestion_waits_for_everything_to_be_in_place() {
+        let cases = [
+            (
+                "a build without an update key has nothing to suggest",
+                PromptInputs {
+                    configured: false,
+                    ..settled()
+                },
+            ),
+            (
+                "not paired, blocked, or in the demo",
+                PromptInputs {
+                    in_real_space: false,
+                    ..settled()
+                },
+            ),
+            (
+                "not during the welcome",
+                PromptInputs {
+                    onboarded: false,
+                    ..settled()
+                },
+            ),
+            (
+                "already on",
+                PromptInputs {
+                    enabled: true,
+                    ..settled()
+                },
+            ),
+            (
+                "answered once, never again by itself",
+                PromptInputs {
+                    answered: true,
+                    ..settled()
+                },
+            ),
+            (
+                "an update banner comes first",
+                PromptInputs {
+                    update_banner: true,
+                    ..settled()
+                },
+            ),
+        ];
+        for (why, inputs) in cases {
+            assert!(!should_prompt(inputs), "{why}");
+        }
+    }
+
     #[test]
     fn the_view_is_flat_for_the_webview() {
         let view = UpdateView {
@@ -715,6 +828,7 @@ mod tests {
             },
             last_check: LastCheck::Never,
             banner: false,
+            prompt: false,
         };
         assert_eq!(
             serde_json::to_value(view).unwrap(),
@@ -725,7 +839,8 @@ mod tests {
                 "version": "0.2.0",
                 "percent": 12,
                 "lastCheck": "never",
-                "banner": false
+                "banner": false,
+                "prompt": false
             })
         );
     }

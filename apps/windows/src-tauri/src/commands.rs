@@ -1159,9 +1159,37 @@ pub async fn set_update_check(
     state: State<'_, AppState>,
     enabled: bool,
 ) -> AppResult<Settings> {
-    let settings = state.update_settings(|s| s.update_check = enabled)?;
+    // A choice made in the settings answers the suggestion too: it must not come back later.
+    let settings = state.update_settings(|s| {
+        s.update_check = enabled;
+        s.update_prompt_answered = true;
+    })?;
     use tauri::Emitter;
     let _ = app.emit(updater::CHANGED_EVENT, updater::view(&app));
+    Ok(settings)
+}
+
+/// The one-time suggestion "Garder Tomi à jour ?": « Activer » (`enable`) turns the automatic check
+/// on and looks right away, « Pas maintenant » leaves it off. Either way the question is answered and
+/// never comes back by itself (the Settings group stays).
+#[tauri::command]
+pub async fn update_prompt_answer(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enable: bool,
+) -> AppResult<Settings> {
+    let settings = state.update_settings(|s| {
+        s.update_prompt_answered = true;
+        if enable {
+            s.update_check = true;
+        }
+    })?;
+    use tauri::Emitter;
+    let _ = app.emit(updater::CHANGED_EVENT, updater::view(&app));
+    if enable {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { updater::check(&app).await });
+    }
     Ok(settings)
 }
 

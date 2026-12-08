@@ -22,6 +22,13 @@ Decisions (owner):
   "Install and restart" once a version is ready.
 - A calm banner in the popover and the full window when a version is ready: "Tomi X.Y.Z is ready. [Later] [Install and
   restart]". "Later" hides it until the next start (the settings keep the button).
+- **A one-time suggestion**, since the automatic check is off by default: a calm banner "Keep Tomi up to date?" ("Tomi can look
+  for a new version about once a day. This contacts GitHub, which sees your IP address and nothing about your space. Nothing is
+  ever installed without your click." [Not now] [Turn on]). Rust decides when to show it (`updater.rs::should_prompt`): the
+  build has an update key, this PC is in a real space that works (paired, active, not the demo), the welcome is over, the
+  automatic check is off, the suggestion was not answered yet, and no update banner is up. "Turn on" sets the automatic check on
+  and looks at once; "Not now" leaves it off. Either answer is remembered (`update_prompt_answered`) and the suggestion never
+  comes back by itself; so does a choice made with the checkbox in the settings. The Settings group stays whatever the answer.
 - Nothing else: no toast, no dialog, no error for a failed check (the next one retries).
 - A build without an update key (a fork, a development checkout) shows "Updates are not available in this build" and never
   touches the network.
