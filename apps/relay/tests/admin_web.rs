@@ -3917,6 +3917,29 @@ async fn unifiedpush_is_switched_from_the_panel_and_applies_at_once() {
     let expected = ["unifiedpush_config", "unifiedpush_off", "unifiedpush_on"];
     assert_eq!(words("entries"), expected, "newest first");
     assert_eq!(words("audit"), expected);
+    // Each line of the memory names the line of the audit log that stands for the same action:
+    // the two share neither their dates nor (for other actions) their words, and without this
+    // link the panel would show every action twice.
+    let audit = j["audit"].as_array().unwrap();
+    for entry in j["entries"].as_array().unwrap() {
+        let kind = entry["kind"].as_str().unwrap();
+        match kind {
+            // What the audit log does not keep.
+            "sign_in_refused" | "enrollment_refused" | "signed_out" => {
+                assert!(entry.get("audit_id").is_none(), "{kind}");
+            }
+            _ => {
+                let id = entry["audit_id"]
+                    .as_i64()
+                    .unwrap_or_else(|| panic!("{kind}"));
+                assert_eq!(
+                    audit.iter().filter(|l| l["id"] == id).count(),
+                    1,
+                    "{kind}: one audit line with that id"
+                );
+            }
+        }
+    }
 }
 
 /// One integer from `routing.db` (`Env::sql_count` asks the database of the space).

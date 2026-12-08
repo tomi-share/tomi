@@ -165,6 +165,9 @@ pub struct Purged {
     pub purged: Vec<String>,
     /// The entries whose folder could not be removed (they stay listed).
     pub failed: u32,
+    /// The id of the last `trash_purged` line written in the audit log, if every purged entry
+    /// got its line.
+    pub audit_id: Option<i64>,
 }
 
 /// Empties these entries of the trash (the web panel's "Vider la corbeille"): removes each folder
@@ -173,6 +176,7 @@ pub struct Purged {
 /// restore that left its row) is only dropped, as with `purge`. Nothing is read from the folders.
 pub async fn purge_rows(st: &AppState, rows: &[TrashRow], key: Option<i64>) -> Purged {
     let mut out = Purged::default();
+    let mut all_logged = true;
     for row in rows {
         let short: String = row.space_id.chars().take(8).collect();
         let Ok(removed) = remove_folder(st, &row.dir_name).await else {
@@ -186,9 +190,14 @@ pub async fn purge_rows(st: &AppState, rows: &[TrashRow], key: Option<i64>) -> P
         if !removed && is_live(st, row) {
             continue;
         }
-        admin_audit::record(st, kind::TRASH_PURGED, Some(short.clone()), key).await;
+        let line = admin_audit::record(st, kind::TRASH_PURGED, Some(short.clone()), key).await;
+        all_logged &= line.is_some();
+        out.audit_id = line.filter(|_| all_logged);
         tracing::warn!(space = short, "a space of the trash was purged (web panel)");
         out.purged.push(short);
+    }
+    if !all_logged {
+        out.audit_id = None;
     }
     out
 }
