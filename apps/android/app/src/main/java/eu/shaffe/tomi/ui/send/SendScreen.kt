@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -100,6 +101,14 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit) {
         LaunchedEffect(resId) {
             snackbar.showFeedback(message)
             viewModel.consumeNotice()
+        }
+    }
+    // Every file was over the limit and there was nothing else to send: the limit is said, not "sending failed, try again".
+    viewModel.skippedNotice?.let { count ->
+        val message = pluralStringResource(R.plurals.banner_files_skipped, count, count)
+        LaunchedEffect(count) {
+            snackbar.showFeedback(message)
+            viewModel.consumeSkippedNotice()
         }
     }
     // Sent: back to the feed, where the item shows up with the "Sent / Undo" banner (Undo brings the text back here).

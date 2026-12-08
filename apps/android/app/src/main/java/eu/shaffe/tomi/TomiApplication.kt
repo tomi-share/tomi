@@ -269,11 +269,17 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
      */
     private fun purgeDecryptedFilesInBackground() {
         scope.launch {
+            var shown = false
             foreground.collectLatest { visible ->
                 if (visible) {
+                    shown = true
                     PlaintextPurgeWorker.cancel(app)
                     return@collectLatest
                 }
+                // A process started in the background (a push, a send job, the purge job itself) has shown nothing: no copy was
+                // made since the core purged when it opened. Scheduling the job from here would make each run of the job start
+                // the process, which schedules it again (replacing the one that runs): every two minutes, for ever.
+                if (!shown) return@collectLatest
                 // The process may die during the grace below (low memory): a job restarts it and purges anyway.
                 PlaintextPurgeWorker.schedule(app)
                 delay(PURGE_DELAY_MS)

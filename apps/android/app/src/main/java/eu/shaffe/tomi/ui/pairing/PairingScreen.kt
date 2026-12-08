@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -117,6 +118,8 @@ fun PairingScreen(
     }
     // Back from the typing of the code returns to the scan, it does not leave the screen.
     BackHandler(enabled = viewModel.phase == PairingPhase.Input && enteringCode) { enteringCode = false }
+    // Joined: there is no way back to "Create / Join" for a device that is in the space; Back goes on, like the button.
+    BackHandler(enabled = viewModel.phase == PairingPhase.Done) { onFinished() }
     val navigateUp: () -> Unit = {
         when {
             viewModel.phase != PairingPhase.Input -> viewModel.leave()
@@ -380,8 +383,10 @@ private fun CodeEntryContent(viewModel: PairingViewModel, working: Boolean, onSc
                     capitalization = KeyboardCapitalization.None,
                     autoCorrectEnabled = false,
                     keyboardType = KeyboardType.Ascii,
-                    imeAction = ImeAction.Done,
+                    // With a relay still to name, the keyboard goes on to that field; otherwise its "Done" joins, like the button.
+                    imeAction = if (viewModel.relayRequired) ImeAction.Next else ImeAction.Done,
                 ),
+                keyboardActions = KeyboardActions(onDone = { viewModel.joinWithCode() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
             )
             RelayField(
@@ -566,7 +571,9 @@ internal fun VerificationCodeBoxes(code: VerificationCode) {
                 shape = TomiTheme.shapes.field,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.width(44.dp).height(60.dp),
+                // 44 dp wide when there is room, an equal share otherwise: six fixed boxes need 320 dp, and on a narrow window
+                // (large display size, split screen) the last digit of a code meant to be compared in full was cut.
+                modifier = Modifier.weight(1f, fill = false).width(44.dp).height(60.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(

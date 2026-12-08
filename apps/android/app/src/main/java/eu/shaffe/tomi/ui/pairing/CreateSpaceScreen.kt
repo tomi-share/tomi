@@ -84,6 +84,8 @@ import eu.shaffe.tomi.ui.theme.TomiTheme
 @Composable
 fun CreateSpaceScreen(viewModel: CreateSpaceViewModel, onBack: () -> Unit, onJoin: () -> Unit, onFinished: () -> Unit) {
     FlagSecureEffect(enabled = true, hideOverlays = true)
+    // The space exists: there is no way back to "Create / Join" for a device that is in it; Back goes on, like the button.
+    BackHandler(enabled = viewModel.done) { onFinished() }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = tomiContentInsets,

@@ -26,6 +26,9 @@ interface SendScheduling {
 
 data class StagedAttachments(val attachments: List<DraftAttachment>, val skipped: Int)
 
+/** The share held only files and none of them could be kept ([skipped] of them): there is nothing to send. */
+class NothingLeftToSend(val skipped: Int) : java.io.IOException("every file was skipped")
+
 /** Copies shared streams to private storage so the core can read them from a plain path. */
 interface AttachmentStaging {
     suspend fun stage(draftId: String, streams: List<SharedStream>): StagedAttachments
@@ -74,6 +77,11 @@ class SendCoordinator(
         val id = newId()
         try {
             val staged = staging.stage(id, parsed.streams)
+            // Every file was skipped (too large, unreadable) and there is nothing else: an empty item must not be sent to every
+            // device under a "Sent" banner. The send fails, and what the user prepared is kept.
+            if (parsed.streams.isNotEmpty() && staged.attachments.isEmpty() && parsed.text == null && parsed.url == null) {
+                throw NothingLeftToSend(staged.skipped)
+            }
             val draft = OutgoingDraftFactory.create(id, parsed, staged.attachments, secret, expiry, clock.instant())
             core.enqueue(draft)
             val deadline = UndoDeadline.startingAt(elapsedRealtimeMs(), undoWindowMs)

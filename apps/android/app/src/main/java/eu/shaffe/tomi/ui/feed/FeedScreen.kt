@@ -542,7 +542,10 @@ private class QuickReturnHeader {
 
     val connection = object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            offset = (offset + consumed.y).coerceIn(-range, 0f)
+            // What the list consumed moves the header with it. A pull down that the list could not take (it is at its top, or it
+            // no longer scrolls since cards left it) brings the header back too: otherwise a header hidden while the list was
+            // long stays hidden over a list that became short, with its menu and its filter out of reach.
+            offset = (offset + consumed.y + available.y.coerceAtLeast(0f)).coerceIn(-range, 0f)
             return Offset.Zero
         }
     }
@@ -709,7 +712,8 @@ private fun Modifier.clickableChip(onClick: () -> Unit): Modifier =
 private fun SearchHeader(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    // When the search opens, not when it comes back with its query (back from a result): the keyboard would cover the results.
+    LaunchedEffect(Unit) { if (query.isEmpty()) focus.requestFocus() }
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceVariant,
@@ -949,7 +953,11 @@ fun FeedEventsEffect(viewModel: FeedViewModel, snackbar: SnackbarHostState) {
             }
         }
     }
-    LaunchedEffect(viewModel) {
+    // Only while the screen is started, like the notices above: a screen that is leaving (the detail, right after "Archive" sent the
+    // user back to the list) must not take the confirmation and show it in a banner that goes away with it. It waits for the
+    // screen that arrives, which is where "Archived · Undo" is expected.
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         viewModel.events.collect { event ->
             val undoLabel = resources.getString(R.string.action_undo)
             val message = resources.getString(
@@ -995,6 +1003,7 @@ fun FeedEventsEffect(viewModel: FeedViewModel, snackbar: SnackbarHostState) {
                     snackbar.showFeedback(message, tone = if (done) FeedbackTone.Done else FeedbackTone.Neutral)
                 }
             }
+        }
         }
     }
 }

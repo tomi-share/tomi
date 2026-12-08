@@ -127,7 +127,10 @@ final class SendViewModel {
         guard editable else { return }
         text = String(value.prefix(SharePayloadParser.maxText))
         pastedHTML = nil
-        if text.isEmpty { resetSecret() }
+        // An emptied field takes back what a paste decided (the lock of a sensitive copy, the "looks like a secret" hint).
+        // Not a choice of the user: "Hide content" switched on by hand must survive a typo erased, or the value typed again
+        // would be shown and sent in clear. Same rule as Android (`SendViewModel.onTextChange`).
+        if text.isEmpty && (secretLocked || secretHint != SecretHint.none) { resetSecret() }
     }
 
     func onSecretChange(_ value: Bool) {

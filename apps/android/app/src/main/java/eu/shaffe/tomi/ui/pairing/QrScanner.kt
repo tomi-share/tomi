@@ -40,19 +40,37 @@ fun QrScanner(onScanned: (String) -> Unit, modifier: Modifier = Modifier) {
         val executor = Executors.newSingleThreadExecutor()
         val providerFuture = ProcessCameraProvider.getInstance(context)
         val delivered = AtomicBoolean(false)
+        // The scanner left the screen before the camera was ready: the listener below must not bind it then (nothing would
+        // unbind it, and the camera would stay on until the activity dies).
+        var disposed = false
         providerFuture.addListener({
-            val provider = providerFuture.get()
-            val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
-            val analysis = ImageAnalysis.Builder()
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
-                .also { it.setAnalyzer(executor, QrAnalyzer { text -> if (delivered.compareAndSet(false, true)) currentOnScanned.value(text) }) }
-            provider.unbindAll()
-            provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+            if (disposed) return@addListener
+            // The camera is optional (`required="false"` in the manifest): a device without a back camera uses the front
+            // one, and a camera that cannot be opened leaves an empty preview (the code can still be typed), never a crash.
+            try {
+                val provider = providerFuture.get()
+                val selector = if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+                    CameraSelector.DEFAULT_BACK_CAMERA
+                } else {
+                    CameraSelector.DEFAULT_FRONT_CAMERA
+                }
+                val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .build()
+                    .also {
+                        it.setAnalyzer(executor, QrAnalyzer { text -> if (delivered.compareAndSet(false, true)) currentOnScanned.value(text) })
+                    }
+                provider.unbindAll()
+                provider.bindToLifecycle(lifecycleOwner, selector, preview, analysis)
+            } catch (_: Exception) {
+                // No usable camera.
+            }
         }, ContextCompat.getMainExecutor(context))
 
         onDispose {
-            if (providerFuture.isDone) providerFuture.get().unbindAll()
+            disposed = true
+            runCatching { if (providerFuture.isDone) providerFuture.get().unbindAll() }
             executor.shutdown()
         }
     }

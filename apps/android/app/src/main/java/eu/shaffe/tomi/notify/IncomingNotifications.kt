@@ -114,7 +114,9 @@ class IncomingNotifications(
             builder.setContentText(
                 context.getString(
                     when (kind) {
-                        ItemKind.Secret -> R.string.notif_body_secret
+                        // "Tap to copy" only when the tap copies (a hidden item with files only opens its card).
+                        ItemKind.Secret ->
+                            if (TapAction.forItem(item) == TapAction.AuthenticateAndCopy) R.string.notif_body_secret else R.string.notif_body_generic
                         ItemKind.Unreadable -> R.string.notif_body_unreadable
                         else -> R.string.notif_body_generic
                     },
@@ -276,6 +278,7 @@ class IncomingNotifications(
 
     private fun openAppIntent(): PendingIntent {
         val intent = Intent(context, MainActivity::class.java)
+            .setAction(Intent.ACTION_VIEW)
             .setData(Uri.parse("tomi-share://open"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         return PendingIntent.getActivity(context, SUMMARY_ID, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

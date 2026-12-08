@@ -9,6 +9,7 @@ import eu.shaffe.tomi.AppContainer
 import eu.shaffe.tomi.R
 import eu.shaffe.tomi.deeplink.DeepLink
 import eu.shaffe.tomi.send.CancelOutcome
+import eu.shaffe.tomi.send.NothingLeftToSend
 import eu.shaffe.tomi.send.Submission
 import eu.shaffe.tomi.share.ExpiryChoice
 import eu.shaffe.tomi.share.ExpiryPolicy
@@ -68,7 +69,13 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
         private set
 
     private var pastedHtml: String? = null
-    private var sending = false
+
+    /** Observed: [canSend] reads it, and the button must show that a send is being prepared (files are copied first). */
+    private var sending by mutableStateOf(false)
+
+    /** Files that could not be kept when nothing else was left to send (their number), told once by the screen. */
+    var skippedNotice by mutableStateOf<Int?>(null)
+        private set
 
     /** What was just sent, for "Undo": dropped by itself at the end of the undo window, whatever the screen does. */
     private val undoCopy = UndoCopy<Snapshot>(viewModelScope)
@@ -117,7 +124,10 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
     fun onTextChange(value: String) {
         text = value.take(SharePayloadParser.MAX_TEXT)
         pastedHtml = null
-        if (text.isEmpty()) resetSecret()
+        // An emptied field takes back what a paste decided (the lock of a sensitive copy, the "looks like a secret" hint). Not a
+        // choice of the user: "Hide content" switched on by hand must survive a typo erased, or the value typed again would be
+        // shown and sent in clear.
+        if (text.isEmpty() && (secretLocked || secretHint != SecretHint.None)) resetSecret()
     }
 
     fun onSecretChange(value: Boolean) {
@@ -173,6 +183,10 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
         notice = null
     }
 
+    fun consumeSkippedNotice() {
+        skippedNotice = null
+    }
+
     fun consumeLeaveAfterSend() {
         leaveAfterSend = false
     }
@@ -209,6 +223,9 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
                 leaveAfterSend = true
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: NothingLeftToSend) {
+                // Not a failure to try again: the files are over the limit. Say which limit, keep what the user prepared.
+                skippedNotice = e.skipped
             } catch (_: Exception) {
                 // Any failure of staging or of the core (TomiCoreException, I/O, ...): keep what the user typed.
                 notice = R.string.notice_send_failed
@@ -225,6 +242,9 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
     fun undo() {
         val sent = submission ?: return
         val saved = undoCopy.value
+        // At once: a second tap on "Undo" must not ask the core again (it would answer "too late" for the item the first tap
+        // just cancelled, right after its text came back).
+        submission = null
         viewModelScope.launch {
             val outcome = try {
                 container.sendCoordinator.cancel(sent)

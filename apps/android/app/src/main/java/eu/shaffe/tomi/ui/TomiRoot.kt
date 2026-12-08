@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -108,6 +109,12 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
         Unit
     }
 
+    // A screen that is leaving is still composed while its exit transition runs, and can still call its `onBack` (a second tap on
+    // the arrow, an effect that closes the screen right after a button already did): a second pop would take the screen below
+    // with it, down to an empty app. Only the destination that is still on top of the stack goes back.
+    fun onTop(entry: NavBackStackEntry): Boolean = nav.currentBackStackEntry?.id == entry.id
+    fun back(entry: NavBackStackEntry): () -> Unit = { if (onTop(entry)) nav.popBackStack() }
+
     NavHost(navController = nav, startDestination = startDestination) {
         composable(Routes.WELCOME) {
             WelcomeScreen(
@@ -115,16 +122,16 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onJoinSpace = { nav.navigate(Routes.PAIR) { launchSingleTop = true } },
             )
         }
-        composable(Routes.PAIR) {
+        composable(Routes.PAIR) { entry ->
             PairingScreen(
                 pairingViewModel,
                 onFinished = onSpaceReady,
-                onBack = { nav.popBackStack() },
+                onBack = back(entry),
                 // Straight to the demo feed, without the first-launch screen (like iOS).
                 onDemoEntered = { nav.navigate(Routes.FEED) { popUpTo(Routes.WELCOME) { inclusive = true } } },
             )
         }
-        composable(Routes.CREATE) {
+        composable(Routes.CREATE) { entry ->
             // Scoped to this destination: the token typed here is gone when the screen is left.
             val createSpaceViewModel = containerViewModel { CreateSpaceViewModel(it) }
             // A creation link (App Link): fills the relay and the key, submits nothing.
@@ -136,23 +143,25 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
             }
             CreateSpaceScreen(
                 createSpaceViewModel,
-                onBack = { nav.popBackStack() },
+                onBack = back(entry),
                 // The relay already has a space: on to "join a space".
                 onJoin = { nav.navigate(Routes.PAIR) { launchSingleTop = true } },
                 onFinished = onSpaceReady,
             )
         }
-        composable(Routes.INVITE) {
+        composable(Routes.INVITE) { entry ->
             // Scoped to this destination: leaving the screen, by any way, closes the invitation at the relay.
             val inviteViewModel = containerViewModel { InviteViewModel(it) }
-            InviteScreen(inviteViewModel, onBack = { nav.popBackStack() })
+            InviteScreen(inviteViewModel, onBack = back(entry))
         }
-        composable(Routes.ONBOARDING) {
+        composable(Routes.ONBOARDING) { entry ->
             OnboardingScreen(
                 // Opened from the menu of the feed (something is below it) rather than right after the pairing.
                 fromHelp = nav.previousBackStackEntry != null,
-                onDone = {
+                onDone = done@{
                     container.prefs.onboardingDone = true
+                    // A second tap while the screen leaves would otherwise stack a second feed.
+                    if (!onTop(entry)) return@done
                     if (nav.previousBackStackEntry != null) {
                         nav.popBackStack()
                     } else {
@@ -182,18 +191,18 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onSentBannerTimeout = sendViewModel::onBannerTimeout,
             )
         }
-        composable(Routes.SEND) {
-            SendScreen(sendViewModel, onBack = { nav.popBackStack() })
+        composable(Routes.SEND) { entry ->
+            SendScreen(sendViewModel, onBack = back(entry))
         }
-        composable(Routes.DEVICES) {
+        composable(Routes.DEVICES) { entry ->
             DevicesScreen(
                 devicesViewModel,
-                onBack = { nav.popBackStack() },
+                onBack = back(entry),
                 onAddDevice = { nav.navigate(Routes.INVITE) { launchSingleTop = true } },
             )
         }
-        composable(Routes.PUSH) {
-            PushSettingsScreen(container.push, onBack = { nav.popBackStack() })
+        composable(Routes.PUSH) { entry ->
+            PushSettingsScreen(container.push, onBack = back(entry))
         }
         composable(Routes.UPDATES) {
             container.updates?.let { UpdateSettingsScreen(it, onBack = { nav.popBackStack() }) }
@@ -203,7 +212,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
             ItemDetailScreen(
                 itemId = itemId,
                 viewModel = feedViewModel,
-                onBack = { nav.popBackStack() },
+                onBack = back(entry),
                 onOpenImage = { slot -> nav.navigate(Routes.viewer(itemId, slot)) { launchSingleTop = true } },
                 onOpenCodeFile = { slot -> nav.navigate(Routes.code(itemId, slot)) { launchSingleTop = true } },
             )
@@ -220,8 +229,9 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 itemId = itemId,
                 startSlot = entry.arguments?.getInt("slot") ?: 0,
                 viewModel = feedViewModel,
-                onBack = { nav.popBackStack() },
-                onOpenDetail = {
+                onBack = back(entry),
+                onOpenDetail = detail@{
+                    if (!onTop(entry)) return@detail
                     // Coming from the detail of the same item: go back to it instead of stacking a second one.
                     val below = nav.previousBackStackEntry
                     if (below?.destination?.route == Routes.ITEM && below.arguments?.getString("id") == itemId) {
@@ -247,8 +257,9 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 itemId = itemId,
                 startSlot = entry.arguments?.getInt("slot") ?: 0,
                 viewModel = feedViewModel,
-                onBack = { nav.popBackStack() },
-                onOpenDetail = {
+                onBack = back(entry),
+                onOpenDetail = detail@{
+                    if (!onTop(entry)) return@detail
                     // Coming from the detail of the same item: go back to it instead of stacking a second one.
                     val below = nav.previousBackStackEntry
                     if (below?.destination?.route == Routes.ITEM && below.arguments?.getString("id") == itemId) {

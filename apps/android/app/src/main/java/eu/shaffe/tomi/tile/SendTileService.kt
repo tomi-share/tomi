@@ -25,7 +25,9 @@ class SendTileService : TileService() {
     // The Intent overload is only used below API 34 (minSdk is 33); API 34+ takes the PendingIntent branch.
     @SuppressLint("StartActivityAndCollapseDeprecated")
     override fun onClick() {
+        // ACTION_VIEW: the activity only reads the link of a "view" intent (an explicit intent has no action of its own).
         val intent = Intent(this, MainActivity::class.java)
+            .setAction(Intent.ACTION_VIEW)
             .setData(Uri.parse("tomi-share://send"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

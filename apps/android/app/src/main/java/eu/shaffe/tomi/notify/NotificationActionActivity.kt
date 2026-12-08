@@ -246,7 +246,9 @@ class NotificationActionActivity : FragmentActivity() {
 
     private fun openCard(itemId: String) {
         startActivity(
+            // ACTION_VIEW: the activity only reads the link of a "view" intent; without it the app opened, not the item.
             Intent(this, MainActivity::class.java)
+                .setAction(Intent.ACTION_VIEW)
                 .setData(Uri.parse("tomi-share://item/$itemId"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         )

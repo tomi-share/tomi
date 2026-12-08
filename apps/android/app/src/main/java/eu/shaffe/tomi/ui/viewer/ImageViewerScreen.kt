@@ -89,6 +89,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -427,12 +428,14 @@ private fun ViewerActionBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            if (canSave) ViewerAction(Icons.Outlined.SaveAlt, R.string.viewer_save, onSave)
-            ViewerAction(Icons.Outlined.Share, R.string.action_share, onShare)
-            ViewerAction(Icons.Outlined.Info, R.string.action_details, onDetails)
+            // Equal shares of the bar: with their own widths, long labels (a large font, Russian, German) left the last action,
+            // "Delete", what remained, down to nothing.
+            if (canSave) ViewerAction(Icons.Outlined.SaveAlt, R.string.viewer_save, Modifier.weight(1f), onSave)
+            ViewerAction(Icons.Outlined.Share, R.string.action_share, Modifier.weight(1f), onShare)
+            ViewerAction(Icons.Outlined.Info, R.string.action_details, Modifier.weight(1f), onDetails)
             if (canDelete) {
-                Box {
-                    ViewerAction(Icons.Outlined.DeleteOutline, R.string.viewer_action_delete) { deleteMenu = true }
+                Box(Modifier.weight(1f)) {
+                    ViewerAction(Icons.Outlined.DeleteOutline, R.string.viewer_action_delete, Modifier.fillMaxWidth()) { deleteMenu = true }
                     DropdownMenu(
                         expanded = deleteMenu,
                         onDismissRequest = { deleteMenu = false },
@@ -474,10 +477,10 @@ private fun ViewerActionBar(
 
 /** One action of the bar: icon over a short label, a 48 dp tall touch target. */
 @Composable
-private fun ViewerAction(icon: ImageVector, labelRes: Int, onClick: () -> Unit) {
+private fun ViewerAction(icon: ImageVector, labelRes: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val label = stringResource(labelRes)
     Column(
-        Modifier
+        modifier
             .clip(TomiTheme.shapes.button)
             .clickable(role = Role.Button, onClick = onClick)
             .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
@@ -486,7 +489,7 @@ private fun ViewerAction(icon: ImageVector, labelRes: Int, onClick: () -> Unit) 
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, contentDescription = null, tint = ViewerForeground)
-        Text(label, style = MaterialTheme.typography.labelMedium, color = ViewerForeground, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = ViewerForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

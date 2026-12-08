@@ -42,6 +42,8 @@ fun formatTimestamp(context: Context, instant: Instant, now: Instant = Instant.n
     return when {
         date == today -> DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault()).format(instant.atZone(zone))
         date == today.minusDays(1) -> context.getString(R.string.time_yesterday)
+        // Items never expire by default: one of last year and one of this year must not both read "Nov 5".
+        date.year != today.year -> localized("dMMMy").format(instant.atZone(zone))
         else -> localized("dMMM").format(instant.atZone(zone))
     }
 }
