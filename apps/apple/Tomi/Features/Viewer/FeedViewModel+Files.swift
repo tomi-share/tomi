@@ -209,7 +209,7 @@ extension FeedViewModel {
 
     /// A hidden item is not shared while the screen is shared or recorded: the share sheet shows the file (its name, a
     /// preview) above every cover of the app.
-    private func mayShareNow(_ item: TomiItem) -> Bool {
+    func mayShareNow(_ item: TomiItem) -> Bool {
         guard item.secret, Self.screenCaptured else { return true }
         feedback.show(L10n.text("ios_capture_share_blocked"))
         return false

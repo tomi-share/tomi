@@ -156,6 +156,10 @@ public enum AttachmentLogic {
     }
 
     public static func totalSize(_ attachments: [Attachment]) -> Int64 {
-        attachments.reduce(0) { $0 + $1.size }
+        // Sizes are what the item announces: the sum must not trap on them.
+        attachments.reduce(0) { total, attachment in
+            let (sum, overflow) = total.addingReportingOverflow(attachment.size)
+            return overflow ? Int64.max : sum
+        }
     }
 }

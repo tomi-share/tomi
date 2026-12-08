@@ -378,16 +378,22 @@ public struct ShareInbox: Sendable {
         var shares: [ShareHandoff] = []
         for name in names where !name.hasPrefix(".") {
             let dir = directory(name)
-            if Self.isSafeId(name),
-               let data = try? Data(contentsOf: dir.appendingPathComponent(Self.manifestName)) {
-                switch readManifest(data, id: name) {
-                case .share(let handoff) where handoff.id == name && handoff.version == ShareHandoff.currentVersion:
-                    shares.append(handoff)
+            let manifest = dir.appendingPathComponent(Self.manifestName)
+            if Self.isSafeId(name) {
+                if let data = try? Data(contentsOf: manifest) {
+                    switch readManifest(data, id: name) {
+                    case .share(let handoff) where handoff.id == name && handoff.version == ShareHandoff.currentVersion:
+                        shares.append(handoff)
+                        continue
+                    case .locked:
+                        continue
+                    default:
+                        break
+                    }
+                } else if fileManager.fileExists(atPath: manifest.path) {
+                    // There but not readable now (the device is locked: the manifest is under complete file
+                    // protection): kept, like a sealed share without its key. Removing it here lost the share.
                     continue
-                case .locked:
-                    continue
-                default:
-                    break
                 }
             }
             try? fileManager.removeItem(at: dir)
