@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "将一台设备移出你的空间",
   "ios_notif_device_added_title": "已添加新设备",
   "ios_notif_device_added_body": "%1$@ 现已加入你的空间。不是你本人？请在“设备”中将其移除。",
-  "ios_notice_files_skipped": "部分文件未添加：每个文件最大 25 MB，最多 20 个文件。",
+  "ios_notice_files_skipped": "部分文件未添加：每个文件最大 25 MB，总计最大 100 MB，最多 20 个文件。",
   "ios_onboarding_headline": "将 Tomi 添加到共享个人收藏",
   "ios_onboarding_step_1": "1. 在任意 App 中，轻点“共享”。",
   "ios_onboarding_step_2": "2. 将 App 行滚动到最后，然后轻点“更多”。",

@@ -260,8 +260,8 @@
     <string name="notice_send_failed">L’envoi a échoué. Ton texte est conservé, réessaie.</string>
     <string name="banner_sent">Envoyé</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d fichier ignoré : 25 Mo maximum par fichier</item>
-        <item quantity="other">%1$d fichiers ignorés : 25 Mo maximum par fichier</item>
+        <item quantity="one">%1$d fichier ignoré : 25 Mo maximum par fichier, 100 Mo au total, 20 fichiers au plus</item>
+        <item quantity="other">%1$d fichiers ignorés : 25 Mo maximum par fichier, 100 Mo au total, 20 fichiers au plus</item>
     </plurals>
     <string name="sheet_title">Options d’envoi</string>
 

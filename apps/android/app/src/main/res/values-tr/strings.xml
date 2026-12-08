@@ -260,8 +260,8 @@
     <string name="notice_send_failed">Gönderilemedi. Metniniz saklandı, tekrar deneyin.</string>
     <string name="banner_sent">Gönderildi</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d dosya atlandı: dosya başına en fazla 25 MB</item>
-        <item quantity="other">%1$d dosya atlandı: dosya başına en fazla 25 MB</item>
+        <item quantity="one">%1$d dosya atlandı: dosya başına en fazla 25 MB, toplam 100 MB, en fazla 20 dosya</item>
+        <item quantity="other">%1$d dosya atlandı: dosya başına en fazla 25 MB, toplam 100 MB, en fazla 20 dosya</item>
     </plurals>
     <string name="sheet_title">Gönderim seçenekleri</string>
 

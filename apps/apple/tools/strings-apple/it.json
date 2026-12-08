@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "Rimuovi un dispositivo dal tuo spazio",
   "ios_notif_device_added_title": "Nuovo dispositivo aggiunto",
   "ios_notif_device_added_body": "%1$@ fa ora parte del tuo spazio. Non sei stato tu? Rimuovilo da Dispositivi.",
-  "ios_notice_files_skipped": "Alcuni file non sono stati allegati: massimo 25 MB per file, al massimo 20 file.",
+  "ios_notice_files_skipped": "Alcuni file non sono stati allegati: massimo 25 MB per file, 100 MB in totale, al massimo 20 file.",
   "ios_onboarding_headline": "Aggiungi Tomi ai preferiti di condivisione",
   "ios_onboarding_step_1": "1. In qualsiasi app, tocca Condividi.",
   "ios_onboarding_step_2": "2. Scorri la riga delle app fino alla fine, poi tocca Altro.",

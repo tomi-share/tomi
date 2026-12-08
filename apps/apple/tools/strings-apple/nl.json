@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "Een apparaat uit je ruimte halen",
   "ios_notif_device_added_title": "Nieuw apparaat toegevoegd",
   "ios_notif_device_added_body": "%1$@ maakt nu deel uit van je ruimte. Was jij dit niet? Haal het weg via Apparaten.",
-  "ios_notice_files_skipped": "Sommige bestanden zijn niet bijgevoegd: maximaal 25 MB per bestand en maximaal 20 bestanden.",
+  "ios_notice_files_skipped": "Sommige bestanden zijn niet bijgevoegd: maximaal 25 MB per bestand, 100 MB in totaal en maximaal 20 bestanden.",
   "ios_onboarding_headline": "Voeg Tomi toe aan je favorieten om te delen",
   "ios_onboarding_step_1": "1. Tik in een willekeurige app op ‘Deel’.",
   "ios_onboarding_step_2": "2. Scrol de rij met apps tot het einde en tik op ‘Meer’.",

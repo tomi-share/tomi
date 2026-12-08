@@ -73,7 +73,10 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
     /** Observed: [canSend] reads it, and the button must show that a send is being prepared (files are copied first). */
     private var sending by mutableStateOf(false)
 
-    /** Files that could not be kept when nothing else was left to send (their number), told once by the screen. */
+    /**
+     * Files that could not be kept (their number), told once by the screen: when nothing else was left to send, or when more
+     * files were attached than one item holds.
+     */
     var skippedNotice by mutableStateOf<Int?>(null)
         private set
 
@@ -170,7 +173,10 @@ class SendViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun onAttach(streams: List<SharedStream>) {
-        attachments = (attachments + streams).distinctBy { it.uri }.take(MAX_ATTACHMENTS)
+        val wanted = (attachments + streams).distinctBy { it.uri }
+        attachments = wanted.take(MAX_ATTACHMENTS)
+        // Said at once: files that silently do not appear in the list look like a bug of the picker.
+        if (wanted.size > attachments.size) skippedNotice = wanted.size - attachments.size
         // "After first read" would destroy the attached file as soon as it is consulted: it is not offered with a file.
         expiry = ExpiryPolicy.onContentChanged(expiry, secret, attachments.isNotEmpty())
     }

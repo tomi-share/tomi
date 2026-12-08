@@ -85,6 +85,9 @@ internal open class NativeFake : RustTomiCoreInterface {
     var canEraseImpl: () -> Boolean = { false }
     var eraseImpl: () -> Unit = { throw AssertionError("eraseWithoutProof was not expected") }
     var enqueued: FfiDraft? = null
+
+    /** The undo window handed over with the last draft. */
+    var heldMs: UInt? = null
     var attachmentPathImpl: (String, UInt) -> String? = { _, _ -> throw AssertionError("attachmentPath was not expected") }
     var deleteAttachmentImpl: (String, UInt, Boolean) -> AttachmentRemovalKind =
         { _, _, _ -> throw AssertionError("deleteAttachment was not expected") }
@@ -182,8 +185,11 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun relayPushServices(): List<String>? = unexpected()
 
-    override fun enqueue(draft: FfiDraft): String {
+    override fun enqueue(draft: FfiDraft): String = enqueueHeld(draft, 0u)
+
+    override fun enqueueHeld(draft: FfiDraft, holdMs: UInt): String {
         enqueued = draft
+        heldMs = holdMs
         return draft.id.orEmpty()
     }
 

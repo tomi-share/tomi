@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "Alanınızdan bir cihazı çıkarın",
   "ios_notif_device_added_title": "Yeni cihaz eklendi",
   "ios_notif_device_added_body": "%1$@ artık alanınızın bir parçası. Siz değil misiniz? Cihazlar bölümünden çıkarın.",
-  "ios_notice_files_skipped": "Bazı dosyalar eklenmedi: dosya başına en fazla 25 MB, en fazla 20 dosya.",
+  "ios_notice_files_skipped": "Bazı dosyalar eklenmedi: dosya başına en fazla 25 MB, toplam 100 MB, en fazla 20 dosya.",
   "ios_onboarding_headline": "Tomi’yi paylaşım favorilerinize ekleyin",
   "ios_onboarding_step_1": "1. Herhangi bir uygulamada Paylaş’a dokunun.",
   "ios_onboarding_step_2": "2. Uygulama sırasını sonuna kadar kaydırın, ardından Diğer’e dokunun.",

@@ -251,7 +251,7 @@
     <string name="notice_send_failed">전송에 실패했어요. 텍스트는 그대로 있으니 다시 시도하세요.</string>
     <string name="banner_sent">보냄</string>
     <plurals name="banner_files_skipped">
-        <item quantity="other">파일 %1$d개를 건너뛰었어요. 파일당 최대 25MB예요</item>
+        <item quantity="other">파일 %1$d개를 건너뛰었어요. 파일당 최대 25MB, 합계 100MB, 최대 20개까지예요</item>
     </plurals>
     <string name="sheet_title">보내기 옵션</string>
 

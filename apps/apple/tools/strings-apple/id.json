@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "Keluarkan perangkat dari ruang Anda",
   "ios_notif_device_added_title": "Perangkat baru ditambahkan",
   "ios_notif_device_added_body": "%1$@ kini menjadi bagian dari ruang Anda. Bukan Anda? Keluarkan dari Perangkat.",
-  "ios_notice_files_skipped": "Beberapa file tidak dilampirkan: maksimum 25 MB per file, paling banyak 20 file.",
+  "ios_notice_files_skipped": "Beberapa file tidak dilampirkan: maksimum 25 MB per file, total 100 MB, paling banyak 20 file.",
   "ios_onboarding_headline": "Tambahkan Tomi ke favorit berbagi Anda",
   "ios_onboarding_step_1": "1. Di aplikasi apa pun, ketuk Bagikan.",
   "ios_onboarding_step_2": "2. Gulir baris aplikasi sampai ujung, lalu ketuk Lainnya.",

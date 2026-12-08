@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "スペースからデバイスを除外",
   "ios_notif_device_added_title": "新しいデバイスが追加されました",
   "ios_notif_device_added_body": "%1$@がスペースに加わりました。心当たりがない場合は、「デバイス」から除外してください。",
-  "ios_notice_files_skipped": "一部のファイルは添付されませんでした。1ファイルあたり最大25 MB、最大20ファイルです。",
+  "ios_notice_files_skipped": "一部のファイルは添付されませんでした。1ファイルあたり最大25 MB、合計100 MBまで、最大20ファイルです。",
   "ios_onboarding_headline": "共有の「よく使う項目」にTomiを追加",
   "ios_onboarding_step_1": "1. 任意のアプリで「共有」をタップします。",
   "ios_onboarding_step_2": "2. アプリの列を最後までスクロールし、「その他」をタップします。",

@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "Ein Gerät aus deinem Raum entfernen",
   "ios_notif_device_added_title": "Neues Gerät hinzugefügt",
   "ios_notif_device_added_body": "%1$@ gehört jetzt zu deinem Raum. Warst du das nicht? Entferne es unter Geräte.",
-  "ios_notice_files_skipped": "Einige Dateien wurden nicht angehängt: maximal 25 MB pro Datei, höchstens 20 Dateien.",
+  "ios_notice_files_skipped": "Einige Dateien wurden nicht angehängt: maximal 25 MB pro Datei, 100 MB insgesamt, höchstens 20 Dateien.",
   "ios_onboarding_headline": "Füge Tomi zu deinen Teilen-Favoriten hinzu",
   "ios_onboarding_step_1": "1. Tippe in einer beliebigen App auf „Teilen“.",
   "ios_onboarding_step_2": "2. Scrolle die App-Reihe bis zum Ende und tippe dann auf „Mehr“.",

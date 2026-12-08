@@ -62,11 +62,8 @@ object ShareIntentReader {
      * and must never be called from the main thread.
      */
     suspend fun resolve(context: Context, raw: RawShare, own: OwnAuthorityCheck): ShareInput = withContext(Dispatchers.IO) {
-        val streams = raw.uris.asSequence()
-            .filter { StreamPolicy.isAcceptable(it.scheme, it.authority, own) }
-            .take(StreamPolicy.MAX_STREAMS)
-            .map { readStreamMetadata(context, it) }
-            .toList()
+        val acceptable = raw.uris.filter { StreamPolicy.isAcceptable(it.scheme, it.authority, own) }
+        val streams = acceptable.take(StreamPolicy.MAX_STREAMS).map { readStreamMetadata(context, it) }
         ShareInput(
             subject = raw.subject,
             text = raw.text,
@@ -74,6 +71,8 @@ object ShareIntentReader {
             streams = streams,
             sourcePackage = raw.sourcePackage,
             markedSensitive = raw.markedSensitive,
+            // The files beyond the limit are not read, but they are counted: the banner says how many were left out.
+            droppedStreams = acceptable.size - streams.size,
         )
     }
 }

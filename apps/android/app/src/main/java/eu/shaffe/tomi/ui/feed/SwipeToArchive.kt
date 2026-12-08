@@ -58,10 +58,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
@@ -312,16 +310,9 @@ fun SwipeToArchive(
                 // Not before the anchors are known (the offset is NaN until then), not during the exit, not without an action.
                 enabled = (action != null || pinAction != null) && !exiting && !state.offset.isNaN(),
                 flingBehavior = fling,
-            )
-            .then(
-                // TalkBack cannot swipe: the same actions as custom actions of the card (no gesture, no animation).
-                Modifier.semantics {
-                    customActions = listOfNotNull(
-                        if (action != null && label != null) CustomAccessibilityAction(label) { onAction(action); true } else null,
-                        if (pinAction != null && pinLabel != null) CustomAccessibilityAction(pinLabel) { onPinAction(pinAction); true } else null,
-                    )
-                },
             ),
+        // TalkBack cannot swipe. Its actions are on the card itself (ItemCard): this wrapper is not a node TalkBack stops on, so
+        // custom actions declared here were never offered.
     ) {
         // Nothing under the card at rest: no coloured fringe around its border.
         val shownAction = if (onStartSide) pinAction else action

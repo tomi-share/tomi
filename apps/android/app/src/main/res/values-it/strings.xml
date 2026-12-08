@@ -270,9 +270,9 @@
     <string name="notice_send_failed">Invio non riuscito. Il testo è conservato, riprova.</string>
     <string name="banner_sent">Inviato</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d file escluso: massimo 25 MB per file</item>
-        <item quantity="many">%1$d di file esclusi: massimo 25 MB per file</item>
-        <item quantity="other">%1$d file esclusi: massimo 25 MB per file</item>
+        <item quantity="one">%1$d file escluso: massimo 25 MB per file, 100 MB in totale, al massimo 20 file</item>
+        <item quantity="many">%1$d di file esclusi: massimo 25 MB per file, 100 MB in totale, al massimo 20 file</item>
+        <item quantity="other">%1$d file esclusi: massimo 25 MB per file, 100 MB in totale, al massimo 20 file</item>
     </plurals>
     <string name="sheet_title">Opzioni di invio</string>
 
