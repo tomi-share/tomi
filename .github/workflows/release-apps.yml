@@ -286,10 +286,33 @@ jobs:
             exit 1
           }
 
+          # The release that last BUILT an app, for the change list of the notes: the newest earlier stable release that
+          # holds its file, and a file keeps in its name the version of the release that built it (a carried file is copied
+          # unchanged). Starting the list at the previous release instead would lose the commits of an app that a partial
+          # release did not build: that release did not list them, and the next one would start after them.
+          # Prints the tag, or nothing (first release, or a tag that is not here: the notes then start at the previous release).
+          since() { # <file name pattern (ERE)> <prefix of the tags before the grouped releases>
+            local t name ver candidate
+            for t in $(gh release list --limit 100 --json tagName,isDraft,isPrerelease --jq '.[] | select((.isDraft | not) and (.isPrerelease | not)) | .tagName'); do
+              name="$(gh release view "$t" --json assets --jq '.assets[].name' | grep -E "$1" | head -n 1 || true)"
+              [ -n "$name" ] || continue
+              ver="$(echo "$name" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n 1)"
+              for candidate in "v${ver}" "${2}-v${ver}"; do
+                if git rev-parse -q --verify "refs/tags/${candidate}" >/dev/null; then
+                  echo "$candidate"
+                  return 0
+                fi
+              done
+              return 0
+            done
+          }
+
           mkdir -p assets
           built=""
           android_carried=""
           windows_carried=""
+          android_since=""
+          windows_since=""
 
           if [ "$ANDROID" = true ]; then
             [ "$PUBLISHABLE" = true ] || { echo "::error title=Android::The APK is not a signed release build (are the ANDROID_RELEASE_* secrets set?)."; exit 1; }
@@ -300,6 +323,7 @@ jobs:
             export ASSET_APK="tomi-android-${VERSION}.apk"
             stage "$apk" "$ASSET_APK"
             built="android"
+            android_since="$(since '^tomi-android-[0-9]+\.[0-9]+\.[0-9]+\.apk$' android)"
           else
             carry '^tomi-android-[0-9]+\.[0-9]+\.[0-9]+\.apk$' Android
             # A carried APK is checked again: not debuggable, signed, and (when the certificate is pinned) the expected one.
@@ -316,6 +340,7 @@ jobs:
             # Its update-channel signature (previous step), under the name of the file it signs.
             cp updater/tomi-windows-setup.exe.sig "assets/${ASSET_EXE}.sig"
             built="${built:+$built,}windows"
+            windows_since="$(since '^tomi-windows-[0-9]+\.[0-9]+\.[0-9]+-setup\.exe$' windows)"
           else
             carry '^tomi-windows-[0-9]+\.[0-9]+\.[0-9]+-setup\.exe$' Windows
             export ASSET_EXE="$CARRIED_NAME"
@@ -336,6 +361,7 @@ jobs:
           ls -l assets
 
           BUILT="$built" ANDROID_CARRIED="$android_carried" WINDOWS_CARRIED="$windows_carried" \
+          ANDROID_SINCE="$android_since" WINDOWS_SINCE="$windows_since" \
           RELEASE_SHA="$SHA" RELEASE_RUN_URL="$RUN_URL" ANDROID_CERT_SHA256="$CERT" WINDOWS_SIGNED="$WINDOWS_SIGNED" \
             bash .github/scripts/release-notes.sh "$TAG" > notes.md
           title="$(head -n 1 notes.md | sed 's/^# //')"

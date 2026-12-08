@@ -177,8 +177,16 @@ read from that tag's tree (`git show <tag>:<file>`). An app left out is not chec
 the other app's files at their old version. The script prints `version=` and `previous_tag=` for the workflow.
 
 `release-notes.sh <vX.Y.Z>` reads `RELEASE_SHA` (the range ends at the commit, not at the tag, which may not exist yet),
-`BUILT`, the `*_CARRIED` variables, `ANDROID_CERT_SHA256`, `ASSET_APK`/`ASSET_EXE` and `WINDOWS_SIGNED`; the change list is
-scoped by path (`apps/android` and/or `apps/windows`, always `crates/core` and `spec`).
+`BUILT`, the `*_CARRIED` and `*_SINCE` variables, `ANDROID_CERT_SHA256`, `ASSET_APK`/`ASSET_EXE` and `WINDOWS_SIGNED`; the change
+list is scoped by path (`apps/android` and/or `apps/windows`, always `crates/core` and `spec`).
+
+**Where the change list starts.** For each app the release builds, at the release that last *built* that app
+(`ANDROID_SINCE` / `WINDOWS_SINCE`), not at the previous release. After a partial release the two differ: `v1.2.1` built Windows
+only, so its notes listed no Android commit, and a list of `v1.2.2` that started at `v1.2.1` would lose the Android commits made
+between `v1.2.0` and `v1.2.1` for good. The workflow finds that release from the published files: the newest earlier stable
+release that holds the app's file, whose name carries the version of the release that built it (a carried file is copied
+unchanged, name included). A commit that several apps share (core, spec) is listed once. When the starting points differ the
+notes name both; without the variables, or with a tag that is not fetched, the list starts at the previous release as before.
 
 Both scripts can be run locally from the repository root (`git fetch --tags` first). To try the success path without touching
 the real repository, use a throwaway worktree (`git worktree add --detach`), bump the versions there, commit, tag locally, run
