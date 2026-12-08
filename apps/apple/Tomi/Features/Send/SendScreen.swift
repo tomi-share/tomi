@@ -227,7 +227,9 @@ struct SendScreen: View {
     private var contentField: some View {
         let binding = Binding(get: { model.text }, set: { model.onTextChange($0) })
         HStack(alignment: .top, spacing: TomiSpace.s2) {
-            if model.secret && !showSecret && !model.text.isEmpty {
+            // Not while the field is being typed in: replacing it after the first character took the keyboard away
+            // and nothing more could be typed. The content is masked once the field is left.
+            if model.secret && !showSecret && !model.text.isEmpty && focus != .text {
                 Text(String(repeating: "•", count: min(model.text.count, 24)))
                     .tomiText(.mono)
                     .foregroundStyle(TomiColor.secret)
