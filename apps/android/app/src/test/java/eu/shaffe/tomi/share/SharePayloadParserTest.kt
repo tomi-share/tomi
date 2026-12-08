@@ -187,6 +187,17 @@ class SharePayloadParserTest {
     }
 
     @Test
+    fun filesBeyondTheLimitOfOneItemAreCountedNotSilentlyLost() {
+        val streams = (1..StreamPolicy.MAX_STREAMS + 3).map { SharedStream("content://media/$it", "image/jpeg", "$it.jpg", 1) }
+        val parsed = parse(ShareInput(streams = streams))
+        assertEquals(StreamPolicy.MAX_STREAMS, parsed.streams.size)
+        assertEquals(3, parsed.droppedStreams)
+        // The reader already left some out before the parser saw the list: both counts add up.
+        assertEquals(5, parse(ShareInput(streams = streams, droppedStreams = 2)).droppedStreams)
+        assertEquals(0, parse(ShareInput(streams = streams.take(2))).droppedStreams)
+    }
+
+    @Test
     fun emptyShareIsEmpty() {
         assertTrue(parse(ShareInput(text = "   ", subject = "")).isEmpty)
     }

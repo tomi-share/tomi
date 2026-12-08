@@ -250,7 +250,7 @@
     <string name="notice_send_failed">发送失败。你的文本已保留，请重试。</string>
     <string name="banner_sent">已发送</string>
     <plurals name="banner_files_skipped">
-        <item quantity="other">已跳过 %1$d 个文件：每个文件最大 25 MB</item>
+        <item quantity="other">已跳过 %1$d 个文件：每个文件最大 25 MB，总计最大 100 MB，最多 20 个文件</item>
     </plurals>
     <string name="sheet_title">发送选项</string>
 

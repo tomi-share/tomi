@@ -317,14 +317,16 @@ class RealTomiCore(
      * With the thumbnails of its images first. If the item is then too large for the relay, it is enqueued again without them (like
      * `fit_payload` on Windows): a preview never costs a send.
      */
-    override suspend fun enqueue(draft: OutgoingDraft) {
+    override suspend fun enqueue(draft: OutgoingDraft, holdMs: Long) {
+        // The core bounds the hold itself (one minute); the conversion only has to fit its unsigned 32 bits.
+        val hold = holdMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toUInt()
         coreCall {
             val withThumbnails = draft.toFfi(makeThumbnail)
             try {
-                native.enqueue(withThumbnails)
+                native.enqueueHeld(withThumbnails, hold)
             } catch (e: TomiException.InvalidInput) {
                 if (withThumbnails.attachments.none { it.thumbnail != null }) throw e
-                native.enqueue(draft.toFfi())
+                native.enqueueHeld(draft.toFfi(), hold)
             }
         }
     }

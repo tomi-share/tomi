@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "내 공간에서 기기 제거",
   "ios_notif_device_added_title": "새 기기 추가됨",
   "ios_notif_device_added_body": "%1$@이(가) 이제 내 공간에 속해 있어요. 직접 추가하지 않았나요? 기기에서 제거하세요.",
-  "ios_notice_files_skipped": "일부 파일을 첨부하지 못했어요. 파일당 최대 25MB, 최대 20개까지예요.",
+  "ios_notice_files_skipped": "일부 파일을 첨부하지 못했어요. 파일당 최대 25MB, 합계 100MB, 최대 20개까지예요.",
   "ios_onboarding_headline": "공유 즐겨찾기에 Tomi 추가하기",
   "ios_onboarding_step_1": "1. 아무 앱에서나 공유를 탭하세요.",
   "ios_onboarding_step_2": "2. 앱 줄을 끝까지 스크롤한 다음 더 보기를 탭하세요.",

@@ -280,10 +280,10 @@
     <string name="notice_send_failed">Не удалось отправить. Ваш текст сохранён, повторите попытку.</string>
     <string name="banner_sent">Отправлено</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d файл пропущен: не более 25 МБ на файл</item>
-        <item quantity="few">%1$d файла пропущено: не более 25 МБ на файл</item>
-        <item quantity="many">%1$d файлов пропущено: не более 25 МБ на файл</item>
-        <item quantity="other">%1$d файла пропущено: не более 25 МБ на файл</item>
+        <item quantity="one">%1$d файл пропущен: не более 25 МБ на файл, 100 МБ всего и не более 20 файлов</item>
+        <item quantity="few">%1$d файла пропущено: не более 25 МБ на файл, 100 МБ всего и не более 20 файлов</item>
+        <item quantity="many">%1$d файлов пропущено: не более 25 МБ на файл, 100 МБ всего и не более 20 файлов</item>
+        <item quantity="other">%1$d файла пропущено: не более 25 МБ на файл, 100 МБ всего и не более 20 файлов</item>
     </plurals>
     <string name="sheet_title">Параметры отправки</string>
 

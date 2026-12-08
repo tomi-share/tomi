@@ -56,7 +56,13 @@ class FakeTomiCore(
 
     override suspend fun getItem(id: String): TomiItem? = itemsState.value.firstOrNull { it.id == id }
 
-    override suspend fun enqueue(draft: OutgoingDraft) {
+    /** The undo window handed over with the last draft. */
+    @Volatile
+    var lastHoldMs: Long? = null
+        private set
+
+    override suspend fun enqueue(draft: OutgoingDraft, holdMs: Long) {
+        lastHoldMs = holdMs
         val recipients = devicesState.value.filterNot { it.id == LOCAL_ID }
         val item = readableItem(
             id = draft.id,

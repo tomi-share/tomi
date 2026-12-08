@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "Wyklucz urządzenie ze swojej przestrzeni",
   "ios_notif_device_added_title": "Dodano nowe urządzenie",
   "ios_notif_device_added_body": "Urządzenie %1$@ należy teraz do twojej przestrzeni. To nie ty? Wyklucz je w sekcji Urządzenia.",
-  "ios_notice_files_skipped": "Niektóre pliki nie zostały załączone: maksymalnie 25 MB na plik i 20 plików.",
+  "ios_notice_files_skipped": "Niektóre pliki nie zostały załączone: maksymalnie 25 MB na plik, 100 MB łącznie i 20 plików.",
   "ios_onboarding_headline": "Dodaj Tomi do ulubionych w udostępnianiu",
   "ios_onboarding_step_1": "1. W dowolnej aplikacji stuknij Udostępnij.",
   "ios_onboarding_step_2": "2. Przewiń rząd aplikacji do końca, a potem stuknij Więcej.",

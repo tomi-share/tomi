@@ -280,10 +280,10 @@
     <string name="notice_send_failed">Wysyłanie nie powiodło się. Twój tekst został zachowany, spróbuj ponownie.</string>
     <string name="banner_sent">Wysłano</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">Pominięto %1$d plik: maksymalnie 25 MB na plik</item>
-        <item quantity="few">Pominięto %1$d pliki: maksymalnie 25 MB na plik</item>
-        <item quantity="many">Pominięto %1$d plików: maksymalnie 25 MB na plik</item>
-        <item quantity="other">Pominięto %1$d plików: maksymalnie 25 MB na plik</item>
+        <item quantity="one">Pominięto %1$d plik: maksymalnie 25 MB na plik, 100 MB łącznie i 20 plików</item>
+        <item quantity="few">Pominięto %1$d pliki: maksymalnie 25 MB na plik, 100 MB łącznie i 20 plików</item>
+        <item quantity="many">Pominięto %1$d plików: maksymalnie 25 MB na plik, 100 MB łącznie i 20 plików</item>
+        <item quantity="other">Pominięto %1$d plików: maksymalnie 25 MB na plik, 100 MB łącznie i 20 plików</item>
     </plurals>
     <string name="sheet_title">Opcje wysyłania</string>
 

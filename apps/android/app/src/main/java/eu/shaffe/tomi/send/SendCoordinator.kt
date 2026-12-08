@@ -77,16 +77,19 @@ class SendCoordinator(
         val id = newId()
         try {
             val staged = staging.stage(id, parsed.streams)
+            // With the files the share held beyond the limit of one item, which were never staged.
+            val skipped = staged.skipped + parsed.droppedStreams
             // Every file was skipped (too large, unreadable) and there is nothing else: an empty item must not be sent to every
             // device under a "Sent" banner. The send fails, and what the user prepared is kept.
             if (parsed.streams.isNotEmpty() && staged.attachments.isEmpty() && parsed.text == null && parsed.url == null) {
-                throw NothingLeftToSend(staged.skipped)
+                throw NothingLeftToSend(skipped)
             }
             val draft = OutgoingDraftFactory.create(id, parsed, staged.attachments, secret, expiry, clock.instant())
-            core.enqueue(draft)
+            // The core keeps the item for the window as well: a sync that comes before the scheduled dispatch must not send it.
+            core.enqueue(draft, undoWindowMs)
             val deadline = UndoDeadline.startingAt(elapsedRealtimeMs(), undoWindowMs)
             scheduler.schedule(id, deadline)
-            return Submission(id, parsed, secret, expiry, staged.skipped, deadline)
+            return Submission(id, parsed, secret, expiry, skipped, deadline)
         } finally {
             // The core has consumed the files when enqueue returns (or enqueue failed): drop our copies.
             staging.cleanup(id)

@@ -260,8 +260,8 @@
     <string name="notice_send_failed">Sending failed. Your text is kept, try again.</string>
     <string name="banner_sent">Sent</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d file skipped: 25 MB maximum per file</item>
-        <item quantity="other">%1$d files skipped: 25 MB maximum per file</item>
+        <item quantity="one">%1$d file skipped: 25 MB maximum per file, 100 MB in total, 20 files at most</item>
+        <item quantity="other">%1$d files skipped: 25 MB maximum per file, 100 MB in total, 20 files at most</item>
     </plurals>
     <string name="sheet_title">Send options</string>
 

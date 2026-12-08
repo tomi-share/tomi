@@ -77,6 +77,17 @@ class UndoSendTest {
     }
 
     @Test
+    fun theCoreIsToldToKeepTheItemForTheWholeWindow() = runTest {
+        // Otherwise any sync of the core (the live channel, a wake, another send) would send it before the banner is gone.
+        val s = setup()
+        s.coordinator.submit(parsed, secret = false, expiry = ExpiryChoice.Day7)
+        assertEquals(SendCoordinator.UNDO_WINDOW_MS, s.core.lastHoldMs)
+
+        s.coordinator.submit(parsed, secret = false, expiry = ExpiryChoice.Day7, undoWindowMs = 0)
+        assertEquals(0L, s.core.lastHoldMs)
+    }
+
+    @Test
     fun undoWithinTheWindowRemovesTheItemAndStopsTheJob() = runTest {
         val s = setup()
         val submission = s.coordinator.submit(parsed, secret = false, expiry = ExpiryChoice.Day7)

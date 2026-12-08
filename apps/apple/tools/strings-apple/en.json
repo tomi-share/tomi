@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "Remove a device from your space",
   "ios_notif_device_added_title": "New device added",
   "ios_notif_device_added_body": "%1$@ is now part of your space. Not you? Remove it from Devices.",
-  "ios_notice_files_skipped": "Some files were not attached: 25 MB maximum per file, 20 files at most.",
+  "ios_notice_files_skipped": "Some files were not attached: 25 MB maximum per file, 100 MB in total, 20 files at most.",
   "ios_onboarding_headline": "Add Tomi to your share favorites",
   "ios_onboarding_step_1": "1. In any app, tap Share.",
   "ios_onboarding_step_2": "2. Scroll the row of apps to the end, then tap More.",

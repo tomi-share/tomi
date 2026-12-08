@@ -260,8 +260,8 @@
     <string name="notice_send_failed">Versturen mislukt. Je tekst is bewaard, probeer het opnieuw.</string>
     <string name="banner_sent">Verstuurd</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d bestand overgeslagen: maximaal 25 MB per bestand</item>
-        <item quantity="other">%1$d bestanden overgeslagen: maximaal 25 MB per bestand</item>
+        <item quantity="one">%1$d bestand overgeslagen: maximaal 25 MB per bestand, 100 MB in totaal en maximaal 20 bestanden</item>
+        <item quantity="other">%1$d bestanden overgeslagen: maximaal 25 MB per bestand, 100 MB in totaal en maximaal 20 bestanden</item>
     </plurals>
     <string name="sheet_title">Verzendopties</string>
 

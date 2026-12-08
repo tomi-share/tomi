@@ -271,9 +271,9 @@
     <string name="notice_send_failed">O envio falhou. Seu texto foi mantido, tente novamente.</string>
     <string name="banner_sent">Enviado</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d arquivo ignorado: máximo de 25 MB por arquivo</item>
-        <item quantity="many">%1$d arquivos ignorados: máximo de 25 MB por arquivo</item>
-        <item quantity="other">%1$d arquivos ignorados: máximo de 25 MB por arquivo</item>
+        <item quantity="one">%1$d arquivo ignorado: máximo de 25 MB por arquivo, de 100 MB no total e de 20 arquivos</item>
+        <item quantity="many">%1$d arquivos ignorados: máximo de 25 MB por arquivo, de 100 MB no total e de 20 arquivos</item>
+        <item quantity="other">%1$d arquivos ignorados: máximo de 25 MB por arquivo, de 100 MB no total e de 20 arquivos</item>
     </plurals>
     <string name="sheet_title">Opções de envio</string>
 

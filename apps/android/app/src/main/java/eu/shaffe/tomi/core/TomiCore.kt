@@ -94,9 +94,13 @@ interface TomiCore {
     /**
      * Stores [draft] locally in the core's own persistent outbox and makes it appear in [items] as queued.
      * Attachment files are read (and may then be deleted by the caller) before this returns.
-     * Nothing is sent to the relay yet: the app schedules [dispatch], after a 5 s undo window.
+     * Nothing is sent to the relay yet: the app schedules [dispatch], after its undo window.
+     *
+     * [holdMs] is that window. Until it is over the core sends the item only through [dispatch]: a [sync] that happens meanwhile
+     * (the live channel, a wake, another send) leaves it queued, so [cancelIfQueued] still finds it. Once it is over the item is an
+     * ordinary queued one, which any sync sends (the app may have died before its dispatch).
      */
-    suspend fun enqueue(draft: OutgoingDraft)
+    suspend fun enqueue(draft: OutgoingDraft, holdMs: Long = 0)
 
     /** Tries to push a queued item to the relay. Safe to call several times for the same id. */
     suspend fun dispatch(id: String): DispatchResult

@@ -271,9 +271,9 @@
     <string name="notice_send_failed">No se pudo enviar. Tu texto se conserva; vuelve a intentarlo.</string>
     <string name="banner_sent">Enviado</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d archivo omitido: 25 MB como máximo por archivo</item>
-        <item quantity="many">%1$d archivos omitidos: 25 MB como máximo por archivo</item>
-        <item quantity="other">%1$d archivos omitidos: 25 MB como máximo por archivo</item>
+        <item quantity="one">%1$d archivo omitido: 25 MB como máximo por archivo, 100 MB en total y 20 archivos como máximo</item>
+        <item quantity="many">%1$d archivos omitidos: 25 MB como máximo por archivo, 100 MB en total y 20 archivos como máximo</item>
+        <item quantity="other">%1$d archivos omitidos: 25 MB como máximo por archivo, 100 MB en total y 20 archivos como máximo</item>
     </plurals>
     <string name="sheet_title">Opciones de envío</string>
 

@@ -250,7 +250,7 @@
     <string name="notice_send_failed">送信に失敗しました。テキストは保持されています。もう一度お試しください。</string>
     <string name="banner_sent">送信済み</string>
     <plurals name="banner_files_skipped">
-        <item quantity="other">%1$d個のファイルをスキップしました（1ファイルあたり最大25 MB）</item>
+        <item quantity="other">%1$d個のファイルをスキップしました（1ファイルあたり最大25 MB、合計100 MBまで、最大20ファイル）</item>
     </plurals>
     <string name="sheet_title">送信オプション</string>
 

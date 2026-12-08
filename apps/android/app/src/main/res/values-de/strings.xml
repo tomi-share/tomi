@@ -260,8 +260,8 @@
     <string name="notice_send_failed">Senden fehlgeschlagen. Dein Text bleibt erhalten, versuche es erneut.</string>
     <string name="banner_sent">Gesendet</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d Datei übersprungen: maximal 25 MB pro Datei</item>
-        <item quantity="other">%1$d Dateien übersprungen: maximal 25 MB pro Datei</item>
+        <item quantity="one">%1$d Datei übersprungen: maximal 25 MB pro Datei, 100 MB insgesamt, höchstens 20 Dateien</item>
+        <item quantity="other">%1$d Dateien übersprungen: maximal 25 MB pro Datei, 100 MB insgesamt, höchstens 20 Dateien</item>
     </plurals>
     <string name="sheet_title">Sendeoptionen</string>
 

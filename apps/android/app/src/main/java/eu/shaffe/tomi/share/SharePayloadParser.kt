@@ -25,6 +25,8 @@ data class ShareInput(
     val sourcePackage: String? = null,
     /** True if the clip carries ClipDescription.EXTRA_IS_SENSITIVE. */
     val markedSensitive: Boolean = false,
+    /** Files the share held beyond [StreamPolicy.MAX_STREAMS], already left out of [streams]: the user is told how many. */
+    val droppedStreams: Int = 0,
 ) {
     /** What another app shared is content: never printed. */
     override fun toString(): String = "ShareInput(markedSensitive=$markedSensitive, <redacted>)"
@@ -37,6 +39,8 @@ data class ParsedShare(
     val url: String?,
     val streams: List<SharedStream>,
     val looksSecret: Boolean,
+    /** Files left out because one item holds [StreamPolicy.MAX_STREAMS] of them at most: counted with the skipped ones. */
+    val droppedStreams: Int = 0,
 ) {
     val isEmpty: Boolean get() = title == null && text == null && url == null && streams.isEmpty()
 
@@ -87,15 +91,15 @@ object SharePayloadParser {
             )
         }
 
-        val streams = input.streams
-            .filter { StreamPolicy.isAcceptableUri(it.uri, own) }
-            .take(StreamPolicy.MAX_STREAMS)
+        val acceptable = input.streams.filter { StreamPolicy.isAcceptableUri(it.uri, own) }
+        val streams = acceptable.take(StreamPolicy.MAX_STREAMS)
+        val dropped = input.droppedStreams + (acceptable.size - streams.size)
 
         val secret = input.markedSensitive ||
             SecretDetector.isPasswordManager(input.sourcePackage) ||
             (url == null && streams.isEmpty() && body != null && SecretDetector.looksLikeSecret(body))
 
-        return ParsedShare(title = title, text = text, url = url, streams = streams, looksSecret = secret)
+        return ParsedShare(title = title, text = text, url = url, streams = streams, looksSecret = secret, droppedStreams = dropped)
     }
 
     private fun sameText(a: String, b: String): Boolean =

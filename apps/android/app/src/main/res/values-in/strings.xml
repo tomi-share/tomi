@@ -251,7 +251,7 @@
     <string name="notice_send_failed">Gagal mengirim. Teks Anda tetap disimpan, coba lagi.</string>
     <string name="banner_sent">Terkirim</string>
     <plurals name="banner_files_skipped">
-        <item quantity="other">%1$d file dilewati: maksimum 25 MB per file</item>
+        <item quantity="other">%1$d file dilewati: maksimum 25 MB per file, total 100 MB, paling banyak 20 file</item>
     </plurals>
     <string name="sheet_title">Opsi pengiriman</string>
 

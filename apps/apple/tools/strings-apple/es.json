@@ -23,7 +23,7 @@
   "ios_devices_revoke_reason": "Quitar un dispositivo de tu espacio",
   "ios_notif_device_added_title": "Nuevo dispositivo agregado",
   "ios_notif_device_added_body": "%1$@ ahora forma parte de tu espacio. ¿No fuiste tú? Quítalo desde Dispositivos.",
-  "ios_notice_files_skipped": "Algunos archivos no se adjuntaron: 25 MB como máximo por archivo y 20 archivos como máximo.",
+  "ios_notice_files_skipped": "Algunos archivos no se adjuntaron: 25 MB como máximo por archivo, 100 MB en total y 20 archivos como máximo.",
   "ios_onboarding_headline": "Agrega Tomi a tus favoritos para compartir",
   "ios_onboarding_step_1": "1. En cualquier app, toca Compartir.",
   "ios_onboarding_step_2": "2. Desplázate hasta el final de la fila de apps y toca Más.",
