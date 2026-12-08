@@ -16,6 +16,11 @@
 #   BUILT                  apps built by this release, comma separated (default: android,windows)
 #   ANDROID_CARRIED        tag of the release the APK was carried over from (empty: built by this release)
 #   WINDOWS_CARRIED        same for the installer
+#   ANDROID_SINCE          tag of the release that last BUILT the Android app before this one (default: the previous release)
+#   WINDOWS_SINCE          same for the installer
+#
+# The change list of an app starts at the release that last built it, not at the previous release: after a partial release
+# (Windows only, say) the previous release never listed the Android commits, and starting there would lose them for good.
 #
 # The notes carry no secret: commit subjects of a public repository, public fingerprints and commands. Run it where the
 # previous tags are fetched (`git fetch --tags`, full history) so that the change list can start at the previous release.
@@ -28,6 +33,8 @@ sha="${RELEASE_SHA:-$(git rev-list -n 1 "$tag" 2>/dev/null || git rev-parse HEAD
 built="${BUILT:-android,windows}"
 android_carried="${ANDROID_CARRIED:-}"
 windows_carried="${WINDOWS_CARRIED:-}"
+android_since="${ANDROID_SINCE:-}"
+windows_since="${WINDOWS_SINCE:-}"
 
 if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
   version="${BASH_REMATCH[1]}"
@@ -68,21 +75,55 @@ echo "- Relay: works with any \`tomi-relay\` that speaks API v${api_version}. Th
 echo "- Devices of one space can run different app versions as long as they speak the same protocol version."
 echo
 
+# Where the change list of an app starts: the release that last built it (given by the workflow, which reads it from the
+# published files), or the previous release when nothing says so. A tag that is not here falls back the same way.
+since_of() { # <android|windows>
+  local s=""
+  case "$1" in
+    android) s="$android_since" ;;
+    windows) s="$windows_since" ;;
+  esac
+  if [ -n "$s" ] && git rev-parse -q --verify "refs/tags/${s}" >/dev/null; then
+    echo "$s"
+  else
+    echo "$previous_tag"
+  fi
+}
+
+# The commits of every built app since its own starting point (its folder, the core and the spec), each once.
+commits=""
+starts=""
+labels=""
+for app in android windows; do
+  case ",${built}," in *,"${app}",*) ;; *) continue ;; esac
+  start="$(since_of "$app")"
+  if [ -n "$start" ]; then app_range="${start}..${sha}"; else app_range="${sha}"; fi
+  commits="${commits}$(git rev-list --no-merges "$app_range" -- "apps/${app}" crates/core spec)"$'\n'
+  starts="${starts}${start}"$'\n'
+  case "$app" in android) name="Android" ;; *) name="Windows" ;; esac
+  labels="${labels:+${labels}, }${name}: \`${start:-the first commit}\`"
+done
+commits="$(printf '%s' "$commits" | awk 'NF && !seen[$0]++')"
+distinct_starts="$(printf '%s' "$starts" | sort -u | grep -c . || true)"
+
 echo "## Changes"
 echo
-if [ -n "$previous_tag" ]; then
-  echo "Since \`${previous_tag}\` (commits touching ${joined}):"
-  range="${previous_tag}..${sha}"
+if [ "$distinct_starts" -gt 1 ]; then
+  echo "Since the release that last built each app (${labels}; commits touching ${joined}):"
+elif [ -n "$(printf '%s' "$starts" | head -n 1)" ]; then
+  echo "Since \`$(printf '%s' "$starts" | head -n 1)\` (commits touching ${joined}):"
 else
   echo "First release (commits touching ${joined}):"
-  range="${sha}"
 fi
 echo
 # Subjects only, newest first; long histories are cut so that the notes stay readable.
-total="$(git rev-list --count "$range" -- "${paths[@]}")"
-git log "$range" --no-merges --format='- %s' -n 60 -- "${paths[@]}"
-if [ "$total" -gt 60 ]; then
-  echo "- ... and $((total - 60)) more (see the commit history)."
+if [ -n "$commits" ]; then
+  total="$(printf '%s\n' "$commits" | grep -c .)"
+  # shellcheck disable=SC2086 # one argument per commit
+  git log --no-walk=sorted --format='- %s' -n 60 $commits
+  if [ "$total" -gt 60 ]; then
+    echo "- ... and $((total - 60)) more (see the commit history)."
+  fi
 fi
 echo
 
