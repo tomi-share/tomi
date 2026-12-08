@@ -8,8 +8,9 @@
 //! the demo space (its files are erased) and the calls go to the real engine again.
 //!
 //! Rules kept here, not by the apps:
-//! * a demo is only entered from a real engine that is in no space and has no pairing left
-//!   pending: a demo never runs beside a real space;
+//! * a demo is only entered from a real engine that is in no space and has no joining left
+//!   pending (a verified batch): a demo never runs beside a real space. The sealed keys of a
+//!   creation that did not succeed do not close it;
 //! * an entered demo always starts joined, so the simulated pairing and the demo install token
 //!   of [`super::demo`] are never reachable from a real core;
 //! * a demo whose device left its space is over ([`UnifiedCore::settle_demo`]).
@@ -114,7 +115,7 @@ impl UnifiedCore {
     /// active one. Blocks while the demo history is written (well under a second): call it off
     /// the main thread. Already in the demo: nothing happens. `start_paired` of `config` is
     /// ignored (always joined). Errors: `InvalidInput` when the real engine is in a space or has
-    /// a pairing left pending; what `DemoWorld::open` reports.
+    /// a joining left pending; what `DemoWorld::open` reports.
     #[cfg(feature = "demo")]
     pub fn enter_demo(&self, config: DemoConfig) -> Result<()> {
         let _entering = self.entering.lock().unwrap_or_else(PoisonError::into_inner);
@@ -124,7 +125,11 @@ impl UnifiedCore {
         if self.real.is_provisioned() {
             return Err(CoreError::input("this device already belongs to a space"));
         }
-        if self.real.has_pending_pairing()? {
+        // Sealed founder keys do not count: a creation the relay refused (a mistyped install
+        // token) leaves them for the next attempt, and would close the demo for good. They are
+        // not touched here, so that attempt, or a creation whose answer was lost, is settled as
+        // before once the demo is left.
+        if self.real.has_pending_join()? {
             return Err(CoreError::input("a pairing is pending on this device"));
         }
         let world = DemoWorld::open(DemoConfig {
@@ -274,6 +279,33 @@ mod tests {
         // And again: a fresh demo each time.
         core.enter_demo(demo_config(dir.path())).unwrap();
         assert_eq!(core.engine().list_items().unwrap().len(), demo_items());
+    }
+
+    #[test]
+    fn a_creation_that_did_not_succeed_does_not_close_the_demo_but_a_pending_joining_does() {
+        use crate::runtime::pairing::{FOUNDER_PENDING, JOINER_PENDING};
+        let dir = tempfile::tempdir().unwrap();
+        let (real, _relay) = real_engine(dir.path());
+        let core = UnifiedCore::new(real.clone());
+        // What a refused creation leaves (a mistyped install token): the sealed founder keys.
+        real.store
+            .tx(|db| db.secret_put(FOUNDER_PENDING, b"sealed keys"))
+            .unwrap();
+        assert!(real.has_pending_pairing().unwrap());
+        core.enter_demo(demo_config(dir.path())).unwrap();
+        assert!(core.leave_demo());
+        assert!(
+            real.store
+                .read(|db| db.secret_exists(FOUNDER_PENDING))
+                .unwrap(),
+            "the keys are kept for the next attempt"
+        );
+        // A verified batch: the inviter may have registered this device already.
+        real.store
+            .tx(|db| db.secret_put(JOINER_PENDING, b"verified batch"))
+            .unwrap();
+        assert!(core.enter_demo(demo_config(dir.path())).is_err());
+        assert!(!core.is_demo());
     }
 
     #[test]

@@ -634,6 +634,36 @@ fn relay_refusals_are_classified() {
 }
 
 #[test]
+fn a_held_item_leaves_with_its_dispatch_or_after_its_delay() {
+    let w = World::new(2, 2);
+    w.e(0).sync().unwrap();
+    // Inside the undo window a sync leaves it on the device, and the undo still finds it.
+    let id = w.e(0).enqueue_held(text("held"), 3_000).unwrap();
+    w.e(0).sync().unwrap();
+    assert_eq!(w.relay.count("post_item"), 0);
+    assert!(w.e(0).cancel_if_queued(&id).unwrap());
+    // The dispatch of the app does not wait for the delay.
+    let id = w.e(0).enqueue_held(text("dispatched"), 3_000).unwrap();
+    assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Sent);
+    assert_eq!(w.relay.count("post_item"), 1);
+    // Without it (the app died), the first sync after the delay sends the item.
+    let id = w.e(0).enqueue_held(text("left alone"), 3_000).unwrap();
+    w.clock.advance(3_001);
+    w.e(0).sync().unwrap();
+    assert_eq!(
+        w.e(0).get_item(&id).unwrap().unwrap().send_status,
+        Some(SendStatus::Sent)
+    );
+    // A wrong value cannot keep an item on the device for long.
+    w.e(0).enqueue_held(text("bounded"), u32::MAX).unwrap();
+    let op = w.e(0).store.read(|db| db.pending_ops()).unwrap().remove(0);
+    assert_eq!(
+        op.next_attempt_at_ms,
+        w.clock_now() + i64::from(crate::runtime::actions::MAX_SEND_HOLD_MS)
+    );
+}
+
+#[test]
 fn a_relay_that_hosts_no_space_right_now_does_not_fail_what_waits() {
     let w = World::new(2, 2);
     w.e(0).sync().unwrap();

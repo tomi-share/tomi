@@ -540,6 +540,9 @@ pub struct NewOp {
     pub payload: Option<Vec<u8>>,
     pub aux: Option<Vec<u8>>,
     pub flag: bool,
+    /// The outbox leaves the operation alone until then (0: due at once). Only a call that
+    /// names the operation, such as `Engine::dispatch`, runs it earlier.
+    pub not_before_ms: i64,
 }
 
 impl NewOp {
@@ -551,6 +554,7 @@ impl NewOp {
             payload: None,
             aux: None,
             flag: false,
+            not_before_ms: 0,
         }
     }
 }
@@ -1794,8 +1798,9 @@ impl Db<'_> {
 
     pub fn enqueue_op(&self, op: &NewOp, now_ms: i64) -> Result<i64> {
         self.conn.execute(
-            "INSERT INTO outbox (kind, item_id, event_id, payload, aux, flag, created_at_ms)
-             VALUES (?1,?2,?3,?4,?5,?6,?7)",
+            "INSERT INTO outbox (kind, item_id, event_id, payload, aux, flag, created_at_ms,
+               next_attempt_at_ms)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
             params![
                 op.kind.as_str(),
                 op.item_id,
@@ -1803,7 +1808,8 @@ impl Db<'_> {
                 op.payload,
                 op.aux,
                 op.flag,
-                now_ms
+                now_ms,
+                op.not_before_ms
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
