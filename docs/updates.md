@@ -83,26 +83,78 @@ Published by CI as an asset of every stable release; read at
   and next to its `.sha256`).
 - The manifest is part of the release, so it is immutable like every other asset; "Latest" always has an installer.
 
-### Keys (owner steps)
+### Keys and setup (maintainer guide)
 
-One minisign key pair signs the installers:
+#### How the trust works in an open-source repository
+
+Everything in this repository is public, including the workflow that signs the installers. That is fine, because what makes an
+update trustworthy is one secret that is **not** in the repository:
+
+| Piece | Where it lives | Public? |
+|---|---|---|
+| **Public key** (minisign) | `apps/windows/src-tauri/tauri.conf.json`, `plugins.updater.pubkey`, committed | Yes, by design: it can only *verify* |
+| **Private key** and its password | Secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` of the GitHub environment `release`, plus an offline backup | **No**, never committed, not readable back from GitHub |
+| **Signature** (`tomi-windows-X.Y.Z-setup.exe.sig`) | A file of each release, next to the installer | Yes |
+
+- An installed Windows app only accepts an installer whose signature verifies against the **public key compiled into it**. The
+  download location is not trusted: someone who could replace a file on GitHub still cannot produce a valid signature.
+- The secrets belong to the `release` environment, which only runs for `main` and `v*` tags. A pull request, including one from a
+  fork, runs in a workflow that has no access to them, and so does any job other than the final signing step of the `publish` job
+  (the Tauri CLI is installed with `npm ci --ignore-scripts` and the key is exposed to that single step only).
+- The key is **independent of Authenticode** (SmartScreen code signing): updates are verified by this key even while the installer
+  is unsigned. Android does not use it: it relies on the app's own signing certificate ([RELEASES.md](RELEASES.md#automatic-updates)).
+
+#### One-time setup
+
+Do it on a trusted machine. Nothing below prints the private key or its password.
 
 ```sh
-npx tauri signer generate -w tomi-updater.key        # asks for a password; prints the public key
+# 1. A private folder outside the repository, a random password, and the key pair.
+D="$HOME/.tomi-updater"; mkdir -p "$D"
+node -e "process.stdout.write(require('crypto').randomBytes(32).toString('base64url'))" > "$D/password.txt"
+cd apps/windows && npm ci --ignore-scripts
+npx --no-install tauri signer generate --ci -w "$D/tomi-updater.key" -p "$(cat "$D/password.txt")" > /dev/null
+
+# 2. The private key and its password become secrets of the `release` environment (read from stdin, never typed or echoed).
+gh secret set TAURI_SIGNING_PRIVATE_KEY          --env release --repo <owner>/<repo> < "$D/tomi-updater.key"
+gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env release --repo <owner>/<repo> < "$D/password.txt"
+
+# 3. The public key goes into the app (this one is meant to be public): the content of tomi-updater.key.pub, on one line.
+#    Edit `plugins.updater.pubkey` in apps/windows/src-tauri/tauri.conf.json, then commit it.
+tr -d '\r\n' < "$D/tomi-updater.key.pub"
 ```
 
-1. Put the **public key** (the base64 text it prints, or the content of `tomi-updater.key.pub`) in
-   `apps/windows/src-tauri/tauri.conf.json`, `plugins.updater.pubkey`, replacing `TOMI-UPDATER-PUBKEY-NOT-CONFIGURED`. While
-   the placeholder is there the app reports "updates not available" and makes no request. A unit test checks that the value
-   is the placeholder or a well-formed minisign public key.
-2. Store the **private key** and its password as secrets of the `release` environment (`TAURI_SIGNING_PRIVATE_KEY`,
-   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`); never commit it. Keep two offline backups: **a lost key means no installed copy can
-   be updated any more** (users reinstall by hand), exactly like the Android key.
-3. CI signs the final installer with `tauri signer sign <installer>` (it writes `<installer>.sig`) as the last step before the
-   checksum and attestation, and builds `latest-windows.json` from it.
+1. **Back up `$D` in two separate places** (a password manager and an offline medium), then delete the local copy. GitHub cannot
+   give a secret back, and **if the key or its password is lost, no installed copy can ever be updated again** (people would
+   reinstall by hand once).
+2. Check that the signature step works before relying on it: `npx --no-install tauri signer sign <any file>` with the environment
+   variables `TAURI_SIGNING_PRIVATE_KEY` (the literal content of the key file) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` writes
+   `<file>.sig`.
+3. The publish job refuses to publish while `tauri.conf.json` still holds the placeholder `TOMI-UPDATER-PUBKEY-NOT-CONFIGURED`,
+   and fails with "TAURI_SIGNING_PRIVATE_KEY is not set" when the secret is missing. While the placeholder is in a build, the
+   app reports "updates not available" and makes no request. A unit test checks that the value is the placeholder or a
+   well-formed minisign public key.
+4. The first release after this must **build Windows** (a carried installer from before has no `.sig`). Run *Release apps* once
+   with "Publish" unticked (a dry run), then publish, then install the previous version and let it update to test the whole
+   channel for real.
 
-The key is independent of Authenticode code signing: updates are verified by the minisign key even while the installer is
-unsigned.
+CI then signs the final installer with `tauri signer sign` as the last step before the checksum and the attestation, and builds
+`latest-windows.json` from it.
+
+#### Rotating or losing the key
+
+The app embeds **one** public key, so the order matters:
+
+- **Planned rotation** (the key is still safe and in your hands): publish a release signed with the *old* key whose app already
+  contains the *new* public key; once people have it, sign the following releases with the new key and replace the secrets.
+  Publishing the new key first and signing with it too soon strands every copy that has not updated yet.
+- **Leaked key**: whoever holds it can push an update to every installed copy until they update to a build with another key.
+  Remove the secrets at once, publish a release with a new public key signed with the old key if you still can (as above), and
+  say so in the release notes; anyone who cannot update installs the new version by hand. Releases are immutable, so a bad one
+  is superseded by a newer version, never edited.
+- **Lost key**: same as the last case without the first step: a new key pair, a new release, and a manual reinstall for everyone.
+
+A changed key is a security event to announce in the release notes, never a silent change.
 
 ### Forks
 
