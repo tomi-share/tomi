@@ -200,6 +200,7 @@ pub fn run() {
             commands::update_install,
             commands::update_dismiss,
             commands::set_update_check,
+            commands::update_prompt_answer,
             #[cfg(debug_assertions)]
             commands::demo_receive,
         ])

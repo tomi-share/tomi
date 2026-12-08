@@ -12,6 +12,8 @@ class Update {
 
   /** The banner: a ready version the person has not put off. */
   banner = $derived(this.view?.banner === true);
+  /** The one-time suggestion to turn the automatic check on. */
+  prompt = $derived(this.view?.prompt === true);
 
   async refresh(): Promise<void> {
     try {
@@ -52,6 +54,12 @@ class Update {
     await this.refresh();
   }
 
+  /** The one-time suggestion: "Activer" (true) or "Pas maintenant" (false). Answered either way. */
+  async answerPrompt(enable: boolean): Promise<void> {
+    await feed.run(() => api.updatePromptAnswer(enable));
+    await this.refresh();
+  }
+
   async setEnabled(enabled: boolean): Promise<void> {
     await feed.run(() => api.setUpdateCheck(enabled));
     await this.refresh();
@@ -59,9 +67,14 @@ class Update {
 
   /** Subscribes to the changes pushed by Rust. Returns the cleanup function. */
   async start(): Promise<() => void> {
-    const unlisten = await events.updateChanged((view) => (this.view = view));
+    // Whether the suggestion may show depends on the space (paired, demo) and the welcome, which
+    // Rust does not announce here: read again when the popover comes up.
+    const unlisten = await Promise.all([
+      events.updateChanged((view) => (this.view = view)),
+      events.popoverShown(() => void this.refresh()),
+    ]);
     await this.refresh();
-    return unlisten;
+    return () => unlisten.forEach((u) => u());
   }
 }
 

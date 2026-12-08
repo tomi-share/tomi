@@ -160,6 +160,8 @@ export interface Settings {
   downloadDir: string | null;
   /** Look for a new version by itself (about once a day). A version is never installed without a click. */
   updateCheck: boolean;
+  /** The one-time suggestion to turn it on was answered. */
+  updatePromptAnswered: boolean;
 }
 /** The self-update (`updater.rs`). `version` and `percent` only exist in the phases that have them. */
 export type UpdateView = {
@@ -170,6 +172,8 @@ export type UpdateView = {
   lastCheck: "never" | "upToDate" | "failed";
   /** A ready version the person has not put off: show the banner. */
   banner: boolean;
+  /** Show the one-time suggestion "Garder Tomi à jour ?" (Rust decides, see `should_prompt`). */
+  prompt: boolean;
 } & (
   | { phase: "idle" | "checking" }
   | { phase: "available" | "ready" | "installing"; version: string }
@@ -534,6 +538,8 @@ export const api = {
   updateInstall: () => invoke<void>("update_install"),
   updateDismiss: () => invoke<void>("update_dismiss"),
   setUpdateCheck: (enabled: boolean) => invoke<Settings>("set_update_check", { enabled }),
+  /** Answers the one-time suggestion: `true` turns the automatic check on, `false` leaves it off. */
+  updatePromptAnswer: (enable: boolean) => invoke<Settings>("update_prompt_answer", { enable }),
 };
 
 /** Events emitted by the Rust side. */

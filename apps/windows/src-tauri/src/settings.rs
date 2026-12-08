@@ -35,6 +35,9 @@ pub struct Settings {
     /// turns it on (it contacts github.com); "Check now" works either way. A new version is
     /// never installed without a click, whatever this says.
     pub update_check: bool,
+    /// The one-time suggestion to turn `update_check` on was answered ("Turn on" or "Not now"): it is
+    /// never shown again by itself. The Settings group stays whatever the answer was.
+    pub update_prompt_answered: bool,
 }
 
 impl Default for Settings {
@@ -51,6 +54,7 @@ impl Default for Settings {
             autostart_initialised: false,
             belonged_to_space: false,
             update_check: false,
+            update_prompt_answered: false,
         }
     }
 }
@@ -94,7 +98,21 @@ mod tests {
             !s.update_check,
             "update checks are opt-in: off until the person turns them on"
         );
+        assert!(
+            !s.update_prompt_answered,
+            "the suggestion has not been seen yet"
+        );
         assert_eq!(s.render_mode, None);
+    }
+
+    #[test]
+    fn a_settings_file_from_before_the_suggestion_loads_with_it_unanswered() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, br#"{"shortcut":"Ctrl+K","updateCheck":false}"#).unwrap();
+        let s = Settings::load(&path);
+        assert_eq!(s.shortcut, "Ctrl+K");
+        assert!(!s.update_prompt_answered);
     }
 
     #[test]
