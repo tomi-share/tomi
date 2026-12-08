@@ -194,12 +194,17 @@ final class FeedViewModel {
     }
 
     func share(_ item: TomiItem) {
+        // Like its files: a hidden item's text is not handed to the share sheet (which shows it above every cover of the
+        // app) while the screen is shared or recorded.
+        guard mayShareNow(item) else { return }
         Task {
             let outcome = await ItemSharing.prepare(item) {
                 await self.gate.authenticate(reason: L10n.text("biometric_title_share"))
             }
             switch outcome {
             case let .ready(payload):
+                // Again after the prompt: the capture may have started meanwhile.
+                guard mayShareNow(item) else { return }
                 let opened = SystemShare.present(text: payload.text, subject: payload.subject, sensitive: item.secret)
                 if opened && (!item.read || item.readPolicy == .afterFirstRead) { try? await core.markRead(id: item.id) }
             case .nothingToShare:

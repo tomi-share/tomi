@@ -21,7 +21,7 @@ import Foundation
 ///
 /// Raw HTML (`<img>`) is out of scope: the renderer used by the views never renders HTML from markdown.
 ///
-/// Lengths count Swift characters; the scanning itself works on Unicode scalars, so that a combining mark after `[` or
+/// The length limit counts UTF-16 units (as Kotlin's `length` does); the scanning itself works on Unicode scalars, so that a combining mark after `[` or
 /// `!` can never hide an image opener, and `\r\n` is two scalars like in Kotlin.
 public enum MarkdownGuard {
     /// Longer markdown is shown as plain text: it is not worth scanning twice on the main thread.
@@ -52,7 +52,8 @@ public enum MarkdownGuard {
     /// or an image opener is still found. A blank text is kept as it is.
     private static func scanned(_ markdown: String) -> (text: String, isBlank: Bool)? {
         if markdown.unicodeScalars.allSatisfy({ $0.properties.isWhitespace }) { return (markdown, true) }
-        if markdown.count > maxChars { return nil }
+        // UTF-16 units, like Android's `length`: the same text must pass or fail the limit on both.
+        if markdown.utf16.count > maxChars { return nil }
         let sanitized = neutralizeImages(normalizeLineEndings(markdown))
         if containsImage(sanitized) { return nil }
         return (sanitized, false)

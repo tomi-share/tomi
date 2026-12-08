@@ -264,6 +264,13 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
         try await call(on: local) { try $0.cancelIfQueued(id: id) }
     }
 
+    /// A decision taken here (delete everywhere, read, pin, archive) leaves through the core's outbox, and only a sync
+    /// drains it: without one it would wait for the next time the app comes to the front. Same as Android
+    /// (`RealTomiCore.flushOutbox`) and Windows (`flush_outbox`).
+    private func flushOutbox() {
+        Task { try? await self.sync(pushToken: nil) }
+    }
+
     public func deleteLocal(id: String) async throws {
         try await call(on: local) { try $0.deleteLocal(id: id) }
     }
@@ -271,6 +278,7 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     /// Local first: the tombstone leaves through the outbox.
     public func deleteEverywhere(id: String) async throws {
         try await call(on: local) { try $0.deleteEverywhere(id: id) }
+        flushOutbox()
     }
 
     public func registerPush(provider: String, token: String) async throws {
@@ -280,6 +288,7 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
 
     public func markRead(id: String) async throws {
         try await call(on: local) { try $0.markRead(id: id) }
+        flushOutbox()
     }
 
     /// May download the file first.
@@ -293,9 +302,11 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     /// index never designates an attachment: nothing to do.
     public func deleteAttachment(itemId: String, slot: Int, everywhere: Bool) async throws -> AttachmentRemoval {
         guard let slot = UInt32(exactly: slot) else { return .attachmentRemoved }
-        return try await call(on: local) {
+        let removal = try await call(on: local) {
             CoreMapping.removal(try $0.deleteAttachment(id: itemId, slot: slot, everywhere: everywhere))
         }
+        if everywhere { flushOutbox() }
+        return removal
     }
 
     public func supportsAttachmentRemoval() async -> Bool {
@@ -312,18 +323,22 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
 
     public func pin(id: String) async throws {
         try await call(on: local) { try $0.pin(id: id) }
+        flushOutbox()
     }
 
     public func unpin(id: String) async throws {
         try await call(on: local) { try $0.unpin(id: id) }
+        flushOutbox()
     }
 
     public func archive(id: String) async throws {
         try await call(on: local) { try $0.archive(id: id) }
+        flushOutbox()
     }
 
     public func unarchive(id: String) async throws {
         try await call(on: local) { try $0.unarchive(id: id) }
+        flushOutbox()
     }
 
     // MARK: Departure (Android `RealTomiCore` leaveSpace...)

@@ -126,6 +126,8 @@ private struct ReadyRoot: View {
             .onChange(of: container.resetPathRequested) { _, reset in
                 guard reset else { return }
                 container.resetPathRequested = false
+                feed.viewerRequest = nil
+                feed.fileRequest = nil
                 path = []
             }
             // The network came back: one automatic attempt of a pending departure, and the sends that wait leave.
@@ -242,6 +244,9 @@ private struct ReadyRoot: View {
     private func takePendingRoute() {
         guard let route = container.pendingRoute, container.pairingFlow == false else { return }
         container.pendingRoute = nil
+        // A viewer covers the whole stack: left open, it would hide the screen asked for.
+        feed.viewerRequest = nil
+        feed.fileRequest = nil
         path = [route]
     }
 
@@ -254,6 +259,9 @@ private struct ReadyRoot: View {
     private func takeShortcut() {
         guard PendingShortcut.openSend, container.pairingFlow == false else { return }
         PendingShortcut.openSend = false
+        // A viewer covers the whole stack: left open, it would hide the screen asked for.
+        feed.viewerRequest = nil
+        feed.fileRequest = nil
         path = [.send]
     }
 

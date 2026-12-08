@@ -44,7 +44,8 @@ struct ShareSheetView: View {
     private var content: some View {
         switch flow.state {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity).padding(.top, TomiSpace.s5)
+            // No spinner next to the symbol (brand guidelines 6.3): the line of the other screens.
+            TomiLinearProgress().frame(maxWidth: 160).frame(maxWidth: .infinity).padding(.top, TomiSpace.s5)
         case .nothingToShare:
             Color.clear.frame(height: 1).onAppear(perform: onClose)
         case .notPaired:
