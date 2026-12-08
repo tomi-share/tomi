@@ -59,7 +59,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "TOMI-UPDATER-PUBKEY-NOT-CONFIGURED",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY5OEY3QUZFMjg5NTBDODMKUldTRERKVW8vbnFQYVFPamxzdG9ncmNhVVA4S0xUajN3L3RBQVFmRmtzS0ZJTHhZSVRzdk82M0MK",
       "endpoints": [
         "https://github.com/tomi-share/tomi/releases/latest/download/latest-windows.json"
       ],
