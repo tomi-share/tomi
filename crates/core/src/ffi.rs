@@ -1489,8 +1489,9 @@ impl RustTomiCore {
     /// ends. **Blocks** while the demo history is written: call it off the main thread.
     ///
     /// `config.start_paired` is ignored (always joined). Already in the demo: nothing happens.
-    /// Errors: `InvalidInput` (this device is in a space, a pairing is pending, or this core is a
-    /// demo core already), `Internal` (demo not compiled in), `Storage`.
+    /// Errors: `InvalidInput` (this device is in a space, a joining is pending, or this core is a
+    /// demo core already), `Internal` (demo not compiled in), `Storage`. A creation that did not
+    /// succeed (a mistyped install token) does not close the demo.
     pub fn enter_demo(&self, config: DemoConfig) -> FfiResult<()> {
         #[cfg(feature = "demo")]
         {
@@ -1744,6 +1745,13 @@ impl RustTomiCore {
     /// Attachment files are read before this returns. Returns the item id.
     pub fn enqueue(&self, draft: FfiDraft) -> FfiResult<String> {
         Ok(self.engine().enqueue(from_draft(draft))?)
+    }
+
+    /// `enqueue` for an app with an "Undo" window of `hold_ms` (at most one minute): until it
+    /// is over, only `dispatch` sends the item; a `sync` leaves it queued, so `cancel_if_queued`
+    /// still finds it. After it, the item is an ordinary queued one.
+    pub fn enqueue_held(&self, draft: FfiDraft, hold_ms: u32) -> FfiResult<String> {
+        Ok(self.engine().enqueue_held(from_draft(draft), hold_ms)?)
     }
 
     /// `dispatch`: tries to push one queued item now. Safe to repeat.

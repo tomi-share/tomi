@@ -195,6 +195,15 @@ impl Engine {
             .read(|db| Ok(db.secret_exists(JOINER_PENDING)? || db.secret_exists(FOUNDER_PENDING)?))
     }
 
+    /// Whether the verified batch of a new device is sealed in the store: this device may
+    /// already belong to a space (the inviter registers it), which only
+    /// [`resume_pairing`](Self::resume_pairing) can tell. The keys of a founder are not counted:
+    /// they also stay after a creation the relay refused (a mistyped install token), for the
+    /// next [`create_space`](Self::create_space).
+    pub fn has_pending_join(&self) -> Result<bool> {
+        self.store.read(|db| db.secret_exists(JOINER_PENDING))
+    }
+
     /// Settles a pairing that a stop interrupted (`pairing-v1.md` §11.4, §10.2).
     ///
     /// * A verified batch is pending: the device tries a challenge/response with the pending

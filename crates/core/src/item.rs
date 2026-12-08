@@ -262,7 +262,7 @@ struct WireItem {
     expires_at: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     read_policy: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     secret: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     title: Option<String>,
@@ -270,8 +270,22 @@ struct WireItem {
     text: Option<WireText>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     url: Option<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        deserialize_with = "null_as_default",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     attachments: Vec<WireAttachment>,
+}
+
+/// An explicit `null` on an optional field is its absence (spec §5.4). `Option` fields get
+/// that from serde; the fields with a default value (`secret`, `attachments`) need this.
+fn null_as_default<'de, D, T>(de: D) -> std::result::Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(de)?.unwrap_or_default())
 }
 
 #[derive(Serialize, Deserialize)]
@@ -390,7 +404,7 @@ impl Item {
         };
         #[derive(Deserialize)]
         struct Probe {
-            #[serde(default)]
+            #[serde(default, deserialize_with = "null_as_default")]
             attachments: Vec<ProbeEntry>,
         }
         #[derive(Deserialize)]
@@ -809,6 +823,19 @@ mod tests {
         // Large but representable numbers are fine.
         let json = with_extra(r#","x_big":123456789012345678901234567890,"x_exp":1e300"#);
         assert!(Item::from_json(&json, ID).is_ok());
+    }
+
+    #[test]
+    fn explicit_null_on_an_optional_field_is_its_absence() {
+        // Spec §5.4: every optional field, the two with a default value included.
+        let json = with_extra(
+            r#","secret":null,"attachments":null,"title":null,"text":null,"url":null,"expires_at":null,"read_policy":null"#,
+        );
+        let item = Item::from_json(&json, ID).unwrap();
+        assert!(!item.secret);
+        assert!(item.attachments.is_empty());
+        assert!(item.removed_slots().is_empty());
+        assert_eq!(item.to_json().unwrap(), json);
     }
 
     #[test]

@@ -95,6 +95,9 @@ impl std::fmt::Debug for OutgoingDraft {
     }
 }
 
+/// Longest time [`Engine::enqueue_held`] keeps an item away from the outbox.
+pub const MAX_SEND_HOLD_MS: u32 = 60_000;
+
 /// Result of [`Engine::dispatch`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DispatchOutcome {
@@ -489,6 +492,18 @@ impl Engine {
     /// own copy at rest (no plain copy is kept, `format-v1.md` §7.2).
     /// Idempotent for a given `draft.id`.
     pub fn enqueue(&self, draft: OutgoingDraft) -> Result<String> {
+        self.enqueue_held(draft, 0)
+    }
+
+    /// [`enqueue`](Self::enqueue) for an app that offers "Undo" for `hold_ms` after the send:
+    /// until then the item leaves only through [`dispatch`](Self::dispatch), which the app
+    /// calls when its window is over. A [`sync`](Self::sync) that happens meanwhile (the
+    /// doorbell, a wake, another send) leaves it queued, so
+    /// [`cancel_if_queued`](Self::cancel_if_queued) still finds it. Once the time has passed
+    /// it is an ordinary queued item: an app that died before its dispatch loses nothing.
+    /// Bounded by [`MAX_SEND_HOLD_MS`]: a wrong value must not keep an item on the device.
+    pub fn enqueue_held(&self, draft: OutgoingDraft, hold_ms: u32) -> Result<String> {
+        let hold_ms = i64::from(hold_ms.min(MAX_SEND_HOLD_MS));
         let a = self.active()?;
         let id = match &draft.id {
             Some(id) => id.clone(),
@@ -595,6 +610,11 @@ impl Engine {
             let mut op = NewOp::new(OpKind::SendItem);
             op.item_id = Some(id.clone());
             op.payload = Some(envelope);
+            if hold_ms > 0 {
+                // Counted from here, not from `now`: encrypting the attachments took time, and
+                // the window of the app starts when this call returns.
+                op.not_before_ms = self.clock.now_ms().saturating_add(hold_ms);
+            }
             let op_id = db.enqueue_op(&op, now)?;
             for b in &staged {
                 db.put_blob_upload("op", &op_id.to_string(), b)?;
