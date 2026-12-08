@@ -522,15 +522,15 @@ async fn refused(st: &AppState, web: &AdminWeb, session: &[u8; 32], why: &str) -
     let now = st.now();
     let (n, closed) = web.note_refusal(session);
     tracing::info!("admin web: step-up refused ({why}) [{n}/{MAX_REFUSALS}]");
-    web.record(JournalKind::StepUpRefused, None, now);
-    admin_audit::record(st, audit::STEPUP_REFUSED, None, None).await;
+    let kept = admin_audit::record(st, audit::STEPUP_REFUSED, None, None).await;
+    web.record_audited(JournalKind::StepUpRefused, None, now, kept);
     let mut e = ApiError::unauthorized()
         .with("reason", "refused")
         .with("refusals", n)
         .with("max_refusals", MAX_REFUSALS);
     if closed {
-        web.record(JournalKind::SessionClosedByRefusals, None, now);
-        admin_audit::record(st, audit::SESSION_CLOSED_BY_REFUSALS, None, None).await;
+        let kept = admin_audit::record(st, audit::SESSION_CLOSED_BY_REFUSALS, None, None).await;
+        web.record_audited(JournalKind::SessionClosedByRefusals, None, now, kept);
         tracing::warn!("admin web: five step-ups refused, the session is closed");
         e = e.with("session_closed", true);
         if let Ok(v) = HeaderValue::from_str(&clear_cookie_value()) {
@@ -677,11 +677,17 @@ async fn execute(
                 .await;
             let ((names, left), fx) = removed?;
             st.apply(&space, fx).await;
-            web.record(JournalKind::DevicesRemoved, None, now);
+            // One line per device in the audit log; the memory keeps its single line for the
+            // panel only if one of them could not be written.
+            let mut kept = None;
+            let mut all = true;
             for (id, _) in &names {
-                admin_audit::record(st, audit::DEVICE_REMOVED, Some(id.clone()), Some(key_num))
-                    .await;
+                kept =
+                    admin_audit::record(st, audit::DEVICE_REMOVED, Some(id.clone()), Some(key_num))
+                        .await;
+                all &= kept.is_some();
             }
+            web.record_audited(JournalKind::DevicesRemoved, None, now, kept.filter(|_| all));
             tracing::warn!(
                 space = space.short_id(),
                 count = names.len(),
@@ -719,14 +725,14 @@ async fn execute(
                     return Err(ApiError::unavailable())
                 }
             }
-            web.record(JournalKind::SpaceDeleted, None, now);
-            admin_audit::record(
+            let kept = admin_audit::record(
                 st,
                 audit::SPACE_DELETED,
                 Some(space.short_id()),
                 Some(key_num),
             )
             .await;
+            web.record_audited(JournalKind::SpaceDeleted, None, now, kept);
             tracing::warn!(
                 space = space.short_id(),
                 "admin web: a space was deleted (trash, 7 days)"
@@ -768,8 +774,8 @@ async fn execute(
             } else {
                 (JournalKind::InvitationCreated, audit::INVITATION_CREATED)
             };
-            web.record(jk, None, now);
-            admin_audit::record(st, ak, None, Some(key_num)).await;
+            let kept = admin_audit::record(st, ak, None, Some(key_num)).await;
+            web.record_audited(jk, None, now, kept);
             let list = invitations(st).await?;
             // The token (and the link that carries it) is in this answer and nowhere else, ever.
             let link = crate::admin_web::creation_link(web.origin(), &token);
@@ -804,7 +810,8 @@ async fn execute(
             if done.purged.is_empty() && done.failed > 0 {
                 return Err(ApiError::internal("the trash could not be emptied"));
             }
-            web.record(JournalKind::TrashEmptied, None, st.now());
+            // One `trash_purged` line per space in the audit log stands for it.
+            web.record_audited(JournalKind::TrashEmptied, None, st.now(), done.audit_id);
             tracing::warn!(
                 count = done.purged.len(),
                 failed = done.failed,
@@ -907,14 +914,14 @@ pub async fn set_space_quota(
         Some(None) => (JournalKind::SpaceQuotaUnlimited, None),
         Some(Some(b)) => (JournalKind::SpaceQuotaSet, Some(b)),
     };
-    web.record(jk, bytes, now);
-    admin_audit::record(
+    let kept = admin_audit::record(
         st,
         audit::QUOTA_SET,
         Some(space.short_id()),
         Some(session_key),
     )
     .await;
+    web.record_audited(jk, bytes, now, kept);
     Ok(json_response(
         StatusCode::OK,
         &json!({
@@ -950,8 +957,9 @@ pub async fn cancel_invitations(
     let (_, session_key) = identity(st, web, req.headers())?;
     throttle(st, &req)?;
     let n = blocking(st, |st| install::clear(st.spaces.routing())).await?;
-    web.record(JournalKind::InvitationsCancelled, None, st.now());
-    admin_audit::record(st, audit::INVITATIONS_CANCELLED, None, Some(session_key)).await;
+    let now = st.now();
+    let kept = admin_audit::record(st, audit::INVITATIONS_CANCELLED, None, Some(session_key)).await;
+    web.record_audited(JournalKind::InvitationsCancelled, None, now, kept);
     Ok(json_response(
         StatusCode::OK,
         &json!({ "cancelled": n, "invitations": invitations(st).await? }),
@@ -964,8 +972,9 @@ pub async fn close_all(st: &AppState, web: &AdminWeb, req: Request) -> Result<Re
     let (_, session_key) = identity(st, web, req.headers())?;
     throttle(st, &req)?;
     web.close_all_sessions();
-    web.record(JournalKind::SessionsClosed, None, st.now());
-    admin_audit::record(st, audit::SESSIONS_CLOSED, None, Some(session_key)).await;
+    let now = st.now();
+    let kept = admin_audit::record(st, audit::SESSIONS_CLOSED, None, Some(session_key)).await;
+    web.record_audited(JournalKind::SessionsClosed, None, now, kept);
     let mut resp = no_content();
     if let Ok(v) = HeaderValue::from_str(&clear_cookie_value()) {
         resp.headers_mut().append(header::SET_COOKIE, v);

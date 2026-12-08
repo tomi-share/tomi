@@ -2658,6 +2658,9 @@
 
   var WARN_KINDS = ['sign_in_refused', 'enrollment_refused', 'stepup_refused', 'session_closed_by_refusals'];
 
+  var QUOTA_KINDS = ['default_quota_set', 'default_quota_unlimited', 'default_quota_config',
+    'space_quota_set', 'space_quota_unlimited', 'space_quota_default'];
+
   function journalRow(e, kept) {
     var li = el('li', (WARN_KINDS.indexOf(e.kind) !== -1 ? 'warn' : '') + (kept ? ' kept' : ''));
     li.appendChild(timeEl(e.at));
@@ -2706,15 +2709,34 @@
     if (!j) {
       return;
     }
-    // The persistent lines (90 days) and the memory of this start, newest first; a persistent
-    // line that the memory also holds is shown once.
+    // The persistent lines (90 days) and the memory of this start, newest first. An action that
+    // both hold is shown once, from the persistent log: the relay says which of its lines there
+    // stands for a line of the memory (`audit_id`). The two do not share their words nor their
+    // dates, so nothing else can tell. The persistent log never keeps a value: the bytes of a
+    // quota come from the memory.
     var rows = [];
-    (j.audit || []).forEach(function (e) { rows.push([e, true]); });
-    var seen = {};
-    (j.audit || []).forEach(function (e) { seen[e.kind + '@' + e.at] = true; });
+    var byId = {};
+    (j.audit || []).forEach(function (e) {
+      var row = { at: e.at, kind: e.kind, target: e.target, key: e.key };
+      if (e.id !== undefined) {
+        byId[e.id] = row;
+      }
+      rows.push([row, true]);
+    });
     (j.entries || []).forEach(function (e) {
-      if (!seen[e.kind + '@' + e.at]) {
+      var kept = e.audit_id !== undefined ? byId[e.audit_id] : null;
+      if (!kept) {
+        // Not in the persistent log (a refusal, a sign-out), or its line was trimmed since.
         rows.push([e, false]);
+      } else {
+        // The memory says more about a quota than the persistent word ("quota_set"): which way
+        // it went, and its value.
+        if (QUOTA_KINDS.indexOf(e.kind) !== -1) {
+          kept.kind = e.kind;
+        }
+        if (e.bytes !== undefined && e.bytes !== null) {
+          kept.bytes = e.bytes;
+        }
       }
     });
     rows.sort(function (a, b) { return Date.parse(b[0].at) - Date.parse(a[0].at); });

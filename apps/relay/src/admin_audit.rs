@@ -72,18 +72,20 @@ fn short(target: &str) -> String {
     target.chars().take(8).collect()
 }
 
-/// Adds a line in the transaction of the action it describes, and trims the log.
+/// Adds a line in the transaction of the action it describes, and trims the log. Returns the
+/// `id` of the line (what [`list`] gives as `id`).
 pub fn record_tx(
     tx: &Transaction,
     now: i64,
     kind: &str,
     target: Option<&str>,
     key: Option<i64>,
-) -> Result<(), ApiError> {
+) -> Result<i64, ApiError> {
     tx.execute(
         "INSERT INTO admin_web_audit (at, kind, target, key_num) VALUES (?1, ?2, ?3, ?4)",
         params![now, kind, target.map(short), key],
     )?;
+    let id = tx.last_insert_rowid();
     let protected = PROTECTED
         .iter()
         .map(|k| format!("'{k}'"))
@@ -98,23 +100,32 @@ pub fn record_tx(
         ),
         params![now - MAX_AGE_MS, MAX_ROWS],
     )?;
-    Ok(())
+    Ok(id)
 }
 
 /// Adds a line on its own. A failure is logged, never raised: the log must not be a way to make
-/// an action fail after it was done.
-pub async fn record(st: &AppState, kind: &'static str, target: Option<String>, key: Option<i64>) {
+/// an action fail after it was done. The `id` of the line when it was written.
+pub async fn record(
+    st: &AppState,
+    kind: &'static str,
+    target: Option<String>,
+    key: Option<i64>,
+) -> Option<i64> {
     let now = st.now();
     let done = st
         .spaces
         .routing()
         .write(move |tx| record_tx(tx, now, kind, target.as_deref(), key))
         .await;
-    if let Err(e) = done {
-        tracing::warn!(
-            "admin audit: a line could not be written ({})",
-            e.code.as_str()
-        );
+    match done {
+        Ok(id) => Some(id),
+        Err(e) => {
+            tracing::warn!(
+                "admin audit: a line could not be written ({})",
+                e.code.as_str()
+            );
+            None
+        }
     }
 }
 
@@ -129,7 +140,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Value>, ApiError> {
         return Ok(Vec::new());
     }
     let mut st = conn.prepare(
-        "SELECT at, kind, target, key_num FROM admin_web_audit ORDER BY id DESC LIMIT ?1",
+        "SELECT at, kind, target, key_num, id FROM admin_web_audit ORDER BY id DESC LIMIT ?1",
     )?;
     let rows = st
         .query_map(params![LIST_ROWS], |r| {
@@ -138,13 +149,14 @@ pub fn list(conn: &Connection) -> Result<Vec<Value>, ApiError> {
                 r.get::<_, String>(1)?,
                 r.get::<_, Option<String>>(2)?,
                 r.get::<_, Option<i64>>(3)?,
+                r.get::<_, i64>(4)?,
             ))
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows
         .into_iter()
-        .map(|(at, kind, target, key)| {
-            let mut v = json!({ "at": ts_format(at), "kind": kind });
+        .map(|(at, kind, target, key, id)| {
+            let mut v = json!({ "id": id, "at": ts_format(at), "kind": kind });
             if let Some(t) = target {
                 v["target"] = json!(t);
             }

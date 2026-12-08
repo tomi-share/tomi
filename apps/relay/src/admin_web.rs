@@ -478,12 +478,13 @@ pub fn reconcile_legacy(tx: &Transaction, now: i64) -> Result<bool, ApiError> {
 }
 
 /// Stores a new passkey and closes the enrolment, in one transaction. `None` if the enrolment
-/// code is gone or expired, or if [`MAX_KEYS`] keys are enrolled already; else the new number.
+/// code is gone or expired, or if [`MAX_KEYS`] keys are enrolled already; else the new number
+/// and the id of its line in the audit log.
 fn register_credential(
     tx: &Transaction,
     now: i64,
     key: &Registered,
-) -> Result<Option<i64>, ApiError> {
+) -> Result<Option<(i64, i64)>, ApiError> {
     if !enrollment_pending(tx, now)? {
         return Ok(None);
     }
@@ -508,14 +509,14 @@ fn register_credential(
     let num = tx.last_insert_rowid();
     tx.execute("DELETE FROM admin_web_enrollment WHERE id = 1", [])?;
     sync_legacy(tx)?;
-    crate::admin_audit::record_tx(
+    let line = crate::admin_audit::record_tx(
         tx,
         now,
         crate::admin_audit::kind::PASSKEY_ADDED,
         None,
         Some(num),
     )?;
-    Ok(Some(num))
+    Ok(Some((num, line)))
 }
 
 /// Moves the signature counter forward, only from the value that was read (two concurrent replays
@@ -678,6 +679,10 @@ struct JournalEntry {
     kind: JournalKind,
     count: u64,
     bytes: Option<u64>,
+    /// The persistent audit log holds this action as well, under its own word, date and number
+    /// of lines: the `id` of its line there (the last one, when it wrote several). The panel
+    /// shows the action from that log, and not a second time from here.
+    audit_id: Option<i64>,
 }
 
 /// The state of the panel in this process: the secret segment, the pending challenges and the
@@ -742,9 +747,28 @@ impl AdminWeb {
     /// Records an administration action. The same kind twice in a row (without a number of
     /// bytes) folds into the previous line: a flood of refused sign-ins is one line with a count.
     pub fn record(&self, kind: JournalKind, bytes: Option<u64>, now: i64) {
+        self.record_audited(kind, bytes, now, None);
+    }
+
+    /// [`record`](Self::record) for an action that also has a line in the persistent audit log.
+    /// `audit_id` is the `id` of that line (`None`: it could not be written). The two logs do
+    /// not share their words, their dates nor their number of lines (one "devices removed" here,
+    /// one line per device there), so only this link lets the panel show the action once.
+    pub fn record_audited(
+        &self,
+        kind: JournalKind,
+        bytes: Option<u64>,
+        now: i64,
+        audit_id: Option<i64>,
+    ) {
         let mut list = lock(&self.journal);
         if let Some(last) = list.back_mut() {
-            if last.kind == kind && bytes.is_none() && last.bytes.is_none() {
+            if last.kind == kind
+                && last.audit_id.is_some() == audit_id.is_some()
+                && bytes.is_none()
+                && last.bytes.is_none()
+            {
+                last.audit_id = audit_id;
                 last.count = last.count.saturating_add(1);
                 last.last_ms = now;
                 return;
@@ -759,6 +783,7 @@ impl AdminWeb {
             kind,
             count: 1,
             bytes,
+            audit_id,
         });
     }
 
@@ -776,6 +801,9 @@ impl AdminWeb {
                 });
                 if let Some(b) = e.bytes {
                     v["bytes"] = json!(b);
+                }
+                if let Some(id) = e.audit_id {
+                    v["audit_id"] = json!(id);
                 }
                 v
             })
@@ -1405,13 +1433,13 @@ async fn register_finish(
         .routing()
         .write(move |tx| register_credential(tx, now, &key))
         .await?;
-    if stored.is_none() {
+    let Some((_, line)) = stored else {
         return Err(refuse(
             "enrolment closed, expired or all the keys are enrolled",
         ));
-    }
+    };
     tracing::warn!("admin web: a passkey was registered, the enrolment is closed");
-    web.record(JournalKind::PasskeyRegistered, None, now);
+    web.record_audited(JournalKind::PasskeyRegistered, None, now, Some(line));
     Ok(no_content())
 }
 
@@ -1494,25 +1522,25 @@ async fn login_finish(st: &AppState, web: &AdminWeb, req: Request) -> Result<Res
         .spaces
         .routing()
         .write(move |tx| {
-            let ok = advance_counter(tx, num, from, new_count, now)?;
-            if ok {
-                crate::admin_audit::record_tx(
-                    tx,
-                    now,
-                    crate::admin_audit::kind::SIGNED_IN,
-                    None,
-                    Some(num),
-                )?;
+            if !advance_counter(tx, num, from, new_count, now)? {
+                return Ok(None);
             }
-            Ok(ok)
+            crate::admin_audit::record_tx(
+                tx,
+                now,
+                crate::admin_audit::kind::SIGNED_IN,
+                None,
+                Some(num),
+            )
+            .map(Some)
         })
         .await?;
-    if !advanced {
+    let Some(line) = advanced else {
         return Err(refuse("counter"));
-    }
+    };
     let token = web.open_session(now, epoch, num)?;
     tracing::info!("admin web: the administrator signed in");
-    web.record(JournalKind::SignedIn, None, now);
+    web.record_audited(JournalKind::SignedIn, None, now, Some(line));
     let mut resp = no_content();
     let cookie = format!(
         "{COOKIE_NAME}={token}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={}",
@@ -1728,15 +1756,17 @@ async fn set_default_quota(
         Some(None) => (JournalKind::DefaultQuotaUnlimited, None),
         Some(Some(b)) => (JournalKind::DefaultQuotaSet, Some(b)),
     };
-    web.record(kind, bytes, st.now());
-    // The persistent line carries no value, only that the default changed and through which key.
-    crate::admin_audit::record(
+    let now = st.now();
+    // The persistent line carries no value, only that the default changed and through which key:
+    // the panel reads the value from the line of the memory that names it.
+    let line = crate::admin_audit::record(
         st,
         crate::admin_audit::kind::DEFAULT_QUOTA_SET,
         None,
         Some(session_key),
     )
     .await;
+    web.record_audited(kind, bytes, now, line);
     Ok(json_response(
         StatusCode::OK,
         &json!({ "default": admin::default_quota_json(st) }),
@@ -1772,8 +1802,9 @@ async fn set_push(
             crate::admin_audit::kind::UNIFIEDPUSH_CONFIG,
         ),
     };
-    web.record(journal, None, st.now());
-    crate::admin_audit::record(st, word, None, Some(session_key)).await;
+    let now = st.now();
+    let line = crate::admin_audit::record(st, word, None, Some(session_key)).await;
+    web.record_audited(journal, None, now, line);
     Ok(json_response(
         StatusCode::OK,
         &admin::push_settings_json(st),
@@ -1856,9 +1887,10 @@ pub async fn command(st: &AppState, action: WebAction) -> Output {
             }
             web.set_segment(new.clone());
             web.clear_ephemeral();
-            web.record(JournalKind::PathRotated, None, now);
-            crate::admin_audit::record(st, crate::admin_audit::kind::PATH_ROTATED, None, None)
-                .await;
+            let line =
+                crate::admin_audit::record(st, crate::admin_audit::kind::PATH_ROTATED, None, None)
+                    .await;
+            web.record_audited(JournalKind::PathRotated, None, now, line);
             tracing::warn!("admin web: the secret path was replaced, every session is closed");
             Output::ok(format!("{}\n", panel_url(&st.cfg, &new)))
         }
@@ -1943,7 +1975,8 @@ pub async fn command(st: &AppState, action: WebAction) -> Output {
         }
         WebAction::KeysRemove { number } => {
             enum Removed {
-                Done,
+                /// With the id of its line in the audit log.
+                Done(i64),
                 NoSuchKey,
                 Last,
                 LastBound,
@@ -1972,8 +2005,8 @@ pub async fn command(st: &AppState, action: WebAction) -> Output {
                         crate::admin_audit::kind::PASSKEY_REMOVED,
                         None,
                         Some(number),
-                    )?;
-                    Ok(Removed::Done)
+                    )
+                    .map(Removed::Done)
                 })
                 .await;
             match done {
@@ -1987,10 +2020,10 @@ pub async fn command(st: &AppState, action: WebAction) -> Output {
                     2,
                     "this is the last device-bound key and the deletion of a space requires one: `tomi-relay admin web policy --space-deletion any-key` first",
                 ),
-                Ok(Removed::Done) => {
+                Ok(Removed::Done(line)) => {
                     if let Some(web) = st.admin_web.as_ref() {
                         web.close_sessions_of_key(number);
-                        web.record(JournalKind::PasskeyRemoved, None, now);
+                        web.record_audited(JournalKind::PasskeyRemoved, None, now, Some(line));
                     }
                     tracing::warn!("admin web: a passkey was removed by the administrator");
                     Output::ok(format!(
@@ -2066,23 +2099,25 @@ pub async fn command(st: &AppState, action: WebAction) -> Output {
                         tx.execute("DELETE FROM admin_web_credentials", [])?;
                         tx.execute("DELETE FROM admin_web_enrollment", [])?;
                         tx.execute("DELETE FROM admin_web_policy", [])?;
-                        crate::admin_audit::record_tx(
+                        return crate::admin_audit::record_tx(
                             tx,
                             now,
                             crate::admin_audit::kind::PASSKEY_RESET,
                             None,
                             None,
-                        )?;
+                        )
+                        .map(Some);
                     }
-                    Ok(())
+                    Ok(None)
                 })
                 .await;
-            if let Err(e) = done {
-                return fail(e);
-            }
+            let line = match done {
+                Ok(line) => line,
+                Err(e) => return fail(e),
+            };
             if let Some(web) = st.admin_web.as_ref() {
                 web.clear_ephemeral();
-                web.record(JournalKind::PasskeyReset, None, now);
+                web.record_audited(JournalKind::PasskeyReset, None, now, line);
             }
             tracing::warn!("admin web: the passkey was removed by the administrator");
             Output::ok(

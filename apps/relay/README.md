@@ -278,14 +278,15 @@ five refused step-ups close the session (never the key). A persistent audit log 
 `webauthn-rs` is not used: it depends on OpenSSL, which would break the static musl binary. The
 verification is written by hand (`src/webauthn.rs`), with a narrow, deliberate scope:
 **ES256 only** (COSE `alg` -7, curve P-256), attestation **`none` only** (no attestation chain
-is verified), **user verification required** (UV, in addition to UP), a single key.
+is verified), **user verification required** (UV, in addition to UP), up to 5 keys of one administrator.
 At enrolment: `clientDataJSON` (type, challenge, exact origin), `rpIdHash`, UP+UV+AT flags, a COSE
 EC2 P-256 key whose point must be on the curve. At sign-in: type, challenge, origin, `rpIdHash`,
 UP+UV, ECDSA signature over `authData || SHA-256(clientDataJSON)`, signature counter strictly
 increasing as soon as either counter is non-zero (two zeros: authenticator without a counter). The
 challenges are 32 bytes, single-use, expire after 5 minutes, live in memory and are compared in
-constant time. Storage (`routing.db`): credential identifier, raw public key (SEC1, 65 bytes),
-counter, date. Nothing else.
+constant time. Storage (`routing.db`, one row per key): its number (never reused), credential identifier,
+raw public key (SEC1, 65 bytes), counter, the BE flag the authenticator declared (synchronized or bound to
+its device), the dates it was enrolled and last used. Nothing else.
 
 ### Session
 
@@ -302,7 +303,7 @@ goes to the log, without a value).
 The same functions as `admin.rs` (refactored to be shared): relay state (version, disk, FCM,
 spaces), list of spaces (8-character short identifier, quota, usage, devices), devices of a
 space (metadata only, as with `admin devices`), pending invitations (list, creation, replacement;
-the token is shown only **once**, in the creation response, together with the **creation link** `<public_url>/create#<token>`: the panel shows the bare token (for manual entry), the copyable link and the QR code **of the link**; the link's host comes from `public_url`, never from the `Host` header), **default space quota** (read and edit). **No** revocation, reset, or change of the quota of a single space from the web (that remains `admin quota`): a space's detail view shows the matching server commands instead, to copy (the one for `reset` without `--confirm`).
+the token is shown only **once**, in the creation response, together with the **creation link** `<public_url>/create#<token>`: the panel shows the bare token (for manual entry), the copyable link and the QR code **of the link**; the link's host comes from `public_url`, never from the `Host` header), **default space quota** and the **quota of one space** (read and edit), the UnifiedPush switch, and the actions of the table above (remove devices, delete a space into the 7-day trash, empty the trash, invalidate invitations, close every session). What stays on the server is listed there too (passkeys, policy, path, reset, restoring a space, purging one entry of the trash): the panel shows the matching commands to copy instead.
 
 Added reads (additive, under the same session, metadata only):
 
@@ -319,8 +320,12 @@ Added reads (additive, under the same session, metadata only):
   target id and key number only). `GET api/about` adds `sessions.others` (live sessions other than this one) and `ceilings`.
 * `GET api/journal`: the panel's **administration journal** since startup, in memory only (lost
   at restart, 100 lines at most): sign-in, refused sign-in, refused enrolment code, sign-out, key
-  created, invitation created/replaced, default quota changed (with its number of bytes), and, from the CLI, path
-  changed and key deleted. Fixed words, dates and a count: never a value coming from a request, an
+  created, invitation created/replaced/invalidated, default quota and quota of a space changed (with the number of
+  bytes), UnifiedPush switched, devices removed, space deleted, trash emptied, refused step-up, sessions closed, and,
+  from the CLI, path changed and key removed or reset. A line whose action is also in `audit` carries `audit_id`, the
+  `id` of its line there: the two logs share neither their words nor their dates (one "devices removed" here, one line
+  per device there), so the page shows such an action once, from the persistent log, and takes the value of a quota
+  from the memory. Fixed words, dates and a count: never a value coming from a request, an
   address, a token, a code or anything about a space. Two consecutive actions of the same type, without an associated value, count as one, with
   a count (a flood of refusals does not drive out the rest); the quota change, which carries a value, is never folded.
   The journal keeps 100 lines: the count of refused sign-ins shown by the panel covers these lines only.
@@ -380,7 +385,8 @@ previous version opens the same database without seeing anything in it.
 
 ### Migration of `routing.db`
 
-Additive: four tables (`admin_web_path`, `admin_web_credential`, `admin_web_enrollment`, `default_space_quota`) created with
+Additive: the tables of the panel listed above, plus `default_space_quota`, `push_settings`, `push_health_providers`
+and `space_deletions`, are created with
 `CREATE TABLE IF NOT EXISTS` at each write-mode open, **without changing `user_version`** (still 1):
 a relay of the previous version opens the same database without breaking anything (it ignores these tables), so a
 rollback remains possible. A read command writes nothing and reads an older database as "nothing recorded".
