@@ -634,4 +634,8 @@
     <string name="update_up_to_date">Tomi is up-to-date.</string>
     <string name="update_found">Er is een nieuwe versie beschikbaar.</string>
     <string name="update_check_failed">Controleren is niet gelukt. Tomi probeert het later opnieuw.</string>
+    <string name="update_optin_title">Tomi up-to-date houden?</string>
+    <string name="update_optin_text">Tomi kan ongeveer eens per dag naar een nieuwe versie zoeken. Daarvoor wordt GitHub benaderd, dat je IP-adres ziet en niets over jou of je space. Zonder jouw bevestiging wordt er niets geïnstalleerd.</string>
+    <string name="update_optin_action">Aanzetten</string>
+    <string name="update_optin_dismiss">Niet nu</string>
 </resources>

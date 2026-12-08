@@ -128,6 +128,8 @@ import eu.shaffe.tomi.ui.render.RenderModes
 import eu.shaffe.tomi.ui.theme.TomiLogo
 import eu.shaffe.tomi.ui.theme.TomiTheme
 import eu.shaffe.tomi.ui.update.UpdateBanner
+import eu.shaffe.tomi.ui.update.UpdateOptInBanner
+import eu.shaffe.tomi.ui.update.UpdateOptInViewModel
 import eu.shaffe.tomi.update.UpdateController
 import eu.shaffe.tomi.ui.common.containerViewModel
 import kotlinx.coroutines.launch
@@ -171,6 +173,8 @@ fun FeedScreen(
     val pushHintViewModel = containerViewModel { PushHintViewModel(it.push.state, it.prefs) }
     val pushHint by pushHintViewModel.visible.collectAsStateWithLifecycle()
     val pushPanelOffered by pushHintViewModel.panelOffered.collectAsStateWithLifecycle()
+    val updateOptInViewModel = containerViewModel { UpdateOptInViewModel(it.updates, it.prefs) }
+    val updateOptIn by updateOptInViewModel.visible.collectAsStateWithLifecycle()
     DepartureEventsEffect(leaveViewModel, snackbar)
     val onRetryDeparture = rememberDepartureRetry(leaveViewModel)
 
@@ -244,6 +248,9 @@ fun FeedScreen(
                     if (inDemo) DemoBanner(onLeave = viewModel::leaveDemo)
                     if (rotationStalled) RotationStalledBanner()
                     if (pushHint && !inDemo) PushHintBanner(onSetUp = onPushSettings, onDismiss = pushHintViewModel::dismiss)
+                    if (updateOptIn && !inDemo) {
+                        UpdateOptInBanner(onTurnOn = updateOptInViewModel::turnOn, onNotNow = updateOptInViewModel::notNow)
+                    }
                     if (updates != null && !inDemo) {
                         val updateState by updates.banner.collectAsStateWithLifecycle()
                         UpdateBanner(updateState, updates)

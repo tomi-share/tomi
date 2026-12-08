@@ -634,4 +634,8 @@
     <string name="update_up_to_date">Tomi अप टू डेट है।</string>
     <string name="update_found">एक नया संस्करण उपलब्ध है।</string>
     <string name="update_check_failed">जाँच नहीं हो सकी। Tomi बाद में फिर कोशिश करेगा।</string>
+    <string name="update_optin_title">Tomi को अप टू डेट रखें?</string>
+    <string name="update_optin_text">Tomi दिन में लगभग एक बार नया संस्करण खोज सकता है। इसके लिए GitHub से संपर्क होता है, जो आपका IP पता देखता है, आपके या आपके स्पेस के बारे में कुछ नहीं। आपकी पुष्टि के बिना कुछ भी इंस्टॉल नहीं होता।</string>
+    <string name="update_optin_action">चालू करें</string>
+    <string name="update_optin_dismiss">अभी नहीं</string>
 </resources>

@@ -636,4 +636,8 @@
     <string name="update_up_to_date">Tomi est à jour.</string>
     <string name="update_found">Une nouvelle version est disponible.</string>
     <string name="update_check_failed">Vérification impossible. Tomi réessaiera plus tard.</string>
+    <string name="update_optin_title">Garder Tomi à jour ?</string>
+    <string name="update_optin_text">Tomi peut chercher une nouvelle version environ une fois par jour. Cela contacte GitHub, qui voit ton adresse IP et rien sur toi ni sur ton espace. Rien n’est installé sans ta confirmation.</string>
+    <string name="update_optin_action">Activer</string>
+    <string name="update_optin_dismiss">Pas maintenant</string>
 </resources>

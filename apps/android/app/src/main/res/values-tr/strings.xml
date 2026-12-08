@@ -634,4 +634,8 @@
     <string name="update_up_to_date">Tomi güncel.</string>
     <string name="update_found">Yeni bir sürüm mevcut.</string>
     <string name="update_check_failed">Denetlenemedi. Tomi daha sonra yeniden deneyecek.</string>
+    <string name="update_optin_title">Tomi güncel kalsın mı?</string>
+    <string name="update_optin_text">Tomi günde yaklaşık bir kez yeni sürüm arayabilir. Bunun için GitHub’a bağlanılır; GitHub IP adresinizi görür, sizinle veya alanınızla ilgili hiçbir şey görmez. Onayınız olmadan hiçbir şey kurulmaz.</string>
+    <string name="update_optin_action">Aç</string>
+    <string name="update_optin_dismiss">Şimdi değil</string>
 </resources>
