@@ -50,10 +50,20 @@ class UserPrefsTest {
     }
 
     @Test
+    fun updateOptInQuestionIsUnansweredUntilAnsweredAndStaysAnswered() {
+        val storage = MemoryPrefs()
+        assertFalse(UserPrefs(storage).updateOptInAnswered)
+        UserPrefs(storage).updateOptInAnswered = true
+        assertTrue(UserPrefs(storage).updateOptInAnswered)
+        // Answering leaves the switch itself alone (it is off until the person turns it on).
+        assertFalse(UserPrefs(storage).updateCheckEnabled)
+    }
+
+    @Test
     fun updateChoicesSurviveANewSession() {
         val storage = MemoryPrefs()
         UserPrefs(storage).apply {
-            updateCheckEnabled = false
+            updateCheckEnabled = true
             updateLastAttemptMs = 1234L
             updateLastAttemptOk = true
         }

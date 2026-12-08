@@ -618,4 +618,8 @@
     <string name="update_up_to_date">Tomiは最新です。</string>
     <string name="update_found">新しいバージョンがあります。</string>
     <string name="update_check_failed">確認できませんでした。後でもう一度試します。</string>
+    <string name="update_optin_title">Tomiを最新に保ちますか?</string>
+    <string name="update_optin_text">Tomiは1日に1回ほど新しいバージョンを確認できます。GitHubに接続するため、IPアドレスは見えますが、あなたやスペースに関する情報は一切送られません。確認なしにインストールされることはありません。</string>
+    <string name="update_optin_action">オンにする</string>
+    <string name="update_optin_dismiss">今はしない</string>
 </resources>

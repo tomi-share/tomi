@@ -57,6 +57,14 @@ class UserPrefs(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_UPDATE_CHECK, false)
         set(value) = prefs.edit { putBoolean(KEY_UPDATE_CHECK, value) }
 
+    /**
+     * The person answered the feed's one-time question "Keep Tomi up to date?" ([eu.shaffe.tomi.update.UpdateOptInHint]), yes or "Not now".
+     * Never reset: the question does not come back by itself (the Updates screen in the menu stays).
+     */
+    var updateOptInAnswered: Boolean
+        get() = prefs.getBoolean(KEY_UPDATE_OPT_IN_ANSWERED, false)
+        set(value) = prefs.edit { putBoolean(KEY_UPDATE_OPT_IN_ANSWERED, value) }
+
     /** Time of the last look for an update (wall clock, ms), whatever its outcome; 0 = never. */
     var updateLastAttemptMs: Long
         get() = prefs.getLong(KEY_UPDATE_LAST_ATTEMPT, 0L)
@@ -69,6 +77,7 @@ class UserPrefs(private val prefs: SharedPreferences) {
 
     companion object {
         private const val KEY_UPDATE_CHECK = "update_check_enabled"
+        private const val KEY_UPDATE_OPT_IN_ANSWERED = "update_opt_in_answered"
         private const val KEY_UPDATE_LAST_ATTEMPT = "update_last_attempt_ms"
         private const val KEY_UPDATE_LAST_OK = "update_last_attempt_ok"
         const val DEFAULT_CODE_WRAP = false

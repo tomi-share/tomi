@@ -638,4 +638,8 @@
     <string name="update_up_to_date">Tomi is up to date.</string>
     <string name="update_found">A new version is available.</string>
     <string name="update_check_failed">Couldn’t check. Tomi will try again later.</string>
+    <string name="update_optin_title">Keep Tomi up to date?</string>
+    <string name="update_optin_text">Tomi can look for a new version about once a day. This contacts GitHub, which sees your IP address and nothing about you or your space. Nothing is installed without your confirmation.</string>
+    <string name="update_optin_action">Turn on</string>
+    <string name="update_optin_dismiss">Not now</string>
 </resources>

@@ -666,4 +666,8 @@
     <string name="update_up_to_date">У вас последняя версия Tomi.</string>
     <string name="update_found">Доступна новая версия.</string>
     <string name="update_check_failed">Не удалось проверить. Tomi попробует ещё раз позже.</string>
+    <string name="update_optin_title">Обновлять Tomi?</string>
+    <string name="update_optin_text">Tomi может искать новую версию примерно раз в сутки. Для этого он обращается к GitHub, который видит ваш IP-адрес и ничего о вас или вашем пространстве. Без вашего подтверждения ничего не устанавливается.</string>
+    <string name="update_optin_action">Включить</string>
+    <string name="update_optin_dismiss">Не сейчас</string>
 </resources>

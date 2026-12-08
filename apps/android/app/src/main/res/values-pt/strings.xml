@@ -651,4 +651,8 @@
     <string name="update_up_to_date">O Tomi está atualizado.</string>
     <string name="update_found">Há uma nova versão disponível.</string>
     <string name="update_check_failed">Não foi possível verificar. O Tomi tentará de novo mais tarde.</string>
+    <string name="update_optin_title">Manter o Tomi atualizado?</string>
+    <string name="update_optin_text">O Tomi pode procurar uma versão nova cerca de uma vez por dia. Isso contata o GitHub, que vê seu endereço IP e nada sobre você ou seu espaço. Nada é instalado sem a sua confirmação.</string>
+    <string name="update_optin_action">Ativar</string>
+    <string name="update_optin_dismiss">Agora não</string>
 </resources>

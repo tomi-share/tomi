@@ -619,4 +619,8 @@
     <string name="update_up_to_date">Tomi sudah yang terbaru.</string>
     <string name="update_found">Versi baru tersedia.</string>
     <string name="update_check_failed">Tidak dapat memeriksa. Tomi akan mencoba lagi nanti.</string>
+    <string name="update_optin_title">Selalu perbarui Tomi?</string>
+    <string name="update_optin_text">Tomi dapat mencari versi baru sekitar sekali sehari. Ini menghubungi GitHub, yang melihat alamat IP Anda dan tidak ada apa pun tentang Anda atau ruang Anda. Tidak ada yang dipasang tanpa konfirmasi Anda.</string>
+    <string name="update_optin_action">Aktifkan</string>
+    <string name="update_optin_dismiss">Nanti saja</string>
 </resources>
