@@ -3,6 +3,7 @@ package eu.shaffe.tomi.send
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import eu.shaffe.tomi.core.AttachmentUris
 import eu.shaffe.tomi.core.DraftAttachment
 import eu.shaffe.tomi.share.SharedStream
 import eu.shaffe.tomi.share.StreamPolicy
@@ -30,7 +31,12 @@ class FileAttachmentStaging(private val context: Context) : AttachmentStaging {
                     skipped++
                     return@forEachIndexed
                 }
-                val name = safeName(stream.name ?: Uri.parse(stream.uri).lastPathSegment ?: "file-$index")
+                val raw = stream.name ?: Uri.parse(stream.uri).lastPathSegment ?: "file-$index"
+                // Two names: a strict one for the staged copy on this device, and the file's own name for the other devices
+                // (cleaned of separators and reserved characters only). The strict one dropped apostrophes, brackets, `&`...:
+                // "Capture d'écran.png" arrived everywhere as "Capture décran.png".
+                val name = safeName(raw)
+                val shownName = AttachmentUris.cleanName(raw.substringAfterLast('/').substringAfterLast('\\')) ?: name
                 val target = File(dir, "$index-$name")
                 val copied = try {
                     copyBounded(stream.uri, target, StreamPolicy.MAX_FILE_BYTES.coerceAtMost(StreamPolicy.MAX_ITEM_BYTES - total))
@@ -44,7 +50,7 @@ class FileAttachmentStaging(private val context: Context) : AttachmentStaging {
                     skipped++
                 } else {
                     total += copied
-                    staged += DraftAttachment(target.absolutePath, name, stream.mime ?: "application/octet-stream", copied)
+                    staged += DraftAttachment(target.absolutePath, shownName, stream.mime ?: "application/octet-stream", copied)
                 }
             }
             StagedAttachments(staged, skipped)

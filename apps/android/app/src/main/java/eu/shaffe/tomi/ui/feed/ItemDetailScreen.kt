@@ -1,5 +1,6 @@
 package eu.shaffe.tomi.ui.feed
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,6 +102,13 @@ fun ItemDetailScreen(
     }
     // The capability of the relay decides whether a file row offers "Supprimer le fichier partout".
     LaunchedEffect(viewModel) { viewModel.refreshAttachmentRemovalSupport() }
+    // "Hides again as soon as you leave the screen" (the hint under a revealed item): going back masks it, or its card in the feed
+    // would show it in clear until the timer ends.
+    val leave = {
+        viewModel.hide(itemId)
+        onBack()
+    }
+    BackHandler(enabled = itemId in state.revealedIds, onBack = leave)
     val clearance = rememberToolbarClearance()
 
     Scaffold(
@@ -110,7 +118,7 @@ fun ItemDetailScreen(
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = leave) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back))
                     }
                 },

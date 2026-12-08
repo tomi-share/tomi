@@ -38,7 +38,9 @@ enum class TapAction {
         }
 
         private fun byKind(item: TomiItem): TapAction = when (item.kind()) {
-            ItemKind.Secret -> AuthenticateAndCopy
+            // A hidden item that holds only files has nothing to copy: the prompt would be answered for nothing (and the
+            // notification is gone by then). Its card is where its files are shown.
+            ItemKind.Secret -> if (item.text != null || item.url != null) AuthenticateAndCopy else OpenCard
             ItemKind.Image -> PreviewImage
             // A code file is read in Tomi's own code screen (colours, search), not handed to another app: open the card.
             ItemKind.File -> if (item.attachments.any(CodeFiles::isCodeFile)) OpenCard else OpenFile

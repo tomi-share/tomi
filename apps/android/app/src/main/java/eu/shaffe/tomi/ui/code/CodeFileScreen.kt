@@ -490,7 +490,15 @@ private fun ReadyCode(
                 LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp, end = if (wrap) WRAP_END_PADDING else 0.dp),
-                    modifier = (if (wrap) Modifier.fillMaxWidth() else Modifier.width(with(density) { contentWidthPx.toDp() })).fillMaxHeight(),
+                    // Unfolded: as wide as its longest line, and never narrower than the screen (with short lines the list covered
+                    // only the left of it, and a swipe started on its right scrolled nothing).
+                    modifier = (
+                        if (wrap) {
+                            Modifier.fillMaxWidth()
+                        } else {
+                            Modifier.width(with(density) { maxOf(contentWidthPx.toFloat(), viewportWidthPx.toFloat()).toDp() })
+                        }
+                        ).fillMaxHeight(),
                 ) {
                     items(count = doc.lineCount, key = { it }) { line ->
                         val lineMatches = matchesByLine[line]

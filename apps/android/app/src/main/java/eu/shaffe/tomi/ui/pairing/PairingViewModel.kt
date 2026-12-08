@@ -175,7 +175,9 @@ class PairingViewModel(private val container: AppContainer) : ViewModel() {
             error = R.string.pair_error_qr_unknown
             return
         }
-        pendingRelay = link.relayUrl
+        // Not `pendingRelay`: that is the relay of a link that waits for "Join" (its card shows it). A scan joins at once, with
+        // the relay its own payload names; writing it there would relabel the card of another link, and fold the "Relay" field
+        // away for a code typed after a scan that failed.
         join(link.payload)
     }
 

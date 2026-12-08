@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.unit.dp
 import eu.shaffe.tomi.ui.theme.TomiTheme
 import kotlinx.coroutines.delay
@@ -158,8 +159,16 @@ private class TomiFeedbackVisuals(
 @Composable
 fun TomiSnackbarHost(state: SnackbarHostState, modifier: Modifier = Modifier) {
     SnackbarHost(state, modifier = modifier) { data ->
-        LaunchedEffect(data) {
-            delay(FEEDBACK_DURATION_MS)
+        // The time the person asked for in the accessibility settings ("Time to take action"), or needs with TalkBack: a
+        // banner with "Undo" that leaves after a fixed 5 s cannot be reached by everyone.
+        val timeout = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(
+            originalTimeoutMillis = FEEDBACK_DURATION_MS,
+            containsIcons = true,
+            containsText = true,
+            containsControls = data.visuals.actionLabel != null,
+        ) ?: FEEDBACK_DURATION_MS
+        LaunchedEffect(data, timeout) {
+            delay(timeout)
             data.dismiss()
         }
         val tone = (data.visuals as? TomiFeedbackVisuals)?.tone ?: FeedbackTone.Neutral
