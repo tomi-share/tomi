@@ -569,7 +569,8 @@ impl Engine {
             attachments,
             raw_payload: None,
         };
-        let result = self.store_queued_item(&item, &staged, limits.max_envelope_bytes, now, hold_ms);
+        let result =
+            self.store_queued_item(&item, &staged, limits.max_envelope_bytes, now, hold_ms);
         if let Err(e) = result {
             cleanup(&staged, &self.store);
             return Err(e);
