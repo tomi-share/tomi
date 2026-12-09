@@ -1435,6 +1435,16 @@ button.sort .dir {
   gap: 0;
 }
 
+/* Sous une rangée de boutons, les boutons texte ont déjà leur propre marge. */
+.card > .actions + .actions.quiet {
+  margin-top: 0;
+}
+
+/* Un bouton texte garde sa cible de 44 px, mais en bas d'une carte son vide ne s'ajoute pas au padding. */
+.card > .actions.quiet:last-child {
+  margin-bottom: calc(-1 * var(--space-3));
+}
+
 .diagnostic {
   max-height: 16rem;
   overflow: auto;
