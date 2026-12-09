@@ -9,12 +9,12 @@ use zeroize::Zeroizing;
 
 use crate::actions::{self, blocking, DeleteScope, RevealedSecret, SaveResult};
 use crate::add_contact::AddContactView;
+use crate::cli_server::CliServer;
 use crate::contact_view::{self, ContactFilter, ContactListView, ContactSheet};
 use crate::contacts::{
     self, Contact, ContactFailure, ExchangePrompt, ExchangeView, InboxReport, OutgoingOffer,
     Provenance, VerificationLevel,
 };
-use crate::cli_server::CliServer;
 use crate::core_api::{CoreStatus, PairingOptions, PairingView, RelayRevocation, SpaceState};
 use crate::departure::{Cancelled, DepartureSnapshot};
 use crate::detect::{self, ContentKind};
