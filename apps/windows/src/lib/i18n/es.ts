@@ -330,6 +330,13 @@ export const es: Dictionary = {
     installing: "Instalando…",
     unavailable: "Las actualizaciones no están disponibles en esta compilación de Tomi.",
   },
+  // Settings > Command line: the `tomi` tool that sends to the space through a local pipe (cli_server.rs).
+  cli: {
+    title: "Línea de comandos",
+    allow: "Permitir el comando tomi en este PC",
+    help: "Permite que la herramienta de línea de comandos tomi, ejecutada desde tu cuenta en este PC, envíe texto y archivos a tu espacio. Solo puede enviar: no se puede leer nada a través de ella. Mientras esté activada, cualquier programa que se ejecute con tu cuenta en este PC puede usarla. Desactivada por defecto.",
+    notListening: "Tomi no pudo abrir el canal de la línea de comandos. Desactiva y vuelve a activar la opción, o reinicia Tomi.",
+  },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "teléfono" becoming "equipo".
   departure: {

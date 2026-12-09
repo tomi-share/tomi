@@ -253,6 +253,40 @@ secret and, on Android 14 and later, the window is marked so that only accessibi
 overlay windows are hidden on the pairing, invitation and creation screens; these Android measures are not verified on a
 device.
 
+## Local interfaces: the Windows command line
+
+The Windows app can listen on a local named pipe so that the `tomi` command-line tool (`crates/cli`) sends an item
+without a click. It is a new local interface, so it is small, closed by default and write-only:
+
+- **Opt-in.** Off until the person turns on Settings > Command line (`cli_enabled`). While it is off there is no pipe at
+  all. Turning it off, or quitting, closes the pipe and drops the connections in flight.
+- **Only the current Windows user.** The pipe is created with an explicit, non-inherited access list that admits the SID
+  of the current user and nobody else (not Everyone, not Authenticated Users), with remote clients rejected (it is not
+  reachable over SMB), and as the *first* instance of its name: if the name is already taken, the app does not listen
+  rather than join a pipe it did not create. The name carries the user's SID, so two users of one PC do not collide.
+- **Write-only.** A request can queue one item (a text and/or files, hidden or not) or ask the status (version, "this PC
+  belongs to a space", "can send"). There is no command to list, read, copy, delete, pair, revoke or change a setting, and
+  no response carries any content: only counts and the id of the queued item. Nothing of the space can be read back
+  through it.
+- **Same path as the interface.** An item goes through the same checks as the composer (`build_draft`, the size and
+  count limits, a hidden item is its text alone with no thumbnail), into the same queue, so it shows in the app and can
+  be cancelled during the 3-second window. Files are given by absolute path and opened by the app, which records them as
+  designated by the user like "Send to" does; a relative path or one with `..` is refused.
+- **Bounded.** One request and one response per connection, a line is at most 8 MB, four connections are served at a
+  time (the others are told "busy"), and every wait has a limit, so a program that connects and stays silent costs one
+  slot for a few seconds.
+- **Nothing secret in logs or at rest.** The text of a request is kept in memory only and never printed (the request type
+  redacts it); the app logs at most that the pipe could not be opened.
+
+What remains, stated plainly: while it is on, **any program running as you on this PC can queue items into your space**,
+including a file chosen by path (you have three seconds to cancel it in the app). The items are readable only by your own
+devices (the relay stays blind), so this is not a way to take data out to a third party, but it can fill your space with
+junk or send your own files to your other devices. A program running as you can already read the database key sealed with
+DPAPI (see above), so the channel adds little to what such malware has, which is why it is opt-in rather than forbidden.
+Sending a hidden item this way does not ask Windows Hello (sending never did; the gate is on reading). A secret given as
+`tomi send -t …` stays in the shell history and the process list: the tool warns and the standard input is the way
+(`tomi send --secret -`).
+
 ## Hidden secrets: the trade-offs, stated plainly
 
 A *hidden* item is a secret in the interface: its title is encrypted and not searchable, it is masked, and showing, copying
@@ -425,7 +459,8 @@ Open at the time of writing. [`FEATURES.md`](FEATURES.md) (section "Open gaps") 
 - **iOS:** revocation needs Face ID or Touch ID (the passcode is not accepted, unlike Android); the share inbox is sealed
   (confidentiality only) and the app's key is as safe as its Keychain; HTML sanitization is hand-written.
 - **Android:** the app exposes a share target that any app can call; it sends immediately and offers a 3-second undo.
-- **Windows:** the Hello fallback to the account password is weaker than Hello; the clear-text attachment cache is kept one
+- **Windows:** while the command line is on (opt-in), any program running as the same user can queue items into the space
+  (see "Local interfaces"); the Hello fallback to the account password is weaker than Hello; the clear-text attachment cache is kept one
   minute after last use; the file types never launched on open are a deny list; the new-device toast misses a device that
   joined while Tomi was closed.
 - **Transport:** the relay's login signature is not bound to the relay's address (exploiting that needs a TLS

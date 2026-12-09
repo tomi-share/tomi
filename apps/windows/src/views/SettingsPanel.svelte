@@ -186,6 +186,24 @@
       {/if}
     </div>
 
+    <div class="group">
+      <div class="field">
+        <span class="label">{msg.cli.title}</span>
+        <span class="muted small">{msg.cli.help}</span>
+      </div>
+      <label class="check">
+        <input
+          type="checkbox"
+          checked={info.settings.cliEnabled}
+          onchange={(e) => apply(() => api.setCliEnabled(e.currentTarget.checked))}
+        />
+        {msg.cli.allow}
+      </label>
+      {#if info.settings.cliEnabled && !info.cliListening}
+        <span class="error small" role="alert">{msg.cli.notListening}</span>
+      {/if}
+    </div>
+
     {#if feed.status?.paired}
       <div class="group">
         <div class="field">

@@ -329,6 +329,13 @@ export const nl: Dictionary = {
     installing: "Installeren…",
     unavailable: "Updates zijn niet beschikbaar in deze versie van Tomi.",
   },
+  // Settings > Command line: the `tomi` tool that sends to the space through a local pipe (cli_server.rs).
+  cli: {
+    title: "Opdrachtregel",
+    allow: "De opdracht tomi op deze pc toestaan",
+    help: "Laat het opdrachtregelprogramma tomi, gestart vanuit jouw account op deze pc, tekst en bestanden naar je ruimte sturen. Het kan alleen versturen: er kan niets mee worden teruggelezen. Zolang dit aan staat, kan elk programma dat onder jouw account op deze pc draait het gebruiken. Standaard uit.",
+    notListening: "Tomi kon het opdrachtregelkanaal niet openen. Zet de optie uit en weer aan, of start Tomi opnieuw.",
+  },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".
   departure: {

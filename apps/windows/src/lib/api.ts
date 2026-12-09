@@ -162,6 +162,8 @@ export interface Settings {
   updateCheck: boolean;
   /** The one-time suggestion to turn it on was answered. */
   updatePromptAnswered: boolean;
+  /** The `tomi` command-line tool may send items to the space (off by default; it can only send, never read). */
+  cliEnabled: boolean;
 }
 /** The self-update (`updater.rs`). `version` and `percent` only exist in the phases that have them. */
 export type UpdateView = {
@@ -201,6 +203,8 @@ export interface AppInfo {
   canEnterDemo: boolean;
   /** The key rotation after a revocation keeps failing and is retried every hour. */
   rotationStalled: boolean;
+  /** The pipe of the `tomi` command-line tool is open now (false while the setting is off, or if it could not be opened). */
+  cliListening: boolean;
 }
 /** A device the relay removed on its own authority (an administrator, or its own departure). */
 export interface RelayRevocation {
@@ -542,6 +546,9 @@ export const api = {
   setUpdateCheck: (enabled: boolean) => invoke<Settings>("set_update_check", { enabled }),
   /** Answers the one-time suggestion: `true` turns the automatic check on, `false` leaves it off. */
   updatePromptAnswer: (enable: boolean) => invoke<Settings>("update_prompt_answer", { enable }),
+
+  /** Opens or closes the pipe of the `tomi` command-line tool (Settings > Command line). */
+  setCliEnabled: (enabled: boolean) => invoke<Settings>("set_cli_enabled", { enabled }),
 };
 
 /** Events emitted by the Rust side. */

@@ -1,5 +1,7 @@
 mod account_auth;
 mod actions;
+mod cli_api;
+mod cli_server;
 mod clip_clears;
 mod clipboard;
 mod commands;
@@ -202,6 +204,7 @@ pub fn run() {
             commands::update_dismiss,
             commands::set_update_check,
             commands::update_prompt_answer,
+            commands::set_cli_enabled,
             #[cfg(debug_assertions)]
             commands::demo_receive,
         ])
@@ -227,6 +230,10 @@ pub fn run() {
 /// Quitting within 30 s of copying a secret: nobody would wipe it afterwards. The decrypted
 /// copies of attachments do not outlive the session either. Safe to run twice.
 pub(crate) fn shutdown(app: &tauri::AppHandle) {
+    // The command-line pipe first: nothing may be queued while the core is shutting down.
+    if let Some(server) = app.try_state::<cli_server::CliServer>() {
+        server.stop();
+    }
     if let Some(state) = app.try_state::<AppState>() {
         if let Some(pending) = state.clip_clears.take_any() {
             actions::wipe(&pending);
@@ -344,6 +351,16 @@ fn setup(app: &mut tauri::App) -> SetupResult {
     // install only on a click (updater.rs).
     app.manage(updater::UpdaterState::new());
     tauri::async_runtime::spawn(updater::run(handle.clone()));
+
+    // The pipe of the `tomi` command-line tool: opened only if the person turned it on (off by
+    // default), closed at shutdown and when they turn it off (cli_server.rs).
+    app.manage(cli_server::CliServer::new());
+    if settings.cli_enabled {
+        let h = handle.clone();
+        tauri::async_runtime::spawn(async move {
+            h.state::<cli_server::CliServer>().start(&h).await;
+        });
+    }
 
     // The Windows Hello window of hidden content does not survive a lock, a disconnect or a sleep,
     // and what a webview already shows of it (a revealed secret, a typed one) is masked at once:
