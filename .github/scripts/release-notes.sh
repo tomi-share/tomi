@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Writes the notes of a stable release on stdout (docs/RELEASES.md, rules 3 to 5).
+# Writes the notes of an app release on stdout (docs/RELEASES.md, rules 3 to 5).
 #
 #   release-notes.sh v1.2.3 > notes.md
 #
@@ -27,7 +27,7 @@
 
 set -euo pipefail
 
-tag="${1:?usage: release-notes.sh <vX.Y.Z>}"
+tag="${1:?usage: release-notes.sh <vX.Y.Z[-beta.N]>}"
 repo="${GITHUB_REPOSITORY:-tomi-share/tomi}"
 sha="${RELEASE_SHA:-$(git rev-list -n 1 "$tag" 2>/dev/null || git rev-parse HEAD)}"
 built="${BUILT:-android,windows}"
@@ -36,10 +36,10 @@ windows_carried="${WINDOWS_CARRIED:-}"
 android_since="${ANDROID_SINCE:-}"
 windows_since="${WINDOWS_SINCE:-}"
 
-if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)$ ]]; then
   version="${BASH_REMATCH[1]}"
 else
-  echo "'$tag' is not a stable release tag" >&2
+  echo "'$tag' is not an app release tag" >&2
   exit 1
 fi
 
@@ -50,8 +50,9 @@ case ",${built}," in *,windows,*) paths=(apps/windows "${paths[@]}") ;; esac
 
 joined="$(IFS=,; echo "${paths[*]}")"; joined="${joined//,/, }"
 # The previous release: the highest earlier `vX.Y.Z` tag or, before the grouped releases, `android-vX.Y.Z` / `windows-vX.Y.Z`.
+# Semver order: the hyphen of a suffix is written `~`, which `sort -V` puts before the end of the string (1.2.3-beta.1 < 1.2.3).
 previous_tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' 'android-v[0-9]*.[0-9]*.[0-9]*' 'windows-v[0-9]*.[0-9]*.[0-9]*' | grep -vx "$tag" \
-  | awk '{ v = $0; sub(/^[a-z]+-/, "", v); sub(/^v/, "", v); print v, $0 }' | sort -V -k1,1 | tail -n 1 | cut -d' ' -f2 || true)"
+  | awk '{ v = $0; sub(/^[a-z]+-/, "", v); sub(/^v/, "", v); sub(/-/, "~", v); print v, $0 }' | sort -V -k1,1 | tail -n 1 | cut -d' ' -f2 || true)"
 api_version="$(grep -E '^pub const API_VERSION' crates/core/src/format.rs | sed -E 's/.*=[[:space:]]*([0-9]+).*/\1/')"
 relay_version="$(awk '/^\[workspace.package\]/{p=1; next} /^\[/{p=0} p && /^version[[:space:]]*=/{gsub(/.*=[[:space:]]*"|".*/, ""); print; exit}' Cargo.toml)"
 

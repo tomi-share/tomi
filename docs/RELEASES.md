@@ -1,7 +1,7 @@
 # Releases
 
 Tomi is a monorepo. The **apps built by CI (Android and Windows) share one version number and ship together in one GitHub
-release**, tagged `vX.Y.Z`; the relay has its own tag prefix and its own version. macOS is set aside (it cannot be signed and
+release**, tagged `vX.Y.Z` (or `vX.Y.Z-beta.N` for a beta, see "A beta release"); the relay has its own tag prefix and its own version. macOS is set aside (it cannot be signed and
 notarised in CI without a paid Apple Developer account), and iOS goes through the stores, so neither is in the GitHub release.
 Client/relay compatibility is carried by the **protocol version** (`format`, frozen vectors in `spec/vectors/vN/`), not by
 application versions.
@@ -13,7 +13,7 @@ application versions.
 | Relay | `relay-vX.Y.Z` | Linux binaries | push of the tag (`release-relay.yml`) | **in place** |
 | Android, development | `android-dev-<run>` | one immutable pre-release per run, release-signed APK `tomi-android-release.apk` (only when the release key is configured, see "Android release signing") | manual run of `build-apps.yml` | **in place** |
 | Windows, development | `windows-dev-<run>` | one immutable pre-release per run, `tomi-windows-setup.exe` (unsigned) with `.sha256` and a build provenance attestation | manual run of `build-apps.yml` | **in place** |
-| Android and Windows, stable | `vX.Y.Z` | non-prerelease, **the repository's "Latest"**: APK signed with the release key and NSIS installer (not code-signed yet), each with `.sha256` and attestation, one set of notes | push of the tag (`release-apps.yml`) | **in place**, not run yet ("Cutting a stable release"); needs the repository variable `ALLOW_UNSIGNED_WINDOWS_RELEASE` until the installer is signed |
+| Android and Windows, stable or beta | `vX.Y.Z`, `vX.Y.Z-beta.N` | non-prerelease, **the repository's "Latest"**: APK signed with the release key and NSIS installer (not code-signed yet), each with `.sha256` and attestation, one set of notes | push of the tag (`release-apps.yml`) | **in place**, not run yet ("Cutting a stable release"); needs the repository variable `ALLOW_UNSIGNED_WINDOWS_RELEASE` until the installer is signed |
 | CLI | `cli-vX.Y.Z` | binaries | push of the tag | planned |
 | iOS | none | distributed through TestFlight / App Store | | not applicable |
 
@@ -45,7 +45,8 @@ as it is (or deleted) and never written to again.
    app" and never a relay or a test build. (`releases/latest` is therefore usable for the apps, e.g.
    `https://github.com/tomi-share/tomi/releases/latest`; it is not for the relay, which is found by its tag prefix:
    `gh release list --json tagName,isDraft --jq '[.[] | select((.isDraft|not) and (.tagName|startswith("relay-v")))][0].tagName'`,
-   as `infra/forge/deploy.sh` does.) Until the first `vX.Y.Z` is published the badge stays on `android-v0.1.0`, which GitHub
+   as `infra/forge/deploy.sh` does.) A beta of the apps (`vX.Y.Z-beta.N`) is an app release like the others and takes the
+   badge too: see "A beta release". Until the first `vX.Y.Z` is published the badge stays on `android-v0.1.0`, which GitHub
    cannot unset; the new release replaces it.
 7. Relay release: bump the workspace version in `Cargo.toml`, push `relay-vX.Y.Z`, then check the optional deploy hook step
    (see `infra/forge/` and the `FORGE_DEPLOY_URL` secret) without assuming the deployment has finished.
@@ -73,7 +74,7 @@ to verify exist only for public repositories.
    git push origin v0.2.0
    ```
 
-5. The workflow stops, with a message, when: the tag is not `vX.Y.Z`; a version file (Android or Windows) disagrees with the tag
+5. The workflow stops, with a message, when: the tag is not `vX.Y.Z` or `vX.Y.Z-beta.N`; a version file (Android or Windows) disagrees with the tag
    or did not go up; the commit is not on `main`; the repository is private; `ALLOW_UNSIGNED_WINDOWS_RELEASE` is not `true` (while
    the installer is unsigned); the Android release signing secrets are missing, or the APK is debuggable, debug-signed, unsigned
    or signed by another certificate; either build fails; a release already exists for the tag; or an attestation does not verify.
@@ -101,6 +102,24 @@ Run workflow**, from `main`, with the tag `vX.Y.Z`, the box of the app to build 
   (it was built while the repository was private), the verification stops the run, and so does a file whose checksum does not match.
 
 Leave **Publish** unticked for a dry run: the same checks and builds, nothing published.
+
+### A beta release
+
+While a version is not final, the apps ship as `X.Y.Z-beta.N` (`-alpha.N` and `-rc.N` are accepted the same way, nothing else).
+The procedure is the one above with the suffix everywhere: `versionName = "0.2.0-beta.1"` (and a higher `versionCode`, as for
+any release), the same string in the three Windows files, the tag `v0.2.0-beta.1`, the files `tomi-android-0.2.0-beta.1.apk` and
+`tomi-windows-0.2.0-beta.1-setup.exe`. What differs from a stable release, and why:
+
+- **The order is semver.** `0.2.0-beta.1 < 0.2.0-beta.2 < 0.2.0-rc.1 < 0.2.0`: the next beta raises `N`, and the final release
+  drops the suffix without changing the numbers. The version check, the notes and the Windows updater all compare this way.
+- **A beta is published like a stable release: not a GitHub pre-release, and "Latest".** GitHub never gives the badge to a
+  pre-release, and `releases/latest` is what the install page of the relay (`/l/`), the README and the update manifests of the
+  installed apps point to. A beta marked as a pre-release would leave all three on an older release, or on none. The title and
+  the file names carry the suffix, which is how a person sees that it is a beta.
+- **The apps update from beta to beta and from the last beta to the final release**: Windows by the semver order above,
+  Android by `versionCode` (which is why it must grow for a beta too).
+- **Apple**: `MARKETING_VERSION` takes numbers only. Keep it at `X.Y.Z`, without the suffix.
+- The relay marks its own betas (`relay-vX.Y.Z-beta.N`) as pre-releases, since nothing reads "Latest" for it.
 
 A published tag is never reused, a stable release is never replaced with `--clobber`, and a mistake is fixed forward with the next
 version. When you only want a build to try, run a development build (`*-dev-<run>`) from **Actions > Build apps**.
@@ -167,9 +186,12 @@ first release), the run fails with a message: the first release has to build bot
 The release notes get `BUILT`, `ANDROID_CARRIED` and `WINDOWS_CARRIED`, and say which file is carried over and from which release.
 For a carried installer the notes do not claim a signing status of their own; they point to the notes of the source release.
 
-### Version rules (`.github/scripts/check-release-version.sh <vX.Y.Z> [android,windows]`)
+### Version rules (`.github/scripts/check-release-version.sh <vX.Y.Z[-beta.N]> [android,windows]`)
 
-The tag must be exactly `vX.Y.Z`. For each app **being built** the version files must equal the tag: Android `versionName`
+The tag must be exactly `vX.Y.Z`, or `vX.Y.Z` followed by `-alpha.N`, `-beta.N` or `-rc.N`; the suffix is part of the version
+and of the file names (`update-manifests.sh` and the `carry()` / `since()` patterns accept the same three). Versions are compared
+as semver: the scripts write the hyphen of a suffix as `~`, which `sort -V` places before the end of the string, so
+`1.2.3-beta.1` comes before `1.2.3`. For each app **being built** the version files must equal the tag: Android `versionName`
 (and `versionCode` strictly greater than the previous release's), Windows `tauri.conf.json`, `package.json` and
 `src-tauri/Cargo.toml`. The version must also be greater than the app's previous version. The previous release of an app is the
 highest earlier `vX.Y.Z` tag or, for the first grouped release, the highest `android-vX.Y.Z` / `windows-vX.Y.Z` tag; its values are
@@ -194,7 +216,7 @@ the scripts, then delete the tag and the worktree.
 
 ### "Latest"
 
-Exactly one kind of release is marked "Latest": the stable app release. `release-apps.yml` creates and publishes it with
+Exactly one kind of release is marked "Latest": the app release, stable or beta ("A beta release"). `release-apps.yml` creates and publishes it with
 `--latest`; `release-relay.yml` and the development builds pass `--latest=false`. GitHub cannot unset the badge on a release, so
 `android-v0.1.0` keeps it until the first `vX.Y.Z` is published, which takes it over. Because a partial release carries the other
 file over, `releases/latest` always has both an APK and an installer.

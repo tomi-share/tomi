@@ -21,6 +21,10 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   package name, a higher `versionCode` and the same signing certificate, then hands the APK to the system installer. The `play`
   build has no updater. This contacts github.com (IP address and a generic User-Agent, nothing about the space)
   ([`docs/updates.md`](docs/updates.md), [`docs/threat-model.md`](docs/threat-model.md)).
+- Releases: the apps can ship as a beta (`vX.Y.Z-beta.N`, starting with `0.2.0-beta.1`). A beta is the repository's "Latest"
+  like a stable release, and the Windows updater now follows the semver order (beta to beta, then to the final release)
+  instead of refusing every suffixed version ([`docs/RELEASES.md`](docs/RELEASES.md), "A beta release").
+- Relay: a built-in install page at `/l/` when the operator provides none, in the 15 languages of the apps.
 - CI: the release publishes `latest-windows.json` and `latest-android.json` (they describe files, not the release) and signs the
   Windows installer for the update channel ([`docs/RELEASES.md`](docs/RELEASES.md)).
 - Windows: a `tomi` command line (`tomi send [--secret] [-t text | -] [files]`, `tomi status`, `tomi version`) that talks to the

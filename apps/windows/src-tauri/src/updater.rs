@@ -52,11 +52,13 @@ pub const CHANGED_EVENT: &str = "update-changed";
 // Pure rules
 // ---------------------------------------------------------------------------------------------
 
-/// Whether the manifest's version is an update for `current`: strictly newer, and a final release.
-/// (CI only publishes the manifest with a stable release; a pre-release suffix would be a mistake
-/// and is refused rather than offered.) The plugin's own comparator is `remote > current`.
+/// Whether the manifest's version is an update for `current`: strictly newer, in semver order. A
+/// suffix counts: `0.2.0-beta.1 < 0.2.0-beta.2 < 0.2.0`, so a beta is offered the next beta and then
+/// the final release, and a final release is never offered a beta of the same numbers. (The
+/// manifest is published with the release that GitHub marks "Latest", which a development build
+/// never is.) Same as the plugin's own comparator, kept here to be named and tested.
 pub fn is_update(current: &Version, remote: &Version) -> bool {
-    remote > current && remote.pre.is_empty()
+    remote > current
 }
 
 /// Whether the `plugins.updater` section of `tauri.conf.json` is usable: a public key that is not
@@ -580,7 +582,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_newer_final_version_is_an_update() {
+    fn only_a_newer_version_is_an_update() {
         assert!(is_update(&v("0.1.0"), &v("0.1.1")));
         assert!(is_update(&v("0.9.9"), &v("0.10.0")));
         assert!(is_update(&v("0.1.0"), &v("1.0.0")));
@@ -588,9 +590,14 @@ mod tests {
         assert!(!is_update(&v("0.2.0"), &v("0.1.9")));
         // numeric, not lexical
         assert!(!is_update(&v("0.10.0"), &v("0.9.0")));
-        // a pre-release is never offered, even when "newer"
-        assert!(!is_update(&v("0.1.0"), &v("0.2.0-rc.1")));
-        assert!(!is_update(&v("0.1.0"), &v("0.2.0-dev.5")));
+        // a suffix is part of the order: beta to beta, beta to final, never back
+        assert!(is_update(&v("0.1.0"), &v("0.2.0-beta.1")));
+        assert!(is_update(&v("0.2.0-beta.1"), &v("0.2.0-beta.2")));
+        assert!(is_update(&v("0.2.0-beta.9"), &v("0.2.0-beta.10")));
+        assert!(is_update(&v("0.2.0-beta.2"), &v("0.2.0")));
+        assert!(!is_update(&v("0.2.0"), &v("0.2.0-beta.3")));
+        assert!(!is_update(&v("0.2.0-beta.2"), &v("0.2.0-beta.2")));
+        assert!(!is_update(&v("0.2.0-beta.2"), &v("0.2.0-beta.1")));
     }
 
     #[test]

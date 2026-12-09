@@ -26,7 +26,7 @@ fail() {
 
 tag="${1:-}"; apk="${2:-}"; exe="${3:-}"; sig="${4:-}"; out="${5:-}"
 [ -n "$out" ] || fail "usage: update-manifests.sh <tag> <apk> <exe> <exe.sig> <outdir>"
-[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "'$tag' is not a stable release tag"
+[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]] || fail "'$tag' is not an app release tag"
 for f in "$apk" "$exe" "$sig"; do [ -f "$f" ] || fail "no such file: $f"; done
 repo="${GITHUB_REPOSITORY:-tomi-share/tomi}"
 base="https://github.com/${repo}/releases/download/${tag}"
@@ -34,9 +34,9 @@ mkdir -p "$out"
 
 apk_name="$(basename "$apk")"
 exe_name="$(basename "$exe")"
-[[ "$apk_name" =~ ^tomi-android-([0-9]+\.[0-9]+\.[0-9]+)\.apk$ ]] || fail "unexpected APK name: $apk_name"
+[[ "$apk_name" =~ ^tomi-android-([0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)\.apk$ ]] || fail "unexpected APK name: $apk_name"
 apk_version="${BASH_REMATCH[1]}"
-[[ "$exe_name" =~ ^tomi-windows-([0-9]+\.[0-9]+\.[0-9]+)-setup\.exe$ ]] || fail "unexpected installer name: $exe_name"
+[[ "$exe_name" =~ ^tomi-windows-([0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)-setup\.exe$ ]] || fail "unexpected installer name: $exe_name"
 exe_version="${BASH_REMATCH[1]}"
 
 # --- Android -------------------------------------------------------------------------------------------------------------------

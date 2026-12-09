@@ -4,7 +4,7 @@ import org.json.JSONObject
 import java.net.URI
 
 /**
- * What a stable release says about its APK (`latest-android.json`, an asset of the GitHub release built by CI). `versionCode` and `versionName`
+ * What an app release says about its APK (`latest-android.json`, an asset of the GitHub release built by CI). `versionCode` and `versionName`
  * are those of the APK FILE: a partial release may carry an older APK over.
  *
  * The manifest is only a pointer. What makes an update acceptable is checked on the downloaded file ([UpdateVerifier]): the signing

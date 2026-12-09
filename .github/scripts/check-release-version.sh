@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Checks that a stable release tag matches the versions stored in the repository (docs/RELEASES.md, rule 1).
+# Checks that an app release tag matches the versions stored in the repository (docs/RELEASES.md, rule 1).
 #
 #   check-release-version.sh v1.2.3                  # Android and Windows
 #   check-release-version.sh v1.2.3 windows          # a partial release: only the listed apps are checked (comma separated)
+#   check-release-version.sh v1.2.3-beta.1           # a beta: same checks, the suffix is part of the version
 #
 # One tag, one version number for every app that ships from GitHub (Android and Windows; macOS is set aside until it can be
 # built and signed in CI, iOS is distributed through the stores). Run it from the repository root, on the commit that carries
@@ -17,6 +18,8 @@
 # Both:     the version is strictly greater than the one of the previous release of that app (a published tag is never reused,
 #           and nothing goes backwards). The previous release is the highest earlier `vX.Y.Z` tag or, before the grouped
 #           releases existed, the highest `android-vX.Y.Z` / `windows-vX.Y.Z` tag of that app.
+# Order:    versions are compared as semver, so a suffixed version comes BEFORE the same numbers without a suffix:
+#           1.2.3-beta.1 < 1.2.3-beta.2 < 1.2.3-rc.1 < 1.2.3. The only suffixes are `-alpha.N`, `-beta.N` and `-rc.N`.
 
 set -euo pipefail
 
@@ -26,17 +29,17 @@ fail() {
 }
 
 tag="${1:-}"
-[ -n "$tag" ] || fail "usage: check-release-version.sh <vX.Y.Z> [android,windows]"
+[ -n "$tag" ] || fail "usage: check-release-version.sh <vX.Y.Z[-beta.N]> [android,windows]"
 # The apps this release builds. An app left out is not checked here: the release carries over its file from the previous release.
 platforms="${2:-android,windows}"
 want() { case ",${platforms}," in *",$1,"*) return 0 ;; *) return 1 ;; esac; }
 [ -n "${platforms//,/}" ] || fail "no app selected."
 [[ "$platforms" =~ ^(android|windows)(,(android|windows))?$ ]] || fail "unknown app list '$platforms' (expected android, windows or android,windows)."
 
-if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+if [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?)$ ]]; then
   version="${BASH_REMATCH[1]}"
 else
-  fail "'$tag' is not a stable release tag (expected vX.Y.Z, three numbers, no suffix)."
+  fail "'$tag' is not an app release tag (expected vX.Y.Z, three numbers, with at most a -alpha.N, -beta.N or -rc.N suffix)."
 fi
 
 gradle_file=apps/android/app/build.gradle.kts
@@ -57,15 +60,17 @@ cargo_package_version() {
 }
 
 # The most recent earlier release of an app ("" when this is the first one): the highest `vX.Y.Z` tag or `<app>-vX.Y.Z` tag
-# other than the one being released, compared by version number.
+# other than the one being released, compared by version number. `sort -V` puts `~` before everything, the end of the
+# string included: writing the hyphen of a suffix as `~` gives the semver order (1.2.3~beta.1 before 1.2.3).
 previous_tag_of() { # <android|windows>
   git tag --list 'v[0-9]*.[0-9]*.[0-9]*' "$1-v[0-9]*.[0-9]*.[0-9]*" | grep -vx "$tag" \
-    | awk '{ v = $0; sub(/^[a-z]+-/, "", v); sub(/^v/, "", v); print v, $0 }' | sort -V -k1,1 | tail -n 1 | cut -d' ' -f2 || true
+    | awk '{ v = $0; sub(/^[a-z]+-/, "", v); sub(/^v/, "", v); sub(/-/, "~", v); print v, $0 }' | sort -V -k1,1 | tail -n 1 | cut -d' ' -f2 || true
 }
 
-# `a` is strictly greater than `b` as a dotted version.
+# `a` is strictly greater than `b` as a version (semver order, see `previous_tag_of`).
 greater() { # <a> <b>
-  [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]
+  local a="${1/-/\~}" b="${2/-/\~}"
+  [ "$a" != "$b" ] && [ "$(printf '%s\n%s\n' "$a" "$b" | sort -V | tail -n 1)" = "$a" ]
 }
 
 # --- Android ---------------------------------------------------------------------------------------------------------------

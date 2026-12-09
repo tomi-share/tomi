@@ -37,8 +37,9 @@ Decisions (owner):
 
 1. 45 s after start, then about once a day while the setting is on (debug builds never check by themselves), or on "Check
    now": `GET` the manifest below. The request carries no identifier of the person or the PC.
-2. A version is an update only if it is **strictly newer** than the running one **and a final release** (no pre-release
-   suffix). Same rule as `Cargo.toml`/`tauri.conf.json` versions, compared as semver.
+2. A version is an update only if it is **strictly newer** than the running one, compared as semver, suffix included:
+   `0.2.0-beta.1 < 0.2.0-beta.2 < 0.2.0`. A beta is offered the next beta, then the final release; a final release is never
+   offered a beta of the same numbers. Same rule as `Cargo.toml`/`tauri.conf.json` versions.
 3. The installer is downloaded **in memory** and its **minisign signature is verified** against the public key compiled into
    `tauri.conf.json` (`plugins.updater.pubkey`). A file that does not verify is dropped; nothing is written to disk before.
 4. On "Install and restart" (refused while a send is in flight, so it is never cut): the signature is checked again, the app
@@ -58,7 +59,7 @@ the app when the executable file changed (`sendto.rs`).
 
 ### The manifest (`latest-windows.json`)
 
-Published by CI as an asset of every stable release; read at
+Published by CI as an asset of every app release (a beta included); read at
 `https://github.com/tomi-share/tomi/releases/latest/download/latest-windows.json` (Tauri's static format):
 
 ```json
