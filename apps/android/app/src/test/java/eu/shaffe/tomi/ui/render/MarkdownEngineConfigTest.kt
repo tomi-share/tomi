@@ -4,7 +4,7 @@ import com.swmansion.enriched.markdown.MarkdownOptions
 import com.swmansion.enriched.markdown.parser.Md4cFlags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -25,7 +25,9 @@ class MarkdownEngineConfigTest {
 
     @Test
     fun theGuardParsesWithTheFlagsOfTheOptionsTheRendererUses() {
-        assertSame("the renderer is given the options of the shared config", MarkdownOptions.Default, MarkdownEngineConfig.options)
+        // The library's defaults, with the one change Tomi makes: a line break of the source is a line break.
+        assertEquals(MarkdownOptions.Default.copy(hardSoftBreaks = true), MarkdownEngineConfig.options)
+        assertTrue(MarkdownEngineConfig.parserFlags.hardSoftBreaks)
         assertSameFlags(MarkdownEngineConfig.parserFlags, MarkdownEngineConfig.options)
         assertFalse("the renderer never enables LaTeX math", MarkdownEngineConfig.parserFlags.latexMath)
     }
@@ -61,6 +63,6 @@ class MarkdownEngineConfigTest {
     fun theLibraryDefaultsStillAgreeSoAnUpgradeThatChangesOneFailsHere() {
         // The guard used to call Md4cFlags.Default while the renderer used MarkdownOptions.Default: equal today, by luck of the defaults.
         assertSameFlags(Md4cFlags.Default, MarkdownOptions.Default)
-        assertEquals(Md4cFlags.Default, MarkdownEngineConfig.parserFlags)
+        assertEquals(Md4cFlags.Default, MarkdownEngineConfig.flagsFor(MarkdownOptions.Default))
     }
 }

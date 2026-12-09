@@ -2,6 +2,7 @@
   import { api, type RenderedItem, type ItemView } from "./api";
   import { feed } from "./feed.svelte";
   import { msg } from "./i18n";
+  import { linkParts } from "./linkify";
   import { theme } from "./theme.svelte";
 
   /**
@@ -109,6 +110,21 @@
   });
 
   const shownMode = $derived(rendered?.mode ?? "preview");
+
+  /**
+   * A plain text with the links written in it made clickable (the Markdown source stays literal).
+   * The click never navigates the page: the address goes to Rust, which opens http(s) only, in
+   * the browser of the PC.
+   */
+  const plainParts = $derived(
+    linkParts(rendered?.rendered.kind === "plain" ? rendered.rendered.text : (item.preview ?? "")),
+  );
+  function openLink(e: MouseEvent, url: string | undefined) {
+    e.preventDefault();
+    // The card under the text has its own click (open, read more).
+    e.stopPropagation();
+    if (url) api.openLink(url).catch((err) => feed.fail(err));
+  }
 </script>
 
 <div class="rich">
@@ -136,7 +152,7 @@
         class="doc"
         class:ready={docReady}
         onload={() => onDocLoad(srcdoc)}
-        sandbox=""
+        sandbox="allow-popups"
         title={msg.card.details}
         {srcdoc}
         style:height="{docHeight}px"
@@ -153,9 +169,11 @@
       bind:this={box}
       class="plain selectable"
       class:clamped={!expanded}
-      style:--lines={PLAIN_LINES}>{rendered?.rendered.kind === "plain"
-        ? rendered.rendered.text
-        : (item.preview ?? "")}</div>
+      style:--lines={PLAIN_LINES}>{#each plainParts as part, i (i)}{#if part.url}<a
+            class="link"
+            href={part.url}
+            onclick={(e) => openLink(e, part.url)}>{part.text}</a
+          >{:else}{part.text}{/if}{/each}</div>
   {/if}
 </div>
 
@@ -197,6 +215,11 @@
     overflow-wrap: anywhere;
     font-size: var(--fs-body);
     line-height: var(--lh-body);
+  }
+  .link {
+    color: var(--brand);
+    text-decoration: underline;
+    cursor: pointer;
   }
   .source {
     font-size: 13px;

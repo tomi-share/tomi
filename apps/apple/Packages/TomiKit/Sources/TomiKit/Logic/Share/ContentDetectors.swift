@@ -5,15 +5,29 @@ import Foundation
 // and PackageManager); the iOS share extension hands over files it already copied (see SharedFile).
 
 /// Detects Markdown syntax; the result is only a display hint (`source_format`), never a restriction.
+///
+/// Wide on purpose: one sign is enough (a heading, one list line, a quote, a table, emphasis, strike, inline code, a link, a
+/// fence), because a text shown raw with its `*` and `#` is the common frustration and the receiver can always switch to the
+/// source. What keeps a text plain is having no sign at all: an emphasis mark must hug a word on both sides (`2 * 3 * 4`,
+/// `*.txt`, `snake_case` are not emphasis). The same patterns, in the same order, are in `ContentDetectors.kt` (Android) and
+/// `detect.rs` (Windows): keep the three aligned, with the same cases in the three test suites.
 public enum MarkdownDetector {
     private static let patterns: [NSRegularExpression] = [
-        "^#{1,6}\\s+\\S",
-        "^\\s*[-*+]\\s+\\S",
-        "^\\s*\\d+\\.\\s+\\S",
-        "^```",
-        "\\[[^\\]\\n]+]\\([^)\\s]+\\)",
+        // Heading, bullet (task lists included), numbered line, fence, quote, table delimiter row.
+        "^[ \\t]{0,3}#{1,6}[ \\t]+\\S",
+        "^[ \\t]*[-*+][ \\t]+\\S",
+        "^[ \\t]*\\d{1,9}[.)][ \\t]+\\S",
+        "^[ \\t]*(?:```|~~~)",
+        "^[ \\t]{0,3}>[ \\t]*\\S",
+        "^[ \\t]*\\|?[ \\t]*:?-+:?[ \\t]*(?:\\|[ \\t]*:?-+:?[ \\t]*)+\\|?[ \\t]*\\r?$",
+        // Link, bold (`**` and `__`), italic (`*` and `_`), strike, inline code.
+        "\\[[^\\]\\n]+\\]\\([^)\\s]+\\)",
         "\\*\\*[^*\\n]+\\*\\*",
-        "^>\\s+\\S",
+        "(?:^|[^\\p{L}\\p{N}_])__[^\\s_](?:[^_\\n]*[^\\s_])?__(?:$|[^\\p{L}\\p{N}_])",
+        "(?:^|[^\\p{L}\\p{N}*])\\*[^\\s*](?:[^*\\n]*[^\\s*])?\\*(?:$|[^\\p{L}\\p{N}*])",
+        "(?:^|[^\\p{L}\\p{N}_])_[^\\s_](?:[^_\\n]*[^\\s_])?_(?:$|[^\\p{L}\\p{N}_])",
+        "~~[^\\s~](?:[^~\\n]*[^\\s~])?~~",
+        "`[^`\\n]+`",
     ].map { try! NSRegularExpression(pattern: $0, options: [.anchorsMatchLines]) }
 
     public static func looksLikeMarkdown(_ text: String) -> Bool {

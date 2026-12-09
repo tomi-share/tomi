@@ -76,7 +76,7 @@ private const val RENDER_LANDING_TIMEOUT_MS = 2_500L
 private const val MAX_RENDER_RETRIES = 3
 
 /** Opens a link from rendered content, but only for harmless schemes (no intent:, file:, content:, javascript:). */
-private fun openExternalLink(context: Context, uri: Uri) {
+internal fun openExternalLink(context: Context, uri: Uri) {
     if (uri.scheme?.lowercase() !in ALLOWED_LINK_SCHEMES) return
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

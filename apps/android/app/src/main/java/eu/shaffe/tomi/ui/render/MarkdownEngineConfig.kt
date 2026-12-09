@@ -12,7 +12,12 @@ import com.swmansion.enriched.markdown.parser.Md4cFlags
  * here; [MarkdownEngineConfigTest] checks it field by field, and that the library's own defaults still agree with it.
  */
 internal object MarkdownEngineConfig {
-    val options: MarkdownOptions = MarkdownOptions.Default
+    /**
+     * The library's defaults, except that a line break of the source is a line break of the rendering. CommonMark joins the lines
+     * of a paragraph with a space, which turns an address or three lines of notes into one line; Windows (`render.rs`) and Apple
+     * (`MarkdownGuard`) render the same way.
+     */
+    val options: MarkdownOptions = MarkdownOptions.Default.copy(hardSoftBreaks = true)
 
     val parserFlags: Md4cFlags = flagsFor(options)
 

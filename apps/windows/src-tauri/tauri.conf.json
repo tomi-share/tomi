@@ -14,6 +14,7 @@
     "windows": [
       {
         "label": "popover",
+        "create": false,
         "title": "Tomi",
         "url": "index.html?view=popover",
         "width": 400,

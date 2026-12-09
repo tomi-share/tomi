@@ -107,6 +107,38 @@ public enum LinkExtractor {
         return LinkParts(url: url, leftover: leftover.isEmpty ? nil : leftover)
     }
 
+    /// Every http(s) link written in `text`, as ranges of it: what a reader expects to be able to tap in a plain text.
+    /// A link ends before the punctuation of the sentence around it. Same rule as `LinkExtractor.spans` (Android) and
+    /// `url_spans` in `detect.rs` (Windows).
+    public static func spans(_ text: String) -> [Range<String.Index>] {
+        let ns = text as NSString
+        return urlRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { match in
+            let url = trimTrailing(ns.substring(with: match.range))
+            guard !url.isEmpty, isValidHTTPURL(url) else { return nil }
+            return Range(NSRange(location: match.range.location, length: (url as NSString).length), in: text)
+        }
+    }
+
+    /// `text` with the links written in it (`spans`) carrying a link attribute, which a SwiftUI `Text` makes tappable.
+    /// A text without a link is returned as it is. Nothing else is interpreted: this is not Markdown.
+    public static func linked(_ text: String) -> AttributedString {
+        var out = AttributedString()
+        var at = text.startIndex
+        for span in spans(text) {
+            // Percent-encoded like the validation does: `URL(string:)` refuses a raw non-ASCII character on older systems.
+            guard let url = URL(string: String(text[span]))
+                ?? URL(string: String(text[span]).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.union(.urlFragmentAllowed)) ?? "")
+            else { continue }
+            out += AttributedString(String(text[at..<span.lowerBound]))
+            var link = AttributedString(String(text[span]))
+            link.link = url
+            out += link
+            at = span.upperBound
+        }
+        out += AttributedString(String(text[at...]))
+        return out
+    }
+
     private static func trimTrailing(_ url: String) -> String {
         var chars = Array(url)
         while let last = chars.last, trailingPunctuation.contains(last) {

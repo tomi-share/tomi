@@ -5,7 +5,6 @@
 
 use std::sync::OnceLock;
 
-use regex::Regex;
 use serde::Serialize;
 
 use crate::model::SourceFormat;
@@ -33,11 +32,6 @@ pub struct Detection {
 }
 
 const MAX_TITLE_PREFIX_CHARS: usize = 300;
-
-fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
-    // The patterns are constants verified by the unit tests below.
-    cell.get_or_init(|| Regex::new(pattern).unwrap_or_else(|_| unreachable!("static regex")))
-}
 
 /// `Some(url)` when the whole trimmed text is one http(s) URL.
 pub fn single_url(text: &str) -> Option<String> {
@@ -70,24 +64,75 @@ pub fn link_with_title(text: &str) -> Option<(String, String)> {
     Some((title.to_string(), url))
 }
 
-pub fn looks_like_markdown(text: &str) -> bool {
-    static FENCE: OnceLock<Regex> = OnceLock::new();
-    static HEADING: OnceLock<Regex> = OnceLock::new();
-    static LINK: OnceLock<Regex> = OnceLock::new();
-    static BOLD: OnceLock<Regex> = OnceLock::new();
-    static LIST: OnceLock<Regex> = OnceLock::new();
+/// The http(s) links written in a text, as byte ranges: what a reader expects to be able to
+/// click. A link ends before the punctuation of the sentence around it ("see https://a.org.");
+/// a closing parenthesis stays when it balances one inside the link. Same rule as `LinkExtractor`
+/// (Android, Apple) and `linkify.ts` (the page).
+pub fn url_spans(text: &str) -> Vec<std::ops::Range<usize>> {
+    static URL: OnceLock<regex::Regex> = OnceLock::new();
+    // The pattern is a constant verified by the unit tests below.
+    let re = URL.get_or_init(|| {
+        regex::Regex::new(r#"(?i)https?://[^\s<>"']+"#)
+            .unwrap_or_else(|_| unreachable!("static regex"))
+    });
+    re.find_iter(text)
+        .filter_map(|m| {
+            let url = trim_trailing_punctuation(m.as_str());
+            single_url(url).map(|_| m.start()..m.start() + url.len())
+        })
+        .collect()
+}
 
-    if re(&FENCE, r"(?m)^\s*```").is_match(text)
-        || re(&HEADING, r"(?m)^#{1,6}[ \t]+\S").is_match(text)
-        || re(&LINK, r"\[[^\]\n]+\]\([^)\s]+\)").is_match(text)
-        || re(&BOLD, r"\*\*[^*\n]+\*\*").is_match(text)
-    {
-        return true;
+fn trim_trailing_punctuation(url: &str) -> &str {
+    const TRAILING: &str = ".,;:!?)]}>\u{2019}\u{201D}";
+    let mut end = url.len();
+    while let Some(last) = url[..end].chars().next_back() {
+        if !TRAILING.contains(last) {
+            break;
+        }
+        let kept = &url[..end];
+        if last == ')' && kept.matches('(').count() >= kept.matches(')').count() {
+            break;
+        }
+        end -= last.len_utf8();
     }
-    re(&LIST, r"(?m)^\s*(?:[-*+]|\d+\.)[ \t]+\S")
-        .find_iter(text)
-        .count()
-        >= 2
+    &url[..end]
+}
+
+/// The signs of Markdown, one pattern each. The same patterns, in the same order, are in
+/// `ContentDetectors.kt` (Android) and `ContentDetectors.swift` (Apple): keep the three aligned,
+/// with the same cases in the three test suites.
+const MARKDOWN_PATTERNS: [&str; 13] = [
+    // Heading, bullet (task lists included), numbered line, fence, quote, table delimiter row.
+    r"^[ \t]{0,3}#{1,6}[ \t]+\S",
+    r"^[ \t]*[-*+][ \t]+\S",
+    r"^[ \t]*\d{1,9}[.)][ \t]+\S",
+    r"^[ \t]*(?:```|~~~)",
+    r"^[ \t]{0,3}>[ \t]*\S",
+    r"^[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*\r?$",
+    // Link, bold (`**` and `__`), italic (`*` and `_`), strike, inline code.
+    r"\[[^\]\n]+\]\([^)\s]+\)",
+    r"\*\*[^*\n]+\*\*",
+    r"(?:^|[^\p{L}\p{N}_])__[^\s_](?:[^_\n]*[^\s_])?__(?:$|[^\p{L}\p{N}_])",
+    r"(?:^|[^\p{L}\p{N}*])\*[^\s*](?:[^*\n]*[^\s*])?\*(?:$|[^\p{L}\p{N}*])",
+    r"(?:^|[^\p{L}\p{N}_])_[^\s_](?:[^_\n]*[^\s_])?_(?:$|[^\p{L}\p{N}_])",
+    r"~~[^\s~](?:[^~\n]*[^\s~])?~~",
+    r"`[^`\n]+`",
+];
+
+/// Wide on purpose: one sign is enough (a heading, one list line, a quote, a table, emphasis,
+/// strike, inline code, a link, a fence), because a text shown raw with its `*` and `#` is the
+/// common frustration and the receiver can always switch to the source. What keeps a text plain is
+/// having no sign at all: an emphasis mark must hug a word on both sides (`2 * 3 * 4`, `*.txt`,
+/// `snake_case` are not emphasis).
+pub fn looks_like_markdown(text: &str) -> bool {
+    static SET: OnceLock<regex::RegexSet> = OnceLock::new();
+    // The patterns are constants verified by the unit tests below.
+    SET.get_or_init(|| {
+        regex::RegexSet::new(MARKDOWN_PATTERNS.map(|p| format!("(?m){p}")))
+            .unwrap_or_else(|_| unreachable!("static regexes"))
+    })
+    .is_match(text)
 }
 
 /// How much an HTML clipboard flavour tells about the formatting of the copied text.
@@ -361,7 +406,78 @@ mod tests {
         assert_eq!(d.kind, ContentKind::Text);
         assert_eq!(d.source_format, Some(SourceFormat::Plain));
         assert_eq!(kind("#hashtag", None, &[]), ContentKind::Text);
-        assert_eq!(kind("- une seule puce", None, &[]), ContentKind::Text);
+    }
+
+    #[test]
+    fn links_in_a_text_end_before_the_punctuation_of_the_sentence() {
+        let spans = |t: &str| -> Vec<String> {
+            url_spans(t).into_iter().map(|r| t[r].to_string()).collect()
+        };
+        assert_eq!(
+            spans("voir https://example.org/a, puis http://b.org/x?y=1."),
+            ["https://example.org/a", "http://b.org/x?y=1"]
+        );
+        assert_eq!(
+            spans("(https://fr.wikipedia.org/wiki/Tomi_(ville))"),
+            ["https://fr.wikipedia.org/wiki/Tomi_(ville)"]
+        );
+        assert_eq!(spans("« https://a.org/x »"), ["https://a.org/x"]);
+        assert!(spans("ftp://a.org, example.org, https:// rien").is_empty());
+    }
+
+    /// The same two lists are in `SharePayloadParserTest.kt` and `SharePayloadParserTests.swift`.
+    #[test]
+    fn one_sign_of_markdown_is_enough_and_a_text_without_any_stays_plain() {
+        for md in [
+            "# Titre",
+            "- un seul élément",
+            "1. Bonjour",
+            "2) deux",
+            "> citation",
+            "*italique*",
+            "un mot en _italique_ ici",
+            "__gras__",
+            "~~barré~~",
+            "du `code` en ligne",
+            "| a | b |\n|---|---|\n| 1 | 2 |",
+            "a | b\n--- | ---\n1 | 2",
+            "- [ ] tâche",
+            "   ```\ncode\n```",
+            "~~~\ncode\n~~~",
+            "**gras**",
+            "voir [la doc](https://a.org/doc)",
+            "(*note*)",
+            "# Titre\r\n\r\ntexte",
+            "a | b\r\n--- | ---\r\n1 | 2",
+        ] {
+            assert!(looks_like_markdown(md), "{md:?}");
+        }
+        for plain in [
+            "Rendez-vous à 14h - salle 3",
+            "#hashtag",
+            "2 * 3 * 4 = 24",
+            "mon_nom_de_fichier.txt",
+            "snake_case_name et autre_nom",
+            "*.txt et *.md",
+            "a*b_c*d",
+            "Bonjour,\nà demain",
+            "voir https://example.org/a_b_c demain",
+            "5 > 3",
+            "prix : 3 ~ 4",
+            "C'est l'heure",
+            "a | b",
+            "---",
+            "3.14 est pi",
+            "-5 degrés",
+            "note* voir conditions*",
+            "",
+            "trois\nlignes\nsimples",
+            "2026.12.08",
+            "x = a * b; y = c * d;",
+            "~approximativement~",
+        ] {
+            assert!(!looks_like_markdown(plain), "{plain:?}");
+        }
     }
 
     #[test]

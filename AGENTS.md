@@ -56,7 +56,10 @@ Identifiers: application id `eu.shaffe.tomi`, URL scheme `tomi-share://`.
 - **Hidden title**; no multi-person ACLs in v1 (future direction: one space per person + groups).
 - **Format detection (Markdown vs HTML).** Each platform detects the format of pasted or shared text itself
   (`apps/windows/src-tauri/src/detect.rs`, `ContentDetectors.kt`, `ContentDetectors.swift`): keep the three aligned, and
-  mirror any new case in the three test suites. An HTML flavour (clipboard or share) is kept only if it carries formatting
+  mirror any new case in the three test suites. Markdown is detected widely: one sign is enough (heading, list line,
+  quote, table, emphasis, strike, inline code, link, fence), and the three files hold the same patterns in the same
+  order. The renderers go with it: a line break of the source is a line break of the rendering, and a link written bare
+  can be opened, in Markdown and in plain text. An HTML flavour (clipboard or share) is kept only if it carries formatting
   tags (links, emphasis, headings, lists, tables, code...); wrappers (`<meta><span>`) are dropped, and layout-only HTML
   (`div`/`p`/`br`) never outranks Markdown syntax in the plain text. An item declared Markdown is sent without its HTML
   flavour: receivers preview the HTML first and would show the raw `# Title` / `- item` laid out as HTML.

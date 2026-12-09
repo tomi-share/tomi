@@ -69,9 +69,42 @@ public enum MarkdownGuard {
             interpretedSyntax: syntax,
             failurePolicy: .returnPartiallyParsedIfPossible
         )
-        guard let attributed = try? AttributedString(markdown: markdown, options: options) else { return nil }
+        guard let attributed = try? AttributedString(markdown: hardLineBreaks(markdown), options: options) else { return nil }
         if attributed.runs.contains(where: { $0.imageURL != nil }) { return nil }
         return attributed
+    }
+
+    /// `markdown` with every line break inside a block made a hard one (two spaces before it): a line break of the
+    /// source is a line break of the rendering. CommonMark joins the lines of a paragraph with a space, which turns an
+    /// address or three lines of notes into one line; Android (`hardSoftBreaks`) and Windows (`render.rs`) render the
+    /// same way. Foundation's parser has no option for it, hence the source is prepared.
+    ///
+    /// Only the end of a line followed by another non-blank line is touched, never inside a fenced code block. Trailing
+    /// spaces mean nothing anywhere else (a heading, a table row, a list marker line, the last line of a paragraph).
+    /// Every caller parses through here, so the tree that is checked is still the tree that is shown.
+    static func hardLineBreaks(_ markdown: String) -> String {
+        let lines = splitLines(Array(markdown.unicodeScalars))
+        guard lines.count > 1 else { return markdown }
+        var out = String.UnicodeScalarView()
+        var fence: (char: Unicode.Scalar, length: Int)?
+        for (index, line) in lines.enumerated() {
+            if index > 0 { out.append("\n") }
+            out.append(contentsOf: line)
+            if let open = fence {
+                if closesFence(line, fenceChar: open.char, fenceLength: open.length) { fence = nil }
+                continue
+            }
+            if let opening = openingFence(line) {
+                fence = (opening.char, opening.length)
+                continue
+            }
+            let next = index + 1 < lines.count ? lines[index + 1] : []
+            if isBlank(line) || isBlank(next) || line.last == "\\" { continue }
+            if line.count >= 2, line[line.count - 1] == " ", line[line.count - 2] == " " { continue }
+            out.append(" ")
+            if line.last != " " { out.append(" ") }
+        }
+        return String(out)
     }
 
     /// CommonMark ends a line on `\r\n`, `\n` and a lone `\r`: the guard works on `\n` only.

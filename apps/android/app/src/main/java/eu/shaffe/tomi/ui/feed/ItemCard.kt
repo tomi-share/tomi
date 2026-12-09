@@ -106,6 +106,7 @@ import eu.shaffe.tomi.ui.render.RenderMode
 import eu.shaffe.tomi.ui.render.RenderModes
 import eu.shaffe.tomi.ui.render.RichMarkdownView
 import eu.shaffe.tomi.ui.render.head
+import eu.shaffe.tomi.ui.render.linkedText
 import eu.shaffe.tomi.ui.render.preview
 import eu.shaffe.tomi.ui.render.SandboxedHtmlView
 import eu.shaffe.tomi.ui.theme.TomiFonts
@@ -806,11 +807,12 @@ private fun PlainBody(
                         )
                         // The detail shows a long text as pieces of lines revealed while scrolling (ChunkedText).
                         PreviewKind.Plain -> if (expanded) {
-                            ChunkedText(text.plain, MaterialTheme.typography.bodyMedium)
+                            ChunkedText(text.plain, MaterialTheme.typography.bodyMedium, links = true)
                         } else {
                             val shown = remember(text.plain) { cardHead(text.plain) }
+                            // A link written in the text can be tapped, in the card too: the tap elsewhere keeps the card's action.
                             Text(
-                                shown.markdown,
+                                linkedText(shown.markdown),
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,

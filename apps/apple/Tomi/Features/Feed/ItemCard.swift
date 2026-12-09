@@ -334,7 +334,7 @@ struct ItemCard: View {
             }
         case (.preview, .plain):
             let shown = CardTexts.text(itemId: item.id, kind: .plain, of: text)
-            limitedText(shown.literal, lines: 4, style: .body, cut: \.body).textSelection(.enabled)
+            limitedText(shown.literal, lines: 4, style: .body, cut: \.body, linked: true).textSelection(.enabled)
         }
     }
 
@@ -387,21 +387,26 @@ struct ItemCard: View {
         .background(TomiColor.surfaceAlt, in: RoundedRectangle(cornerRadius: TomiRadius.medium))
     }
 
+    /// A plain text (never a hidden item, never the Markdown source): the http(s) links written in it can be tapped
+    /// (`LinkExtractor.linked`), in the brand colour, and open like the links of a rendered Markdown.
     private func plainText(_ value: String) -> some View {
-        Text(value).tomiText(.body).foregroundStyle(TomiColor.text).frame(maxWidth: .infinity, alignment: .leading)
+        Text(LinkExtractor.linked(value))
+            .tomiText(.body).foregroundStyle(TomiColor.text).tint(TomiColor.brand)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func limitedText(
         _ value: String, lines: Int, style: TomiTextStyle, weight: Font.Weight? = nil, cut: WritableKeyPath<CardOverflow, Bool>,
-        protected: Bool = false
+        protected: Bool = false, linked: Bool = false
     ) -> some View {
         ClippedContent(maxHeight: expanded ? nil : CGFloat(lines) * style.lineHeight, clipped: Binding(
             get: { overflow[keyPath: cut] }, set: { overflow[keyPath: cut] = $0 }
         )) {
-            Text(value)
+            (linked ? Text(LinkExtractor.linked(value)) : Text(value))
                 .tomiText(style)
                 .fontWeight(weight)
                 .foregroundStyle(TomiColor.text)
+                .tint(TomiColor.brand)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 // Inside the clip: the measure of the text stays the card's.
                 .captureProtected(protected)

@@ -175,6 +175,7 @@ pub fn open_history(app: &AppHandle, tab: Option<&str>) {
             None => "index.html?view=history".to_string(),
         };
         let built = WebviewWindowBuilder::new(&app, HISTORY, WebviewUrl::App(url.into()))
+            .on_new_window(external_links(app.clone()))
             .title("Tomi")
             .inner_size(980.0, 700.0)
             .min_inner_size(680.0, 480.0)
@@ -194,6 +195,30 @@ pub fn open_history(app: &AppHandle, tab: Option<&str>) {
             });
         }
     });
+}
+
+/// What a Tomi window does when its page asks for another window: never one. The only such
+/// request is a link clicked in a preview (`render::wrap_document`), and an http(s) address is
+/// handed to the browser of the PC; anything else is dropped. A received text is data: no other
+/// scheme (`file:`, `tomi-share:`, a program) is ever opened from it.
+pub fn external_links(
+    app: AppHandle,
+) -> impl Fn(
+    tauri::Url,
+    tauri::webview::NewWindowFeatures,
+) -> tauri::webview::NewWindowResponse<tauri::Wry>
+       + Send
+       + 'static {
+    move |url, _features| {
+        open_external_link(&app, url.as_str());
+        tauri::webview::NewWindowResponse::Deny
+    }
+}
+
+/// Opens an http(s) address in the browser of the PC; false for anything else.
+pub fn open_external_link(app: &AppHandle, url: &str) -> bool {
+    use tauri_plugin_opener::OpenerExt;
+    crate::detect::single_url(url).is_some() && app.opener().open_url(url, None::<&str>).is_ok()
 }
 
 /// The user is looking at Tomi: the popover is shown (and, kept open with the pin, has the focus:
