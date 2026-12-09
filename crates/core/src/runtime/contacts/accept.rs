@@ -577,7 +577,7 @@ impl Engine {
                 path: s.rel.clone(),
             })
             .collect();
-        self.store_queued_item(&item, &uploads, self.limits().max_envelope_bytes, now)?;
+        self.store_queued_item(&item, &uploads, self.limits().max_envelope_bytes, now, 0)?;
         self.notify();
         Ok(())
     }
@@ -868,6 +868,7 @@ impl Engine {
             &uploads,
             self.limits().max_envelope_bytes,
             self.clock.now_ms(),
+            0,
         )
     }
 

@@ -569,7 +569,7 @@ impl Engine {
             attachments,
             raw_payload: None,
         };
-        let result = self.store_queued_item(&item, &staged, limits.max_envelope_bytes, now);
+        let result = self.store_queued_item(&item, &staged, limits.max_envelope_bytes, now, hold_ms);
         if let Err(e) = result {
             cleanup(&staged, &self.store);
             return Err(e);
@@ -589,6 +589,8 @@ impl Engine {
         staged: &[BlobUpload],
         max_envelope_bytes: u64,
         now: i64,
+        // The undo window of `enqueue_held`; 0 for an item that may leave at once.
+        hold_ms: i64,
     ) -> Result<()> {
         let id = item.id.clone();
         self.with_crypto(|c, db, a| {
