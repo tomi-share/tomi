@@ -10552,7 +10552,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appel en direct requis. N’envoie jamais ce code par message."
+            "value" : "Seulement pendant l’appel. N’envoie jamais ce code par message."
           }
         },
         "hi" : {
@@ -10647,7 +10647,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appel en direct requis. Compare les codes à voix haute."
+            "value" : "Seulement pendant l’appel. Comparez les codes à voix haute."
           }
         },
         "hi" : {
@@ -10742,7 +10742,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appelle cette personne maintenant, en voix ou en vidéo, et reste en ligne jusqu’à la fin. Les codes se lisent seulement à voix haute : Tomi ne permet ni de les copier ni de les partager, et tu ne dois jamais les envoyer par message."
+            "value" : "Appelle cette personne maintenant, en audio ou en vidéo, et ne raccroche pas avant la fin. Les codes se disent seulement à voix haute : Tomi ne permet ni de les copier ni de les partager, et tu ne dois jamais les envoyer par message."
           }
         },
         "hi" : {
@@ -10837,7 +10837,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Je suis en appel avec elle"
+            "value" : "Oui, on se parle en direct"
           }
         },
         "hi" : {
@@ -10932,7 +10932,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es-tu en appel en direct ?"
+            "value" : "Êtes-vous en train de vous parler ?"
           }
         },
         "hi" : {
@@ -13307,7 +13307,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’autre personne a choisi l’appel en direct : ce lien sera « Vérifié à distance »."
+            "value" : "L’autre personne passe par un appel : ce lien sera « Vérifié à distance »."
           }
         },
         "hi" : {
@@ -13877,7 +13877,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "À distance, en appel"
+            "value" : "À distance, par appel"
           }
         },
         "hi" : {
@@ -13972,7 +13972,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Appelle la personne en direct, en voix ou en vidéo. Vous lisez les codes à voix haute."
+            "value" : "Appelez-vous, en audio ou en vidéo, et lisez-vous les codes à voix haute."
           }
         },
         "hi" : {
@@ -17392,7 +17392,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Demande à cette personne si cet appareil est bien le sien, en personne ou pendant un appel en direct. Tant que tu ne l’as pas confirmé, les fichiers ne sont pas chiffrés pour lui et il ne voit rien."
+            "value" : "Demande à cette personne si cet appareil est bien le sien, en personne ou de vive voix, pendant un appel. Tant que tu ne l’as pas confirmé, les fichiers ne sont pas chiffrés pour lui et il ne voit rien."
           }
         },
         "hi" : {
@@ -20052,7 +20052,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compare ces 20 chiffres avec cette personne, en personne ou pendant un appel en direct. Au moindre écart, ne fais pas confiance au lien."
+            "value" : "Compare ces 20 chiffres avec cette personne, en personne ou de vive voix, pendant un appel. Au moindre écart, ne fais pas confiance au lien."
           }
         },
         "hi" : {
