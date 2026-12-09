@@ -173,11 +173,14 @@ final class MarkdownGuardTests: XCTestCase {
         XCTAssertEqual(MarkdownGuard.maxChars, 200_000)
     }
 
-    func testTheLengthCountsCharactersNotScalars() {
-        // 100 001 characters of 2 scalars each: over the limit by characters would be false, so it must be accepted.
-        let text = String(repeating: "e\u{0301}", count: 100_001)
-        XCTAssertEqual(text.count, 100_001)
-        XCTAssertNotNil(MarkdownGuard.safeMarkdown(text))
+    func testTheLengthCountsUTF16UnitsLikeAndroid() {
+        // Kotlin's `length` counts UTF-16 units: the same text must pass or fail the limit on both platforms. A character
+        // of two units ("e" and its combining accent) counts for two.
+        let atTheLimit = String(repeating: "e\u{0301}", count: MarkdownGuard.maxChars / 2)
+        XCTAssertEqual(atTheLimit.utf16.count, MarkdownGuard.maxChars)
+        XCTAssertNotNil(MarkdownGuard.safeMarkdown(atTheLimit))
+        // One character more: 100 001 characters, 200 002 units, refused as it is on Android.
+        XCTAssertNil(MarkdownGuard.safeMarkdown(atTheLimit + "e\u{0301}"))
     }
 
     // --- Cases the escaping alone gets wrong: the final scan refuses them (md4c does the same on Android) -------------------
