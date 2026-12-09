@@ -43,7 +43,6 @@ public enum ShareSeal {
         public let publicKey: Data
 
         /// Public so that the app's Keychain adapter (`ShareInboxKey`, another module) can rebuild the pair it stored.
-        /// Public so that `TomiRuntime` can rebuild the pair from the private key stored in the Keychain.
         public init(privateKey: Data, publicKey: Data) {
             self.privateKey = privateKey
             self.publicKey = publicKey
