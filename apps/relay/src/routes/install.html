@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Tomi: get the app</title>
+<!--
+  The installation page a relay serves at /l/ when its operator has not put one at <data_dir>/public/l/index.html.
+  No script, nothing loaded from elsewhere: the language menu is a group of radio buttons, and the style sheet shows
+  the texts of the checked one (":has()"; a browser without it stays in English). Every text is written once per
+  language, in the order of the menu: a new language is one more radio, one more line in the ":has()" rule and one
+  more <span class="t" lang="…"> next to each of the others (docs/LOCALIZATION.md).
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #F6F4EF; --surface: #FFFFFF; --surface-alt: #ECE9E2; --text: #1B2130; --text-muted: #565C6B;
+    --border: #D5D1C7; --brand: #2E4C80; --on-brand: #F6F4EF; --night: #24324A; --sun: #FFC85C;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121620; --surface: #1A1F2B; --surface-alt: #242A38; --text: #E9E7E1; --text-muted: #A6ABB8;
+      --border: #383E4C; --brand: #A9BFEA; --on-brand: #121620;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Inter", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; font-size: 15px; line-height: 1.5;
+  }
+  svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* Languages: English unless another radio is checked. */
+  .t { display: none; }
+  .t[lang=en] { display: inline; }
+  :root:has(input[name=lang]:not(#l-en):checked) .t[lang=en] { display: none; }
+  :root:has(#l-de:checked) .t[lang=de],
+  :root:has(#l-es:checked) .t[lang=es],
+  :root:has(#l-fr:checked) .t[lang=fr],
+  :root:has(#l-hi:checked) .t[lang=hi],
+  :root:has(#l-id:checked) .t[lang=id],
+  :root:has(#l-it:checked) .t[lang=it],
+  :root:has(#l-ja:checked) .t[lang=ja],
+  :root:has(#l-ko:checked) .t[lang=ko],
+  :root:has(#l-nl:checked) .t[lang=nl],
+  :root:has(#l-pl:checked) .t[lang=pl],
+  :root:has(#l-pt:checked) .t[lang=pt],
+  :root:has(#l-ru:checked) .t[lang=ru],
+  :root:has(#l-tr:checked) .t[lang=tr],
+  :root:has(#l-zh:checked) .t[lang=zh] { display: inline; }
+
+  /* The night side: the identity (flat fills only, the sun for the symbol alone). */
+  .hero { position: relative; background: var(--night); color: #fff; padding: 20px 22px 58px; }
+  .rings { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .rings::before, .rings::after { content: ""; position: absolute; border-radius: 50%; border: 1px solid rgba(255,255,255,.07); }
+  .rings::before { width: 520px; height: 520px; right: -300px; top: -180px; }
+  .rings::after { width: 340px; height: 340px; right: -210px; top: -90px; }
+  .top { position: relative; display: flex; align-items: center; justify-content: space-between; margin-bottom: 44px; }
+  .wordmark { height: 26px; width: auto; display: block; stroke: none; }
+  .hero h1 { position: relative; margin: 0 0 12px; font-size: 34px; line-height: 1.08; font-weight: 700; letter-spacing: -.03em; }
+  .tag { position: relative; margin: 0; color: rgba(255,255,255,.74); font-size: 16px; max-width: 26em; }
+
+  .lang { position: relative; }
+  .lang summary {
+    list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px 6px 8px;
+    border-radius: 999px; border: 1px solid rgba(255,255,255,.22); font-size: 13px; font-weight: 500;
+  }
+  .lang summary::-webkit-details-marker { display: none; }
+  .lang summary svg { width: 16px; height: 16px; stroke-width: 1.7; }
+  .lang summary:focus-visible, .lang label:focus-within { outline: 2px solid var(--sun); outline-offset: 2px; }
+  .menu {
+    position: absolute; right: 0; top: calc(100% + 8px); z-index: 5; display: grid; grid-template-columns: 1fr 1fr; gap: 2px;
+    width: 300px; max-width: calc(100vw - 44px); padding: 8px; border-radius: 16px;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  }
+  .menu label { display: block; padding: 7px 10px; border-radius: 10px; font-size: 14px; cursor: pointer; }
+  .menu label:hover { background: var(--surface-alt); }
+  .menu label:has(input:checked) { background: var(--surface-alt); font-weight: 600; }
+  .menu input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+
+  /* The light side: what to do. */
+  .main { position: relative; z-index: 2; background: var(--bg); border-radius: 26px 26px 0 0; margin-top: -26px; padding: 26px 18px 6px; }
+  .kicker { margin: 0 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--brand); }
+  .main h2 { margin: 0 0 6px; font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; }
+  .how { margin: 0 0 18px; color: var(--text-muted); font-size: 14px; }
+  .os {
+    display: flex; align-items: center; gap: 14px; margin-bottom: 10px; padding: 14px; border-radius: 18px;
+    background: var(--surface); border: 1px solid var(--border); color: inherit; text-decoration: none;
+  }
+  a.os:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .ico { flex: none; width: 46px; height: 46px; border-radius: 13px; background: var(--surface-alt); display: flex; align-items: center; justify-content: center; }
+  .ico svg { width: 24px; height: 24px; stroke-width: 1.7; }
+  .what { flex: 1; min-width: 0; }
+  .what strong { display: block; font-size: 16px; font-weight: 600; line-height: 1.25; }
+  .what small { display: block; color: var(--text-muted); font-size: 13px; line-height: 1.35; }
+  .get { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px 9px 12px; border-radius: 999px; background: var(--brand); color: var(--on-brand); font-weight: 600; font-size: 14px; }
+  .get svg { width: 16px; height: 16px; stroke-width: 2.2; }
+  .os.later { background: transparent; border-style: dashed; }
+  .os.later .ico { background: transparent; border: 1px dashed var(--border); color: var(--text-muted); }
+  .chip { flex: none; padding: 5px 10px; border-radius: 999px; background: var(--surface-alt); color: var(--text-muted); font-size: 12px; font-weight: 600; }
+  .foot { margin: 18px 0 0; color: var(--text-muted); font-size: 13px; }
+  .foot a { color: var(--brand); font-weight: 600; }
+
+  .facts { list-style: none; margin: 20px 18px 0; padding: 18px 0 28px; border-top: 1px solid var(--border); display: grid; gap: 10px; font-size: 13px; color: var(--text-muted); }
+  .facts li { display: flex; gap: 8px; }
+  .facts svg { flex: none; width: 18px; height: 18px; margin-top: 1px; stroke-width: 2; color: var(--brand); }
+  .facts strong { color: var(--text); font-weight: 600; }
+
+  @media (min-width: 760px) {
+    body { background: var(--night); }
+    .page { display: grid; grid-template-columns: 5fr 6fr; grid-template-rows: auto 1fr; min-height: 100vh; }
+    .hero { grid-column: 1; grid-row: 1; padding: 32px 40px 0; }
+    .top { margin-bottom: 96px; }
+    .hero h1 { font-size: 48px; }
+    .tag { font-size: 17px; }
+    .facts { grid-column: 1; grid-row: 2; align-content: start; margin: 0; padding: 32px 40px 40px; border: 0; gap: 14px; font-size: 14px; color: rgba(255,255,255,.74); max-width: 34em; }
+    .facts svg { color: #fff; margin-top: 2px; }
+    .facts strong { color: #fff; }
+    .main { grid-column: 2; grid-row: 1 / 3; margin: 0; border-radius: 26px 0 0 26px; padding: 48px; display: flex; flex-direction: column; justify-content: center; }
+    .main > * { width: 100%; max-width: 520px; }
+    .main h2 { font-size: 28px; }
+    .how { font-size: 15px; margin-bottom: 22px; }
+    .foot { margin-top: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <div class="rings"></div>
+    <div class="top">
+      <svg class="wordmark" viewBox="0 52 634.4 173.2" role="img" aria-label="Tomi"><g transform="translate(-17.6 47.6) scale(0.8)"><path fill="#FFC85C" d="M61.93 70.13A94 94 0 1 1 61.93 185.87L80.84 171.1A70 70 0 1 0 80.84 84.9Z"/><path fill="#FFC85C" d="M22 128A32 32 0 1 0 86 128A32 32 0 1 0 22 128Z"/></g><g transform="translate(222.4 0)"><path fill="#FFFFFF" d="M14 62V100H0V122H14V164A36 36 0 0 0 50 200H66V178H50A14 14 0 0 1 36 164V122H62V100H36V62Z"/><path fill="#FFFFFF" fill-rule="evenodd" d="M86 150A52 52 0 1 0 190 150A52 52 0 1 0 86 150Z M108 150A30 30 0 1 1 168 150A30 30 0 1 1 108 150Z"/><path fill="#FFFFFF" d="M212 200V100H234V105.89A44 44 0 0 1 289 114.9A44 44 0 0 1 366 144V200H344V144A22 22 0 0 0 300 144V200H278V144A22 22 0 0 0 234 144V200Z"/><path fill="#FFFFFF" d="M390 100H412V200H390Z"/><path fill="#FFFFFF" d="M387 66A14 14 0 1 0 415 66A14 14 0 1 0 387 66Z"/></g></svg>
+      <details class="lang">
+        <summary aria-label="Language">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg>
+          <span class="t" lang="en">English</span>
+          <span class="t" lang="de">Deutsch</span>
+          <span class="t" lang="es">Español</span>
+          <span class="t" lang="fr">Français</span>
+          <span class="t" lang="hi">हिन्दी</span>
+          <span class="t" lang="id">Bahasa Indonesia</span>
+          <span class="t" lang="it">Italiano</span>
+          <span class="t" lang="ja">日本語</span>
+          <span class="t" lang="ko">한국어</span>
+          <span class="t" lang="nl">Nederlands</span>
+          <span class="t" lang="pl">Polski</span>
+          <span class="t" lang="pt">Português</span>
+          <span class="t" lang="ru">Русский</span>
+          <span class="t" lang="tr">Türkçe</span>
+          <span class="t" lang="zh">中文</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg>
+        </summary>
+        <div class="menu" role="radiogroup" aria-label="Language">
+          <label><input type="radio" name="lang" id="l-en" checked><span lang="en">English</span></label>
+          <label><input type="radio" name="lang" id="l-de"><span lang="de">Deutsch</span></label>
+          <label><input type="radio" name="lang" id="l-es"><span lang="es">Español</span></label>
+          <label><input type="radio" name="lang" id="l-fr"><span lang="fr">Français</span></label>
+          <label><input type="radio" name="lang" id="l-hi"><span lang="hi">हिन्दी</span></label>
+          <label><input type="radio" name="lang" id="l-id"><span lang="id">Bahasa Indonesia</span></label>
+          <label><input type="radio" name="lang" id="l-it"><span lang="it">Italiano</span></label>
+          <label><input type="radio" name="lang" id="l-ja"><span lang="ja">日本語</span></label>
+          <label><input type="radio" name="lang" id="l-ko"><span lang="ko">한국어</span></label>
+          <label><input type="radio" name="lang" id="l-nl"><span lang="nl">Nederlands</span></label>
+          <label><input type="radio" name="lang" id="l-pl"><span lang="pl">Polski</span></label>
+          <label><input type="radio" name="lang" id="l-pt"><span lang="pt">Português</span></label>
+          <label><input type="radio" name="lang" id="l-ru"><span lang="ru">Русский</span></label>
+          <label><input type="radio" name="lang" id="l-tr"><span lang="tr">Türkçe</span></label>
+          <label><input type="radio" name="lang" id="l-zh"><span lang="zh">中文</span></label>
+        </div>
+      </details>
+    </div>
+    <h1>
+      <span class="t" lang="en">Yours, on every device.</span>
+      <span class="t" lang="de">Deins, auf jedem Gerät.</span>
+      <span class="t" lang="es">Tuyo, en todos tus dispositivos.</span>
+      <span class="t" lang="fr">À toi, sur tous tes appareils.</span>
+      <span class="t" lang="hi">आपका, आपके हर डिवाइस पर।</span>
+      <span class="t" lang="id">Milik Anda, di setiap perangkat.</span>
+      <span class="t" lang="it">Tuo, su ogni dispositivo.</span>
+      <span class="t" lang="ja">すべてのデバイスに、あなたのものを。</span>
+      <span class="t" lang="ko">모든 기기에서, 내 것 그대로.</span>
+      <span class="t" lang="nl">Van jou, op elk apparaat.</span>
+      <span class="t" lang="pl">Twoje, na każdym urządzeniu.</span>
+      <span class="t" lang="pt">Seu, em todos os seus dispositivos.</span>
+      <span class="t" lang="ru">Ваше — на каждом устройстве.</span>
+      <span class="t" lang="tr">Sizin, her cihazınızda.</span>
+      <span class="t" lang="zh">你的内容，在你的每台设备上。</span>
+    </h1>
+    <p class="tag">
+      <span class="t" lang="en">Tomi moves text, links and secrets between your own devices, end-to-end encrypted.</span>
+      <span class="t" lang="de">Tomi überträgt Text, Links und Geheimnisse zwischen deinen eigenen Geräten, Ende-zu-Ende-verschlüsselt.</span>
+      <span class="t" lang="es">Tomi lleva textos, enlaces y secretos de uno de tus dispositivos a otro, con cifrado de extremo a extremo.</span>
+      <span class="t" lang="fr">Tomi fait passer textes, liens et secrets d’un de tes appareils à l’autre, chiffrés de bout en bout.</span>
+      <span class="t" lang="hi">Tomi आपके अपने डिवाइसों के बीच टेक्स्ट, लिंक और सीक्रेट पहुँचाता है, एंड-टू-एंड एन्क्रिप्शन के साथ।</span>
+      <span class="t" lang="id">Tomi memindahkan teks, tautan, dan rahasia di antara perangkat Anda sendiri, terenkripsi ujung ke ujung.</span>
+      <span class="t" lang="it">Tomi sposta testi, link e segreti tra i tuoi dispositivi, con crittografia end-to-end.</span>
+      <span class="t" lang="ja">Tomiは、テキスト、リンク、シークレットをあなたのデバイス間でやり取りします。エンドツーエンドで暗号化されます。</span>
+      <span class="t" lang="ko">Tomi는 텍스트, 링크, 비밀을 내 기기들 사이에서 옮겨 줘요. 종단간 암호화로요.</span>
+      <span class="t" lang="nl">Tomi brengt tekst, links en geheimen over tussen je eigen apparaten, end-to-end versleuteld.</span>
+      <span class="t" lang="pl">Tomi przenosi tekst, linki i sekrety między Twoimi urządzeniami, z szyfrowaniem end-to-end.</span>
+      <span class="t" lang="pt">O Tomi leva textos, links e segredos entre os seus próprios dispositivos, com criptografia de ponta a ponta.</span>
+      <span class="t" lang="ru">Tomi передаёт текст, ссылки и секреты между вашими устройствами со сквозным шифрованием.</span>
+      <span class="t" lang="tr">Tomi; metinleri, bağlantıları ve gizli bilgileri kendi cihazlarınız arasında uçtan uca şifreli olarak taşır.</span>
+      <span class="t" lang="zh">Tomi 在你自己的设备之间传送文本、链接和机密内容，全程端到端加密。</span>
+    </p>
+  </header>
+
+  <main class="main">
+    <p class="kicker">
+      <span class="t" lang="en">Get the app</span>
+      <span class="t" lang="de">App holen</span>
+      <span class="t" lang="es">Consigue la app</span>
+      <span class="t" lang="fr">Obtenir l’app</span>
+      <span class="t" lang="hi">ऐप पाएँ</span>
+      <span class="t" lang="id">Dapatkan aplikasinya</span>
+      <span class="t" lang="it">Scarica l’app</span>
+      <span class="t" lang="ja">アプリを入手</span>
+      <span class="t" lang="ko">앱 받기</span>
+      <span class="t" lang="nl">Download de app</span>
+      <span class="t" lang="pl">Pobierz aplikację</span>
+      <span class="t" lang="pt">Baixe o app</span>
+      <span class="t" lang="ru">Установите приложение</span>
+      <span class="t" lang="tr">Uygulamayı edinin</span>
+      <span class="t" lang="zh">获取应用</span>
+    </p>
+    <h2>
+      <span class="t" lang="en">Install Tomi, then open your link again</span>
+      <span class="t" lang="de">Installiere Tomi und öffne dann deinen Link erneut</span>
+      <span class="t" lang="es">Instala Tomi y vuelve a abrir tu enlace</span>
+      <span class="t" lang="fr">Installe Tomi, puis rouvre ton lien</span>
+      <span class="t" lang="hi">Tomi इंस्टॉल करें, फिर अपना लिंक दोबारा खोलें</span>
+      <span class="t" lang="id">Pasang Tomi, lalu buka lagi tautan Anda</span>
+      <span class="t" lang="it">Installa Tomi, poi riapri il tuo link</span>
+      <span class="t" lang="ja">Tomiをインストールして、リンクをもう一度開く</span>
+      <span class="t" lang="ko">Tomi를 설치한 뒤 링크를 다시 여세요</span>
+      <span class="t" lang="nl">Installeer Tomi en open daarna je link opnieuw</span>
+      <span class="t" lang="pl">Zainstaluj Tomi, a potem otwórz link ponownie</span>
+      <span class="t" lang="pt">Instale o Tomi e abra seu link de novo</span>
+      <span class="t" lang="ru">Установите Tomi и снова откройте ссылку</span>
+      <span class="t" lang="tr">Tomi’yi yükleyin, sonra bağlantınızı yeniden açın</span>
+      <span class="t" lang="zh">安装 Tomi，然后重新打开你的链接</span>
+    </h2>
+    <p class="how">
+      <span class="t" lang="en">Once Tomi is installed, follow the same link or scan the QR code once more.</span>
+      <span class="t" lang="de">Sobald Tomi installiert ist, öffne denselben Link oder scanne den QR-Code noch einmal.</span>
+      <span class="t" lang="es">Cuando Tomi esté instalado, abre el mismo enlace o escanea de nuevo el código QR.</span>
+      <span class="t" lang="fr">Une fois Tomi installé, suis le même lien ou scanne de nouveau le QR code.</span>
+      <span class="t" lang="hi">Tomi इंस्टॉल हो जाने पर वही लिंक खोलें या QR कोड दोबारा स्कैन करें।</span>
+      <span class="t" lang="id">Setelah Tomi terpasang, buka tautan yang sama atau pindai lagi kode QR-nya.</span>
+      <span class="t" lang="it">Quando Tomi è installato, apri lo stesso link o scansiona di nuovo il codice QR.</span>
+      <span class="t" lang="ja">Tomiをインストールしたら、同じリンクを開くか、QRコードをもう一度スキャンしてください。</span>
+      <span class="t" lang="ko">Tomi를 설치했다면 같은 링크를 열거나 QR 코드를 다시 스캔하세요.</span>
+      <span class="t" lang="nl">Zodra Tomi is geïnstalleerd, open je dezelfde link of scan je de QR-code nog een keer.</span>
+      <span class="t" lang="pl">Gdy Tomi będzie zainstalowane, otwórz ten sam link lub ponownie zeskanuj kod QR.</span>
+      <span class="t" lang="pt">Com o Tomi instalado, abra o mesmo link ou escaneie o QR code mais uma vez.</span>
+      <span class="t" lang="ru">Когда Tomi будет установлен, откройте ту же ссылку или ещё раз отсканируйте QR-код.</span>
+      <span class="t" lang="tr">Tomi yüklendikten sonra aynı bağlantıyı açın veya QR kodunu yeniden tarayın.</span>
+      <span class="t" lang="zh">安装 Tomi 后，再次打开同一个链接，或重新扫描二维码。</span>
+    </p>
+    <a class="os" href="https://github.com/tomi-share/tomi/releases/latest" rel="noopener">
+      <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></span>
+      <span class="what"><strong>Android</strong><small>
+        <span class="t" lang="en">Signed APK</span>
+        <span class="t" lang="de">Signierte APK</span>
+        <span class="t" lang="es">APK firmado</span>
+        <span class="t" lang="fr">APK signé</span>
+        <span class="t" lang="hi">साइन किया हुआ APK</span>
+        <span class="t" lang="id">APK bertanda tangan</span>
+        <span class="t" lang="it">APK firmato</span>
+        <span class="t" lang="ja">署名済みAPK</span>
+        <span class="t" lang="ko">서명된 APK</span>
+        <span class="t" lang="nl">Ondertekende APK</span>
+        <span class="t" lang="pl">Podpisany plik APK</span>
+        <span class="t" lang="pt">APK assinado</span>
+        <span class="t" lang="ru">Подписанный APK</span>
+        <span class="t" lang="tr">İmzalı APK</span>
+        <span class="t" lang="zh">已签名的 APK</span>
+      </small></span>
+      <span class="get"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
+        <span class="t" lang="en">Download</span>
+        <span class="t" lang="de">Herunterladen</span>
+        <span class="t" lang="es">Descargar</span>
+        <span class="t" lang="fr">Télécharger</span>
+        <span class="t" lang="hi">डाउनलोड करें</span>
+        <span class="t" lang="id">Unduh</span>
+        <span class="t" lang="it">Scarica</span>
+        <span class="t" lang="ja">ダウンロード</span>
+        <span class="t" lang="ko">다운로드</span>
+        <span class="t" lang="nl">Downloaden</span>
+        <span class="t" lang="pl">Pobierz</span>
+        <span class="t" lang="pt">Baixar</span>
+        <span class="t" lang="ru">Скачать</span>
+        <span class="t" lang="tr">İndir</span>
+        <span class="t" lang="zh">下载</span>
+      </span>
+    </a>
+    <a class="os" href="https://github.com/tomi-share/tomi/releases/latest" rel="noopener">
+      <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4" width="19" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 16.5v4"/></svg></span>
+      <span class="what"><strong>Windows</strong><small>
+        <span class="t" lang="en">Installer (.exe)</span>
+        <span class="t" lang="de">Installationsprogramm (.exe)</span>
+        <span class="t" lang="es">Instalador (.exe)</span>
+        <span class="t" lang="fr">Installeur (.exe)</span>
+        <span class="t" lang="hi">इंस्टॉलर (.exe)</span>
+        <span class="t" lang="id">Penginstal (.exe)</span>
+        <span class="t" lang="it">Installer (.exe)</span>
+        <span class="t" lang="ja">インストーラー（.exe）</span>
+        <span class="t" lang="ko">설치 프로그램(.exe)</span>
+        <span class="t" lang="nl">Installatieprogramma (.exe)</span>
+        <span class="t" lang="pl">Instalator (.exe)</span>
+        <span class="t" lang="pt">Instalador (.exe)</span>
+        <span class="t" lang="ru">Установщик (.exe)</span>
+        <span class="t" lang="tr">Yükleyici (.exe)</span>
+        <span class="t" lang="zh">安装程序（.exe）</span>
+      </small></span>
+      <span class="get"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
+        <span class="t" lang="en">Download</span>
+        <span class="t" lang="de">Herunterladen</span>
+        <span class="t" lang="es">Descargar</span>
+        <span class="t" lang="fr">Télécharger</span>
+        <span class="t" lang="hi">डाउनलोड करें</span>
+        <span class="t" lang="id">Unduh</span>
+        <span class="t" lang="it">Scarica</span>
+        <span class="t" lang="ja">ダウンロード</span>
+        <span class="t" lang="ko">다운로드</span>
+        <span class="t" lang="nl">Downloaden</span>
+        <span class="t" lang="pl">Pobierz</span>
+        <span class="t" lang="pt">Baixar</span>
+        <span class="t" lang="ru">Скачать</span>
+        <span class="t" lang="tr">İndir</span>
+        <span class="t" lang="zh">下载</span>
+      </span>
+    </a>
+    <div class="os later">
+      <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="5" width="15" height="10.5" rx="1.5"/><path d="M2.5 19h19"/></svg></span>
+      <span class="what"><strong>iPhone &amp; Mac</strong><small>
+        <span class="t" lang="en">In the works</span>
+        <span class="t" lang="de">In Arbeit</span>
+        <span class="t" lang="es">En preparación</span>
+        <span class="t" lang="fr">En préparation</span>
+        <span class="t" lang="hi">तैयारी में</span>
+        <span class="t" lang="id">Sedang disiapkan</span>
+        <span class="t" lang="it">In preparazione</span>
+        <span class="t" lang="ja">準備中</span>
+        <span class="t" lang="ko">준비 중</span>
+        <span class="t" lang="nl">In de maak</span>
+        <span class="t" lang="pl">W przygotowaniu</span>
+        <span class="t" lang="pt">Em preparação</span>
+        <span class="t" lang="ru">В разработке</span>
+        <span class="t" lang="tr">Hazırlanıyor</span>
+        <span class="t" lang="zh">筹备中</span>
+      </small></span>
+      <span class="chip">
+        <span class="t" lang="en">Coming soon</span>
+        <span class="t" lang="de">Demnächst</span>
+        <span class="t" lang="es">Próximamente</span>
+        <span class="t" lang="fr">Bientôt</span>
+        <span class="t" lang="hi">जल्द आ रहा है</span>
+        <span class="t" lang="id">Segera hadir</span>
+        <span class="t" lang="it">Prossimamente</span>
+        <span class="t" lang="ja">近日公開</span>
+        <span class="t" lang="ko">출시 예정</span>
+        <span class="t" lang="nl">Binnenkort</span>
+        <span class="t" lang="pl">Wkrótce</span>
+        <span class="t" lang="pt">Em breve</span>
+        <span class="t" lang="ru">Скоро</span>
+        <span class="t" lang="tr">Yakında</span>
+        <span class="t" lang="zh">即将推出</span>
+      </span>
+    </div>
+    <p class="foot">
+      <span class="t" lang="en">Already have Tomi? Open your link on the device where it is installed.</span>
+      <span class="t" lang="de">Du hast Tomi schon? Öffne deinen Link auf dem Gerät, auf dem es installiert ist.</span>
+      <span class="t" lang="es">¿Ya tienes Tomi? Abre tu enlace en el dispositivo donde está instalado.</span>
+      <span class="t" lang="fr">Tu as déjà Tomi ? Ouvre ton lien sur l’appareil où il est installé.</span>
+      <span class="t" lang="hi">Tomi पहले से है? अपना लिंक उस डिवाइस पर खोलें जहाँ यह इंस्टॉल है।</span>
+      <span class="t" lang="id">Sudah punya Tomi? Buka tautan Anda di perangkat tempat Tomi terpasang.</span>
+      <span class="t" lang="it">Hai già Tomi? Apri il link sul dispositivo dove è installato.</span>
+      <span class="t" lang="ja">Tomiをお持ちですか？インストール済みのデバイスでリンクを開いてください。</span>
+      <span class="t" lang="ko">이미 Tomi가 있나요? Tomi가 설치된 기기에서 링크를 여세요.</span>
+      <span class="t" lang="nl">Heb je Tomi al? Open je link op het apparaat waarop het is geïnstalleerd.</span>
+      <span class="t" lang="pl">Masz już Tomi? Otwórz link na urządzeniu, na którym jest zainstalowane.</span>
+      <span class="t" lang="pt">Já tem o Tomi? Abra seu link no dispositivo em que ele está instalado.</span>
+      <span class="t" lang="ru">Tomi уже установлен? Откройте ссылку на устройстве, где он есть.</span>
+      <span class="t" lang="tr">Tomi zaten yüklü mü? Bağlantınızı yüklü olduğu cihazda açın.</span>
+      <span class="t" lang="zh">已经有 Tomi 了？在已安装 Tomi 的设备上打开你的链接。</span>
+      · <a href="https://github.com/tomi-share/tomi" rel="noopener">
+        <span class="t" lang="en">Source code</span>
+        <span class="t" lang="de">Quellcode</span>
+        <span class="t" lang="es">Código fuente</span>
+        <span class="t" lang="fr">Code source</span>
+        <span class="t" lang="hi">सोर्स कोड</span>
+        <span class="t" lang="id">Kode sumber</span>
+        <span class="t" lang="it">Codice sorgente</span>
+        <span class="t" lang="ja">ソースコード</span>
+        <span class="t" lang="ko">소스 코드</span>
+        <span class="t" lang="nl">Broncode</span>
+        <span class="t" lang="pl">Kod źródłowy</span>
+        <span class="t" lang="pt">Código-fonte</span>
+        <span class="t" lang="ru">Исходный код</span>
+        <span class="t" lang="tr">Kaynak kodu</span>
+        <span class="t" lang="zh">源代码</span>
+      </a>
+    </p>
+  </main>
+
+  <ul class="facts">
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>
+      <span class="t" lang="en"><strong>Encrypted on your devices.</strong> The relay only carries bytes it cannot read.</span>
+      <span class="t" lang="de"><strong>Auf deinen Geräten verschlüsselt.</strong> Das Relay transportiert nur Bytes, die es nicht lesen kann.</span>
+      <span class="t" lang="es"><strong>Cifrado en tus dispositivos.</strong> El retransmisor solo transporta bytes que no puede leer.</span>
+      <span class="t" lang="fr"><strong>Chiffré sur tes appareils.</strong> Le relais ne transporte que des octets qu’il ne peut pas lire.</span>
+      <span class="t" lang="hi"><strong>आपके डिवाइस पर एन्क्रिप्टेड।</strong> रिले सिर्फ़ ऐसे बाइट ले जाता है जिन्हें वह पढ़ नहीं सकता।</span>
+      <span class="t" lang="id"><strong>Terenkripsi di perangkat Anda.</strong> Relai hanya membawa byte yang tidak dapat dibacanya.</span>
+      <span class="t" lang="it"><strong>Cifrato sui tuoi dispositivi.</strong> Il relay trasporta solo byte che non può leggere.</span>
+      <span class="t" lang="ja"><strong>デバイス上で暗号化。</strong> リレーが運ぶのは、読むことのできないバイト列だけです。</span>
+      <span class="t" lang="ko"><strong>내 기기에서 암호화.</strong> 릴레이는 읽을 수 없는 바이트만 전달해요.</span>
+      <span class="t" lang="nl"><strong>Versleuteld op je apparaten.</strong> De relay vervoert alleen bytes die hij niet kan lezen.</span>
+      <span class="t" lang="pl"><strong>Szyfrowane na Twoich urządzeniach.</strong> Przekaźnik przenosi tylko bajty, których nie potrafi odczytać.</span>
+      <span class="t" lang="pt"><strong>Criptografado nos seus dispositivos.</strong> O retransmissor só transporta bytes que não consegue ler.</span>
+      <span class="t" lang="ru"><strong>Шифруется на ваших устройствах.</strong> Ретранслятор передаёт только байты, которые не может прочитать.</span>
+      <span class="t" lang="tr"><strong>Cihazlarınızda şifrelenir.</strong> Aktarıcı yalnızca okuyamadığı baytları taşır.</span>
+      <span class="t" lang="zh"><strong>在你的设备上加密。</strong> 中继只传送它无法读取的字节。</span>
+    </span></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>
+      <span class="t" lang="en"><strong>Nothing to sign up for.</strong> No account, no email, no tracking.</span>
+      <span class="t" lang="de"><strong>Keine Anmeldung.</strong> Kein Konto, keine E-Mail, kein Tracking.</span>
+      <span class="t" lang="es"><strong>Sin registro.</strong> Sin cuenta, sin correo, sin rastreo.</span>
+      <span class="t" lang="fr"><strong>Aucune inscription.</strong> Pas de compte, pas d’e-mail, pas de pistage.</span>
+      <span class="t" lang="hi"><strong>कोई साइन-अप नहीं।</strong> न अकाउंट, न ईमेल, न ट्रैकिंग।</span>
+      <span class="t" lang="id"><strong>Tanpa pendaftaran.</strong> Tanpa akun, tanpa email, tanpa pelacakan.</span>
+      <span class="t" lang="it"><strong>Nessuna registrazione.</strong> Niente account, niente email, niente tracciamento.</span>
+      <span class="t" lang="ja"><strong>登録は不要。</strong> アカウントもメールもトラッキングもありません。</span>
+      <span class="t" lang="ko"><strong>가입할 필요 없음.</strong> 계정도, 이메일도, 추적도 없어요.</span>
+      <span class="t" lang="nl"><strong>Geen aanmelding.</strong> Geen account, geen e-mail, geen tracking.</span>
+      <span class="t" lang="pl"><strong>Bez rejestracji.</strong> Bez konta, bez e-maila, bez śledzenia.</span>
+      <span class="t" lang="pt"><strong>Sem cadastro.</strong> Sem conta, sem e-mail, sem rastreamento.</span>
+      <span class="t" lang="ru"><strong>Без регистрации.</strong> Ни аккаунта, ни почты, ни слежки.</span>
+      <span class="t" lang="tr"><strong>Kayıt gerekmez.</strong> Hesap yok, e-posta yok, izleme yok.</span>
+      <span class="t" lang="zh"><strong>无需注册。</strong> 没有账号，没有邮箱，没有跟踪。</span>
+    </span></li>
+    <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>
+      <span class="t" lang="en"><strong>Open source.</strong> Read it, build it, host your own relay.</span>
+      <span class="t" lang="de"><strong>Open Source.</strong> Lies den Code, baue ihn selbst, betreibe dein eigenes Relay.</span>
+      <span class="t" lang="es"><strong>Código abierto.</strong> Léelo, compílalo, aloja tu propio retransmisor.</span>
+      <span class="t" lang="fr"><strong>Logiciel libre.</strong> Lis le code, compile-le, héberge ton propre relais.</span>
+      <span class="t" lang="hi"><strong>ओपन सोर्स।</strong> कोड पढ़ें, ख़ुद बिल्ड करें, अपना रिले होस्ट करें।</span>
+      <span class="t" lang="id"><strong>Sumber terbuka.</strong> Baca kodenya, bangun sendiri, hosting relai Anda sendiri.</span>
+      <span class="t" lang="it"><strong>Open source.</strong> Leggi il codice, compilalo, ospita il tuo relay.</span>
+      <span class="t" lang="ja"><strong>オープンソース。</strong> コードを読み、ビルドし、自分のリレーを運用できます。</span>
+      <span class="t" lang="ko"><strong>오픈 소스.</strong> 코드를 읽고, 직접 빌드하고, 나만의 릴레이를 운영하세요.</span>
+      <span class="t" lang="nl"><strong>Open source.</strong> Lees de code, bouw hem zelf, host je eigen relay.</span>
+      <span class="t" lang="pl"><strong>Otwarte oprogramowanie.</strong> Przeczytaj kod, zbuduj go, uruchom własny przekaźnik.</span>
+      <span class="t" lang="pt"><strong>Código aberto.</strong> Leia o código, compile, hospede seu próprio retransmissor.</span>
+      <span class="t" lang="ru"><strong>Открытый исходный код.</strong> Читайте код, собирайте его сами, разверните свой ретранслятор.</span>
+      <span class="t" lang="tr"><strong>Açık kaynak.</strong> Kodu okuyun, derleyin, kendi aktarıcınızı barındırın.</span>
+      <span class="t" lang="zh"><strong>开源。</strong> 阅读代码，自行构建，搭建你自己的中继。</span>
+    </span></li>
+  </ul>
+</div>
+</body>
+</html>

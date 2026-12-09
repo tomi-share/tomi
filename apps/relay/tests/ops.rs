@@ -218,9 +218,77 @@ async fn a121c_updates_are_served_as_the_spec_says() {
 #[tokio::test]
 async fn a122_the_install_page_has_a_strict_policy() {
     let env = Env::new().await;
-    env.send("GET", "/l/pair", &[], None)
-        .await
-        .err(404, "not_found");
+    // Without a page of the operator: the one of the binary, the same on every path.
+    for path in ["/l/pair", "/l/", "/l", "/l/anything/at/all"] {
+        let r = env.send("GET", path, &[], None).await;
+        assert_eq!(r.status, 200, "{path}");
+        assert_eq!(
+            r.header("content-type").as_deref(),
+            Some("text/html; charset=utf-8")
+        );
+        assert_eq!(
+            r.header("content-security-policy").as_deref(),
+            Some("default-src 'none'; style-src 'unsafe-inline'; img-src 'self'")
+        );
+        assert_eq!(r.header("referrer-policy").as_deref(), Some("no-referrer"));
+        assert_eq!(r.header("cache-control").as_deref(), Some("no-cache"));
+        let body = String::from_utf8(r.body.to_vec()).unwrap();
+        assert!(body.contains("Install Tomi, then open your link again"));
+        let lower = body.to_ascii_lowercase();
+        // No script of any kind, nothing that reads the fragment, nothing loaded from elsewhere.
+        for bad in [
+            "<script",
+            "location.hash",
+            "javascript:",
+            " onclick",
+            "<img",
+            "<iframe",
+            "<link",
+            "<form",
+            "@import",
+            "url(",
+            "http://",
+            "//cdn",
+        ] {
+            assert!(!lower.contains(bad), "the page must not contain {bad:?}");
+        }
+        // The only addresses are the links to the project: its latest release and its source.
+        let hrefs: Vec<&str> = body.split("href=\"").skip(1).collect();
+        assert!(!hrefs.is_empty(), "the page offers the downloads");
+        for h in &hrefs {
+            assert!(
+                h.starts_with("https://github.com/tomi-share/tomi/releases/latest\"")
+                    || h.starts_with("https://github.com/tomi-share/tomi\""),
+                "a link of the project only: {h:.60}"
+            );
+        }
+        assert_eq!(body.matches("https://").count(), hrefs.len());
+        // One language per radio button, English first and checked, and every text in each.
+        let langs = [
+            "en", "de", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "tr",
+            "zh",
+        ];
+        assert_eq!(body.matches("type=\"radio\"").count(), langs.len());
+        assert!(body.contains("id=\"l-en\" checked"));
+        let texts = body.matches("class=\"t\" lang=\"en\"").count();
+        assert!(texts >= 15, "{texts}");
+        for lang in langs {
+            assert!(body.contains(&format!("id=\"l-{lang}\"")), "{lang}");
+            assert_eq!(
+                body.matches(&format!("class=\"t\" lang=\"{lang}\""))
+                    .count(),
+                texts,
+                "{lang}: every text exists in every language"
+            );
+            if lang != "en" {
+                assert!(
+                    body.contains(&format!(":has(#l-{lang}:checked) .t[lang={lang}]")),
+                    "{lang}: checking it shows its texts"
+                );
+            }
+        }
+    }
+    // The page of the operator replaces it.
     write(
         env.data_dir(),
         "public/l/index.html",

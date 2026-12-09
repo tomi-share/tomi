@@ -761,7 +761,7 @@ all `/v1` routes: `400 bad_request`, `410 update_required` (API version), `429 r
 | 33 | `GET /v1/ws` | (1st message) | 101 | close codes §5.4 | 5 |
 | 34 | `GET /updates/{chemin}` | — | 200 / 206 / 304 | 404, 416 | 4.12 |
 | 35 | `GET /.well-known/assetlinks.json` | — | 200 | 404 | 4.12 |
-| 36 | `GET /l/{chemin}` | — | 200 | 404 | 4.12 |
+| 36 | `GET /l/{chemin}` | — | 200 | — | 4.12 |
 | 37 | `POST /v1/transfers` | B | 201 / 200 | 404 (blob), 409 `transfer_id_conflict`, `blob_incomplete`, `blob_attached`, `transfer_limit`; 413; 422 (manifest); 507 `relay_full` | 4.13 |
 | 38 | `GET /v1/transfers/{transfer_id}` | B | 200 | 404 | 4.13 |
 | 39 | `DELETE /v1/transfers/{transfer_id}` | B | 204 | 404 | 4.13 |
@@ -1660,7 +1660,9 @@ than 2 s in total, otherwise `503` `{"status":"unavailable"}`. No other informat
 
 Root: `<data_dir>/public/`, deployed by the deployment (`infra` area). The relay:
 - serves `/updates/<path>` from `public/updates/`, `/.well-known/assetlinks.json` from
-  `public/.well-known/assetlinks.json`, and `/l/<anything>` always returning `public/l/index.html`;
+  `public/.well-known/assetlinks.json`, and `/l/<anything>` always returning `public/l/index.html` (when the
+  deployment has put no such file, the relay answers `200` with an installation page of its own, under the same
+  headers; it never answers `404` on `/l/`);
 - refuses any path containing `..`, a null byte, a backslash, or a segment starting with `.`
   (except `/.well-known/assetlinks.json`), and does not follow symbolic links leading out of `public/` → `404`;
 - never lists a directory (`404`);
@@ -1678,7 +1680,7 @@ Expected tree:
 ```
 public/
   .well-known/assetlinks.json
-  l/index.html                      page « Installer Tomi » (French UI label, kept), link to the APK
+  l/index.html                      optional: replaces the installation page of the relay
   updates/
     windows/latest.json             Tauri updater manifest (format defined by Tauri)
     windows/<installers and .sig>
@@ -3701,7 +3703,7 @@ clock). "Member" = a device with a valid session, unless stated otherwise.
 
 - **A120** Given a complete test suite run with `RUST_LOG=trace`, then the logs contain none of the session tokens, Pairing tokens, challenges, signatures, FCM tokens, envelopes or part bodies used (textual search of each value, in base64url and in hexadecimal), nor the installation token outside the `install token:` line.
 - **A121** `GET /updates/../config.toml` and `GET /updates/%2e%2e/x` → `404`; `GET /updates/android/` (directory) → `404`.
-- **A122** `GET /l/pair` → the page `l/index.html` with the CSP header of §4.12.
+- **A122** `GET /l/pair` → the page `l/index.html` with the CSP header of §4.12; without that file, the installation page of the relay with the same header (no script, no address other than the links to the project).
 - **A123** `GET /healthz` → `200 {"status":"ok"}`; database inaccessible → `503`.
 - **A124** Given a single-space relay, `admin reset --confirm <8 characters>` → the space's WebSockets closed with `4004`, its folder deleted, `GET /v1/hello` → `space_initialized: false`, a new token is displayed (the other pending invitations are kept; those the deleted space had consumed are forgotten, A09), and `POST /v1/space` with this token succeeds. Without confirmation, or with a wrong confirmation → code 2, nothing is deleted.
 - **A125** `admin invite` → lists the invitations (never a token); `--new` → displays a token that creates a space, including on a relay that already has one; `--rotate` → replaces all **pending** invitations with a single one; old pending tokens give `403 install_token_invalid` (a token already consumed always gives `409 space_exists`, A08).

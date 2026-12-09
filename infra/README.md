@@ -743,7 +743,8 @@ These points come from `spec/api-v1.md`; the infrastructure relies on them.
   `spaces/<space_id>/blobs/<2 hex>/<blob_id>`, `public/`, `admin.sock`, `relay.lock`. There is no
   `install-token` file any more: a file inherited from the old layout is imported as an invitation and then
   deleted, and the following tokens are never written to disk (only their fingerprints, in
-  `routing.db`). It reads `public/updates/`, `public/.well-known/assetlinks.json` and `public/l/index.html`.
+  `routing.db`). It reads `public/updates/`, `public/.well-known/assetlinks.json` and `public/l/index.html`
+  (optional: without it, `/l/` is the install page built into the relay, which links to the project's latest release).
   The old layout (`tomi.db` and `blobs/` at the root) is migrated by itself at startup.
 - Quotas: `max_relay_bytes` (total, 1 GiB by default) and `max_space_bytes` (optional; absent = no
   limit, `0` = no limit; this default can also be set from the relay's web panel); per-space quota

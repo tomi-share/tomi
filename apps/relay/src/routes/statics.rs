@@ -207,16 +207,51 @@ pub async fn assetlinks(State(st): State<AppState>, req: Request) -> ApiResult<R
     serve_file(&st, req, target).await
 }
 
-/// `GET /l/{anything}`: always the installation page. The fragment of a pairing link never
+/// The installation page of the binary, served when the operator has put none in
+/// `public/l/index.html`: the apps to download (the latest release of the project), in the
+/// languages of the apps, with no script (the language menu is plain CSS).
+const INSTALL_PAGE: &str = include_str!("install.html");
+
+/// `GET /l/{anything}`: always the installation page, the one of the operator
+/// (`public/l/index.html`) or else the one of the binary. The fragment of a pairing link never
 /// reaches the server, and the page runs no script.
 pub async fn page(State(st): State<AppState>, req: Request) -> ApiResult<Response> {
     let dir = public_dir(&st).join("l");
-    let target = resolve(&dir, "index.html").map(|file| Target {
+    let Some(file) = resolve(&dir, "index.html") else {
+        return default_page(&st, req).await;
+    };
+    let target = Target {
         file,
         cache: "no-cache",
         page: true,
+    };
+    serve_file(&st, req, Some(target)).await
+}
+
+/// [`INSTALL_PAGE`], gated and with the headers of the page of the operator.
+async fn default_page(st: &AppState, req: Request) -> ApiResult<Response> {
+    let g = Gate {
+        ip: &[Rl::IpStatic],
+        space: false,
+        auth: Auth::None,
+        dev: &[],
+    };
+    let (ctx, _body) = gate(st, req, g).await?;
+    let mut resp = Response::new(if ctx.parts.method == Method::HEAD {
+        Body::empty()
+    } else {
+        Body::from(INSTALL_PAGE)
     });
-    serve_file(&st, req, target).await
+    let h = resp.headers_mut();
+    h.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    h.insert(CONTENT_LENGTH, HeaderValue::from(INSTALL_PAGE.len()));
+    h.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
+    h.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP_PAGE));
+    h.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    Ok(resp)
 }
 
 #[cfg(test)]

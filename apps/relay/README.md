@@ -188,8 +188,10 @@ Every `/v1/*` response, errors included, carries `Cache-Control: no-store` and `
 ## Space-creation links (`/create`)
 
 `GET /create`, `GET /create/` and `GET /create/<anything>` return **the same static page** (embedded:
-`routes/create.html`), which says to open the link with the Tomi app and points to `/l/` (the install page at
-`public/l/index.html`) to download it. The creation link is `https://<public host>/create#<token>`: the
+`routes/create.html`), which says to open the link with the Tomi app and points to `/l/` to download it. `/l/` and everything under
+it (a pairing link is `/l/pair#<code>`) is the install page: the one embedded in the binary (`routes/install.html`: the
+downloads of the project's latest release, in the 15 languages of the apps, English first, with a language menu made of
+radio buttons and CSS, no script), or the file `public/l/index.html` when the operator has put one. The creation link is `https://<public host>/create#<token>`: the
 installation token is in the **fragment**, which the browser never sends. The form `/create/<token>`
 (accepted by the apps) puts the token in the path, which the route **does not read** and which the relay's
 access log does not contain either (it only logs the route pattern, here `/create/{*path}`). The route validates nothing

@@ -62,6 +62,12 @@ A translation follows the same choices in its own language and keeps every place
 The relay serves a few static HTML pages (landing, admin panel, creation page) with French text under `apps/relay/src/`.
 They are not translated yet and have no locale mechanism.
 
+The install page (`apps/relay/src/routes/install.html`, served at `/l/`) is the exception: it holds its texts in every
+language of the apps and opens in English. It runs no script, so it cannot follow the language of the browser or remember
+a choice: its menu is a group of radio buttons, and the style sheet shows the texts of the checked one. To add a language
+there: one more radio button in the menu, one more selector in the `:has()` rule of the style sheet, and one more
+`<span class="t" lang="…">` next to each existing one (the relay test `a122` counts them).
+
 ## Not covered yet
 
 - Right-to-left languages (Arabic, Hebrew): the layouts have not been checked for them.
