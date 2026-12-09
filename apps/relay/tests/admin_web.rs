@@ -1311,6 +1311,10 @@ async fn the_default_quota_is_read_and_changed_from_the_panel_behind_the_same_gu
         .ok(200);
     assert_eq!(set["default"]["bytes"], 5_242_880);
     assert_eq!(set["default"]["source"], "panel");
+    assert!(
+        set["default"]["configured_bytes"].is_null(),
+        "what dropping the panel's setting goes back to: no limit here"
+    );
     let spaces = get(&env, &seg, "api/spaces", Some(&cookie)).await.ok(200);
     assert_eq!(spaces["spaces"][0]["max_bytes"], 5_242_880);
     assert_eq!(spaces["spaces"][0]["quota_source"], "default");
