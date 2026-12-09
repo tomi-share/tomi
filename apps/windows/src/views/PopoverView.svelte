@@ -126,12 +126,12 @@
     <StatusBanner link />
     <DepartureBanner />
     <RotationBanner link />
+    <UpdateBanner />
     {#if pending > 0}
       <button class="pending" onclick={() => api.openWindow("requests")}>
         {plural(msg.contacts.requestsBannerText, pending)}
       </button>
     {/if}
-    <UpdateBanner />
     {#if feed.canSend}
       <Composer bind:this={composer} />
     {/if}

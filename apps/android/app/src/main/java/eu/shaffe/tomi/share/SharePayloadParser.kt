@@ -40,10 +40,10 @@ data class ParsedShare(
     val streams: List<SharedStream>,
     val looksSecret: Boolean,
     /**
-     * How many of the shared files were left out before this item was built (not readable by Tomi, or beyond the first [StreamPolicy.MAX_STREAMS]).
-     * The item for the person's own devices goes without them as it always did; an offer to a contact is all or nothing, so it is not sent.
+     * How many of the shared files were left out before this item was built: not readable by Tomi, or beyond the first [StreamPolicy.MAX_STREAMS]
+     * (one item holds that many at most). The item for the person's own devices goes without them and says how many; an offer to a contact is
+     * all or nothing, so it is not sent.
      */
-    /** Files left out because one item holds [StreamPolicy.MAX_STREAMS] of them at most: counted with the skipped ones. */
     val droppedStreams: Int = 0,
 ) {
     val isEmpty: Boolean get() = title == null && text == null && url == null && streams.isEmpty()
@@ -97,16 +97,13 @@ object SharePayloadParser {
 
         val acceptable = input.streams.filter { StreamPolicy.isAcceptableUri(it.uri, own) }
         val streams = acceptable.take(StreamPolicy.MAX_STREAMS)
-        val dropped = input.droppedStreams + (acceptable.size - streams.size)
+        // Everything this input had and the item does not: left out by the reader (beyond the limit), not acceptable, or beyond the limit here.
+        val dropped = input.droppedStreams + (input.streams.size - streams.size)
 
         val secret = input.markedSensitive ||
             SecretDetector.isPasswordManager(input.sourcePackage) ||
             (url == null && streams.isEmpty() && body != null && SecretDetector.looksLikeSecret(body))
 
-        return ParsedShare(
-            title = title, text = text, url = url, streams = streams, looksSecret = secret,
-            droppedStreams = input.streams.size - streams.size,
-        )
         return ParsedShare(title = title, text = text, url = url, streams = streams, looksSecret = secret, droppedStreams = dropped)
     }
 

@@ -1,6 +1,7 @@
 package eu.shaffe.tomi.share
 
 import eu.shaffe.tomi.core.ContactFailure
+import eu.shaffe.tomi.core.DraftAttachment
 import eu.shaffe.tomi.core.FakeContactsCore
 import eu.shaffe.tomi.core.FakeContactsCore.Companion.PEER_A
 import eu.shaffe.tomi.core.FakeContactsCore.Companion.fakeContact
@@ -63,7 +64,10 @@ class ShareViewModelRecipientTest {
         }
     }
 
-    /** The staging of the person's own devices: copies nothing, counts its calls, and can wait for a test to let it end. */
+    /**
+     * The staging of the person's own devices: copies nothing, counts its calls, and can wait for a test to let it end. It keeps every file
+     * (a share whose files were all left out is not sent).
+     */
     private class CountingStaging : AttachmentStaging {
         var calls = 0
         var gate: CompletableDeferred<Unit>? = null
@@ -71,7 +75,8 @@ class ShareViewModelRecipientTest {
         override suspend fun stage(draftId: String, streams: List<SharedStream>): StagedAttachments {
             calls++
             gate?.await()
-            return StagedAttachments(emptyList(), 0)
+            val kept = streams.map { DraftAttachment("/staged/${it.name}", it.name ?: "file", it.mime ?: "application/octet-stream", it.size ?: 0) }
+            return StagedAttachments(kept, 0)
         }
 
         override fun cleanup(draftId: String) = Unit

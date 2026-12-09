@@ -568,16 +568,16 @@ impl Engine {
         // retried at the next purge.
         let _ = engine.purge_plaintext_cache();
         engine.sweep_legacy_plaintext()?;
-        // A request this device was accepting when the process stopped: its staged files are dropped and it
-        // goes back to waiting (the relay lease runs out; `sync` finishes or gives back the rest).
-        // Local only, and a failure must not prevent the start.
-        let _ = engine.recover_incoming_local();
         // The periodic task runs "at startup" too (`api-v1.md` §7.3): an item past its
         // expiration is erased even when the relay cannot be reached (offline, revoked device),
         // not only at the end of a sync that went through. A failure must not prevent the start.
         if engine.is_provisioned() {
             let _ = engine.maintenance();
         }
+        // A request this device was accepting when the process stopped: its staged files are dropped and it
+        // goes back to waiting (the relay lease runs out; `sync` finishes or gives back the rest).
+        // Local only, and a failure must not prevent the start.
+        let _ = engine.recover_incoming_local();
         Ok(engine)
     }
 

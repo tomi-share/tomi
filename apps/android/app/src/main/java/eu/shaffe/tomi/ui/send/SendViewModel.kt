@@ -15,8 +15,8 @@ import eu.shaffe.tomi.deeplink.DeepLink
 import eu.shaffe.tomi.send.CancelOutcome
 import eu.shaffe.tomi.send.ContactOfferCoordinator
 import eu.shaffe.tomi.send.ContactSubmission
-import eu.shaffe.tomi.send.SendCoordinator
 import eu.shaffe.tomi.send.NothingLeftToSend
+import eu.shaffe.tomi.send.SendCoordinator
 import eu.shaffe.tomi.send.Submission
 import eu.shaffe.tomi.share.ExpiryChoice
 import eu.shaffe.tomi.share.ExpiryPolicy
