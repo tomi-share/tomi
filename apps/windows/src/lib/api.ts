@@ -926,6 +926,19 @@ export const api = {
   openWindow: (tab?: string) => invoke<void>("open_window", { tab }),
   quitApp: () => invoke<void>("quit_app"),
 
+  updateState: () => invoke<UpdateView>("update_state"),
+  /** Looks now and downloads what it finds; answers when that is over. */
+  updateCheckNow: () => invoke<UpdateView>("update_check_now"),
+  /** The only way an update is installed. The app exits on success. */
+  updateInstall: () => invoke<void>("update_install"),
+  updateDismiss: () => invoke<void>("update_dismiss"),
+  setUpdateCheck: (enabled: boolean) => invoke<Settings>("set_update_check", { enabled }),
+  /** Answers the one-time suggestion: `true` turns the automatic check on, `false` leaves it off. */
+  updatePromptAnswer: (enable: boolean) => invoke<Settings>("update_prompt_answer", { enable }),
+
+  /** Opens or closes the pipe of the `tomi` command-line tool (Settings > Command line). */
+  setCliEnabled: (enabled: boolean) => invoke<Settings>("set_cli_enabled", { enabled }),
+
   // ---- contacts ----
   /** The relay offers contacts and this PC can use them. No network. Hide the contacts when false. */
   contactsAvailable: () => invoke<boolean>("contacts_available"),
@@ -1023,18 +1036,6 @@ export const api = {
   contactsRequestBlock: (offerId: string) => invoke<void>("contacts_request_block", { offerId }),
   contactsRequestDismiss: (offerId: string) => invoke<void>("contacts_request_dismiss", { offerId }),
   contactsItemProvenance: (itemId: string) => invoke<Provenance | null>("contacts_item_provenance", { itemId }),
-  updateState: () => invoke<UpdateView>("update_state"),
-  /** Looks now and downloads what it finds; answers when that is over. */
-  updateCheckNow: () => invoke<UpdateView>("update_check_now"),
-  /** The only way an update is installed. The app exits on success. */
-  updateInstall: () => invoke<void>("update_install"),
-  updateDismiss: () => invoke<void>("update_dismiss"),
-  setUpdateCheck: (enabled: boolean) => invoke<Settings>("set_update_check", { enabled }),
-  /** Answers the one-time suggestion: `true` turns the automatic check on, `false` leaves it off. */
-  updatePromptAnswer: (enable: boolean) => invoke<Settings>("update_prompt_answer", { enable }),
-
-  /** Opens or closes the pipe of the `tomi` command-line tool (Settings > Command line). */
-  setCliEnabled: (enabled: boolean) => invoke<Settings>("set_cli_enabled", { enabled }),
 };
 
 /** Events emitted by the Rust side. */

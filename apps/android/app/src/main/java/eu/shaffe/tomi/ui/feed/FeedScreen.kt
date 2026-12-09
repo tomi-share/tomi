@@ -185,14 +185,14 @@ fun FeedScreen(
     val pushHintViewModel = containerViewModel { PushHintViewModel(it.push.state, it.prefs) }
     val pushHint by pushHintViewModel.visible.collectAsStateWithLifecycle()
     val pushPanelOffered by pushHintViewModel.panelOffered.collectAsStateWithLifecycle()
+    val updateOptInViewModel = containerViewModel { UpdateOptInViewModel(it.updates, it.prefs) }
+    val updateOptIn by updateOptInViewModel.visible.collectAsStateWithLifecycle()
     val requestsBannerViewModel = containerViewModel { RequestsBannerViewModel(it.core.contacts) }
     val pendingRequests by requestsBannerViewModel.pending.collectAsStateWithLifecycle()
     val sentOffers by viewModel.sentOffers.collectAsStateWithLifecycle()
     val contactChoices by viewModel.contactChoices.collectAsStateWithLifecycle()
     // The item whose files the person is choosing a contact for ("Send to a contact" of its menu).
     var sendingItem by remember { mutableStateOf<TomiItem?>(null) }
-    val updateOptInViewModel = containerViewModel { UpdateOptInViewModel(it.updates, it.prefs) }
-    val updateOptIn by updateOptInViewModel.visible.collectAsStateWithLifecycle()
     DepartureEventsEffect(leaveViewModel, snackbar)
     val onRetryDeparture = rememberDepartureRetry(leaveViewModel)
 
@@ -1028,9 +1028,6 @@ fun FeedEventsEffect(viewModel: FeedViewModel, snackbar: SnackbarHostState) {
         }
     }
     // A send to a contact that the background job could not hand to the core: shown once, generic (the reason, never a name, a file or a path).
-    // Only while the screen is started, like the notices above: a screen that is leaving (the detail, right after "Archive" sent the
-    // user back to the list) must not take the confirmation and show it in a banner that goes away with it. It waits for the
-    // screen that arrives, which is where "Archived · Undo" is expected.
     LaunchedEffect(viewModel, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             viewModel.sendFailures.collect { failure ->
@@ -1040,6 +1037,11 @@ fun FeedEventsEffect(viewModel: FeedViewModel, snackbar: SnackbarHostState) {
             }
         }
     }
+    // Only while the screen is started, like the notices above: a screen that is leaving (the detail, right after "Archive" sent the
+    // user back to the list) must not take the confirmation and show it in a banner that goes away with it. It waits for the
+    // screen that arrives, which is where "Archived · Undo" is expected.
+    LaunchedEffect(viewModel, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         viewModel.events.collect { event ->
             val undoLabel = resources.getString(R.string.action_undo)
             val message = resources.getString(

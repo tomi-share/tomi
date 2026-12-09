@@ -478,8 +478,6 @@ class Feed {
 
   #upsertJob(job: JobView): void {
     // Final states are shown briefly by the job bar; the list keeps them out.
-    // An offer that was handed over is a card of "Sent to contacts" now.
-    if (job.state === "offered") void this.refreshSent();
     if (job.state === "cancelled") {
       this.jobs = this.jobs.filter((j) => j.id !== job.id);
       return;
@@ -488,6 +486,8 @@ class Feed {
     const at = this.jobs.findIndex((j) => j.id === job.id);
     if (at === -1) this.jobs = [...this.jobs, job];
     else this.jobs = this.jobs.map((j, i) => (i === at ? job : j));
+    // An offer that was handed over is a card of "Sent to contacts" now.
+    if (job.state === "offered") void this.refreshSent();
   }
 
   /** Subscribes to the Rust events. Returns the cleanup function. */

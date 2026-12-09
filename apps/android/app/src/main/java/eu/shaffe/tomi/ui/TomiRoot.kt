@@ -244,8 +244,6 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                     null
                 },
             )
-        composable(Routes.PUSH) { entry ->
-            PushSettingsScreen(container.push, onBack = back(entry))
         }
         composable(Routes.REQUESTS) {
             // Scoped to this destination: the ticked boxes and the open card are gone when the screen is left.
@@ -295,6 +293,9 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                     }
                 },
             )
+        }
+        composable(Routes.PUSH) { entry ->
+            PushSettingsScreen(container.push, onBack = back(entry))
         }
         composable(Routes.UPDATES) {
             container.updates?.let { UpdateSettingsScreen(it, onBack = { nav.popBackStack() }) }
