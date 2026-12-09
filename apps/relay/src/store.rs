@@ -356,8 +356,9 @@ pub fn used_bytes(conn: &Connection) -> Result<u64, ApiError> {
     Ok(u64::try_from(items + states + blobs).unwrap_or(0))
 }
 
-/// `Limits` object (§2.8 without `max_space_bytes`).
-pub fn limits_json(cfg: &Config) -> Value {
+/// `Limits` object (§2.8 without `max_space_bytes`). `contacts`: whether contacts are on now
+/// (`Inner::contacts_on`), which adds their limits (§4.15).
+pub fn limits_json(cfg: &Config, contacts: bool) -> Value {
     let mut v = json!({
         "max_envelope_bytes": cfg.max_envelope_bytes,
         "max_blob_bytes": cfg.max_blob_bytes,
@@ -372,7 +373,7 @@ pub fn limits_json(cfg: &Config) -> Value {
         "transfer_max_open": cfg.transfer_max_open,
         "max_item_state_bytes": cfg.max_item_state_bytes,
     });
-    if cfg.contacts_enabled {
+    if contacts {
         if let Some(m) = v.as_object_mut() {
             for (k, n) in [
                 ("contact_max_envelope_bytes", cfg.contact_max_envelope_bytes),
@@ -463,7 +464,8 @@ pub fn space_state(
         "head_seq": sp.last_seq,
         "server_time": ts_format(now_ms),
         "quota": { "used_bytes": used, "max_bytes": budget.effective_max(used) },
-        "limits": limits_json(cfg),
+        // The features come from the same state as the limits: `contacts` listed, limits given.
+        "limits": limits_json(cfg, features.iter().any(|f| f == "contacts")),
         "features": features,
     }))
 }

@@ -41,6 +41,9 @@ pub mod kind {
     pub const UNIFIEDPUSH_ON: &str = "unifiedpush_on";
     pub const UNIFIEDPUSH_OFF: &str = "unifiedpush_off";
     pub const UNIFIEDPUSH_CONFIG: &str = "unifiedpush_config";
+    pub const CONTACTS_ON: &str = "contacts_on";
+    pub const CONTACTS_OFF: &str = "contacts_off";
+    pub const CONTACTS_CONFIG: &str = "contacts_config";
     pub const PASSKEY_ADDED: &str = "passkey_added";
     pub const PASSKEY_REMOVED: &str = "passkey_removed";
     pub const PASSKEY_RESET: &str = "passkey_reset";

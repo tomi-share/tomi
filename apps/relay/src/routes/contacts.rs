@@ -58,7 +58,7 @@ pub fn inbox_bytes(conn: &Connection) -> u64 {
 
 /// Feature off: the route does not exist.
 fn enabled(st: &AppState) -> ApiResult<()> {
-    if st.cfg.contacts_enabled {
+    if st.contacts_on() {
         Ok(())
     } else {
         Err(ApiError::not_found())

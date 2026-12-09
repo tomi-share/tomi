@@ -102,7 +102,7 @@ sees the metadata of all its spaces; no space sees that of another (§1.3).
 | Per item-state event (pin, archive): random `event_id`, issuing `device_id`, `key_epoch`, size (constant), time, `seq`; **neither `item_id`, nor state, nor even the state type** | encrypted propagation of pin and archive (§4.8) |
 | Space keys **encrypted for each device** (`wrapped`), unreadable by the relay | rotation |
 | Opaque messages of pairing channels, for ~2 minutes | pairing rendezvous |
-| For the whole relay: the list of its spaces; pending **invitations** (SHA-256 fingerprint of the installation token and its date, never the token); the quota override of each space; the default space quota, if it has been set from the web admin panel (§8.7.1); the health status of push sending, per service (FCM, APNs, UnifiedPush) | space creation (§3.1), quotas (§8.4), supervision (§8.7) |
+| For the whole relay: the list of its spaces; pending **invitations** (SHA-256 fingerprint of the installation token and its date, never the token); the quota override of each space; the default space quota, the UnifiedPush switch and the contacts switch, if they have been set from the web admin panel (§8.7.1); the health status of push sending, per service (FCM, APNs, UnifiedPush) | space creation (§3.1), quotas (§8.4), supervision (§8.7) |
 | With the feature `contacts` (§4.15): per space, its link halves (peer `space_id`, the two anchor keys, state), its latest signed **device set** (public keys and one capability bit per device, no name), the open **contact channels** (opaque, ~2 minutes), and its **inbox**: opaque offer envelopes (sealed, ≤ 16 KiB), their blobs, offer states, lease holders, sizes and times. **So the relay learns which space deposits to which space, when, and how much** | contacts (§4.15) |
 
 The relay **does not know**: the content type, the secret flag, the "after first read" policy, the
@@ -1848,6 +1848,15 @@ answers `404 not_found`, exactly like an unknown path, and `features` (§4.2) do
 per-space quota (§8.4): the relay refuses to start with `contacts_enabled = true` and no `max_space_bytes`. The relay is
 deployed **before** the apps (§12, B.2).
 
+**The switch can also be set from the web panel** (§8.7.1), without a restart: the setting is kept in `routing.db` and wins
+over `contacts_enabled` (on or off); the panel can go back to the configured value. The feature is **on** only when it is
+asked for (the panel, else the configuration) **and** a default quota of a space exists (the one of the panel, else
+`max_space_bytes`, §8.4). The relay reads both at every request: a change shows at the next request and the next `hello`.
+The panel refuses to turn the feature on without that quota, and refuses to remove the quota while the feature is asked for;
+if the quota is missing anyway, the feature is off. Turning it off deletes nothing: links, device sets and pending offers
+stay, the routes answer `404`, and the maintenance (§8.3) still expires the offers and frees what they reserved; a space
+deleted meanwhile still takes its links and offers with it (§4.15.8).
+
 **What this section adds to the model of §1.4.** A request is still resolved to **one** space (the caller's) from its session
 or channel. Contacts add a **second, bounded access**: a deposit, a status read or a device-set read may read or write, in the
 **peer's** space database, only the contact tables (`contact_links`, `contact_device_sets`, `inbox_offers`, `inbox_blobs`) and
@@ -3248,7 +3257,7 @@ variable `TOMI_RELAY_<KEY IN UPPERCASE>`. Any unknown key makes startup fail (ty
 | `max_relay_bytes` | 1073741824 | total of the `used_bytes` of **all** spaces (§8.4); must be > 0 |
 | `max_space_bytes` | **absent** | default quota of a space (§8.4); optional key: absent, or `0`, means no per-space limit; otherwise at most 2^53−1 (9,007,199,254,740,991). A space's `admin quota` override, then the default set from the web panel (§8.7.1), take precedence over it. Environment variable: `TOMI_RELAY_MAX_SPACE_BYTES` |
 | `max_transfer_bytes`, `max_blobs_per_transfer`, `transfer_ttl_secs`, `transfer_max_open` | §2.8 | history transfers (§4.13) |
-| `contacts_enabled` | `false` | enables §4.15. **Requires `max_space_bytes` > 0** (else the relay refuses to start, exit code `1`) |
+| `contacts_enabled` | `false` | enables §4.15. **Requires `max_space_bytes` > 0** (else the relay refuses to start, exit code `1`). Variable: `TOMI_RELAY_CONTACTS_ENABLED`. The web panel can override it at run time (a setting kept in `routing.db`, without a restart; the panel can also go back to this value), provided a default quota of a space exists (§4.15) |
 | `contact_*` limits | §2.8 | contacts (§4.15) |
 | `max_item_state_bytes` | §2.8 | item-state events (§4.8) |
 | `min_free_disk_bytes` | 1073741824 | §8.4 |
@@ -3373,7 +3382,9 @@ cannot remove, delete, empty the trash or invite.
 | Empty the trash | `POST api/actions` `empty_trash` `{space_ids, confirm: "vider"}` | step-up tied to the exact entries + the word typed; 2 emptyings / 24 h; optional device-bound key; deletes for good |
 | Create or replace the invitations | `POST api/actions` `create_invitation` (`new` \| `rotate`) | step-up; 5 invitations / hour |
 | Quota of one space | `POST api/spaces/quota` `{space_id, value, confirm?}` | session; `409` `confirmation_required` (with `blocked`) if the space would be blocked |
-| Default quota | `POST api/quota` `{default_bytes, confirm?}` | session; same confirmation, listing the blocked spaces |
+| Default quota | `POST api/quota` `{default_bytes, confirm?}` | session; same confirmation, listing the blocked spaces; `400` if it would leave no default quota while contacts are asked for |
+| UnifiedPush switch | `POST api/push` `{unifiedpush: true \| false \| null}` | session; `null` = back to the configuration |
+| Contacts switch (§4.15) | `POST api/contacts` `{contacts: true \| false \| null}` | session; `null` = back to the configuration; `400` if contacts would be asked for without a default quota of a space |
 | Invalidate the pending invitations | `POST api/invitations/cancel` | session |
 | Close every session | `POST api/sessions/close-all` | session |
 | Passkeys, policy, path, reset, restoring a space, purging one entry of the trash | CLI only (below) | local |
@@ -3435,7 +3446,7 @@ Restoring stays CLI only.
 device) and the number of the key; 90 days at most, and 500 lines for the ordinary kinds. The lines of what
 destroys data or changes who can get in (devices removed, spaces deleted, invitations, keys, policy, path, trash) are
 only purged by age, so that a session alone, which can write quota and sign-in lines, never pushes them out. The
-session-only routes (`api/spaces/quota`, `api/quota`, `api/invitations/cancel`, `api/sessions/close-all`) share the
+session-only routes (`api/spaces/quota`, `api/quota`, `api/push`, `api/contacts`, `api/invitations/cancel`, `api/sessions/close-all`) share the
 rate limit of the other sensitive routes. The number of the key is the one that signed the step-up (for a
 session-only action: the key that opened the session). Never a device name, an address, a token, a code or a
 value of a request. It records sign-ins, refused step-ups, the actions above, the keys added or removed, the path
@@ -3444,6 +3455,8 @@ of the process (`entries`).
 
 **Reads** (metadata only: the relay stays blind; never an item, a file name, a key or a secret): `api/status`,
 `api/spaces`, `api/devices` (adds the 8-character `id` of a device), `api/invitations` (never a token), `api/quota`,
+`api/push`, `api/contacts` (`{"contacts": {"enabled", "source": "panel" | "config", "configured", "quota_missing"}}`:
+`enabled` is whether the feature is on now, `quota_missing` that it is asked for but off for lack of a default quota),
 `api/about` (version, start, server clock, session end, configuration limits, **`sessions.others`**, `ceilings`,
 `trash_days`), `api/journal`, **`api/keys`** (number, label, `device_bound`, dates, `this_session`, the policy),
 **`api/trash`** (short ids, dates, sizes).
@@ -4116,6 +4129,7 @@ its devices.
 ### 11.20 Contacts (§4.15)
 
 - Feature off: every route answers `404`; `features` does not list `contacts`; the relay refuses to start with the feature on and no `max_space_bytes`.
+- Switch of the web panel: given contacts switched on or off from the panel while the relay runs, then the routes, `features` and the contact `limits` follow at the next request, the setting survives a restart, and "back to the configuration" restores `contacts_enabled`; turning them on without a default quota of a space is `400`, and so is removing that quota while they are asked for; a quota that is missing anyway turns them off (`quota_missing`).
 - **Isolation**: a session of space S cannot read or write any row or file of another space through a contact route except the contact tables of the **peer of an active link**; an unknown, never-registered, removed and blocked peer give the **same** `404` (byte-identical body apart from `request_id`); no response says whether a peer registered or removed a link.
 - Link: active only when both halves exist and agree on both anchors; one link per `peer_anchor` and per peer space; removal withdraws the caller's pending offers and refuses the peer's.
 - Device set: signer = caller; listed devices are current non-revoked members; higher `n` replaces; two distinct statements for the highest `n` are both served; a third gives `409`; a revoked device cannot be listed.

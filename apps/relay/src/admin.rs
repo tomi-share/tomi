@@ -399,6 +399,7 @@ pub(crate) async fn relay_status(st: &AppState) -> Result<Value, ApiError> {
         "space_initialized": !st.spaces.is_empty(),
         "quota": { "used_bytes": used, "max_bytes": st.cfg.max_relay_bytes },
         "default_space_quota": default_quota_json(st),
+        "contacts": contacts_settings_json(st)["contacts"],
         "disk_free_bytes": st.disk_free(),
         "fcm": fcm,
         "invitations_pending": invitations,
@@ -476,6 +477,59 @@ pub(crate) fn set_unifiedpush(st: &AppState, value: Option<bool>) -> Result<(), 
     Ok(())
 }
 
+/// The contacts setting the web panel can change, as it and `status` show it. `enabled`: whether
+/// contacts are on now (§4.15: the routes answer and `hello` lists `contacts`); `source`
+/// (`panel`: what the panel set; `config`: `contacts_enabled` of the configuration);
+/// `configured` (the value of the configuration, what "back to the configuration" gives);
+/// `quota_missing` (contacts are asked for but no default quota of a space exists, so they are
+/// off: `api-v1.md` §8.4). Booleans and words: nothing about a space.
+pub(crate) fn contacts_settings_json(st: &AppState) -> Value {
+    let wanted = st.contacts_wanted();
+    let on = st.contacts_on();
+    json!({
+        "contacts": {
+            "enabled": on,
+            "source": st.contacts_source(),
+            "configured": st.cfg.contacts_enabled,
+            "quota_missing": wanted && !on,
+        }
+    })
+}
+
+/// Reads the `contacts` of a request of the web panel: `true`, `false`, or `null` (forget what
+/// the panel set: back to the configuration). Anything else is refused with a generic message that
+/// does not repeat the value.
+pub(crate) fn parse_contacts(body: &Value) -> Result<Option<bool>, ApiError> {
+    match body.get("contacts") {
+        Some(Value::Null) => Ok(None),
+        Some(Value::Bool(b)) => Ok(Some(*b)),
+        _ => Err(ApiError::bad_request(
+            "contacts is true, false or null (the configured value).",
+        )),
+    }
+}
+
+/// Switches contacts from the web panel (`None`: back to the configuration). Applies at once: the
+/// next request and the next `hello` see it. A change that would ask for contacts without a
+/// default quota of a space is refused (`api-v1.md` §8.4): the quota is set first, from the panel
+/// or with `max_space_bytes`. Turning them off deletes nothing: the links and the pending offers
+/// stay (the offers still expire), and come back when contacts are on again.
+pub(crate) fn set_contacts(st: &AppState, value: Option<bool>) -> Result<(), ApiError> {
+    let wanted = value.unwrap_or(st.cfg.contacts_enabled);
+    if wanted && st.spaces.default_space_quota(&st.cfg).0.is_none() {
+        return Err(ApiError::bad_request(
+            "Contacts need a default quota of a space: set one first.",
+        ));
+    }
+    st.spaces.set_contacts_panel(value, st.now())?;
+    tracing::info!(
+        enabled = st.contacts_on(),
+        source = st.contacts_source(),
+        "admin web: contacts were switched"
+    );
+    Ok(())
+}
+
 /// Reads the `default_bytes` of a request of the web panel: an integer number of bytes between
 /// [`MIN_DEFAULT_SPACE_QUOTA_BYTES`](crate::config::MIN_DEFAULT_SPACE_QUOTA_BYTES) and
 /// [`MAX_DEFAULT_SPACE_QUOTA_BYTES`](crate::config::MAX_DEFAULT_SPACE_QUOTA_BYTES) (a quota of
@@ -507,7 +561,15 @@ pub(crate) fn parse_default_quota(body: &Value) -> Result<Option<Option<u64>>, A
 }
 
 /// Sets the default quota (the web panel). Journal line without any value that belongs to a space.
+/// While contacts are asked for, a change that would leave no default quota is refused: the quota
+/// is mandatory with them (`api-v1.md` §8.4), so contacts are turned off first.
 pub(crate) fn set_default_quota(st: &AppState, value: Option<Option<u64>>) -> Result<(), ApiError> {
+    let after = value.unwrap_or_else(|| st.cfg.configured_space_quota());
+    if after.is_none() && st.contacts_wanted() {
+        return Err(ApiError::bad_request(
+            "Contacts need a default quota of a space: turn contacts off first.",
+        ));
+    }
     st.spaces.set_default_quota(value, st.now())?;
     match value {
         None => {
@@ -533,8 +595,15 @@ async fn status_relay(st: &AppState, as_json: bool) -> Output {
     let default_quota = v["default_space_quota"]["bytes"]
         .as_u64()
         .map_or_else(|| "no limit".to_owned(), |b| format!("{b} bytes"));
+    let contacts = if v["contacts"]["quota_missing"] == true {
+        "off (asked for, but no default quota of a space)"
+    } else if v["contacts"]["enabled"] == true {
+        "on"
+    } else {
+        "off"
+    };
     Output::ok(format!(
-        "tomi-relay {}\nspaces: {}\npending spaces: {}\nspace initialized: {}\nquota (all spaces): {} / {} bytes\ndefault quota of a space: {} (from {})\ndisk free: {} bytes\npush: {}\ninvitations pending: {}\n",
+        "tomi-relay {}\nspaces: {}\npending spaces: {}\nspace initialized: {}\nquota (all spaces): {} / {} bytes\ndefault quota of a space: {} (from {})\ncontacts: {} (from {})\ndisk free: {} bytes\npush: {}\ninvitations pending: {}\n",
         env!("CARGO_PKG_VERSION"),
         v["spaces"],
         v["pending_spaces"],
@@ -543,6 +612,8 @@ async fn status_relay(st: &AppState, as_json: bool) -> Output {
         v["quota"]["max_bytes"],
         default_quota,
         v["default_space_quota"]["source"].as_str().unwrap_or("?"),
+        contacts,
+        v["contacts"]["source"].as_str().unwrap_or("?"),
         v["disk_free_bytes"],
         push_line(&v["fcm"]),
         v["invitations_pending"]

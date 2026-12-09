@@ -243,8 +243,10 @@ async fn purge_space(st: &AppState, space: &Arc<Space>, now: i64) -> Report {
         }
     }
 
-    // Contacts: leases, offers past their lifetime, reservations without an offer (§8.3).
-    if st.cfg.contacts_enabled {
+    // Contacts: leases, offers past their lifetime, reservations without an offer (§8.3). Also
+    // while contacts are off: the switch can change while the relay runs (the web panel), and what
+    // was deposited before must still expire and give its bytes back.
+    {
         let (stc, sp) = (st.clone(), Arc::clone(space));
         let swept = tokio::task::spawn_blocking(move || {
             let _g = stc.spaces.contact_lock();

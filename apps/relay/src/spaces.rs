@@ -419,6 +419,10 @@ pub struct Spaces {
     /// (`push_settings`): `None` if the panel never set it (the configuration applies). Read at
     /// every wake-up and every `hello`, so a change applies at once, without a restart.
     unifiedpush_panel: Mutex<Option<bool>>,
+    /// Whether contacts are on, as set from the web panel, mirrored in `routing.db`
+    /// (`contacts_settings`): `None` if the panel never set it (the configuration applies). Read at
+    /// every contact request and every `hello`, so a change applies at once, without a restart.
+    contacts_panel: Mutex<Option<bool>>,
     /// Held from the check to the insertion in the index by everything that creates an
     /// identifier that must stay unique relay-wide: a space, a device, a pairing channel; and by
     /// `admin reset`.
@@ -603,6 +607,7 @@ impl Spaces {
             overrides: Mutex::new(HashMap::new()),
             default_quota: Mutex::new(None),
             unifiedpush_panel: Mutex::new(None),
+            contacts_panel: Mutex::new(None),
             registry: Arc::new(tokio::sync::Mutex::new(())),
             pending: Mutex::new(BTreeSet::new()),
             reserve: Mutex::new(()),
@@ -757,6 +762,7 @@ impl Spaces {
         spaces.load_overrides()?;
         spaces.load_default_quota()?;
         spaces.load_unifiedpush_panel()?;
+        spaces.load_contacts_panel()?;
         spaces.count_orphan_invitations()?;
         if !read_only {
             spaces.remove_trash();
@@ -933,6 +939,62 @@ impl Spaces {
                     tx.execute(
                         "INSERT INTO push_settings (id, unifiedpush, updated_at) VALUES (1, ?1, ?2)
                          ON CONFLICT(id) DO UPDATE SET unifiedpush = ?1, updated_at = ?2",
+                        params![i64::from(on), now],
+                    )?;
+                }
+            }
+            Ok(Tx::Commit(()))
+        })?;
+        *current = value;
+        Ok(())
+    }
+
+    /// Reads what the web panel set for contacts from `routing.db`. An older database opened
+    /// read-only may lack the table: nothing was set.
+    fn load_contacts_panel(&self) -> anyhow::Result<()> {
+        let stored: Option<i64> = self
+            .routing
+            .read_sync(|tx| {
+                let table: i64 = tx.query_row(
+                    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'contacts_settings'",
+                    [],
+                    |r| r.get(0),
+                )?;
+                if table == 0 {
+                    return Ok(None);
+                }
+                Ok(tx
+                    .query_row(
+                        "SELECT enabled FROM contacts_settings WHERE id = 1",
+                        [],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .optional()?)
+            })
+            .map_err(|e| anyhow::anyhow!("cannot read the contacts settings: {e}"))?;
+        *plain(self.contacts_panel.lock()) = stored.map(|v| v != 0);
+        Ok(())
+    }
+
+    /// What the web panel set for contacts: `None` if nothing (the configuration applies).
+    pub fn panel_contacts(&self) -> Option<bool> {
+        *plain(self.contacts_panel.lock())
+    }
+
+    /// Sets (`Some`) or forgets (`None`: back to the configuration) the contacts switch of the web
+    /// panel. Persisted first, then applied, under the same lock, like
+    /// [`Spaces::set_unifiedpush_panel`].
+    pub fn set_contacts_panel(&self, value: Option<bool>, now: i64) -> Result<(), ApiError> {
+        let mut current = plain(self.contacts_panel.lock());
+        self.routing.write_sync(|tx| {
+            match value {
+                None => {
+                    tx.execute("DELETE FROM contacts_settings WHERE id = 1", [])?;
+                }
+                Some(on) => {
+                    tx.execute(
+                        "INSERT INTO contacts_settings (id, enabled, updated_at) VALUES (1, ?1, ?2)
+                         ON CONFLICT(id) DO UPDATE SET enabled = ?1, updated_at = ?2",
                         params![i64::from(on), now],
                     )?;
                 }
@@ -2055,6 +2117,36 @@ mod tests {
         let spaces = Spaces::open(dir.path()).unwrap();
         assert_eq!(
             spaces.panel_unifiedpush(),
+            None,
+            "forgotten: the configuration applies"
+        );
+    }
+
+    #[test]
+    fn the_contacts_switch_of_the_panel_survives_a_restart_and_can_be_forgotten() {
+        let dir = tempfile::tempdir().unwrap();
+        let spaces = Spaces::open(dir.path()).unwrap();
+        assert_eq!(spaces.panel_contacts(), None, "nothing set at first");
+        spaces.set_contacts_panel(Some(true), 10).unwrap();
+        spaces.close_all();
+        drop(spaces);
+
+        let spaces = Spaces::open(dir.path()).unwrap();
+        assert_eq!(spaces.panel_contacts(), Some(true), "kept");
+        // Off is a setting too: it beats a `contacts_enabled = true` of the configuration.
+        spaces.set_contacts_panel(Some(false), 11).unwrap();
+        spaces.close_all();
+        drop(spaces);
+
+        let spaces = Spaces::open(dir.path()).unwrap();
+        assert_eq!(spaces.panel_contacts(), Some(false));
+        spaces.set_contacts_panel(None, 12).unwrap();
+        spaces.close_all();
+        drop(spaces);
+
+        let spaces = Spaces::open(dir.path()).unwrap();
+        assert_eq!(
+            spaces.panel_contacts(),
             None,
             "forgotten: the configuration applies"
         );

@@ -139,7 +139,7 @@ pub async fn hello(State(st): State<AppState>, req: Request) -> ApiResult<Respon
             "api_versions": [1],
             "space_initialized": initialized,
             "server_time": ts_format(st.now()),
-            "limits": store::limits_json(&st.cfg),
+            "limits": store::limits_json(&st.cfg, st.contacts_on()),
             "features": st.features(),
         }),
     ))
