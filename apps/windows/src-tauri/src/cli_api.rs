@@ -327,6 +327,7 @@ mod tests {
                 has_text: draft.text.is_some(),
                 has_url: draft.url.is_some(),
                 file_count: draft.attachments.len(),
+                kind: crate::queue::JobKind::Item,
                 state: JobState::Pending { send_at: 0 },
             };
             self.queued.lock().unwrap().push(draft);
