@@ -2,10 +2,11 @@
 
 use tomi_cli_protocol::{Request, Response};
 
+// Which variants are built depends on the platform: the pipe code is Windows only, `Unsupported` is not.
+#[allow(dead_code)]
 #[derive(Debug)]
 pub enum ClientError {
     /// Not a Windows PC: the app this talks to only exists there.
-    #[cfg_attr(windows, allow(dead_code))]
     Unsupported,
     /// Nothing listens on the pipe: the app is not running, or the command line is off.
     Unreachable,
