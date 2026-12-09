@@ -408,13 +408,15 @@ pub(crate) async fn relay_status(st: &AppState) -> Result<Value, ApiError> {
 
 /// The default quota of a space that has none of its own, as the panel and `status` show it:
 /// `bytes` (`null`: no limit per space), `source` (`panel`, `config`, or `none` when nothing is
-/// set: no limit), and the bounds of what the panel accepts. A number of bytes and a word: nothing
-/// about a space.
+/// set: no limit), `configured_bytes` (what the configuration alone gives, `null`: no limit; what
+/// removing the panel's setting goes back to), and the bounds of what the panel accepts. Numbers of
+/// bytes and a word: nothing about a space.
 pub(crate) fn default_quota_json(st: &AppState) -> Value {
     let (bytes, source) = st.spaces.default_space_quota(&st.cfg);
     json!({
         "bytes": bytes,
         "source": source,
+        "configured_bytes": st.cfg.configured_space_quota(),
         "min_bytes": crate::config::MIN_DEFAULT_SPACE_QUOTA_BYTES,
         "max_bytes": crate::config::MAX_DEFAULT_SPACE_QUOTA_BYTES,
         "relay_max_bytes": st.cfg.max_relay_bytes,

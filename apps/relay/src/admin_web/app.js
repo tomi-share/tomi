@@ -2756,12 +2756,22 @@
       return;
     }
     textOf('quota-now', q.bytes === null ? 'Aucune limite par espace' : fmtBytes(q.bytes) + ' par espace');
-    var origin = q.source === 'panel' ? 'Réglé depuis ce panneau' : q.source === 'config' ? 'Réglé par la configuration du relais' : 'Aucune limite réglée';
+    var origin = q.source === 'panel' ? 'Réglé depuis ce panneau' : q.source === 'config' ? 'Réglé sur le serveur' : 'Aucune limite réglée';
     textOf('quota-facts', origin + ' · total du relais : ' + fmtBytes(q.relay_max_bytes));
+    // Only a setting of the panel can be dropped; the button says what the server then applies.
+    var reset = $('quota-reset');
+    reset.hidden = q.source !== 'panel';
+    reset.textContent = followServerText(q.configured_bytes === undefined ? '' :
+      q.configured_bytes === null ? 'sans limite' : fmtBytes(q.configured_bytes));
     if (document.activeElement !== $('quota-mib')) {
       $('quota-mib').value = q.bytes === null ? '' : String(Math.round(q.bytes / 1048576 * 10) / 10).replace('.', ',');
     }
     previewQuota();
+  }
+
+  // The button that drops a setting of the panel, with what the server applies then.
+  function followServerText(outcome) {
+    return 'Suivre le réglage du serveur' + (outcome ? ' (' + outcome + ')' : '');
   }
 
   function quotaBytes() {
@@ -2855,13 +2865,15 @@
     if (!p) {
       return;
     }
-    var origin = p.source === 'panel' ? 'Réglé depuis ce panneau' : p.configured ? 'Réglé par la configuration du relais' : 'Éteint par défaut (configuration du relais)';
+    var origin = p.source === 'panel' ? 'Réglé depuis ce panneau' : p.configured ? 'Réglé sur le serveur' : 'Désactivé par défaut sur le serveur';
     textOf('push-now', p.enabled ? 'UnifiedPush : activé' : 'UnifiedPush : désactivé');
     textOf('push-facts', p.switchable ? origin : 'Ce relais n’a pas d’envoi UnifiedPush à régler.');
     var toggle = $('push-toggle');
     toggle.textContent = p.enabled ? 'Désactiver UnifiedPush' : 'Activer UnifiedPush';
     toggle.disabled = !p.switchable;
-    $('push-reset').disabled = !p.switchable || p.source !== 'panel';
+    var reset = $('push-reset');
+    reset.parentNode.hidden = !p.switchable || p.source !== 'panel';
+    reset.textContent = followServerText(p.configured ? 'activé' : 'désactivé');
   }
 
   function savePush(value, okText) {
@@ -2918,7 +2930,7 @@
     }
     var wanted = c.enabled || c.quota_missing;
     var noQuota = !data.quota || data.quota.bytes === null;
-    var origin = c.source === 'panel' ? 'Réglé depuis ce panneau' : c.configured ? 'Réglé par la configuration du relais' : 'Éteints par défaut (configuration du relais)';
+    var origin = c.source === 'panel' ? 'Réglé depuis ce panneau' : c.configured ? 'Réglé sur le serveur' : 'Désactivés par défaut sur le serveur';
     textOf('contacts-now', c.enabled ? 'Contacts : activés' : c.quota_missing ? 'Contacts : demandés, mais éteints' : 'Contacts : désactivés');
     textOf('contacts-facts', c.quota_missing ? 'Il manque un quota par défaut d’un espace : règle-le ci-dessus.' :
       !wanted && noQuota ? 'Règle d’abord un quota par défaut d’un espace, ci-dessus.' : origin);
@@ -2926,7 +2938,10 @@
     toggle.textContent = wanted ? 'Désactiver les contacts' : 'Activer les contacts';
     toggle.disabled = !wanted && noQuota;
     // Going back to a configuration that asks for contacts needs the quota too.
-    $('contacts-reset').disabled = c.source !== 'panel' || (c.configured && noQuota);
+    var reset = $('contacts-reset');
+    reset.parentNode.hidden = c.source !== 'panel';
+    reset.disabled = c.configured && noQuota;
+    reset.textContent = followServerText(c.configured ? 'activés' : 'désactivés');
   }
 
   function saveContacts(value, okText) {
@@ -3552,15 +3567,15 @@
     $('quota-mib').addEventListener('input', previewQuota);
     $('quota-unlimited').addEventListener('click', quotaUnlimited);
     $('quota-reset').addEventListener('click', function () {
-      saveDefaultQuota(null, 'Quota par défaut rétabli à celui de la configuration du relais.');
+      saveDefaultQuota(null, 'Le quota par défaut suit de nouveau le réglage du serveur.');
     });
     $('push-toggle').addEventListener('click', togglePush);
     $('push-reset').addEventListener('click', function () {
-      savePush(null, 'UnifiedPush rétabli à celui de la configuration du relais.');
+      savePush(null, 'UnifiedPush suit de nouveau le réglage du serveur.');
     });
     $('contacts-toggle').addEventListener('click', toggleContacts);
     $('contacts-reset').addEventListener('click', function () {
-      saveContacts(null, 'Contacts rétablis à ceux de la configuration du relais.');
+      saveContacts(null, 'Les contacts suivent de nouveau le réglage du serveur.');
     });
     $('diagnostic-copy').addEventListener('click', function () {
       var text = diagnosticText();
