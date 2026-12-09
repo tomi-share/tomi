@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/core",
     "crates/cli",
+    "crates/cli-protocol",
     "apps/relay",
 ]
 # Tauri has its own standalone workspace (own Cargo.lock / target) and depends on

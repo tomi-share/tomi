@@ -1,0 +1,21 @@
+[package]
+name = "tomi-cli-protocol"
+description = "Wire contract between the `tomi` command-line tool and the Tomi Windows app (a local named pipe)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# Used by `tomi-cli` and by the Windows app (own workspace), by path: not published to crates.io.
+publish = false
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Only to ask Windows who the current user is (the name of the pipe carries the user's SID).
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_System_Threading",
+] }
