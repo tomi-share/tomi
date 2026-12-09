@@ -537,7 +537,7 @@ mod imp {
             use std::os::windows::io::AsRawHandle;
             use windows_sys::Win32::Foundation::LocalFree;
             use windows_sys::Win32::Security::Authorization::{
-                ConvertSecurityDescriptorToStringSecurityDescriptorW, GetSecurityInfo,
+                ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo,
                 SDDL_REVISION_1, SE_KERNEL_OBJECT,
             };
             use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
@@ -564,35 +564,66 @@ mod imp {
                     )
                 };
                 assert_eq!(status, 0, "GetSecurityInfo");
-                let mut text = std::ptr::null_mut();
-                // SAFETY: valid descriptor from the call above.
-                let ok = unsafe {
-                    ConvertSecurityDescriptorToStringSecurityDescriptorW(
-                        descriptor,
-                        SDDL_REVISION_1,
-                        DACL_SECURITY_INFORMATION,
-                        &mut text,
-                        std::ptr::null_mut(),
-                    )
-                };
-                assert_ne!(ok, 0);
-                let mut len = 0;
-                // SAFETY: NUL-terminated string allocated by the call above.
-                let sddl = unsafe {
-                    while *text.add(len) != 0 {
-                        len += 1;
-                    }
-                    String::from_utf16_lossy(std::slice::from_raw_parts(text, len))
-                };
-                // SAFETY: both allocated by the calls above and no longer used.
-                unsafe {
-                    LocalFree(text.cast());
-                    LocalFree(descriptor.cast());
-                }
+                let sddl = sddl_text(descriptor);
+                // SAFETY: allocated by the call above and no longer used.
+                unsafe { LocalFree(descriptor.cast()) };
                 sddl
             });
+            // The expected list goes through the same conversion: Windows prints a well-known SID
+            // by its alias (the built-in administrator of a CI runner reads `LA`, not `S-1-5-21-...-500`).
             let sid = tomi_cli_protocol::current_user_sid().unwrap();
-            assert_eq!(sddl, format!("D:P(A;;FA;;;{sid})"));
+            let mut expected = std::ptr::null_mut();
+            let wide: Vec<u16> = format!("D:P(A;;FA;;;{sid})")
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
+            // SAFETY: NUL-terminated UTF-16 string; the descriptor is freed below.
+            let ok = unsafe {
+                ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                    wide.as_ptr(),
+                    SDDL_REVISION_1,
+                    &mut expected,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert_ne!(ok, 0);
+            let expected_text = sddl_text(expected);
+            // SAFETY: allocated by the call above and no longer used.
+            unsafe { LocalFree(expected.cast()) };
+            assert_eq!(sddl, expected_text);
+        }
+
+        /// The DACL of a security descriptor, as SDDL text.
+        fn sddl_text(descriptor: *mut std::ffi::c_void) -> String {
+            use windows_sys::Win32::Foundation::LocalFree;
+            use windows_sys::Win32::Security::Authorization::{
+                ConvertSecurityDescriptorToStringSecurityDescriptorW, SDDL_REVISION_1,
+            };
+            use windows_sys::Win32::Security::DACL_SECURITY_INFORMATION;
+
+            let mut text = std::ptr::null_mut();
+            // SAFETY: a valid descriptor, owned by the caller.
+            let ok = unsafe {
+                ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                    descriptor,
+                    SDDL_REVISION_1,
+                    DACL_SECURITY_INFORMATION,
+                    &mut text,
+                    std::ptr::null_mut(),
+                )
+            };
+            assert_ne!(ok, 0);
+            let mut len = 0;
+            // SAFETY: NUL-terminated string allocated by the call above, freed right after the copy.
+            let out = unsafe {
+                while *text.add(len) != 0 {
+                    len += 1;
+                }
+                String::from_utf16_lossy(std::slice::from_raw_parts(text, len))
+            };
+            // SAFETY: allocated by the conversion above and no longer used.
+            unsafe { LocalFree(text.cast()) };
+            out
         }
     }
 }
