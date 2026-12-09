@@ -41,6 +41,12 @@ public enum ShareSeal {
     public struct KeyPair: Sendable {
         public let privateKey: Data
         public let publicKey: Data
+
+        /// Public so that `TomiRuntime` can rebuild the pair from the private key stored in the Keychain.
+        public init(privateKey: Data, publicKey: Data) {
+            self.privateKey = privateKey
+            self.publicKey = publicKey
+        }
     }
 
     public static func makeKeyPair() -> KeyPair {
