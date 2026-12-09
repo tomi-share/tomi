@@ -13,4 +13,6 @@ path = "src/main.rs"
 
 [dependencies]
 tomi-core = { path = "../core" }
+# The wire contract with the Windows app: shared, so that the two sides cannot drift.
+tomi-cli-protocol = { path = "../cli-protocol" }
 anyhow.workspace = true
