@@ -92,7 +92,7 @@ fn ttl_ms(st: &AppState) -> i64 {
 
 /// `POST /v1/pairing/channels` (inviting device).
 pub async fn create(State(st): State<AppState>, req: Request) -> ApiResult<Response> {
-    if !st.cfg.contacts_enabled {
+    if !st.contacts_on() {
         return Err(ApiError::not_found());
     }
     let (ctx, body) = gate(
@@ -165,7 +165,7 @@ pub async fn claim(
     Path(channel_id): Path<String>,
     req: Request,
 ) -> ApiResult<Response> {
-    if !st.cfg.contacts_enabled {
+    if !st.contacts_on() {
         return Err(ApiError::not_found());
     }
     let g = Gate {
@@ -224,7 +224,7 @@ pub async fn post_message(
     Path(channel_id): Path<String>,
     req: Request,
 ) -> ApiResult<Response> {
-    if !st.cfg.contacts_enabled {
+    if !st.contacts_on() {
         return Err(ApiError::not_found());
     }
     let g = Gate {
@@ -352,7 +352,7 @@ pub async fn get_messages(
     Path(channel_id): Path<String>,
     req: Request,
 ) -> ApiResult<Response> {
-    if !st.cfg.contacts_enabled {
+    if !st.contacts_on() {
         return Err(ApiError::not_found());
     }
     let g = Gate {
@@ -434,7 +434,7 @@ pub async fn close(
     Path(channel_id): Path<String>,
     req: Request,
 ) -> ApiResult<Response> {
-    if !st.cfg.contacts_enabled {
+    if !st.contacts_on() {
         return Err(ApiError::not_found());
     }
     let g = Gate {

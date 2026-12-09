@@ -3977,3 +3977,264 @@ async fn a_relay_without_a_unifiedpush_sender_says_so_and_refuses_the_switch() {
     .err(400, "bad_request");
     assert_eq!(env.state.spaces.panel_unifiedpush(), None);
 }
+
+// ===== the contacts switch ======================================================================
+
+async fn has_contacts(env: &Env) -> bool {
+    hello_features(env)
+        .await
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|f| f == "contacts")
+}
+
+#[tokio::test]
+async fn contacts_are_switched_from_the_panel_and_need_a_default_quota() {
+    // Nothing in the configuration: contacts off, no quota per space.
+    let env = Env::with(|cfg, _| {
+        cfg.admin_web = true;
+        cfg.contacts_enabled = false;
+        cfg.max_space_bytes = None;
+    })
+    .await;
+    let seg = segment(&env);
+    let (devs, _) = env.space_of(1).await;
+    let mut auth = Authenticator::for_test_relay();
+    let cookie = signed_in(&env, &mut auth).await;
+
+    // Reading needs a session; the setting is off, from the configuration.
+    get(&env, &seg, "api/contacts", None)
+        .await
+        .err(401, "unauthorized");
+    let v = get(&env, &seg, "api/contacts", Some(&cookie)).await.ok(200);
+    assert_eq!(
+        v,
+        json!({ "contacts": {
+            "enabled": false, "source": "config", "configured": false, "quota_missing": false
+        } })
+    );
+    assert!(!has_contacts(&env).await);
+    env.get(&devs[0], "/v1/contacts/links")
+        .await
+        .err(404, "not_found");
+
+    // Writing needs the Origin, the header and a session, and a boolean (or null).
+    for (what, headers) in [
+        ("no Origin, no header", vec![]),
+        ("no header", vec![("origin", ORIGIN)]),
+        (
+            "another origin",
+            vec![("origin", "https://evil.test"), ("x-tomi-admin", "1")],
+        ),
+    ] {
+        let r = post_with(
+            &env,
+            &seg,
+            "api/contacts",
+            json!({ "contacts": true }),
+            Some(&cookie),
+            &headers,
+        )
+        .await;
+        assert_eq!(
+            (r.status, r.code()),
+            (403, "forbidden".to_owned()),
+            "{what}"
+        );
+    }
+    post(
+        &env,
+        &seg,
+        "api/contacts",
+        json!({ "contacts": true }),
+        None,
+    )
+    .await
+    .err(401, "unauthorized");
+    for bad in [
+        json!({}),
+        json!({ "contacts": "yes" }),
+        json!({ "contacts": 1 }),
+    ] {
+        post(&env, &seg, "api/contacts", bad, Some(&cookie))
+            .await
+            .err(400, "bad_request");
+    }
+
+    env.clock.advance_secs(60);
+    // On without a default quota of a space: refused, nothing is set.
+    post(
+        &env,
+        &seg,
+        "api/contacts",
+        json!({ "contacts": true }),
+        Some(&cookie),
+    )
+    .await
+    .err(400, "bad_request");
+    assert_eq!(env.state.spaces.panel_contacts(), None, "nothing was set");
+
+    env.clock.advance_secs(60);
+    // The quota first (from the panel too), then contacts: at once, no restart.
+    post(
+        &env,
+        &seg,
+        "api/quota",
+        json!({ "default_bytes": 5_242_880 }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    let v = post(
+        &env,
+        &seg,
+        "api/contacts",
+        json!({ "contacts": true }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    assert_eq!(
+        v,
+        json!({ "contacts": {
+            "enabled": true, "source": "panel", "configured": false, "quota_missing": false
+        } })
+    );
+    assert!(has_contacts(&env).await);
+    env.get(&devs[0], "/v1/contacts/links").await.ok(200);
+    let hello = env.send("GET", "/v1/hello", &[], None).await.ok(200);
+    assert!(
+        hello["limits"].get("contact_max_links").is_some(),
+        "the limits of contacts come with the feature"
+    );
+    let status = get(&env, &seg, "api/status", Some(&cookie)).await.ok(200);
+    assert_eq!(status["contacts"]["enabled"], true);
+
+    env.clock.advance_secs(60);
+    // The quota cannot go away while contacts are asked for: neither "no limit" nor back to a
+    // configuration that has none.
+    for gone in [json!(0), Value::Null] {
+        post(
+            &env,
+            &seg,
+            "api/quota",
+            json!({ "default_bytes": gone }),
+            Some(&cookie),
+        )
+        .await
+        .err(400, "bad_request");
+    }
+    assert_eq!(
+        env.state.spaces.panel_default_quota(),
+        Some(Some(5_242_880))
+    );
+
+    env.clock.advance_secs(60);
+    // Off: the panel's word, the routes are gone again, and the quota is free to change.
+    let v = post(
+        &env,
+        &seg,
+        "api/contacts",
+        json!({ "contacts": false }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    assert_eq!(v["contacts"]["enabled"], false);
+    assert_eq!(v["contacts"]["source"], "panel");
+    assert!(!has_contacts(&env).await);
+    env.get(&devs[0], "/v1/contacts/links")
+        .await
+        .err(404, "not_found");
+    assert_eq!(
+        routing_count(&env, "SELECT enabled FROM contacts_settings WHERE id = 1"),
+        0
+    );
+
+    env.clock.advance_secs(60);
+    // Back to the configuration (off here): the row is gone.
+    let v = post(
+        &env,
+        &seg,
+        "api/contacts",
+        json!({ "contacts": null }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    assert_eq!(v["contacts"]["source"], "config");
+    assert_eq!(
+        routing_count(&env, "SELECT count(*) FROM contacts_settings"),
+        0
+    );
+
+    // What was done is in the journal and in the audit log, as fixed words.
+    let j = get(&env, &seg, "api/journal", Some(&cookie)).await.ok(200);
+    let words = |list: &str| -> Vec<String> {
+        j[list]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["kind"].as_str().unwrap().to_owned())
+            .filter(|k| k.starts_with("contacts"))
+            .collect()
+    };
+    let expected = ["contacts_config", "contacts_off", "contacts_on"];
+    assert_eq!(words("entries"), expected, "newest first");
+    assert_eq!(words("audit"), expected);
+}
+
+#[tokio::test]
+async fn the_panel_turns_off_contacts_of_the_configuration_and_a_lost_quota_turns_them_off() {
+    let env = Env::with(|cfg, _| {
+        cfg.admin_web = true;
+        cfg.contacts_enabled = true;
+        cfg.max_space_bytes = Some(1 << 30);
+    })
+    .await;
+    let seg = segment(&env);
+    let (devs, _) = env.space_of(1).await;
+    let mut auth = Authenticator::for_test_relay();
+    let cookie = signed_in(&env, &mut auth).await;
+    assert!(has_contacts(&env).await);
+
+    // Off is a setting too: it beats `contacts_enabled = true`.
+    let v = post(
+        &env,
+        &seg,
+        "api/contacts",
+        json!({ "contacts": false }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    assert_eq!(
+        v,
+        json!({ "contacts": {
+            "enabled": false, "source": "panel", "configured": true, "quota_missing": false
+        } })
+    );
+    assert!(!has_contacts(&env).await);
+    post(
+        &env,
+        &seg,
+        "api/contacts",
+        json!({ "contacts": null }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    assert!(has_contacts(&env).await);
+
+    // A default quota that is gone anyway (here written under the panel, as a database from
+    // before the rule could hold): contacts are off whatever was asked, and the panel says why.
+    env.state.spaces.set_default_quota(Some(None), 1).unwrap();
+    assert!(!has_contacts(&env).await);
+    env.get(&devs[0], "/v1/contacts/links")
+        .await
+        .err(404, "not_found");
+    let v = get(&env, &seg, "api/contacts", Some(&cookie)).await.ok(200);
+    assert_eq!(v["contacts"]["enabled"], false);
+    assert_eq!(v["contacts"]["quota_missing"], true);
+}

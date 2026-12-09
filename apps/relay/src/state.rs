@@ -76,9 +76,37 @@ impl Inner {
         }
     }
 
+    /// What is asked for contacts (`api-v1.md` §4.15): what the web panel set, else
+    /// `contacts_enabled` of the configuration. Not yet whether they are on: see
+    /// [`Inner::contacts_on`].
+    pub fn contacts_wanted(&self) -> bool {
+        self.spaces
+            .panel_contacts()
+            .unwrap_or(self.cfg.contacts_enabled)
+    }
+
+    /// Where [`Inner::contacts_wanted`] comes from: `panel` or `config`.
+    pub fn contacts_source(&self) -> &'static str {
+        if self.spaces.panel_contacts().is_some() {
+            "panel"
+        } else {
+            "config"
+        }
+    }
+
+    /// Whether contacts are on now: asked for, **and** a default quota of a space exists (the web
+    /// panel's, else `max_space_bytes`). The quota is mandatory with contacts (`api-v1.md` §8.4):
+    /// the configuration is checked at the start, and since both can change while the relay runs,
+    /// the rule is read again here, at every request. Without the quota contacts are off, whatever
+    /// was asked.
+    pub fn contacts_on(&self) -> bool {
+        self.contacts_wanted() && self.spaces.default_space_quota(&self.cfg).0.is_some()
+    }
+
     /// The capabilities announced in `hello` and `SpaceState` (`store::features`): the push
     /// services that can really send now. FCM and APNs are fixed for the life of the process;
-    /// UnifiedPush follows its switch, so a change of the panel shows at the next `hello`.
+    /// UnifiedPush and contacts follow their switch, so a change of the panel shows at the next
+    /// `hello`.
     pub fn features(&self) -> Vec<String> {
         let mut services = self.push_services.clone();
         // Only a sender that honours the setting is announced (a test double is not).
@@ -87,7 +115,7 @@ impl Inner {
         }
         let mut list = crate::store::features(&services);
         // `contacts` (`api-v1.md` §4.15) only when the operator turned the feature on.
-        if self.cfg.contacts_enabled {
+        if self.contacts_on() {
             list.push("contacts".to_owned());
         }
         list
@@ -224,17 +252,16 @@ impl Inner {
             Arc::clone(&self.clock),
         );
         let id = space.id;
-        let contacts = self.cfg.contacts_enabled;
         let task = tokio::spawn(async move {
             let _registry = registry;
-            // The links and the offers of a space that goes away go with it (`api-v1.md` §4.15.8).
-            if contacts {
-                let sp = Arc::clone(&spaces);
-                let _ = tokio::task::spawn_blocking(move || {
-                    crate::routes::contacts::forget_space(&sp, &id)
-                })
-                .await;
-            }
+            // The links and the offers of a space that goes away go with it (`api-v1.md` §4.15.8),
+            // whether contacts are on or not: the switch can change while the relay runs, and a
+            // link to a space that no longer exists must not wait for it to be on again.
+            let sp = Arc::clone(&spaces);
+            let _ = tokio::task::spawn_blocking(move || {
+                crate::routes::contacts::forget_space(&sp, &id)
+            })
+            .await;
             let devices = spaces.devices_of(&id);
             // 1. Unregistered first: no request reaches the space, nobody can log in.
             let Some(space) = spaces.unregister(&id) else {

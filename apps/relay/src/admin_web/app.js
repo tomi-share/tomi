@@ -2637,6 +2637,9 @@
     unifiedpush_on: 'UnifiedPush activé',
     unifiedpush_off: 'UnifiedPush désactivé',
     unifiedpush_config: 'UnifiedPush : retour à la configuration',
+    contacts_on: 'Contacts activés',
+    contacts_off: 'Contacts désactivés',
+    contacts_config: 'Contacts : retour à la configuration',
     space_quota_set: 'Quota d’un espace réglé',
     space_quota_unlimited: 'Quota d’un espace : sans limite',
     space_quota_default: 'Quota d’un espace : retour au défaut',
@@ -2804,6 +2807,10 @@
             return yes ? send(true) : undefined;
           });
         }
+        if (r.status === 400 && !value && contactsWanted()) {
+          say('Les contacts exigent un quota par défaut : désactive-les d’abord.', 'error');
+          return;
+        }
         if (r.status !== 200 || !r.data) {
           say('Le quota n’a pas été enregistré.', 'error');
           return;
@@ -2892,6 +2899,71 @@
     }).then(function (yes) {
       if (yes) {
         savePush(true, 'UnifiedPush activé.');
+      }
+    });
+  }
+
+  // The contacts switch. Session only (it can be undone at once, and it deletes nothing); the page
+  // shows what the relay answered. Contacts need a default quota of a space: the relay refuses to
+  // ask for them without one, and the button says so before.
+  function contactsWanted() {
+    var c = data.contacts && data.contacts.contacts;
+    return !!c && (c.enabled || c.quota_missing);
+  }
+
+  function renderContacts() {
+    var c = data.contacts && data.contacts.contacts;
+    if (!c) {
+      return;
+    }
+    var wanted = c.enabled || c.quota_missing;
+    var noQuota = !data.quota || data.quota.bytes === null;
+    var origin = c.source === 'panel' ? 'Réglé depuis ce panneau' : c.configured ? 'Réglé par la configuration du relais' : 'Éteints par défaut (configuration du relais)';
+    textOf('contacts-now', c.enabled ? 'Contacts : activés' : c.quota_missing ? 'Contacts : demandés, mais éteints' : 'Contacts : désactivés');
+    textOf('contacts-facts', c.quota_missing ? 'Il manque un quota par défaut d’un espace : règle-le ci-dessus.' :
+      !wanted && noQuota ? 'Règle d’abord un quota par défaut d’un espace, ci-dessus.' : origin);
+    var toggle = $('contacts-toggle');
+    toggle.textContent = wanted ? 'Désactiver les contacts' : 'Activer les contacts';
+    toggle.disabled = !wanted && noQuota;
+    // Going back to a configuration that asks for contacts needs the quota too.
+    $('contacts-reset').disabled = c.source !== 'panel' || (c.configured && noQuota);
+  }
+
+  function saveContacts(value, okText) {
+    return writeOnce('contacts', function () {
+      return api('POST', 'api/contacts', { contacts: value }).then(function (r) {
+        if (r.status === 401) {
+          lostSession();
+          return;
+        }
+        if (r.status !== 200 || !r.data) {
+          say(r.status === 400 ? 'Les contacts exigent un quota par défaut d’un espace.' : 'Le réglage n’a pas été enregistré.', 'error');
+          return;
+        }
+        data.contacts = r.data;
+        renderContacts();
+        say(okText);
+        return refreshAll();
+      });
+    });
+  }
+
+  function toggleContacts() {
+    var c = data.contacts && data.contacts.contacts;
+    if (!c) {
+      return;
+    }
+    if (c.enabled || c.quota_missing) {
+      saveContacts(false, 'Contacts désactivés. Les liens et les envois en attente sont gardés.');
+      return;
+    }
+    confirmAction({
+      title: 'Activer les contacts ?',
+      text: 'Les personnes de ce relais pourront se proposer des fichiers, que le destinataire accepte ou refuse. Effet immédiat, sans redémarrage.',
+      ok: 'Activer'
+    }).then(function (yes) {
+      if (yes) {
+        saveContacts(true, 'Contacts activés.');
       }
     });
   }
@@ -3031,6 +3103,10 @@
         lines.push('Quota par défaut d’un espace : ' + (s.default_space_quota.bytes === null ? 'aucune limite' : fmtBytes(s.default_space_quota.bytes)) +
           ' (origine : ' + s.default_space_quota.source + ')');
       }
+      if (s.contacts) {
+        lines.push('Contacts : ' + (s.contacts.enabled ? 'activés' : s.contacts.quota_missing ? 'demandés, sans quota par défaut' : 'désactivés') +
+          ' (origine : ' + s.contacts.source + ')');
+      }
       lines.push('Disque libre : ' + fmtBytes(s.disk_free_bytes));
       var fcm = s.fcm || {};
       var f = 'Notifications push : ' + (fcm.state || 'unknown');
@@ -3129,6 +3205,7 @@
           guarded(read('api/journal').then(function (r) { data.journal = r; }), 'journal-error', 'Impossible de lire le journal.'),
           guarded(read('api/quota').then(function (r) { data.quota = r.default; }), 'quota-error', 'Impossible de lire le quota par défaut.'),
           guarded(read('api/push').then(function (r) { data.push = r; }), 'push-error', 'Impossible de lire les réglages push.'),
+          guarded(read('api/contacts').then(function (r) { data.contacts = r; }), 'contacts-error', 'Impossible de lire le réglage des contacts.'),
           guarded(read('api/keys').then(function (r) { data.keys = r; }), 'keys-error', 'Impossible de lire les clés d’accès.'),
           guarded(read('api/trash').then(function (r) { data.trash = r; }), 'trash-error', 'Impossible de lire la corbeille.')
         ]);
@@ -3140,6 +3217,7 @@
         renderJournal();
         renderQuota();
         renderPush();
+        renderContacts();
         renderKeys();
         renderTrash();
         if (selectedSpace && !spaceById(selectedSpace)) {
@@ -3479,6 +3557,10 @@
     $('push-toggle').addEventListener('click', togglePush);
     $('push-reset').addEventListener('click', function () {
       savePush(null, 'UnifiedPush rétabli à celui de la configuration du relais.');
+    });
+    $('contacts-toggle').addEventListener('click', toggleContacts);
+    $('contacts-reset').addEventListener('click', function () {
+      saveContacts(null, 'Contacts rétablis à ceux de la configuration du relais.');
     });
     $('diagnostic-copy').addEventListener('click', function () {
       var text = diagnosticText();

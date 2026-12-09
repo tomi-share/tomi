@@ -609,6 +609,12 @@ pub enum JournalKind {
     UnifiedPushOff,
     /// UnifiedPush went back to the configuration.
     UnifiedPushConfig,
+    /// Contacts were switched on from the panel.
+    ContactsOn,
+    /// Contacts were switched off from the panel.
+    ContactsOff,
+    /// Contacts went back to the configuration.
+    ContactsConfig,
     /// The quota of one space was set to a number of bytes.
     SpaceQuotaSet,
     /// The quota of one space became "no limit".
@@ -652,6 +658,9 @@ impl JournalKind {
             Self::UnifiedPushOn => "unifiedpush_on",
             Self::UnifiedPushOff => "unifiedpush_off",
             Self::UnifiedPushConfig => "unifiedpush_config",
+            Self::ContactsOn => "contacts_on",
+            Self::ContactsOff => "contacts_off",
+            Self::ContactsConfig => "contacts_config",
             Self::SpaceQuotaSet => "space_quota_set",
             Self::SpaceQuotaUnlimited => "space_quota_unlimited",
             Self::SpaceQuotaDefault => "space_quota_default",
@@ -1233,6 +1242,19 @@ async fn handle(
             throttle(st, &req)?;
             set_push(st, web, req, session_key).await
         }
+        ("GET", "api/contacts") => {
+            authorize(st, web, req.headers())?;
+            Ok(json_response(
+                StatusCode::OK,
+                &admin::contacts_settings_json(st),
+            ))
+        }
+        ("POST", "api/contacts") => {
+            check_origin(web, req.headers())?;
+            let (_, session_key) = crate::admin_actions::identity(st, web, req.headers())?;
+            throttle(st, &req)?;
+            set_contacts(st, web, req, session_key).await
+        }
         ("GET", "api/about") => about(st, web, req.headers()),
         ("GET", "api/journal") => {
             authorize(st, web, req.headers())?;
@@ -1808,6 +1830,44 @@ async fn set_push(
     Ok(json_response(
         StatusCode::OK,
         &admin::push_settings_json(st),
+    ))
+}
+
+/// `POST api/contacts` `{contacts: true | false | null}`: switches contacts (`api-v1.md` §4.15;
+/// `null`: back to the configuration). Same guards as every write of the panel (the `Origin`,
+/// `X-Tomi-Admin`, a live session, checked by the caller). Session only, like UnifiedPush: it can
+/// be undone at once and it deletes nothing (the links and the pending offers stay). Applies at
+/// once, no restart: the next request and the next `hello` see it; an app learns it at its next
+/// session. Refused without a default quota of a space (§8.4).
+async fn set_contacts(
+    st: &AppState,
+    web: &AdminWeb,
+    req: Request,
+    session_key: i64,
+) -> Result<Response, ApiError> {
+    let body = read_json(req).await?;
+    let value = admin::parse_contacts(&body)?;
+    blocking(st, move |st| admin::set_contacts(st, value)).await?;
+    let (journal, word) = match value {
+        Some(true) => (
+            JournalKind::ContactsOn,
+            crate::admin_audit::kind::CONTACTS_ON,
+        ),
+        Some(false) => (
+            JournalKind::ContactsOff,
+            crate::admin_audit::kind::CONTACTS_OFF,
+        ),
+        None => (
+            JournalKind::ContactsConfig,
+            crate::admin_audit::kind::CONTACTS_CONFIG,
+        ),
+    };
+    let now = st.now();
+    let line = crate::admin_audit::record(st, word, None, Some(session_key)).await;
+    web.record_audited(journal, None, now, line);
+    Ok(json_response(
+        StatusCode::OK,
+        &admin::contacts_settings_json(st),
     ))
 }
 

@@ -84,6 +84,7 @@ Main keys (default values in `src/config.rs`):
 | `session_ttl_secs` | `3600` | lifetime of a session token (not extendable) |
 | `max_relay_bytes` | `1 GiB` | total bytes of **all** spaces |
 | `max_space_bytes` | *absent* | default quota of a space: absent or `0` = **no per-space limit**; the web panel, then `admin quota` (per space), override it (see "Per-space quota") |
+| `contacts_enabled` | `false` | sending files to another person's space of this relay (`spec/api-v1.md` §4.15); needs `max_space_bytes`; the web panel overrides it (see "Per-space quota") |
 | `admin_web` | `false` | serves the web administration panel (see below); requires an https `public_url` on a domain name |
 | `fcm_service_account_file`, `fcm_project_id` | — | FCM service account (otherwise Android push is disabled) |
 | `apns_key_file`, `apns_key_id`, `apns_team_id`, `apns_topic` | — | `.p8` key of the Apple developer account, its identifier, the team, the app identifier (default `eu.shaffe.tomi`); otherwise iPhone push is disabled (`docs/push-apns.md`) |
@@ -151,6 +152,15 @@ setting (back to `unifiedpush` of the configuration). The change applies **immed
 restart; the next `hello` lists `push_unifiedpush` accordingly, a phone learns it at its next session, and the endpoints
 registered while it was off are kept. `GET` answers `{"unifiedpush": {"enabled", "source": "panel" | "config",
 "configured", "switchable"}}`. FCM and APNs need a key file: they stay in the configuration.
+
+Contacts (`spec/api-v1.md` §4.15) are switched from the panel too (Settings, "Contacts"; `GET`/`POST api/contacts`, same
+guard rails, a session is enough): body `{"contacts": true | false | null}`, `null` = forget the panel setting (back to
+`contacts_enabled` of the configuration). The change applies **immediately**, without restart, and survives a restart; an
+app learns it at its next session. **Contacts need a default quota of a space** (the panel's, else `max_space_bytes`): the
+panel refuses to turn them on without one (`400`), and refuses to remove the default quota while they are asked for; set
+the quota first, both from the same page. If the quota is missing anyway (a configuration edited by hand), contacts are off
+and `GET` says so: `{"contacts": {"enabled", "source": "panel" | "config", "configured", "quota_missing"}}`. Turning
+contacts off deletes nothing: links and pending offers stay (the offers still expire). `admin status` shows the same state.
 
 The default is set from the panel (`GET`/`POST api/quota`, with the same guard rails as the other actions: `__Host-`
 cookie, `Origin` of `public_url`, `X-Tomi-Admin: 1` header): body `{"default_bytes": N}` with `N` an integer between
@@ -323,7 +333,7 @@ Added reads (additive, under the same session, metadata only):
 * `GET api/journal`: the panel's **administration journal** since startup, in memory only (lost
   at restart, 100 lines at most): sign-in, refused sign-in, refused enrolment code, sign-out, key
   created, invitation created/replaced/invalidated, default quota and quota of a space changed (with the number of
-  bytes), UnifiedPush switched, devices removed, space deleted, trash emptied, refused step-up, sessions closed, and,
+  bytes), UnifiedPush switched, contacts switched, devices removed, space deleted, trash emptied, refused step-up, sessions closed, and,
   from the CLI, path changed and key removed or reset. A line whose action is also in `audit` carries `audit_id`, the
   `id` of its line there: the two logs share neither their words nor their dates (one "devices removed" here, one line
   per device there), so the page shows such an action once, from the persistent log, and takes the value of a quota
@@ -387,7 +397,7 @@ previous version opens the same database without seeing anything in it.
 
 ### Migration of `routing.db`
 
-Additive: the tables of the panel listed above, plus `default_space_quota`, `push_settings`, `push_health_providers`
+Additive: the tables of the panel listed above, plus `default_space_quota`, `push_settings`, `contacts_settings`, `push_health_providers`
 and `space_deletions`, are created with
 `CREATE TABLE IF NOT EXISTS` at each write-mode open, **without changing `user_version`** (still 1):
 a relay of the previous version opens the same database without breaking anything (it ignores these tables), so a

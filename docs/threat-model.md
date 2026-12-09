@@ -375,7 +375,7 @@ transferred to another device are not reached. The default is **no expiry**, sec
 
 ## Contacts (relay side)
 
-Sending to a contact (`spec/contacts-v1.md`, `spec/api-v1.md` §4.15) is off by default on the relay (`contacts_enabled`); the apps have it only on a relay that offers it (`docs/FEATURES.md`).
+Sending to a contact (`spec/contacts-v1.md`, `spec/api-v1.md` §4.15) is off by default on the relay (`contacts_enabled`, or the switch of its web panel); the apps have it only on a relay that offers it (`docs/FEATURES.md`).
 The relay learns the **social graph**: which spaces are linked, when, and when an offer is deposited, claimed, accepted, refused,
 withdrawn or expires, with its size and number of blobs; the content, the name of the contact and the files stay sealed. The push
 providers (Google, Apple, and a UnifiedPush distributor) learn the **time of a request**, as they do for an item; with the distinct

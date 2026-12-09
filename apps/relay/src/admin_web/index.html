@@ -464,6 +464,27 @@
           </div>
         </div>
 
+        <!-- Contacts : l'interrupteur de l'envoi entre personnes (exige un quota par défaut). -->
+        <div class="card" id="contacts">
+          <div class="card-head">
+            <h2>Contacts</h2>
+            <button type="button" class="icon-btn help-btn" aria-expanded="false" aria-controls="help-contacts" aria-label="Aide : les contacts"><svg class="ico lg"><use href="#i-help"/></svg></button>
+          </div>
+          <div class="help-text" id="help-contacts" hidden>
+            <p>Les <strong>contacts</strong> laissent une personne de ce relais proposer des fichiers à une autre, qui accepte ou refuse chaque envoi. Le relais ne voit toujours aucun contenu.</p>
+            <p>Ils exigent un quota par défaut d’un espace (ci-dessus ou <code>max_space_bytes</code>). Effet immédiat, sans redémarrage : une app l’apprend à sa prochaine session. Désactiver ne supprime rien : les liens et les envois en attente sont gardés.</p>
+          </div>
+          <div>
+            <p class="error-line" id="contacts-error" role="alert" hidden></p>
+            <p class="quota-now" id="contacts-now"></p>
+            <p class="caption" id="contacts-facts"></p>
+          </div>
+          <div class="actions quiet">
+            <button type="button" class="btn" id="contacts-toggle">Activer les contacts</button>
+            <button type="button" class="btn ghost" id="contacts-reset">Revenir à la configuration</button>
+          </div>
+        </div>
+
         <!-- Accès au panneau : lecture seule, tout changement se fait sur le serveur. -->
         <div class="card" id="access">
           <div class="card-head">

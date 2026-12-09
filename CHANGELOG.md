@@ -15,6 +15,10 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   as a new item of their own space, and the notification carries no name, size or count. **Off by default on the relay**
   (`contacts_enabled = false`, which needs `max_space_bytes`): nothing changes for an existing deployment until the
   operator turns it on. `spec/contacts-v1.md`, `spec/api-v1.md` §4.15, `docs/contacts-direct-sharing.md`.
+- Relay: contacts can be switched on and off from the web panel (Settings, "Contacts"), without a restart; the setting wins
+  over `contacts_enabled` and the panel can go back to it. They still need a default quota of a space, which the same page
+  sets: the panel refuses to turn contacts on without one, and to remove it while they are on. `GET`/`POST api/contacts`,
+  `apps/relay/README.md`.
 - Windows and Android (`foss` build): automatic updates from GitHub Releases, **opt-in** (off by default, with a one-time
   "Keep Tomi up to date?" banner and a switch in the settings; "Check now" always works). Notify, then confirm: nothing is
   installed without a click. Windows verifies a minisign signature of the installer; Android checks the size, the SHA-256, the
