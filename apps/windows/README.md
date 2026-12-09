@@ -96,7 +96,9 @@ removed), not only on a PC that never had it.
   `src/lib/icons.ts`.
 - **Text**: two modes as on Android, « Aperçu » and « Markdown » (the literal source, only if the item has a Markdown
   representation). HTML is never shown as source; it is sanitised on the Rust side (`render.rs`) then displayed in an
-  `<iframe sandbox>` with no script and no network. A `settings.json` written by an earlier version (modes `markdown` /
+  `<iframe sandbox="allow-popups">` with no script and no network. A link of a preview asks for a new window, which Tomi
+  never opens: an http(s) address is handed to the browser of the PC (`popover::external_links`). The links written in a
+  plain text are clickable too (`src/lib/linkify.ts`, `open_link`). A `settings.json` written by an earlier version (modes `markdown` /
   `html` / `plain`) is still read.
 - **Clicking a card**: the natural action of the type (`src/lib/itemLogic.ts`, a port of `CardTap.kt`); everything
   the click does is also in the « ⋮ » menu (right click on the card) or in a visible button, for the keyboard.

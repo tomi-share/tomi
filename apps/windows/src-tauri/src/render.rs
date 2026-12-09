@@ -16,7 +16,7 @@
 use std::borrow::Cow;
 use std::collections::HashSet;
 
-use pulldown_cmark::{html, Options, Parser};
+use pulldown_cmark::{html, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{SourceFormat, TextBody};
@@ -138,11 +138,62 @@ pub fn sanitize_html(input: &str) -> String {
         .to_string()
 }
 
+/// Markdown as people write it in a note or a chat, not as a typesetter reads it:
+///
+/// * a line break is a line break (CommonMark joins the lines of a paragraph with a space, which
+///   turns an address or three lines of notes into one line);
+/// * a link written bare (`https://example.org`) is a link, as it is for the Android renderer.
+///
+/// Both are done on the event stream, so neither touches code (blocks or inline) nor the text of
+/// a link that is already one.
 pub fn markdown_to_html(md: &str) -> String {
     let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    // Depth of the elements whose text is taken literally: a link, an image (its alt text), a code block.
+    let mut literal = 0usize;
+    let events = Parser::new_ext(md, opts).flat_map(|event| -> Vec<Event<'_>> {
+        match event {
+            Event::SoftBreak => vec![Event::HardBreak],
+            Event::Start(Tag::Link { .. } | Tag::Image { .. } | Tag::CodeBlock(_)) => {
+                literal += 1;
+                vec![event]
+            }
+            Event::End(TagEnd::Link | TagEnd::Image | TagEnd::CodeBlock) => {
+                literal = literal.saturating_sub(1);
+                vec![event]
+            }
+            Event::Text(text) if literal == 0 => autolinked(&text),
+            other => vec![other],
+        }
+    });
     let mut out = String::new();
-    html::push_html(&mut out, Parser::new_ext(md, opts));
+    html::push_html(&mut out, events);
     out
+}
+
+/// A text with its bare links made links.
+fn autolinked(text: &str) -> Vec<Event<'static>> {
+    let owned = |s: &str| CowStr::from(s.to_string());
+    let mut events = Vec::new();
+    let mut at = 0;
+    for span in crate::detect::url_spans(text) {
+        if span.start > at {
+            events.push(Event::Text(owned(&text[at..span.start])));
+        }
+        let url = &text[span.clone()];
+        events.push(Event::Start(Tag::Link {
+            link_type: LinkType::Autolink,
+            dest_url: owned(url),
+            title: CowStr::from(""),
+            id: CowStr::from(""),
+        }));
+        events.push(Event::Text(owned(url)));
+        events.push(Event::End(TagEnd::Link));
+        at = span.end;
+    }
+    if at < text.len() {
+        events.push(Event::Text(owned(&text[at..])));
+    }
+    events
 }
 
 /// Colours of the document, from `design/tomi/tokens.json` (text, brand, surface-alt, border).
@@ -172,14 +223,18 @@ const DARK: DocPalette = DocPalette {
 /// Wraps an *already sanitised* fragment in the final document. `dark` follows the theme of
 /// the window (the document cannot read it: it is sandboxed).
 ///
-/// A link is shown, never followed: a sandboxed frame may still navigate *itself*, which
-/// would replace the preview by the page of the link (or by the browser's "blocked" page), so
-/// links take no click (`pointer-events:none`). The card opens the link of a link item.
+/// A link is never followed *inside* the frame: a sandboxed frame may still navigate itself,
+/// which would replace the preview by the page of the link. Every link therefore asks for a new
+/// window (`<base target="_blank">`), which the frame is allowed to ask for (`allow-popups`) and
+/// which Tomi never opens: the request reaches `popover::external_links`, which hands an
+/// http(s) address to the browser of the PC and refuses the window. Nothing else can come out
+/// of the frame (no script, no form, no network: the CSP and the sandbox are unchanged).
 pub fn wrap_document(sanitized_body: &str, dark: bool) -> String {
     let p = if dark { DARK } else { LIGHT };
     format!(
         "<!doctype html><html><head><meta charset=\"utf-8\">\
 <meta http-equiv=\"Content-Security-Policy\" content=\"{DOC_CSP}\">\
+<base target=\"_blank\">\
 <style>:root{{color-scheme:{scheme}}}\
 body{{margin:0;padding:2px 2px 8px;background:transparent;color:{text};\
 font:15px/1.5 \"Inter\",\"Segoe UI Variable Text\",\"Segoe UI\",system-ui,sans-serif;overflow-wrap:anywhere}}\
@@ -192,7 +247,7 @@ pre code{{background:none;padding:0}}\
 table{{border-collapse:collapse}}\
 td,th{{border:1px solid {border};padding:2px 6px}}\
 blockquote{{margin:0 0 0 4px;padding-left:10px;border-left:3px solid {border}}}\
-a{{color:{link};pointer-events:none}}</style></head><body>{sanitized_body}</body></html>",
+a{{color:{link}}}</style></head><body>{sanitized_body}</body></html>",
         scheme = p.scheme,
         text = p.text,
         code_bg = p.code_bg,
@@ -333,6 +388,33 @@ mod tests {
         assert!(srcdoc.contains("<h1>T</h1>"));
         assert!(!srcdoc.contains("<script"));
         assert!(!srcdoc.contains("javascript:"));
+    }
+
+    #[test]
+    fn a_line_break_of_the_source_is_a_line_break_of_the_preview() {
+        let out = markdown_to_html("12 rue des Lilas\n75000 Paris\n\n- un\n  suite");
+        assert!(out.contains("12 rue des Lilas<br />\n75000 Paris"), "{out}");
+        // Not inside code: the lines of a block are kept by <pre>.
+        let code = markdown_to_html("```\na\nb\n```");
+        assert!(code.contains("a\nb") && !code.contains("<br"), "{code}");
+    }
+
+    #[test]
+    fn a_bare_link_is_a_link_but_not_inside_code_or_another_link() {
+        let out = markdown_to_html("voir https://example.org/a, et **gras**");
+        assert!(
+            out.contains("<a href=\"https://example.org/a\">https://example.org/a</a>, et"),
+            "{out}"
+        );
+        let code = markdown_to_html("`https://a.org` et\n\n```\nhttps://b.org\n```");
+        assert!(!code.contains("<a "), "{code}");
+        let link = markdown_to_html("[https://a.org](https://b.org)");
+        assert_eq!(link.matches("<a ").count(), 1, "{link}");
+        assert!(link.contains("href=\"https://b.org\""), "{link}");
+        // The sanitiser keeps such a link, and the document sends every link to a new window.
+        let doc = wrap_document(&sanitize_html(&out), false);
+        assert!(doc.contains("<base target=\"_blank\">") && !doc.contains("pointer-events"));
+        assert!(doc.contains("href=\"https://example.org/a\""), "{doc}");
     }
 
     #[test]

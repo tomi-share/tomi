@@ -155,6 +155,40 @@ class SharePayloadParserTest {
         assertNull(parsed.text?.markdown)
     }
 
+    // Same cases as detect.rs (Windows) and SharePayloadParserTests.swift (Apple).
+    @Test
+    fun linksInATextEndBeforeThePunctuationOfTheSentence() {
+        fun spans(text: String) = LinkExtractor.spans(text).map { text.substring(it) }
+        assertEquals(
+            listOf("https://example.org/a", "http://b.org/x?y=1"),
+            spans("voir https://example.org/a, puis http://b.org/x?y=1."),
+        )
+        assertEquals(
+            listOf("https://fr.wikipedia.org/wiki/Tomi_(ville)"),
+            spans("(https://fr.wikipedia.org/wiki/Tomi_(ville))"),
+        )
+        assertEquals(listOf("https://a.org/x"), spans("« https://a.org/x »"))
+        assertTrue(spans("ftp://a.org, example.org, https:// rien").isEmpty())
+    }
+
+    // The same two lists are in detect.rs (Windows) and SharePayloadParserTests.swift (Apple).
+    @Test
+    fun oneSignOfMarkdownIsEnoughAndATextWithoutAnyStaysPlain() {
+        listOf(
+            "# Titre", "- un seul élément", "1. Bonjour", "2) deux", "> citation", "*italique*", "un mot en _italique_ ici",
+            "__gras__", "~~barré~~", "du `code` en ligne", "| a | b |\n|---|---|\n| 1 | 2 |", "a | b\n--- | ---\n1 | 2",
+            "- [ ] tâche", "   ```\ncode\n```", "~~~\ncode\n~~~", "**gras**", "voir [la doc](https://a.org/doc)", "(*note*)",
+            "# Titre\r\n\r\ntexte", "a | b\r\n--- | ---\r\n1 | 2",
+        ).forEach { assertTrue(it, MarkdownDetector.looksLikeMarkdown(it)) }
+        listOf(
+            "Rendez-vous à 14h - salle 3", "#hashtag", "2 * 3 * 4 = 24", "mon_nom_de_fichier.txt",
+            "snake_case_name et autre_nom", "*.txt et *.md", "a*b_c*d", "Bonjour,\nà demain",
+            "voir https://example.org/a_b_c demain", "5 > 3", "prix : 3 ~ 4", "C'est l'heure", "a | b", "---", "3.14 est pi",
+            "-5 degrés", "note* voir conditions*", "", "trois\nlignes\nsimples", "2026.12.08", "x = a * b; y = c * d;",
+            "~approximativement~",
+        ).forEach { assertFalse(it, MarkdownDetector.looksLikeMarkdown(it)) }
+    }
+
     @Test
     fun streamsFromOtherAppsAreKeptButOwnAndFileUrisAreDropped() {
         val parsed = parse(

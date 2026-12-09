@@ -54,6 +54,16 @@ object LinkExtractor {
         return LinkParts(url, leftover.ifEmpty { null })
     }
 
+    /**
+     * Every http(s) link written in [text], as ranges of it: what a reader expects to be able to tap in a plain text. A link
+     * ends before the punctuation of the sentence around it. Same rule as `url_spans` in `detect.rs` (Windows) and
+     * `LinkExtractor.spans` (Apple).
+     */
+    fun spans(text: String): List<IntRange> = URL_REGEX.findAll(text).mapNotNull { match ->
+        val url = trimTrailing(match.value)
+        if (url.isEmpty() || !isValidHttpUrl(url)) null else match.range.first until match.range.first + url.length
+    }.toList()
+
     private fun trimTrailing(url: String): String {
         var end = url.length
         while (end > 0 && url[end - 1] in TRAILING_PUNCTUATION) {

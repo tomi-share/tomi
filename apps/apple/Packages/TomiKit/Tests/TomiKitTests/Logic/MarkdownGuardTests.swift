@@ -13,6 +13,50 @@ import XCTest
 final class MarkdownGuardTests: XCTestCase {
     private func neutralize(_ text: String) -> String { MarkdownGuard.neutralizeImages(text) }
 
+    // --- A line break is a line break; a link written bare is a link ------------------------------------------------------
+
+    func testEveryLineBreakInsideABlockIsMadeAHardOne() {
+        XCTAssertEqual(MarkdownGuard.hardLineBreaks("12 rue des Lilas\n75000 Paris"), "12 rue des Lilas  \n75000 Paris")
+        // Not the last line of a paragraph, not a blank line, not what is already a hard break.
+        XCTAssertEqual(MarkdownGuard.hardLineBreaks("a\n\nb"), "a\n\nb")
+        XCTAssertEqual(MarkdownGuard.hardLineBreaks("a  \nb\\\nc \nd"), "a  \nb\\\nc  \nd")
+        // Never inside a fenced code block.
+        XCTAssertEqual(MarkdownGuard.hardLineBreaks("x\n```\na\nb\n```\ny\nz"), "x  \n```\na\nb\n```\ny  \nz")
+        XCTAssertEqual(MarkdownGuard.hardLineBreaks("une seule ligne"), "une seule ligne")
+    }
+
+    func testALineBreakOfTheSourceIsALineBreakOfTheRendering() throws {
+        let rendered = try XCTUnwrap(MarkdownGuard.render("12 rue des Lilas\n75000 Paris"))
+        let text = String(rendered.characters)
+        XCTAssertFalse(text.contains("Lilas 75000"), text.debugDescription)
+        XCTAssertTrue(text.contains(where: \.isNewline), text.debugDescription)
+    }
+
+    func testALinkWrittenBareIsALinkOfTheRendering() throws {
+        let rendered = try XCTUnwrap(MarkdownGuard.render("voir https://example.org/a demain, et **gras**"))
+        let links = rendered.runs.compactMap(\.link).map(\.absoluteString)
+        XCTAssertEqual(links, ["https://example.org/a"])
+    }
+
+    func testLinksOfAPlainTextCarryALinkAndNothingElseIsInterpreted() {
+        let text = "voir https://example.org/a, puis **rien**"
+        let linked = LinkExtractor.linked(text)
+        XCTAssertEqual(String(linked.characters), text)
+        XCTAssertEqual(linked.runs.compactMap(\.link).map(\.absoluteString), ["https://example.org/a"])
+        XCTAssertEqual(String(LinkExtractor.linked("sans lien").characters), "sans lien")
+    }
+
+    /// Same cases as `detect.rs` (Windows) and `SharePayloadParserTest.kt` (Android).
+    func testLinksInATextEndBeforeThePunctuationOfTheSentence() {
+        func spans(_ text: String) -> [String] { LinkExtractor.spans(text).map { String(text[$0]) } }
+        XCTAssertEqual(
+            spans("voir https://example.org/a, puis http://b.org/x?y=1."), ["https://example.org/a", "http://b.org/x?y=1"])
+        XCTAssertEqual(
+            spans("(https://fr.wikipedia.org/wiki/Tomi_(ville))"), ["https://fr.wikipedia.org/wiki/Tomi_(ville)"])
+        XCTAssertEqual(spans("« https://a.org/x »"), ["https://a.org/x"])
+        XCTAssertTrue(spans("ftp://a.org, example.org, https:// rien").isEmpty)
+    }
+
     // --- neutralizeImages -----------------------------------------------------------------------------------------------
 
     func testAnImageOpenerIsEscapedSoItBecomesALink() {

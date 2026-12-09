@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,10 +22,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
+import androidx.core.net.toUri
+import eu.shaffe.tomi.share.LinkExtractor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -227,9 +237,12 @@ private class SourcePieces(val ranges: List<IntArray>, val weights: IntArray)
  * A long text shown literally (plain text, Markdown source, revealed secret) in the detail: pieces of whole lines
  * ([sourceChunkRanges]), each its own [Text], revealed progressively. A short text stays one [Text]. The pieces only live in
  * memory, and only those revealed are ever copied out of the text.
+ *
+ * [links]: the http(s) links written in the text can be tapped ([linkedText]). Only for a plain text: never for a revealed
+ * secret, nor for the Markdown source, which is shown literally.
  */
 @Composable
-fun ChunkedText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+fun ChunkedText(text: String, style: TextStyle, modifier: Modifier = Modifier, links: Boolean = false) {
     val pieces = rememberOffMain(text, SYNC_SOURCE_CHARS) { source ->
         val ranges = sourceChunkRanges(source, SOURCE_CHUNK_LINES, SOURCE_CHUNK_CHARS)
         SourcePieces(ranges, IntArray(ranges.size) { textWeight(source, ranges[it][0], ranges[it][1]) })
@@ -239,11 +252,33 @@ fun ChunkedText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
         return
     }
     if (pieces.ranges.size <= 1) {
-        Text(text, style = style, modifier = modifier)
+        if (links) Text(linkedText(text), style = style, modifier = modifier) else Text(text, style = style, modifier = modifier)
         return
     }
     ProgressiveColumn(pieces.ranges.size, weight = { pieces.weights[it] }, resetKey = text, modifier = modifier) { index ->
         val piece = remember(text, index) { text.substring(pieces.ranges[index][0], pieces.ranges[index][1]) }
-        Text(piece, style = style)
+        if (links) Text(linkedText(piece), style = style) else Text(piece, style = style)
+    }
+}
+
+/**
+ * [text] with the http(s) links written in it made links ([LinkExtractor.spans]): underlined, in the link colour, opened in
+ * the browser like a link of a rendered Markdown. A text without a link is returned as it is.
+ */
+@Composable
+internal fun linkedText(text: String): AnnotatedString {
+    val context = LocalContext.current
+    val color = MaterialTheme.colorScheme.primary
+    return remember(text, color) {
+        val spans = LinkExtractor.spans(text)
+        if (spans.isEmpty()) return@remember AnnotatedString(text)
+        val styles = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
+        buildAnnotatedString {
+            append(text)
+            for (span in spans) {
+                val url = text.substring(span)
+                addLink(LinkAnnotation.Clickable(url, styles) { openExternalLink(context, url.toUri()) }, span.first, span.last + 1)
+            }
+        }
     }
 }

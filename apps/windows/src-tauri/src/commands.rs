@@ -278,6 +278,16 @@ pub async fn open_item(app: AppHandle, window: tauri::WebviewWindow, id: String)
     actions::open_item(&app, &id, owner_of(&window)).await
 }
 
+/// A link written in a plain text, clicked in the page: http(s) only, in the browser of the PC.
+#[tauri::command]
+pub fn open_link(app: AppHandle, url: String) -> AppResult<()> {
+    if crate::popover::open_external_link(&app, &url) {
+        Ok(())
+    } else {
+        Err(AppError::new("error.invalid_url"))
+    }
+}
+
 #[tauri::command]
 pub async fn save_item(app: AppHandle, id: String) -> AppResult<SaveResult> {
     actions::save_item(&app, &id).await

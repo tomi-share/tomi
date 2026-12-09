@@ -70,7 +70,8 @@ build or has not been reviewed.
 5. **`tomi-share://` URLs only pre-fill fields.** A URL never triggers sending, deletion, revocation,
    or a settings change; no secret ever goes in a URL.
 6. **Received HTML** is rendered in a sandboxed context, without JavaScript and without network access
-   (`default-src 'none'; img-src data:`), after sanitization.
+   (`default-src 'none'; img-src data:`), after sanitization. A link in it is never followed inside the rendering: an
+   http(s) address is handed to the system browser, on a click.
 7. **A decryption error never deletes an item**: it displays the item as « illisible » (unreadable).
 
 ## Definition of done

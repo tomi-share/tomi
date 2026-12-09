@@ -417,6 +417,8 @@ export const api = {
   archiveItem: (id: string) => invoke<void>("archive_item", { id }),
   unarchiveItem: (id: string) => invoke<void>("unarchive_item", { id }),
   openItem: (id: string) => invoke<void>("open_item", { id }),
+  /** A link written in a plain text: http(s) only, opened in the browser of the PC. */
+  openLink: (url: string) => invoke<void>("open_link", { url }),
   saveItem: (id: string) => invoke<{ dir: string; paths: string[] }>("save_item", { id }),
   revealInFolder: (path: string) => invoke<void>("reveal_in_folder", { path }),
   deleteItem: (id: string, scope: "local" | "everywhere") =>

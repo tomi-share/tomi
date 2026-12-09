@@ -126,6 +126,7 @@ pub fn run() {
             commands::archive_item,
             commands::unarchive_item,
             commands::open_item,
+            commands::open_link,
             commands::save_item,
             commands::reveal_in_folder,
             commands::delete_item,
@@ -244,6 +245,11 @@ fn setup(app: &mut tauri::App) -> SetupResult {
     use tauri_plugin_deep_link::DeepLinkExt;
 
     let handle = app.handle().clone();
+    // The popover is described in `tauri.conf.json` and made here (`"create": false`), because
+    // what it does with a link clicked in a preview can only be said in code.
+    tauri::WebviewWindowBuilder::from_config(&handle, &app.config().app.windows[0])?
+        .on_new_window(popover::external_links(handle.clone()))
+        .build()?;
     let config_dir = app.path().app_config_dir()?;
     let data_dir = app.path().app_local_data_dir()?;
 
