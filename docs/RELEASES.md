@@ -44,8 +44,8 @@ as it is (or deleted) and never written to again.
    relay releases and the development builds are created with `--latest=false`, so that "Latest" always means "the newest Tomi
    app" and never a relay or a test build. (`releases/latest` is therefore usable for the apps, e.g.
    `https://github.com/tomi-share/tomi/releases/latest`; it is not for the relay, which is found by its tag prefix:
-   `gh release list --json tagName,isDraft --jq '[.[] | select((.isDraft|not) and (.tagName|startswith("relay-v")))][0].tagName'`,
-   as `infra/forge/deploy.sh` does.) A beta of the apps (`vX.Y.Z-beta.N`) is an app release like the others and takes the
+   `gh release list --json tagName,isDraft,publishedAt --jq '[.[] | select((.isDraft|not) and (.tagName|startswith("relay-v")))] | sort_by(.publishedAt) | last | .tagName'`,
+   by publication date, never the first of the list, as `infra/forge/deploy.sh` does.) A beta of the apps (`vX.Y.Z-beta.N`) is an app release like the others and takes the
    badge too: see "A beta release". Until the first `vX.Y.Z` is published the badge stays on `android-v0.1.0`, which GitHub
    cannot unset; the new release replaces it.
 7. Relay release: bump the workspace version in `Cargo.toml`, push `relay-vX.Y.Z`, then check the optional deploy hook step

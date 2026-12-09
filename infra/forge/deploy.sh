@@ -7,7 +7,7 @@
 # the panel's "Deploy Script" field, which must be kept identical to this file.
 #
 # What it does on each run (repeatable, without side effects):
-#   1. finds the newest `relay-vX.Y.Z` release (pre-releases included, drafts excluded), or the tag forced
+#   1. finds the most recently published `relay-vX.Y.Z` release (pre-releases included, drafts excluded), or the tag forced
 #      with TOMI_RELEASE_TAG, and reads its binary (the repository may be private);
 #   2. if it differs from the one running, downloads it, checks its SHA-256 digest and that it is
 #      an x86_64 ELF binary;
@@ -259,7 +259,8 @@ check_binary() {
 
 # --- Release to deploy -------------------------------------------------------
 # Sets $RELEASE_TAG: the pinned tag, or the newest `relay-v*` release (pre-releases included, drafts
-# excluded; GitHub lists releases newest first).
+# excluded), by PUBLICATION DATE. Never the first one of the list: the REST API does not list releases newest
+# first (on 2026-12-09 it listed relay-v0.6.0-beta.9 and beta.8 before beta.10, and the deployment kept beta.9).
 resolve_release_tag() {
     case "$RELEASE_TAG" in
         "" | latest) RELEASE_TAG="" ;;
@@ -270,8 +271,8 @@ resolve_release_tag() {
     esac
     local tag=""
     if command -v gh >/dev/null 2>&1 && GH_TOKEN="$GH_TOKEN" gh auth status >/dev/null 2>&1; then
-        tag="$(GH_TOKEN="$GH_TOKEN" gh release list -R "$REPO" --limit 30 --json tagName,isDraft \
-            --jq '[.[] | select((.isDraft | not) and (.tagName | startswith("relay-v")))][0].tagName // empty')" ||
+        tag="$(GH_TOKEN="$GH_TOKEN" gh release list -R "$REPO" --limit 100 --json tagName,isDraft,publishedAt \
+            --jq '[.[] | select((.isDraft | not) and (.tagName | startswith("relay-v")))] | sort_by(.publishedAt) | last | .tagName // empty')" ||
             die "could not list the releases of ${REPO} (valid token?)"
     else
         command -v jq >/dev/null 2>&1 || die "jq is required to read the GitHub API (apt-get install jq)"
@@ -279,10 +280,10 @@ resolve_release_tag() {
         list="$(gh_curl -fsSL \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/${REPO}/releases?per_page=30")" ||
+            "https://api.github.com/repos/${REPO}/releases?per_page=100")" ||
             die "could not list the releases of ${REPO} (valid token?)"
         tag="$(printf '%s' "$list" | jq -r \
-            '[.[] | select((.draft | not) and (.tag_name | startswith("relay-v")))][0].tag_name // empty')"
+            '[.[] | select((.draft | not) and (.tag_name | startswith("relay-v")))] | sort_by(.published_at) | last | .tag_name // empty')"
     fi
     [ -n "$tag" ] || die "no relay-v* release found in ${REPO}"
     RELEASE_TAG="$tag"
