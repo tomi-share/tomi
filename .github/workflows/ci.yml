@@ -123,9 +123,9 @@ jobs:
           apple="$(matches '^(apps/apple/|design/tomi/tokens\.json$|apps/android/app/src/main/res/values[^/]*/strings\.xml$|\.github/workflows/ci\.yml$)')"
           # Apple, full job (iOS Rust core + app + tests on a simulator): it embeds the core.
           apple_app="$(matches '^(apps/apple/|crates/core/|Cargo\.(toml|lock)$|design/tomi/tokens\.json$|apps/android/app/src/main/res/values[^/]*/strings\.xml$|\.github/workflows/ci\.yml$)')"
-          # Windows: the Tauri app (its own workspace) and the core it embeds. The root Cargo.toml counts: the core
-          # takes its dependencies from it (`[workspace.dependencies]`).
-          windows="$(matches '^(apps/windows/|crates/core/|Cargo\.toml$|\.github/workflows/ci\.yml$)')"
+          # Windows: the Tauri app (its own workspace), the core it embeds and the contract it shares with the `tomi`
+          # command line. The root Cargo.toml counts: the core takes its dependencies from it (`[workspace.dependencies]`).
+          windows="$(matches '^(apps/windows/|crates/core/|crates/cli-protocol/|Cargo\.toml$|\.github/workflows/ci\.yml$)')"
 
           # No Android project in the repository: nothing to build.
           if [ "$android" = "true" ] && [ ! -f apps/android/gradlew ]; then

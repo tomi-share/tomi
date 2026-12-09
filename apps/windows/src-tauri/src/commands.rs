@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
 use crate::actions::{self, blocking, DeleteScope, RevealedSecret, SaveResult};
+use crate::cli_server::CliServer;
 use crate::core_api::{CoreStatus, PairingOptions, PairingView, RelayRevocation, SpaceState};
 use crate::departure::{Cancelled, DepartureSnapshot};
 use crate::detect::{self, ContentKind};
@@ -609,6 +610,9 @@ pub struct AppInfo {
     /// every hour: a removed device may still hold the current key. A stored flag, read with the
     /// status after a sync or a change, never polled.
     pub rotation_stalled: bool,
+    /// The pipe of the `tomi` command-line tool is open now (`cli_server.rs`). False while the
+    /// setting is off, and when it is on but the pipe could not be opened.
+    pub cli_listening: bool,
 }
 
 #[tauri::command]
@@ -640,8 +644,29 @@ pub async fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppResult<A
         demo_entered: state.core.is_demo(),
         can_enter_demo: state.core.can_enter_demo(),
         rotation_stalled: state.core.rotation_stalled(),
+        cli_listening: app
+            .try_state::<CliServer>()
+            .is_some_and(|s| s.is_listening()),
         settings,
     })
+}
+
+/// Turns the `tomi` command-line channel on or off (`cli_server.rs`). On opens the pipe, off closes
+/// it and drops the connections in flight. Nothing else changes: the setting is the only switch.
+#[tauri::command]
+pub async fn set_cli_enabled(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> AppResult<Settings> {
+    let settings = state.update_settings(|s| s.cli_enabled = enabled)?;
+    let server = app.state::<CliServer>();
+    if enabled {
+        server.start(&app).await;
+    } else {
+        server.stop();
+    }
+    Ok(settings)
 }
 
 /// The devices the relay removed on its own authority that the user was not told about yet,

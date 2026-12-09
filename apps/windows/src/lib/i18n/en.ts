@@ -337,6 +337,13 @@ export const en = {
     installing: "Installing…",
     unavailable: "Updates are not available in this build of Tomi.",
   },
+  // Settings > Command line: the `tomi` tool that sends to the space through a local pipe (cli_server.rs).
+  cli: {
+    title: "Command line",
+    allow: "Allow the tomi command on this PC",
+    help: "Lets the tomi command-line tool, run from your account on this PC, send text and files to your space. It can only send: nothing can be read back through it. While this is on, any program running as you on this PC can use it. Off by default.",
+    notListening: "Tomi could not open the command-line channel. Turn the option off and on again, or restart Tomi.",
+  },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".
   departure: {

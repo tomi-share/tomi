@@ -328,6 +328,13 @@ export const ko: Dictionary = {
     installing: "설치 중…",
     unavailable: "이 Tomi 빌드에서는 업데이트를 사용할 수 없습니다.",
   },
+  // Settings > Command line: the `tomi` tool that sends to the space through a local pipe (cli_server.rs).
+  cli: {
+    title: "명령줄",
+    allow: "이 PC에서 tomi 명령 허용",
+    help: "이 PC에서 사용자 계정으로 실행한 tomi 명령줄 도구가 텍스트와 파일을 스페이스로 보낼 수 있게 합니다. 보내기만 가능하며, 이를 통해 읽어 낼 수 있는 것은 없습니다. 켜 둔 동안에는 이 PC에서 사용자 권한으로 실행되는 모든 프로그램이 사용할 수 있습니다. 기본값은 꺼짐입니다.",
+    notListening: "Tomi가 명령줄 채널을 열지 못했습니다. 옵션을 껐다가 다시 켜거나 Tomi를 다시 시작하세요.",
+  },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".
   departure: {

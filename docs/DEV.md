@@ -33,7 +33,8 @@ the other documents describe intent and use cases.
 |------|----------|
 | `spec/`, `crates/core/` | Protocol specification, crypto, storage, network runtime (Rust) |
 | `apps/relay/` | Blind store-and-forward relay server |
-| `crates/cli/` | Command-line client (on top of `core`) |
+| `crates/cli/` | The `tomi` command line (Windows: sends to the running app over a local pipe) |
+| `crates/cli-protocol/` | Wire contract between `tomi` and the Windows app (shared) |
 | `apps/android/` | Android app (Kotlin / Compose) |
 | `apps/windows/` | Windows app (Tauri + Svelte) |
 | `apps/apple/` | iOS app (SwiftUI) |

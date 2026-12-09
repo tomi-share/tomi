@@ -38,6 +38,10 @@ pub struct Settings {
     /// The one-time suggestion to turn `update_check` on was answered ("Turn on" or "Not now"): it is
     /// never shown again by itself. The Settings group stays whatever the answer was.
     pub update_prompt_answered: bool,
+    /// Let the `tomi` command-line tool send items to the space through a local pipe reserved to this
+    /// Windows user (`cli_server.rs`). OFF until the person turns it on. The pipe exists only while
+    /// this is on; it can only send, never read.
+    pub cli_enabled: bool,
 }
 
 impl Default for Settings {
@@ -55,6 +59,7 @@ impl Default for Settings {
             belonged_to_space: false,
             update_check: false,
             update_prompt_answered: false,
+            cli_enabled: false,
         }
     }
 }
@@ -102,7 +107,25 @@ mod tests {
             !s.update_prompt_answered,
             "the suggestion has not been seen yet"
         );
+        assert!(
+            !s.cli_enabled,
+            "the command line is opt-in: no pipe until the person turns it on"
+        );
         assert_eq!(s.render_mode, None);
+    }
+
+    #[test]
+    fn the_command_line_choice_is_kept_and_defaults_to_off_in_an_old_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, br#"{"shortcut":"Ctrl+K"}"#).unwrap();
+        assert!(!Settings::load(&path).cli_enabled);
+        let on = Settings {
+            cli_enabled: true,
+            ..Default::default()
+        };
+        on.save(&path).unwrap();
+        assert!(Settings::load(&path).cli_enabled);
     }
 
     #[test]

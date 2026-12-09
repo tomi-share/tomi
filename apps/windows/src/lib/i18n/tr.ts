@@ -328,6 +328,13 @@ export const tr: Dictionary = {
     installing: "Yükleniyor…",
     unavailable: "Bu Tomi sürümünde güncellemeler kullanılamıyor.",
   },
+  // Settings > Command line: the `tomi` tool that sends to the space through a local pipe (cli_server.rs).
+  cli: {
+    title: "Komut satırı",
+    allow: "Bu bilgisayarda tomi komutuna izin ver",
+    help: "Bu bilgisayarda hesabından çalıştırılan tomi komut satırı aracının alanına metin ve dosya göndermesine izin verir. Yalnızca gönderebilir: onun aracılığıyla hiçbir şey okunamaz. Açık olduğu sürece, bu bilgisayarda senin adına çalışan her program onu kullanabilir. Varsayılan olarak kapalıdır.",
+    notListening: "Tomi komut satırı kanalını açamadı. Seçeneği kapatıp yeniden aç veya Tomi'yi yeniden başlat.",
+  },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".
   departure: {

@@ -330,6 +330,13 @@ export const pl: Dictionary = {
     installing: "Instalowanie…",
     unavailable: "Aktualizacje nie są dostępne w tej wersji Tomi.",
   },
+  // Settings > Command line: the `tomi` tool that sends to the space through a local pipe (cli_server.rs).
+  cli: {
+    title: "Wiersz poleceń",
+    allow: "Zezwalaj na polecenie tomi na tym komputerze",
+    help: "Pozwala narzędziu wiersza poleceń tomi, uruchomionemu z Twojego konta na tym komputerze, wysyłać tekst i pliki do Twojej przestrzeni. Może tylko wysyłać: nic nie da się przez nie odczytać. Dopóki opcja jest włączona, korzystać z niej może każdy program uruchomiony na Twoim koncie na tym komputerze. Domyślnie wyłączone.",
+    notListening: "Tomi nie mógł otworzyć kanału wiersza poleceń. Wyłącz i ponownie włącz opcję albo uruchom Tomi ponownie.",
+  },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".
   departure: {

@@ -336,6 +336,13 @@ export const ru: Dictionary = {
     installing: "Установка…",
     unavailable: "В этой сборке Tomi обновления недоступны.",
   },
+  // Settings > Command line: the `tomi` tool that sends to the space through a local pipe (cli_server.rs).
+  cli: {
+    title: "Командная строка",
+    allow: "Разрешить команду tomi на этом ПК",
+    help: "Позволяет инструменту командной строки tomi, запущенному из твоей учётной записи на этом ПК, отправлять текст и файлы в твоё пространство. Он умеет только отправлять: через него ничего нельзя прочитать. Пока параметр включён, им может пользоваться любая программа, запущенная от твоего имени на этом ПК. По умолчанию выключено.",
+    notListening: "Tomi не смог открыть канал командной строки. Выключи и снова включи параметр или перезапусти Tomi.",
+  },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".
   departure: {

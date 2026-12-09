@@ -253,6 +253,27 @@ and the reason, never any content, with the single button « Ouvrir ».
   send takes (after the 3 s cancellation window, the core encrypts them into the database). A send that fails keeps its files
   until the retry, the rejection or the next launch. This folder is emptied on closing **and** at start-up.
 
+## Command line
+
+`tomi send` pushes an item into the space without opening the window (`crates/cli`, bin `tomi`; build it with
+`cargo build -p tomi-cli --release` from the repository root, the installer does not ship it yet). **Off by default**:
+turn on Settings > « Ligne de commande ». While it is on, the app listens on a Windows named pipe
+(`\\.\pipe\tomi-share-cli-<SID>`, `src-tauri/src/cli_server.rs`) that only the current user can open, remote clients
+are rejected, and the pipe is closed when the option is turned off and at exit.
+
+```
+tomi send report.pdf notes.txt           # one item with two files
+tomi send -t "meeting at 3pm"            # a text (a lone link becomes a link item)
+echo hello | tomi send -                 # the text from the standard input
+tomi send --secret -                     # a hidden item, read from the standard input (not kept in the shell history)
+tomi status                              # is Tomi running, does this PC belong to a space, can it send
+```
+
+The channel is **write-only**: nothing can be listed or read back. An item goes through the same checks, the same queue
+and the same 3-second « Annuler » window as one composed in the app (`src-tauri/src/cli_api.rs`). Files are given by
+absolute path (the tool makes them absolute) and the app opens them itself. The contract is `crates/cli-protocol`. Threat
+model: `docs/threat-model.md`, "Local interfaces".
+
 ## Development
 
 ```powershell

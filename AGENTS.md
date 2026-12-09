@@ -12,7 +12,8 @@ A **blind** store-and-forward relay routes opaque, signed envelopes. Single-user
 Monorepo:
 
 - `crates/core` (`tomi-core`) — protocol, crypto, format, runtime (SQLite persistence, network, UniFFI bindings).
-- `crates/cli` (`tomi-cli`) — command-line client.
+- `crates/cli` (`tomi-cli`) — the `tomi` command line (Windows only: sends to the running Windows app over a local pipe).
+- `crates/cli-protocol` (`tomi-cli-protocol`) — the wire contract between that tool and the Windows app, shared by both.
 - `apps/relay` (`tomi-relay`) — the blind HTTP relay.
 - `apps/android` — Kotlin / Jetpack Compose (Material 3), real core through UniFFI; a fake core exists for tests only.
 - `apps/windows` — Tauri + Svelte.

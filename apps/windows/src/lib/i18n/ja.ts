@@ -329,6 +329,13 @@ export const ja: Dictionary = {
     installing: "インストール中…",
     unavailable: "この Tomi ではアップデートを利用できません。",
   },
+  // Settings > Command line: the `tomi` tool that sends to the space through a local pipe (cli_server.rs).
+  cli: {
+    title: "コマンドライン",
+    allow: "この PC で tomi コマンドを許可する",
+    help: "この PC のあなたのアカウントから実行した tomi コマンドラインツールが、テキストやファイルをあなたのスペースに送信できるようにします。送信のみ可能で、これを通じて何かを読み取ることはできません。オンの間は、この PC であなたとして動作するどのプログラムも使用できます。初期設定ではオフです。",
+    notListening: "Tomi はコマンドラインのチャネルを開けませんでした。このオプションをオフにしてからオンに戻すか、Tomi を再起動してください。",
+  },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".
   departure: {

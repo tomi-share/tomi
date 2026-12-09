@@ -329,6 +329,13 @@ export const zh: Dictionary = {
     installing: "正在安装…",
     unavailable: "此版本的 Tomi 不提供更新。",
   },
+  // Settings > Command line: the `tomi` tool that sends to the space through a local pipe (cli_server.rs).
+  cli: {
+    title: "命令行",
+    allow: "允许在此电脑上使用 tomi 命令",
+    help: "允许在此电脑上从你的账户运行的 tomi 命令行工具向你的空间发送文本和文件。它只能发送，无法通过它读取任何内容。开启期间，此电脑上以你的身份运行的任何程序都可以使用它。默认关闭。",
+    notListening: "Tomi 无法打开命令行通道。请先关闭再重新开启该选项，或重新启动 Tomi。",
+  },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".
   departure: {
