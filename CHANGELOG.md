@@ -10,6 +10,18 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 ## [Unreleased]
 
 ### Added
+- Windows and Android (`foss` build): automatic updates from GitHub Releases, **opt-in** (off by default, with a one-time
+  "Keep Tomi up to date?" banner and a switch in the settings; "Check now" always works). Notify, then confirm: nothing is
+  installed without a click. Windows verifies a minisign signature of the installer; Android checks the size, the SHA-256, the
+  package name, a higher `versionCode` and the same signing certificate, then hands the APK to the system installer. The `play`
+  build has no updater. This contacts github.com (IP address and a generic User-Agent, nothing about the space)
+  ([`docs/updates.md`](docs/updates.md), [`docs/threat-model.md`](docs/threat-model.md)).
+- CI: the release publishes `latest-windows.json` and `latest-android.json` (they describe files, not the release) and signs the
+  Windows installer for the update channel ([`docs/RELEASES.md`](docs/RELEASES.md)).
+- Windows: a `tomi` command line (`tomi send [--secret] [-t text | -] [files]`, `tomi status`, `tomi version`) that talks to the
+  installed app through a named pipe reserved to the current user. **Opt-in** (setting "Command line", off by default) and
+  **write-only**: it can send into the space, never read from it. Not shipped with the installer yet
+  (`cargo build -p tomi-cli --release`).
 - Community files for the public repository: `SECURITY.md`, `CODE_OF_CONDUCT.md`, `TRADEMARKS.md`, issue and pull
   request templates, `CODEOWNERS`, Dependabot configuration and a dependency audit workflow (`cargo-deny`, `npm audit`).
 - `docs/FORKING.md`: where the identity of each platform lives, for forks that distribute their own build.
