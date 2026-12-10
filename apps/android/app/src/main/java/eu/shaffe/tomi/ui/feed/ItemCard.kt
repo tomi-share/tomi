@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -53,12 +57,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -76,8 +83,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -365,7 +375,7 @@ fun ItemCard(
     }
 
     if (confirmDelete) {
-        DeleteItemDialog(
+        DeleteItemSheet(
             secret = item.secret,
             onDeleteLocal = {
                 confirmDelete = false
@@ -402,31 +412,80 @@ fun DeleteLocalDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 
 /**
  * "Supprimer…" of an item (the card menu and the detail): ONE entry that asks where. Everywhere is the signed, irreversible deletion
- * for every device; this device only forgets the item here for good (the others keep it). Both say so, in the words of the two
- * earlier dialogs; the lesser one is not in the error colour.
+ * for every device; this device only forgets the item here for good (the others keep it). Each choice carries its own consequence, what
+ * they share (it is permanent) is said once above them; the lesser one is not in the error colour.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeleteItemDialog(secret: Boolean, onDeleteLocal: () -> Unit, onDeleteEverywhere: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+fun DeleteItemSheet(secret: Boolean, onDeleteLocal: () -> Unit, onDeleteEverywhere: () -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = TomiTheme.shapes.menu,
-        title = { Text(stringResource(R.string.dialog_delete_item_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(if (secret) R.string.dialog_delete_everywhere_secret else R.string.dialog_delete_everywhere_message))
-                Text(stringResource(R.string.dialog_delete_local_message))
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = TomiTheme.shapes.sheet,
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
+                .navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.padding(bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(R.string.dialog_delete_item_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    stringResource(R.string.dialog_delete_item_message),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-        },
-        confirmButton = {
-            Column(horizontalAlignment = Alignment.End) {
-                TextButton(onClick = onDeleteEverywhere) {
-                    Text(stringResource(R.string.action_delete_everywhere), color = MaterialTheme.colorScheme.error)
-                }
-                TextButton(onClick = onDeleteLocal) { Text(stringResource(R.string.action_delete_local)) }
+            DeleteChoice(
+                icon = Icons.Outlined.DeleteOutline,
+                label = stringResource(R.string.action_delete_local),
+                hint = stringResource(R.string.dialog_delete_item_local_hint),
+                color = MaterialTheme.colorScheme.onSurface,
+                onClick = onDeleteLocal,
+            )
+            DeleteChoice(
+                icon = Icons.Outlined.DeleteForever,
+                label = stringResource(R.string.action_delete_everywhere),
+                hint = stringResource(
+                    if (secret) R.string.dialog_delete_item_everywhere_hint_secret else R.string.dialog_delete_item_everywhere_hint,
+                ),
+                color = MaterialTheme.colorScheme.error,
+                onClick = onDeleteEverywhere,
+            )
+            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_cancel)) }
+        }
+    }
+}
+
+/** One choice of [DeleteItemSheet]: the whole block is the button, read by TalkBack as its label then its consequence. */
+@Composable
+private fun DeleteChoice(icon: ImageVector, label: String, hint: String, color: Color, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = TomiTheme.shapes.card,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().semantics { role = Role.Button },
+    ) {
+        Row(
+            Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = color)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(label, style = MaterialTheme.typography.titleMedium, color = color)
+                Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        }
+    }
 }
 
 /** The custom accessibility actions of a card (TalkBack's actions menu): the same entries as its "⋮" menu, plus its copy icon. */

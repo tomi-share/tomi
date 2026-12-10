@@ -87,16 +87,20 @@ struct ItemMenu: View {
 }
 
 extension View {
-    /// "Supprimer cet élément ?": where to delete it, this device only or everywhere, with the message of a hidden item when it is
-    /// one (Android DeleteItemDialog).
+    /// "Supprimer cet élément ?": where to delete it, this device only or everywhere. The alert has no room for a text under each
+    /// button, so its message names each choice before its consequence, in the order of the buttons (Android DeleteItemSheet).
     func deleteConfirmation(isPresented: Binding<Bool>, item: TomiItem, model: FeedViewModel) -> some View {
         alert(L10n.text("dialog_delete_item_title"), isPresented: isPresented) {
             Button(L10n.text("action_cancel"), role: .cancel) {}
             Button(L10n.text("action_delete_local")) { model.deleteLocal(item) }
             Button(L10n.text("action_delete_everywhere"), role: .destructive) { model.deleteEverywhere(item) }
         } message: {
-            Text(L10n.text(item.secret ? "dialog_delete_everywhere_secret" : "dialog_delete_everywhere_message")
-                + "\n\n" + L10n.text("dialog_delete_local_message"))
+            Text([
+                L10n.text("dialog_delete_item_message"),
+                L10n.text("action_delete_local") + "\n" + L10n.text("dialog_delete_item_local_hint"),
+                L10n.text("action_delete_everywhere") + "\n"
+                    + L10n.text(item.secret ? "dialog_delete_item_everywhere_hint_secret" : "dialog_delete_item_everywhere_hint"),
+            ].joined(separator: "\n\n"))
         }
     }
 }

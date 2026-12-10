@@ -288,7 +288,7 @@ private fun DetailToolbar(
                         )
                     }
                     if (canOpen || canCopyLinkSeparately || soleFileSlot != null) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    // One entry, as in the menu of a card: the dialog asks where (this device only, or everywhere).
+                    // One entry, as in the menu of a card: the sheet asks where (this device only, or everywhere).
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.action_delete_ellipsis)) },
                         leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null) },
@@ -307,7 +307,7 @@ private fun DetailToolbar(
     }
 
     if (confirmDelete) {
-        DeleteItemDialog(
+        DeleteItemSheet(
             secret = item.secret,
             onDeleteLocal = {
                 confirmDelete = false
