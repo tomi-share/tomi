@@ -221,7 +221,16 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
             )
         }
         composable(Routes.SEND) { entry ->
-            SendScreen(sendViewModel, onBack = back(entry))
+            SendScreen(
+                sendViewModel,
+                onBack = back(entry),
+                // Sent from a contact's sheet: back to the feed, where the "Sent / Undo" banner is. Otherwise back where it was opened.
+                onSent = sent@{
+                    if (!onTop(entry)) return@sent
+                    val fromContact = nav.previousBackStackEntry?.destination?.route == Routes.CONTACT
+                    if (!fromContact || !nav.popBackStack(Routes.FEED, inclusive = false)) nav.popBackStack()
+                },
+            )
         }
         composable(Routes.DEVICES) { entry ->
             DevicesScreen(
@@ -261,6 +270,12 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                     { nav.navigate(Routes.addContact(peer)) { launchSingleTop = true } }
                 } else {
                     null
+                },
+                // The send screen with this contact chosen, the draft in progress kept; the sheet shows the button only when the contact can be
+                // chosen there. Back returns to the sheet.
+                onSend = { recipient ->
+                    sendViewModel.chooseContact(recipient)
+                    nav.navigate(Routes.SEND) { launchSingleTop = true }
                 },
             )
         }

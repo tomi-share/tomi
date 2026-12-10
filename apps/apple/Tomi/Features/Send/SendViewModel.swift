@@ -181,6 +181,14 @@ final class SendViewModel {
         }
     }
 
+    /// "Send" on a contact's page: `contact` is chosen as if the person had picked it in the section, and a draft in progress is kept as
+    /// it is (only the recipient changes, with the expiry rules of `onRecipientChange`). A hidden draft cannot go to a contact: the
+    /// recipient stays as it was and the screen says why, with the words of the section (Android `SendViewModel.chooseContact`).
+    func chooseContact(_ contact: Recipient) {
+        onRecipientChange(contact)
+        if recipient != contact, !recipientRules.contactsEnabled { notice = RecipientHint.hiddenContent.textKey }
+    }
+
     /// Hidden content turned on by itself (a concealed clip, a password that was pasted): it never goes to a contact, so the recipient is
     /// the person's devices again, and the screen says so.
     private func hiddenContentTurnedOn() {

@@ -194,6 +194,13 @@ public enum RecipientLogic {
         return .ready
     }
 
+    /// Whether `contact` can be chosen as the recipient right now, by the rules of the picker: the relay offers contacts (`offered`, what
+    /// `ContactsCore.selectable` reads) and the link works (`availability` is `.ready`). The draft decides the rest: no contact while the
+    /// content is hidden (`RecipientRules.contactsEnabled`). The "Send" button of a contact's page is shown only when this is true.
+    public static func canChoose(_ contact: Contact, offered: Bool) -> Bool {
+        offered && availability(contact) == .ready
+    }
+
     /// The key of the reason a contact cannot be chosen, nil when it can.
     public static func unavailableKey(_ availability: ContactAvailability) -> String? {
         switch availability {

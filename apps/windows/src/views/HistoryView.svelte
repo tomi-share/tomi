@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { events, type ItemFilter } from "../lib/api";
   import Composer from "../lib/Composer.svelte";
   import DepartureBanner from "../lib/DepartureBanner.svelte";
@@ -33,6 +33,18 @@
   // The URL only picks the first tab; later changes come from the "navigate" event.
   /** The composer is open above the feed (Android's "Envoyer" button). */
   let composing = $state(false);
+  let composer: Composer | undefined = $state();
+
+  /**
+   * "Send" on the page of a contact: the history with the composer open, this contact chosen and the draft in
+   * progress kept. The contacts tab is one click away to go back.
+   */
+  async function sendTo(peer: string) {
+    tab = "history";
+    composing = true;
+    await tick();
+    composer?.chooseContact(peer);
+  }
 
   let tab = $state<Tab>(
     untrack(() => (initialTab === "requests" ? "contacts" : isRoute(initialTab) && initialTab !== "requests" ? initialTab : "history")),
@@ -168,7 +180,7 @@
         {#if feed.canSend}
           <div class="compose" hidden={!composing}>
             <!-- Files dropped on the window go to the composer: it shows itself to say so. -->
-            <Composer onfiles={() => (composing = true)} />
+            <Composer bind:this={composer} onfiles={() => (composing = true)} />
           </div>
         {/if}
         <JobBar />
@@ -178,7 +190,8 @@
     {#if tab === "settings"}
       <SettingsPanel />
     {:else if tab === "contacts"}
-      <ContactsPanel />
+      <!-- The composer lives in the history: with none (this PC cannot send), the page of a contact has no "Send". -->
+      <ContactsPanel onsend={feed.canSend ? sendTo : undefined} />
     {:else if tab === "devices"}
       <DevicesPanel />
     {:else if tab === "onboarding"}

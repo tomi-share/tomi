@@ -81,11 +81,11 @@ import eu.shaffe.tomi.ui.theme.TomiTheme
 /**
  * Compose zone opened by the Quick Settings tile (and by `tomi-share://send`). The clipboard is read ONLY inside the
  * click handler of the visible "Paste" button, never automatically. Paste and Attach live in the floating toolbar,
- * Send is its FAB.
+ * Send is its FAB. [onSent] leaves the screen once a send is made (by default the same way as [onBack]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit) {
+fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, onSent: () -> Unit = onBack) {
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var showSecret by remember { mutableStateOf(false) }
@@ -117,7 +117,7 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit) {
     LaunchedEffect(viewModel.leaveAfterSend) {
         if (viewModel.leaveAfterSend) {
             viewModel.consumeLeaveAfterSend()
-            onBack()
+            onSent()
         }
     }
     // Not only the text: the title and the names of the files of a hidden item are hidden content too.

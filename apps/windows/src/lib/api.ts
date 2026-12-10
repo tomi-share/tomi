@@ -550,6 +550,8 @@ export interface SheetContact {
   blocked: boolean;
   suspended: boolean;
   attention: "none" | "suspended" | "needsVerification";
+  /** The "Send" button is shown: the composer's picker would let this contact be chosen right now (`recipient::can_choose`). */
+  canSend: boolean;
 }
 export type OfferLabel = "uploading" | "pending" | "accepted" | "notAccepted" | "withdrawn" | "withdrawing" | "failed";
 /** A file of a sent offer: `size` is `null` when this device does not know it (another device sent it). */

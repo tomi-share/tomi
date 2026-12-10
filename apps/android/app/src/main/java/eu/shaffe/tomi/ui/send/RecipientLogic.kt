@@ -161,6 +161,13 @@ object RecipientLogic {
     }
 
     /**
+     * Whether [contact] can be chosen as the recipient right now, by the rules of the picker: the relay offers contacts ([offered], what
+     * [selectable] reads) and the link works ([availability] is [ContactAvailability.Ready]). The draft decides the rest: no contact while the
+     * content is hidden ([RecipientRules.contactsEnabled]). The "Send" button of a contact's sheet is shown only when this is true.
+     */
+    fun canChoose(contact: Contact, offered: Boolean): Boolean = offered && availability(contact) == ContactAvailability.Ready
+
+    /**
      * [recipient] as it can still be used: a contact that is gone, blocked, suspended or that cannot receive any more is [Recipient.MyDevices] (the
      * caller tells the person), the others keep their id with the name this person gives them now.
      */

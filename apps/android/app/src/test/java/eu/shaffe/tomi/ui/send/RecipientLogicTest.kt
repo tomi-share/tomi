@@ -189,6 +189,15 @@ class RecipientLogicTest {
     }
 
     @Test
+    fun `a contact can be chosen only while the relay offers contacts and its link works`() {
+        assertTrue(RecipientLogic.canChoose(contact(1, "Léa"), offered = true))
+        assertFalse("contacts not offered", RecipientLogic.canChoose(contact(1, "Léa"), offered = false))
+        assertFalse(RecipientLogic.canChoose(contact(1, "Léa", state = ContactLinkState.Suspended), offered = true))
+        assertFalse(RecipientLogic.canChoose(contact(1, "Léa").copy(canSend = false), offered = true))
+        assertFalse(RecipientLogic.canChoose(contact(1, "Léa").copy(blocked = true), offered = true))
+    }
+
+    @Test
     fun `a chosen contact that is gone or cannot receive any more is back to my devices`() {
         val contacts = listOf(contact(1, "Léa"), contact(2, "Marc", state = ContactLinkState.Suspended))
         assertEquals(Recipient.MyDevices, RecipientLogic.resolve(Recipient.MyDevices, contacts))

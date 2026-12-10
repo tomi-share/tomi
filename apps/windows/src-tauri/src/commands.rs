@@ -1226,7 +1226,11 @@ pub async fn contacts_sheet(state: State<'_, AppState>, peer: String) -> AppResu
     let contacts = state.core.contacts();
     let contact = contacts.contact(&peer).await?;
     let offers = contacts.outgoing_offers().await?;
-    Ok(contact_view::build_sheet(&contact, &offers))
+    Ok(contact_view::build_sheet(
+        &contact,
+        &offers,
+        contacts.available(),
+    ))
 }
 
 /// The safety code of a contact, in groups, for the "Show" of its page. Big window only: it is read

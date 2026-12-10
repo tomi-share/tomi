@@ -14,13 +14,16 @@ private enum PendingConfirmation: Hashable {
 ///
 /// `onBack` leaves the page once the core no longer lists the contact (removed or blocked here, or removed on another device of this
 /// person). `onVerifyAgain` opens the exchange that verifies the contact again; the "Verify again" button is shown only for a suspended
-/// contact or one that needs verifying, and not at all while it is nil.
+/// contact or one that needs verifying, and not at all while it is nil. `onSend` opens the send screen with this contact chosen; the "Send"
+/// button is shown only when the picker of the send screen would let the contact be chosen (`ContactSheetState.canSend`), and not at all
+/// while it is nil.
 @MainActor
 struct ContactSheetScreen: View {
     @State private var model: ContactSheetViewModel
     let feedback: FeedbackCenter
     let onBack: () -> Void
     var onVerifyAgain: (() -> Void)?
+    var onSend: ((Recipient) -> Void)?
 
     @State private var codeShown = false
     @State private var renaming = false
@@ -28,11 +31,15 @@ struct ContactSheetScreen: View {
     @State private var pending: PendingConfirmation?
     @Environment(\.scenePhase) private var scenePhase
 
-    init(contacts: any ContactsCore, peer: String, feedback: FeedbackCenter, onBack: @escaping () -> Void, onVerifyAgain: (() -> Void)? = nil) {
+    init(
+        contacts: any ContactsCore, peer: String, feedback: FeedbackCenter, onBack: @escaping () -> Void,
+        onVerifyAgain: (() -> Void)? = nil, onSend: ((Recipient) -> Void)? = nil
+    ) {
         _model = State(initialValue: ContactSheetViewModel(core: contacts, peer: peer))
         self.feedback = feedback
         self.onBack = onBack
         self.onVerifyAgain = onVerifyAgain
+        self.onSend = onSend
     }
 
     var body: some View {
@@ -119,6 +126,16 @@ struct ContactSheetScreen: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: TomiSpace.s4) {
                 identity(contact)
+                if let onSend, ui.canSend {
+                    // The send screen, with this contact chosen as if it had been picked there (a draft in progress is kept).
+                    Button {
+                        onSend(.contact(peer: contact.peerSpaceId, petname: contact.petname))
+                    } label: {
+                        Label(L10n.text("action_send"), systemImage: TomiIcon.send.systemName)
+                    }
+                    .buttonStyle(.tomiPrimary)
+                    .disabled(ui.busy)
+                }
                 if suspended || contact.needsVerification { attention(suspended: suspended) }
                 safetyCode(contact)
                 if !ui.offers.isEmpty {
