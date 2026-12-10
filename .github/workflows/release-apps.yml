@@ -211,7 +211,7 @@ jobs:
       # Update channel, Windows: the installer that this run built is signed with the updater key (minisign, the format of
       # tauri-plugin-updater), AFTER Authenticode signing, on the very file that is published. The key never reaches the step that
       # installs the npm dependencies. A carried installer brings its own earlier `.sig` instead (see `carry` below).
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: needs.prepare.outputs.windows == 'true'
         with:
           node-version: "22"
