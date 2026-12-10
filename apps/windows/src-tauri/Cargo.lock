@@ -5111,7 +5111,7 @@ dependencies = [
 
 [[package]]
 name = "tomi-cli-protocol"
-version = "0.6.0-beta.12"
+version = "0.6.0-beta.13"
 dependencies = [
  "serde",
  "serde_json",
@@ -5120,7 +5120,7 @@ dependencies = [
 
 [[package]]
 name = "tomi-core"
-version = "0.6.0-beta.12"
+version = "0.6.0-beta.13"
 dependencies = [
  "base64 0.23.1",
  "chacha20poly1305",
@@ -5147,7 +5147,7 @@ dependencies = [
 
 [[package]]
 name = "tomi-windows"
-version = "0.2.0-beta.2"
+version = "0.2.0-beta.3"
 dependencies = [
  "ammonia",
  "async-trait",
