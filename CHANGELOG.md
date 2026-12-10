@@ -75,6 +75,9 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   FCM and APNs stay in the configuration (they need a key file). `GET`/`POST api/push`, `apps/relay/README.md`.
 
 ### Changed
+- Android: new motion between screens. A screen opened from the feed slides in over a short distance, the send screen is a sheet
+  that rises from the bottom (closed, it goes back down; sent, it leaves upwards), and during the back gesture the screen follows
+  the finger instead of shrinking in the middle of the display.
 - Contacts (all apps, core, relay): a transfer to a contact can carry a title, a text and a link, with or without files, like an
   item sent to one's own devices; the recipient reads them on the request and gets an ordinary item. Devices and relays of an
   older version keep receiving files (`FLAG_OFFER_MESSAGE`, relay feature `contact_messages`; `spec/contacts-v1.md` §3.1, §6).
