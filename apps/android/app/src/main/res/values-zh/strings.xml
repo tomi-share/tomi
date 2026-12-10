@@ -789,7 +789,6 @@
     <string name="recipient_to_contact">发送给 %1$s，待对方同意</string>
     <string name="recipient_hint_approval">%1$s 需要先接受才会收到。在对方回复之前，你可以撤回这次发送。</string>
     <string name="recipient_hint_hidden">隐藏的内容无法发送给联系人。关闭“隐藏内容”后才能选择联系人。</string>
-    <string name="recipient_hint_too_long">此消息对联系人来说太长。请缩短，或作为文件发送。</string>
     <string name="label_secret_contact">发送给联系人时无法使用：隐藏的内容只留在你的设备上。</string>
     <string name="expiry_hint_contact">是否采用这个有效期，由 %1$s 决定。</string>
     <string name="recipient_contact_blocked">已在此设备上屏蔽</string>

@@ -593,7 +593,6 @@ export const ja: Dictionary = {
     recipientMyDevices: "自分のデバイス",
     recipientToContact: "送信先：{name}（承認後）",
     recipientHintApproval: "{name}が受け入れるまで、何も届きません。返答があるまでは送信を取り下げられます。",
-    recipientHintTooLong: "このメッセージは連絡先に送るには長すぎます。短くするか、ファイルとして送ってください。",
     recipientHintHidden: "非表示にした内容は連絡先に送れません。連絡先を選ぶには「内容を非表示にする」をオフにしてください。",
     recipientSecretOff: "連絡先宛てでは使えません。非表示の内容は自分のデバイスにとどまります。",
     recipientExpiryHint: "この有効期限を適用するかどうかは、{name}が決めます。",

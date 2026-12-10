@@ -289,8 +289,10 @@ impl DemoContacts {
         if names.is_empty() && message.is_empty() {
             return Err(ContactFailure::FileInvalid);
         }
-        if message.too_long() {
-            return Err(ContactFailure::TooLarge);
+        // Over the 1 MiB of an item: the core's `invalid_input`, which the adapter reads as
+        // unexpected for a send.
+        if !message.fits_payload() {
+            return Err(ContactFailure::Unexpected);
         }
         self.with_contact(peer, |c| {
             if c.blocked {

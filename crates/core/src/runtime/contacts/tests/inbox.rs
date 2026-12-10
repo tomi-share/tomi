@@ -16,8 +16,8 @@ use super::*;
 use crate::contacts::offer::{build_offer_with, OfferKat};
 use crate::contacts::LinkTrust;
 use crate::contacts::{
-    offer_chunk_encryptor, sanitize_name, ManifestFile, OfferInput, OfferRecipient, OutcomeKind,
-    OFFER_ENVELOPE_MAX,
+    offer_chunk_encryptor, sanitize_name, ManifestFile, MessageBlob, OfferInput, OfferRecipient,
+    OutcomeKind, OFFER_ENVELOPE_MAX,
 };
 use crate::crypto::{format_uuid, new_uuid, parse_uuid, random_array};
 use crate::runtime::contact_transport::{InboxOffer, InboxOfferState};
@@ -124,13 +124,17 @@ fn on_disk(b: &Person, dev: usize, needle: &[u8]) -> bool {
 
 /// An offer built by hand from Alex's key, sealed to Léa's first device, deposited at the relay.
 /// `extra` is raw JSON appended to the manifest (starting with a comma); `corrupt` flips a byte in the
-/// middle of the first blob; `signer` is who signs (Alex's first device by default).
+/// middle of the first blob; `signer` is who signs (Alex's first device by default). `message` is the
+/// raw JSON of a message, padded and encrypted into the blob after the files (§6.6);
+/// `corrupt_message` flips a byte of that blob.
 struct Craft<'a> {
     files: &'a [(&'a str, &'a [u8])],
     extra: &'a str,
     corrupt: bool,
     signer: Option<DeviceKeys>,
     sender_anchor: Option<[u8; 32]>,
+    message: Option<&'a str>,
+    corrupt_message: bool,
 }
 
 impl<'a> Craft<'a> {
@@ -141,8 +145,44 @@ impl<'a> Craft<'a> {
             corrupt: false,
             signer: None,
             sender_anchor: None,
+            message: None,
+            corrupt_message: false,
         }
     }
+}
+
+/// Encrypts `plain` as blob `idx` of an offer and uploads it in parts. Returns the ciphertext's
+/// finalisation (key, nonce prefix, size).
+fn upload_crafted(
+    a: &Person,
+    b: &Person,
+    offer_id: &[u8; 16],
+    idx: usize,
+    blob_s: &str,
+    plain: &[u8],
+    corrupt: bool,
+) -> crate::stream::FinalizedAttachment {
+    let e = a.e(0);
+    let enc = offer_chunk_encryptor(offer_id, u32::try_from(idx).unwrap()).unwrap();
+    let mut ct = enc.update(plain).unwrap();
+    let fin = enc.finalize().unwrap();
+    ct.extend_from_slice(&fin.ciphertext);
+    if corrupt {
+        let at = ct.len() / 2;
+        ct[at] ^= 1;
+    }
+    e.transport
+        .contact_create_blob(&b.space_id, blob_s, ct.len() as u64)
+        .unwrap();
+    let mut offset = 0;
+    while offset < ct.len() {
+        let end = (offset + 1_000_000).min(ct.len());
+        e.transport
+            .contact_put_blob_part(&b.space_id, blob_s, offset as u64, &ct[offset..end])
+            .unwrap();
+        offset = end;
+    }
+    fin
 }
 
 fn deposit(a: &Person, b: &Person, c: Craft<'_>) -> String {
@@ -161,25 +201,7 @@ fn deposit(a: &Person, b: &Person, c: Craft<'_>) -> String {
         // Random ids, in the manifest's order: the relay lists them sorted, which is not that order.
         let blob_s = new_uuid().unwrap();
         let blob_id = parse_uuid(&blob_s, "blob").unwrap();
-        let enc = offer_chunk_encryptor(&offer_id, u32::try_from(i).unwrap()).unwrap();
-        let mut ct = enc.update(plain).unwrap();
-        let fin = enc.finalize().unwrap();
-        ct.extend_from_slice(&fin.ciphertext);
-        if c.corrupt && i == 0 {
-            let at = ct.len() / 2;
-            ct[at] ^= 1;
-        }
-        e.transport
-            .contact_create_blob(&b.space_id, &blob_s, ct.len() as u64)
-            .unwrap();
-        let mut offset = 0;
-        while offset < ct.len() {
-            let end = (offset + 1_000_000).min(ct.len());
-            e.transport
-                .contact_put_blob_part(&b.space_id, &blob_s, offset as u64, &ct[offset..end])
-                .unwrap();
-            offset = end;
-        }
+        let fin = upload_crafted(a, b, &offer_id, i, &blob_s, plain, c.corrupt && i == 0);
         let mf = ManifestFile::from_finalized(blob_id, *name, &fin).unwrap();
         json_files.push(format!(
             r#"{{"blob_id":"{blob_s}","name":{},"size":{},"key":"{}","nonce_prefix":"{}"}}"#,
@@ -191,11 +213,41 @@ fn deposit(a: &Person, b: &Person, c: Craft<'_>) -> String {
         manifest_files.push(mf);
         blob_ids.push(blob_s);
     }
-    let manifest = format!(r#"{{"files":[{}]{}}}"#, json_files.join(","), c.extra);
+    let mut message = None;
+    let mut message_json = String::new();
+    if let Some(m) = c.message {
+        let blob_s = new_uuid().unwrap();
+        let padded = crate::envelope::pad_payload(m.as_bytes());
+        let fin = upload_crafted(
+            a,
+            b,
+            &offer_id,
+            c.files.len(),
+            &blob_s,
+            &padded,
+            c.corrupt_message,
+        );
+        let mb = MessageBlob::from_finalized(parse_uuid(&blob_s, "blob").unwrap(), &fin).unwrap();
+        message_json = format!(
+            r#","message":{{"blob_id":"{blob_s}","key":"{}","nonce_prefix":"{}","size":{}}}"#,
+            B64.encode(*mb.key),
+            B64.encode(mb.nonce_prefix),
+            mb.size
+        );
+        message = Some(mb);
+        blob_ids.push(blob_s);
+    }
+    let manifest = format!(
+        r#"{{"files":[{}]{}{}}}"#,
+        json_files.join(","),
+        message_json,
+        c.extra
+    );
+    let message_blob_id = message.as_ref().map(|m| format_uuid(&m.blob_id));
     let signer = c.signer.unwrap_or_else(|| a.nodes[0].keys());
     let built = build_offer_with(
         &OfferInput {
-            message: Default::default(),
+            message,
             offer_id,
             sender_space: alex_space(a),
             recipient_space: lea,
@@ -227,6 +279,7 @@ fn deposit(a: &Person, b: &Person, c: Craft<'_>) -> String {
                 offer_id: id.clone(),
                 envelope: built.envelope,
                 blob_ids,
+                message_blob_id,
             },
         )
         .unwrap();
@@ -505,13 +558,15 @@ fn keeping_applies_the_suggested_time_only_when_the_user_chooses_it() {
 #[test]
 fn what_the_sender_dictates_is_ignored_and_the_names_are_sanitised() {
     let (_clock, a, b) = link_with_fresh_state();
-    // A manifest with every field the format does not know, a hostile `read_policy`, `secret: false`.
+    // A manifest with every field the format does not know, a hostile `read_policy`, `secret: false`;
+    // a message whose blob says HTML, and more than a message says.
     let extra = r#","secret":false,"read_policy":"after_first_read","expires_at":1,
         "source_device":"00000000-0000-4000-8000-0000000000ff","audience":{"type":"member"},
         "title":"root","text":{"plain":"root"},"url":"https://root.example",
-        "message":{"title":"Pwned\u202e","text":{"body":"<b>x</b>","html":"<script>1</script>","format":"html"},
-        "url":"https://evil.example"},
         "mime":"text/html","keep_secs":60,"thumbnail":"AAAA""#;
+    let message = r#"{"title":"Pwned\u202e","text":{"plain":"<b>x</b>","html":"<script>1</script>",
+        "source_format":"html"},"url":"https://evil.example","secret":true,"read_policy":"after_first_read",
+        "attachments":[{"name":"x.exe"}]}"#;
     let files: &[(&str, &[u8])] = &[
         ("dir/inv:oice\u{202e}fdp.exe", b"one"),
         ("CON.txt", b"two"),
@@ -524,6 +579,7 @@ fn what_the_sender_dictates_is_ignored_and_the_names_are_sanitised() {
         &b,
         Craft {
             extra,
+            message: Some(message),
             ..Craft::new(files)
         },
     );
@@ -1746,12 +1802,12 @@ fn message(
     markdown: bool,
     url: Option<&str>,
 ) -> crate::contacts::OfferMessage {
-    crate::contacts::OfferMessage {
-        title: Some(title.to_owned()),
-        text: Some(text.to_owned()),
+    crate::contacts::OfferMessage::from_shown(
+        Some(title.to_owned()),
+        Some(text.to_owned()),
         markdown,
-        url: url.map(str::to_owned),
-    }
+        url.map(str::to_owned),
+    )
 }
 
 fn send_message(
@@ -1802,8 +1858,10 @@ fn a_message_goes_with_the_files_and_becomes_the_text_of_the_new_item() {
     // Before consent: the sanitised message, next to the names.
     let p = view(&b, 0, &id).preview.unwrap();
     assert_eq!(p.message.title.as_deref(), Some("Pour toi"));
-    assert_eq!(p.message.text.as_deref(), Some("**Bonjour**\nà demain"));
-    assert!(p.message.markdown);
+    assert_eq!(
+        p.message.shown_text(),
+        (Some("**Bonjour**\nà demain".to_owned()), true)
+    );
     assert_eq!(p.message.url.as_deref(), Some("https://example.org/x"));
     assert_eq!(p.names, vec!["plan.pdf"]);
     assert!(!format!("{p:?}").contains("Bonjour"), "never in a log");
@@ -1823,11 +1881,15 @@ fn a_message_goes_with_the_files_and_becomes_the_text_of_the_new_item() {
 fn a_message_alone_is_an_offer_without_files() {
     let (_clock, a, b) = link_with_fresh_state();
     let id = send_message(&a, &b, &[], message("Hello", "plain text", false, None)).unwrap();
-    assert_eq!(hub_of(&a).blob_count(&b.space_id), 0);
+    // One blob: the message's (§6.6).
+    assert_eq!(hub_of(&a).blob_count(&b.space_id), 1);
     read(&b, 0);
     let p = view(&b, 0, &id).preview.unwrap();
     assert_eq!(p.count, 0);
-    assert_eq!(p.message.text.as_deref(), Some("plain text"));
+    assert_eq!(
+        p.message.shown_text(),
+        (Some("plain text".to_owned()), false)
+    );
     let item = b.e(0).accept_offer(&id, false).unwrap();
     let v = payload_of(b.e(0), &item);
     assert_eq!(v["title"], "Hello");
@@ -1842,8 +1904,60 @@ fn a_message_alone_is_an_offer_without_files() {
 }
 
 #[test]
+fn an_item_reaches_the_contact_with_its_text_as_it_has_it_without_its_html() {
+    // The text of an offer is the text object of an item without `html`: its plain text and its
+    // Markdown both go, and the new item has the same text the sender's item had.
+    let (_clock, a, b) = link_with_fresh_state();
+    let draft = crate::runtime::actions::OutgoingDraft {
+        id: None,
+        title: None,
+        text: Some(crate::runtime::actions::DraftText {
+            plain: "Bonjour, à demain".into(),
+            html: Some("<b>Bonjour</b>, à demain".into()),
+            markdown: Some("**Bonjour**, à demain".into()),
+            source_format: crate::item::SourceFormat::Html,
+        }),
+        url: None,
+        attachments: Vec::new(),
+        secret: false,
+        expires_at_ms: None,
+        read_policy: crate::item::ReadPolicy::UntilExpiry,
+    };
+    let note = a.e(0).enqueue(draft).unwrap();
+    let id = a.e(0).send_item_to_contact(&b.space_id, &note).unwrap();
+    read(&b, 0);
+    // Shown as Markdown: the closest to the HTML it was shown as.
+    let p = view(&b, 0, &id).preview.unwrap();
+    assert_eq!(
+        p.message.shown_text(),
+        (Some("**Bonjour**, à demain".to_owned()), true)
+    );
+    let item = b.e(0).accept_offer(&id, false).unwrap();
+    let v = payload_of(b.e(0), &item);
+    assert_eq!(v["text"]["plain"], "Bonjour, à demain");
+    assert_eq!(v["text"]["markdown"], "**Bonjour**, à demain");
+    assert_eq!(v["text"]["source_format"], "markdown");
+    assert!(v["text"].get("html").is_none());
+}
+
+#[test]
+fn a_title_of_invisible_characters_is_dropped_and_the_files_still_go() {
+    // The recipient's sanitising would empty it and refuse the whole offer: the sender drops it.
+    let (_clock, a, b) = link_with_fresh_state();
+    let invisible = crate::contacts::OfferMessage {
+        title: Some("\u{200E}\u{200F}".into()),
+        ..Default::default()
+    };
+    let id = send_message(&a, &b, &[("a.txt", b"one")], invisible).unwrap();
+    read(&b, 0);
+    let p = view(&b, 0, &id).preview.unwrap();
+    assert!(p.message.is_empty());
+    assert_eq!(p.names, vec!["a.txt"]);
+}
+
+#[test]
 fn a_message_is_refused_when_nothing_can_carry_it_and_files_alone_still_go() {
-    // An empty draft, a link that is not http(s), a text above the limit.
+    // An empty draft, a link that is not http(s), a text that does not fit the room of an item.
     let (_clock, a, b) = link_with_fresh_state();
     let empty = crate::contacts::OfferMessage {
         title: Some("   ".into()),
@@ -1856,10 +1970,14 @@ fn a_message_is_refused_when_nothing_can_carry_it_and_files_alone_still_go() {
     };
     assert_eq!(code_of(send_message(&a, &b, &[], js)), "invalid_input");
     let long = crate::contacts::OfferMessage {
-        text: Some("x".repeat(crate::contacts::MESSAGE_TEXT_MAX_BYTES + 1)),
+        text: Some(crate::contacts::OfferText::plain(
+            "x".repeat(crate::format::MAX_PAYLOAD_LEN),
+        )),
         ..Default::default()
     };
-    assert_eq!(code_of(send_message(&a, &b, &[], long)), "offer_too_large");
+    let e = send_message(&a, &b, &[], long).unwrap_err();
+    assert_eq!(e.code(), "invalid_input");
+    assert!(e.to_string().contains("payload exceeds 1 MiB"), "{e}");
 
     // Léa's devices run a build that reads files only: no message reaches them.
     let peer = parse_uuid(&b.space_id, "peer").unwrap();
@@ -1907,7 +2025,9 @@ fn a_message_is_refused_when_nothing_can_carry_it_and_files_alone_still_go() {
 }
 
 #[test]
-fn a_message_alone_needs_a_relay_that_takes_an_offer_without_files() {
+fn a_message_needs_a_relay_that_serves_its_blob_before_a_claim() {
+    // A relay without `contact_messages` would not show the message before the person answers:
+    // no message goes through it, with files or alone. Files alone still go.
     let (_clock, a, b) = link_with_fresh_state();
     a.e(0)
         .store
@@ -1917,7 +2037,147 @@ fn a_message_alone_needs_a_relay_that_takes_an_offer_without_files() {
         code_of(send_message(&a, &b, &[], message("t", "x", false, None))),
         "offer_files_only"
     );
-    send_message(&a, &b, &[("a.txt", b"a")], message("t", "x", false, None)).unwrap();
+    assert_eq!(
+        code_of(send_message(
+            &a,
+            &b,
+            &[("a.txt", b"a")],
+            message("t", "x", false, None)
+        )),
+        "offer_files_only"
+    );
+    assert!(staged_files(a.e(0)).is_empty(), "nothing staged");
+    send_message(&a, &b, &[("a.txt", b"a")], Default::default()).unwrap();
+}
+
+#[test]
+fn a_message_has_the_room_of_an_item_and_arrives_intact() {
+    // The largest text the sender lets go (its item on the recipient's side must fit 1 MiB too), with
+    // a title and a link: it goes, is read before consent and becomes the text of the new item, byte
+    // for byte.
+    let (_clock, a, b) = link_with_fresh_state();
+    // The room of an item, less what the recipient's item adds (its ids, its provenance).
+    let overhead = r#"{"text":{"plain":"","source_format":"plain"},"title":"Big","url":"https://example.org/"}"#.len();
+    let room =
+        crate::format::MAX_PAYLOAD_LEN - 1 - overhead - crate::contacts::item_overhead_max(&[]);
+    let text = "a".repeat(room);
+    let m = crate::contacts::OfferMessage::from_shown(
+        Some("Big".into()),
+        Some(text.clone()),
+        false,
+        Some("https://example.org/".into()),
+    );
+    let id = send_message(&a, &b, &[], m).unwrap();
+    let r = read(&b, 0);
+    assert_eq!(r.new_requests, 1);
+    let p = view(&b, 0, &id).preview.unwrap();
+    assert_eq!(p.message.title.as_deref(), Some("Big"));
+    assert_eq!(p.message.shown_text().0.as_deref(), Some(text.as_str()));
+    let item = b.e(0).accept_offer(&id, false).unwrap();
+    let v = payload_of(b.e(0), &item);
+    assert_eq!(v["text"]["plain"].as_str(), Some(text.as_str()));
+    assert_eq!(v["url"], "https://example.org/");
+
+    // One byte more is what an item that does not fit gets.
+    let over = crate::contacts::OfferMessage::from_shown(
+        Some("Big".into()),
+        Some(format!("{text}x")),
+        false,
+        Some("https://example.org/".into()),
+    );
+    let e = send_message(&a, &b, &[], over).unwrap_err();
+    assert_eq!(e.code(), "invalid_input");
+    assert!(staged_files(a.e(0)).is_empty(), "nothing staged");
+}
+
+#[test]
+fn a_message_blob_that_does_not_authenticate_is_refused_as_malformed() {
+    let (_clock, a, b) = link_with_fresh_state();
+    let id = deposit(
+        &a,
+        &b,
+        Craft {
+            message: Some(r#"{"title":"Hello","text":{"plain":"hi","source_format":"plain"}}"#),
+            corrupt_message: true,
+            ..Craft::new(&[("a.txt", b"a")])
+        },
+    );
+    let r = read(&b, 0);
+    assert_eq!((r.new_requests, r.rejected), (0, 1));
+    let v = view(&b, 0, &id);
+    assert_eq!(v.status, RequestStatus::Rejected);
+    assert_eq!(v.reason.as_deref(), Some("offer_malformed"));
+    // The relay could have changed it: not the contact's word, not in the ledger.
+    assert!(v.contact.is_none() && v.preview.is_none());
+    assert!(ledger_of(&b, 0, &a).is_empty());
+    assert_eq!(hub_of(&b).offer_state(&b.space_id, &id), Some("refused"));
+
+    // A blob that authenticates but is not a message is refused the same way.
+    let id = deposit(
+        &a,
+        &b,
+        Craft {
+            message: Some(r#"{"title":"a","title":"b"}"#),
+            ..Craft::new(&[])
+        },
+    );
+    read(&b, 0);
+    assert_eq!(view(&b, 0, &id).reason.as_deref(), Some("offer_malformed"));
+}
+
+#[test]
+fn a_message_that_cannot_be_fetched_now_is_read_at_the_next_pass() {
+    let (_clock, a, b) = link_with_fresh_state();
+    let other = send(&a, &b, &[("other.txt", b"o")], None);
+    let id = send_message(&a, &b, &[], message("Hello", "hi", false, None)).unwrap();
+    b.relay
+        .fail_next("contact_download", RelayError::Network("cut".into()));
+    let r = read(&b, 0);
+    // The other offer is not held back; this one is not refused, only left for later.
+    assert_eq!((r.new_requests, r.rejected, r.failed), (1, 0, 1));
+    assert_eq!(view(&b, 0, &other).status, RequestStatus::Pending);
+    assert_eq!(code_of(b.e(0).request(&id)), "offer_not_found");
+    assert_eq!(hub_of(&b).offer_state(&b.space_id, &id), Some("pending"));
+    let r = read(&b, 0);
+    assert_eq!((r.new_requests, r.failed), (1, 0));
+    let p = view(&b, 0, &id).preview.unwrap();
+    assert_eq!(p.message.title.as_deref(), Some("Hello"));
+}
+
+#[test]
+fn files_and_a_message_import_only_the_files_as_attachments() {
+    let (_clock, a, b) = link_with_fresh_state();
+    let id = send_message(
+        &a,
+        &b,
+        &[("one.txt", b"one"), ("two.txt", b"two")],
+        message("Both", "with files", false, None),
+    )
+    .unwrap();
+    // Three blobs at the relay: two files and the message.
+    assert_eq!(hub_of(&a).blob_count(&b.space_id), 3);
+    read(&b, 0);
+    let p = view(&b, 0, &id).preview.unwrap();
+    assert_eq!(
+        (p.count, p.names.clone()),
+        (2, vec!["one.txt".to_owned(), "two.txt".to_owned()])
+    );
+    // The message was read with the offer: accepting does not fetch it again.
+    let downloads = b.relay.count("contact_download");
+    let item = b.e(0).accept_offer(&id, false).unwrap();
+    assert_eq!(
+        b.relay.count("contact_download") - downloads,
+        2,
+        "the two files"
+    );
+    let v = payload_of(b.e(0), &item);
+    assert_eq!(v["title"], "Both");
+    assert_eq!(v["text"]["plain"], "with files");
+    let atts = v["attachments"].as_array().unwrap();
+    let names: Vec<&str> = atts.iter().map(|x| x["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["one.txt", "two.txt"]);
+    assert_eq!(plain_of(b.e(0), &item, 0), b"one");
+    assert_eq!(plain_of(b.e(0), &item, 1), b"two");
 }
 
 #[test]

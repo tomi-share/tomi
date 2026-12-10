@@ -134,14 +134,13 @@ class ContactOfferCoordinatorTest {
     }
 
     @Test
-    fun `a message over the limits of a contact is told before anything is copied`() = runTest {
+    fun `a long message goes to a contact as it goes to my devices`() = runTest {
         val s = setup()
-        val long = OfferMessage(text = "a".repeat(OfferMessage.TEXT_MAX_BYTES + 1))
-        assertEquals(ContactFailure.TooLarge, failureOf { s.coordinator.submit(PEER_A, listOf(stream("a.pdf")), null, message = long) })
-        assertEquals(ContactFailure.TooLarge, ContactOfferCoordinator.precheck(emptyList(), OfferMessage(title = "é".repeat(257))))
-        assertNull(ContactOfferCoordinator.precheck(emptyList(), OfferMessage(title = "é".repeat(256))))
-        assertTrue(s.staging.dirs.isEmpty())
-        assertEquals(0, s.staging.stageCalls)
+        // Far over the old limits of a contact (title 512, text 10 240, link 2 048 bytes): only the 1 MiB of an item, which the core checks.
+        val long = OfferMessage(title = "é".repeat(1_000), text = "a".repeat(100_000), url = "https://a.example/" + "c".repeat(4_000))
+        s.coordinator.submit(PEER_A, emptyList(), null, message = long)
+        assertEquals(OfferDispatch.Handed, s.coordinator.dispatch("draft-1"))
+        assertEquals(long, s.contacts.sentMessages.single())
     }
 
     @Test

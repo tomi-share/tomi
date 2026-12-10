@@ -608,7 +608,6 @@ export const de: Dictionary = {
     recipientMyDevices: "Meine Geräte",
     recipientToContact: "An {name}, nach Zustimmung",
     recipientHintApproval: "{name} muss zustimmen, bevor etwas ankommt. Du kannst die Sendung zurückziehen, solange keine Antwort vorliegt.",
-    recipientHintTooLong: "Diese Nachricht ist für einen Kontakt zu lang. Kürze sie oder sende sie als Datei.",
     recipientHintHidden:
       "Verborgene Inhalte lassen sich nicht an einen Kontakt senden. Schalte „Inhalt verbergen“ aus, um einen auszuwählen.",
     recipientSecretOff: "Mit einem Kontakt nicht möglich: Verborgene Inhalte bleiben auf deinen Geräten.",

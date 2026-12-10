@@ -183,8 +183,8 @@ public struct RequestFile: Hashable, Sendable {
 }
 
 /// The message an offer carries besides its files: a title, a text (plain or Markdown, never HTML) and an `http(s)` link, each optional.
-/// Content (golden rule 3): `description` prints only the shape. The core enforces the limits (`titleMaxBytes`, `textMaxBytes`,
-/// `urlMaxBytes`, in UTF-8 bytes): an offer over one of them is `ContactFailure.tooLarge`.
+/// Content (golden rule 3): `description` prints only the shape. The limit is the one of an item, enforced by the core: 1 MiB for
+/// the whole message, none per part.
 public struct OfferMessage: Hashable, Sendable {
     public var title: String?
     public var text: String?
@@ -193,9 +193,6 @@ public struct OfferMessage: Hashable, Sendable {
     public var url: String?
 
     public static let empty = OfferMessage()
-    public static let titleMaxBytes = 512
-    public static let textMaxBytes = 10_240
-    public static let urlMaxBytes = 2_048
 
     public init(title: String? = nil, text: String? = nil, markdown: Bool = false, url: String? = nil) {
         self.title = title
@@ -206,14 +203,6 @@ public struct OfferMessage: Hashable, Sendable {
 
     /// No title, no text, no link: an offer of files only.
     public var isEmpty: Bool { (title ?? "").isEmpty && (text ?? "").isEmpty && (url ?? "").isEmpty }
-
-    /// Over one of the limits of the core: it would be refused (`ContactFailure.tooLarge`).
-    public var exceedsLimits: Bool { Self.exceedsLimits(title: title, text: text, url: url) }
-
-    /// A title, a text or a link over the limits of an offer, counted in UTF-8 bytes as the core counts them.
-    public static func exceedsLimits(title: String?, text: String?, url: String?) -> Bool {
-        (title?.utf8.count ?? 0) > titleMaxBytes || (text?.utf8.count ?? 0) > textMaxBytes || (url?.utf8.count ?? 0) > urlMaxBytes
-    }
 }
 
 /// What the user is shown before consenting: the message and the names and sizes of the files; nothing is downloaded yet.

@@ -51,8 +51,6 @@ public enum RecipientHint: Sendable, Hashable {
     case none
     /// A contact is chosen: the contact accepts first, and the transfer can be withdrawn until they answer.
     case approval
-    /// A contact is chosen but the title, the text or the link is over the limits of a contact: shorten it, or send it as a file.
-    case tooLong
     /// The content is hidden: it never goes to a contact, so none can be chosen.
     case hiddenContent
     /// A contact is chosen but only some of the shared files can be sent (too many, or not readable): an offer is all or nothing.
@@ -63,15 +61,14 @@ public enum RecipientHint: Sendable, Hashable {
         switch self {
         case .none: nil
         case .approval: "recipient_hint_approval"
-        case .tooLong: "recipient_hint_too_long"
         case .hiddenContent: "recipient_hint_hidden"
         case .filesIncomplete: "recipient_hint_files_incomplete"
         }
     }
 }
 
-/// What the rest of the send form does for the chosen recipient. A hint for the screen: the core refuses a hidden item and a message over
-/// its limits too (`secret_not_allowed`, `offer_too_large`), so this never is the only guard.
+/// What the rest of the send form does for the chosen recipient. A hint for the screen: the core refuses a hidden item too
+/// (`secret_not_allowed`), so this never is the only guard.
 public struct RecipientRules: Sendable, Hashable {
     /// The draft can be sent as it is to this recipient.
     public var canSend: Bool
@@ -217,13 +214,11 @@ public enum RecipientLogic {
 
     /// What the form does for `recipient` and the draft: `hasText` is a title, a text or a link (anything that is not a file), `hasFiles` an
     /// attachment, `secret` the "Hide content" switch. A contact gets what the person's own devices get (title, text, link, files, any of
-    /// them), as long as it is not hidden, not empty, complete and within the limits of a contact. `contactsBlocked`: the content is
-    /// hidden whatever the switch says (the sending app flagged it, or it looks like a secret), so no contact can be chosen.
-    /// `filesIncomplete`: some of the shared files were left out before the screen saw them. `tooLong`: the title, the text or the link
-    /// is over the limits of a contact (`exceedsContactLimits`).
+    /// them), as long as it is not hidden, not empty and complete, with the same size limit as an item (1 MiB in all, checked by the
+    /// core). `contactsBlocked`: the content is hidden whatever the switch says (the sending app flagged it, or it looks like a secret),
+    /// so no contact can be chosen. `filesIncomplete`: some of the shared files were left out before the screen saw them.
     public static func rules(
-        _ recipient: Recipient, hasText: Bool, hasFiles: Bool, secret: Bool, contactsBlocked: Bool = false, filesIncomplete: Bool = false,
-        tooLong: Bool = false
+        _ recipient: Recipient, hasText: Bool, hasFiles: Bool, secret: Bool, contactsBlocked: Bool = false, filesIncomplete: Bool = false
     ) -> RecipientRules {
         switch recipient {
         case .myDevices:
@@ -241,8 +236,6 @@ public enum RecipientLogic {
                 hint = .hiddenContent
             } else if filesIncomplete {
                 hint = .filesIncomplete
-            } else if tooLong {
-                hint = .tooLong
             } else {
                 hint = .approval
             }
@@ -256,12 +249,6 @@ public enum RecipientLogic {
                 expiryIsSuggestion: true
             )
         }
-    }
-
-    /// A title, a text or a link that a contact cannot be sent: over 512, 10 240 or 2 048 bytes in UTF-8 (the limits of the core,
-    /// `OfferMessage`). The text is the one that would be sent: its plain or Markdown form, never its HTML flavour.
-    public static func exceedsContactLimits(title: String?, text: String?, url: String?) -> Bool {
-        OfferMessage.exceedsLimits(title: title, text: text, url: url)
     }
 
     /// The suggestion for the core: seconds, nil for "Never".

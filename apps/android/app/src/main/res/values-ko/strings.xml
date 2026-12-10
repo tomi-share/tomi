@@ -790,7 +790,6 @@
     <string name="recipient_to_contact">받는 사람: %1$s, 승인 후</string>
     <string name="recipient_hint_approval">받으려면 %1$s의 수락이 필요해요. 응답하기 전에는 전송을 철회할 수 있어요.</string>
     <string name="recipient_hint_hidden">숨긴 콘텐츠는 연락처에게 보낼 수 없어요. 연락처를 고르려면 ‘콘텐츠 숨기기’를 끄세요.</string>
-    <string name="recipient_hint_too_long">이 메시지는 연락처에 보내기에 너무 길어요. 줄이거나 파일로 보내세요.</string>
     <string name="label_secret_contact">연락처에게 보낼 때는 사용할 수 없어요. 숨긴 콘텐츠는 내 기기에만 남아요.</string>
     <string name="expiry_hint_contact">이 만료 설정을 적용할지는 %1$s 쪽에서 정해요.</string>
     <string name="recipient_contact_blocked">이 기기에서 차단됨</string>

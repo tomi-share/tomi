@@ -593,7 +593,6 @@ export const zh: Dictionary = {
     recipientMyDevices: "我的设备",
     recipientToContact: "发送给 {name}，待对方同意",
     recipientHintApproval: "{name} 需要先接受才会收到。在对方回复之前，你可以撤回这次发送。",
-    recipientHintTooLong: "这条消息对联系人来说太长了。请缩短，或作为文件发送。",
     recipientHintHidden: "隐藏的内容无法发送给联系人。关闭“隐藏内容”后才能选择联系人。",
     recipientSecretOff: "发送给联系人时无法使用：隐藏的内容只留在你的设备上。",
     recipientExpiryHint: "是否采用这个有效期，由 {name} 决定。",

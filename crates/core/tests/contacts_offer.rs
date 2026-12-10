@@ -548,7 +548,7 @@ fn core_offer_random_roundtrip_to_several_devices() {
             dec.finalize().unwrap();
             assert_eq!(out, f.contents[i]);
         }
-        let p = o.preview();
+        let p = o.preview(Default::default());
         assert_eq!(p.names, ["file 0.txt", "file 1.txt"]);
         assert_eq!(p.count, 2);
         assert_eq!(p.total_bytes, 3000);
@@ -875,7 +875,7 @@ fn core_offer_unconfirmed_sender_is_flagged_not_refused() {
     }
     let o = open_offer(&n.envelope, &n.sizes, &link, &n.l1, n.now, &Ledger::new()).unwrap();
     assert!(!o.sender_confirmed);
-    assert!(!o.preview().sender_confirmed);
+    assert!(!o.preview(Default::default()).sender_confirmed);
 }
 
 #[test]
@@ -1370,6 +1370,7 @@ fn local_of(p: &Value, apply_keep: bool) -> LocalImport {
         petname: s(&l["petname"]).to_owned(),
         level: VerificationLevel::from_provenance(s(&l["level"])).unwrap(),
         apply_keep,
+        message: Default::default(),
     }
 }
 
@@ -1607,14 +1608,9 @@ fn core_offer_module_limits_match_the_specification() {
 // match_blobs: the relay lists an offer's blobs in no defined order
 // ---------------------------------------------------------------------------
 
-fn mfile(id: u8) -> tomi_core::contacts::ManifestFile {
-    tomi_core::contacts::ManifestFile {
-        blob_id: [id; 16],
-        name: format!("f{id}"),
-        size: 10,
-        key: Zeroizing::new([id; 32]),
-        nonce_prefix: [id; 19],
-    }
+/// A blob of a manifest ([`Manifest::blobs`](tomi_core::contacts::Manifest::blobs)): its id and size.
+fn mfile(id: u8) -> ([u8; 16], u64) {
+    ([id; 16], 10)
 }
 
 #[test]

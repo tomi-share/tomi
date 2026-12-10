@@ -46,6 +46,7 @@ fn put_sent(w: &World, offer: u8, state: OfferState) {
     let key = LocalKey::generate().unwrap();
     let row = OutgoingOfferRow {
         message: Default::default(),
+        message_blob: None,
         offer_id: [offer; 16],
         peer_space: ALEX,
         state,
@@ -170,6 +171,7 @@ fn a_cleared_offer_is_forgotten_by_maintenance_30_days_after_it_was_cleared() {
     let t0 = T0 as u64;
     let row = |offer: u8| OutgoingOfferRow {
         message: Default::default(),
+        message_blob: None,
         offer_id: [offer; 16],
         peer_space: ALEX,
         state: OfferState::Accepted,

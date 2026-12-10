@@ -101,15 +101,18 @@ final class ContactOfferCoordinatorTests: XCTestCase {
         XCTAssertTrue(s.staging.dirs.isEmpty)
     }
 
-    func testAMessageOverTheLimitsOfAContactIsToldBeforeAnythingIsCopied() async {
+    func testALongMessageGoesToAContactAsItGoesToMyDevices() async throws {
         let s = setup()
-        let long = OfferMessage(text: String(repeating: "a", count: OfferMessage.textMaxBytes + 1))
-        let failure = await failureOf { _ = try await s.coordinator.submit(peer: peerA, files: [file("a.pdf")], keepSecs: nil, message: long) }
-        XCTAssertEqual(failure, .tooLarge)
-        XCTAssertEqual(ContactOfferCoordinator.precheck([], message: OfferMessage(title: String(repeating: "é", count: 257))), .tooLarge)
-        XCTAssertNil(ContactOfferCoordinator.precheck([], message: OfferMessage(title: String(repeating: "é", count: 256))))
-        XCTAssertTrue(s.staging.dirs.isEmpty)
-        XCTAssertEqual(s.staging.stageCalls, 0)
+        // Far over the old limits of a contact (title 512, text 10 240, link 2 048 bytes): only the 1 MiB of an item, which the core checks.
+        let long = OfferMessage(
+            title: String(repeating: "é", count: 1_000),
+            text: String(repeating: "a", count: 100_000),
+            url: "https://a.example/" + String(repeating: "c", count: 4_000)
+        )
+        _ = try await s.coordinator.submit(peer: peerA, files: [], keepSecs: nil, message: long)
+        let dispatched = await s.coordinator.dispatch("draft-1")
+        XCTAssertEqual(dispatched, .handed)
+        XCTAssertEqual(s.contacts.sentMessages, [long])
     }
 
     func testTheChecksAreHintsAnUnknownSizeIsNotGuessed() {

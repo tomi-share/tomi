@@ -608,7 +608,6 @@ export const nl: Dictionary = {
     recipientMyDevices: "Mijn apparaten",
     recipientToContact: "Naar {name}, na goedkeuring",
     recipientHintApproval: "{name} moet eerst accepteren voordat er iets aankomt. Je kunt de verzending intrekken zolang er geen antwoord is.",
-    recipientHintTooLong: "Dit bericht is te lang voor een contact. Maak het korter, of stuur het als bestand.",
     recipientHintHidden:
       "Verborgen inhoud kan niet naar een contact worden gestuurd. Zet “Inhoud verbergen” uit om er een te kiezen.",
     recipientSecretOff: "Niet mogelijk met een contact: verborgen inhoud blijft op je apparaten.",

@@ -427,7 +427,8 @@ CREATE TABLE IF NOT EXISTS attachment_tombstones (
 /// set of the space (at most two statements for the highest `n`), and the **inbox** (offers deposited by
 /// other spaces and their blobs). An **additive** migration like [`ATTACHMENT_TOMBSTONES_SCHEMA`]; a relay
 /// of the previous version ignores the tables. Inbox blobs have their own table on purpose: the 24-hour
-/// sweep of `blobs` must never reach a blob attached to a 7-day offer.
+/// sweep of `blobs` must never reach a blob attached to a 7-day offer. `inbox_message_blobs` names the
+/// blob of an offer's message, which the recipient's devices may read before any claim.
 pub const CONTACTS_SCHEMA: &str = r"
 CREATE TABLE IF NOT EXISTS contact_links (
   peer_space    BLOB PRIMARY KEY,
@@ -471,6 +472,10 @@ CREATE TABLE IF NOT EXISTS inbox_offers (
   seq           INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS inbox_offers_sender ON inbox_offers (sender_space, state);
+CREATE TABLE IF NOT EXISTS inbox_message_blobs (
+  offer_id BLOB PRIMARY KEY,
+  blob_id  BLOB NOT NULL
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS contact_channels (
   channel_id   TEXT PRIMARY KEY,
   creator      TEXT NOT NULL,

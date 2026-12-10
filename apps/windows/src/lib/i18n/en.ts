@@ -614,7 +614,6 @@ export const en = {
     recipientMyDevices: "My devices",
     recipientToContact: "To {name}, after their approval",
     recipientHintApproval: "{name} has to accept before receiving. You can withdraw the transfer until they answer.",
-    recipientHintTooLong: "This message is too long for a contact. Shorten it, or send it as a file.",
     recipientHintHidden: "Hidden content can't be sent to a contact. Turn off “Hide content” to choose one.",
     recipientSecretOff: "Not possible with a contact: hidden content stays on your devices.",
     recipientExpiryHint: "{name} decides whether to apply this expiry.",

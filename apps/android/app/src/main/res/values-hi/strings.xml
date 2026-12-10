@@ -808,7 +808,6 @@
     <string name="recipient_to_contact">%1$s को, उनकी स्वीकृति के बाद</string>
     <string name="recipient_hint_approval">%1$s के स्वीकार करने के बाद ही फ़ाइलें पहुँचेंगी। जवाब आने तक आप भेजना वापस ले सकते हैं।</string>
     <string name="recipient_hint_hidden">छिपाया गया कॉन्टेंट संपर्क को नहीं भेजा जा सकता। संपर्क चुनने के लिए “कॉन्टेंट छिपाएँ” बंद करें।</string>
-    <string name="recipient_hint_too_long">यह संदेश किसी संपर्क के लिए बहुत लंबा है। इसे छोटा करें, या फ़ाइल के रूप में भेजें।</string>
     <string name="label_secret_contact">संपर्क के साथ संभव नहीं: छिपाया गया कॉन्टेंट आपके डिवाइस पर ही रहता है।</string>
     <string name="expiry_hint_contact">यह %1$s पर निर्भर है कि इस समाप्ति को लागू किया जाए या नहीं।</string>
     <string name="recipient_contact_blocked">इस डिवाइस पर ब्लॉक किया गया</string>

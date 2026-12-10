@@ -136,6 +136,25 @@ impl W {
         (id, r)
     }
 
+    /// An offer of `blobs` whose blob `message` is the message's (`message_blob_id`).
+    async fn offer_with_message(&self, blobs: &[&str], message: &str) -> (String, Resp) {
+        let id = new_uuid();
+        let recipients = [self.bd[0].pk(), self.bd[1].pk()];
+        let env = envelope(&id, &self.a.space_id, &self.b.space_id, &recipients);
+        let r = self
+            .a
+            .post(
+                &self.ad[0],
+                &self.to_b("/offers"),
+                json!({
+                    "offer_id": id, "envelope": b64(&env), "blob_ids": blobs,
+                    "message_blob_id": message,
+                }),
+            )
+            .await;
+        (id, r)
+    }
+
     async fn inbox(&self, d: usize) -> Value {
         self.b.get(&self.bd[d], "/v1/contacts/inbox").await.ok(200)
     }
@@ -621,6 +640,136 @@ async fn an_offer_goes_through_claim_and_commit_and_only_then_reads_accepted() {
         .await
         .iter()
         .all(|e| e["data"]["item_id"] == item));
+}
+
+#[tokio::test]
+async fn the_message_blob_is_read_before_any_claim_by_the_recipients_and_only_while_open() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let file = w.deposit_blob(&[3u8; 300]).await;
+    let text = vec![7u8; 600];
+    let message = w.deposit_blob(&text).await;
+    // The message's blob is one of the offer's.
+    let stray = w.deposit_blob(&[1u8; 10]).await;
+    w.offer_with_message(&[&file], &stray)
+        .await
+        .1
+        .err(422, "validation_failed");
+    let (offer, r) = w.offer_with_message(&[&file, &message], &message).await;
+    r.ok(201);
+    // Listed like any blob of the offer.
+    let listed = w.inbox(0).await["offers"][0]["blobs"]
+        .as_array()
+        .unwrap()
+        .len();
+    assert_eq!(listed, 2);
+    // Every device the offer is sealed to reads the message before anyone claims; not the files.
+    for d in 0..2 {
+        let got = dl(&w, d, &offer, &message).await;
+        assert_eq!((got.status, &got.body[..]), (200, &text[..]));
+        dl(&w, d, &offer, &file).await.err(409, "offer_not_claimed");
+    }
+    // While another device holds the claim, too.
+    w.claim(0, &offer).await.ok(200);
+    assert_eq!(dl(&w, 1, &offer, &message).await.status, 200);
+    dl(&w, 1, &offer, &file).await.err(409, "offer_not_claimed");
+    // The sender's other devices, and the sender, do not.
+    w.a.get(
+        &w.ad[0],
+        &format!("/v1/contacts/inbox/{offer}/blobs/{message}"),
+    )
+    .await
+    .err(404, "not_found");
+    // Once the offer is over, nothing.
+    w.b.post(
+        &w.bd[0],
+        &format!("/v1/contacts/inbox/{offer}/release"),
+        json!({}),
+    )
+    .await
+    .ok(204);
+    w.a.delete(&w.ad[0], &w.to_b(&format!("/offers/{offer}")))
+        .await
+        .ok(204);
+    assert_ne!(dl(&w, 1, &offer, &message).await.status, 200);
+    assert!(!w.blob_file(&message).exists());
+}
+
+#[tokio::test]
+async fn an_offer_has_room_for_its_files_and_its_message_whatever_max_blobs_per_item_is() {
+    let w = world_with(|c| c.max_blobs_per_item = 2).await;
+    w.link().await;
+    w.publish_b(1).await;
+    let mut files = Vec::new();
+    for _ in 0..3 {
+        files.push(w.deposit_blob(&[1u8; 10]).await);
+    }
+    let message = w.deposit_blob(&[2u8; 10]).await;
+    // Two files and the message: three blobs, over the operator's two, and still one offer.
+    w.offer_with_message(&[&files[0], &files[1], &message], &message)
+        .await
+        .1
+        .ok(201);
+    // The operator's bound is on the files.
+    let more: Vec<String> = (0..3).map(|_| new_uuid()).collect();
+    w.offer(&[&more[0], &more[1], &more[2]])
+        .await
+        .1
+        .err(422, "validation_failed");
+    // No blob at all is not an offer (a message has its blob).
+    w.offer(&[]).await.1.err(422, "validation_failed");
+}
+
+#[tokio::test]
+async fn the_protocol_bounds_an_offer_to_its_files_and_one_message() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let mut ids = Vec::new();
+    for _ in 0..33 {
+        ids.push(w.deposit_blob(&[1u8; 10]).await);
+    }
+    let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
+    // 32 files and the message.
+    w.offer_with_message(&refs, refs[32]).await.1.ok(201);
+    // 33 files, or 34 blobs, are not an offer (refused before any blob is looked up).
+    let more: Vec<String> = (0..34).map(|_| new_uuid()).collect();
+    let more: Vec<&str> = more.iter().map(String::as_str).collect();
+    w.offer(&more[..33]).await.1.err(422, "validation_failed");
+    w.offer_with_message(&more, more[0])
+        .await
+        .1
+        .err(422, "validation_failed");
+}
+
+#[tokio::test]
+async fn the_blob_of_a_message_is_bounded_like_the_payload_of_an_item() {
+    let w = world().await;
+    w.link().await;
+    w.publish_b(1).await;
+    let file = w.deposit_blob(&[1u8; 10]).await;
+    // One byte over the encrypted size of a 1 MiB payload.
+    let size = tomi_core::encrypted_attachment_len(tomi_core::MAX_PAYLOAD_LEN as u64) + 1;
+    let big = new_uuid();
+    w.a.post(
+        &w.ad[0],
+        &w.to_b("/blobs"),
+        json!({ "blob_id": big, "size": size }),
+    )
+    .await
+    .ok(201);
+    let half = size / 2;
+    w.patch(&big, 0, vec![4; half as usize]).await.ok(204);
+    w.patch(&big, half, vec![4; (size - half) as usize])
+        .await
+        .ok(204);
+    w.offer_with_message(&[&file, &big], &big)
+        .await
+        .1
+        .err(413, "payload_too_large");
+    // The same bytes as a file go (files are bounded by the item's blob budget).
+    w.offer(&[&file, &big]).await.1.ok(201);
 }
 
 #[tokio::test]

@@ -846,7 +846,6 @@
     <string name="recipient_to_contact">Do: %1$s, po zatwierdzeniu</string>
     <string name="recipient_hint_approval">%1$s musi najpierw zaakceptować. Możesz wycofać wysyłkę, dopóki nie nadejdzie odpowiedź.</string>
     <string name="recipient_hint_hidden">Ukrytej treści nie można wysłać do kontaktu. Wyłącz „Ukryj treść”, aby wybrać kontakt.</string>
-    <string name="recipient_hint_too_long">Ta wiadomość jest za długa dla kontaktu. Skróć ją albo wyślij jako plik.</string>
     <string name="label_secret_contact">Niemożliwe w przypadku kontaktu: ukryta treść zostaje na Twoich urządzeniach.</string>
     <string name="expiry_hint_contact">%1$s decyduje, czy zastosować ten termin wygaśnięcia.</string>
     <string name="recipient_contact_blocked">Zablokowany na tym urządzeniu</string>

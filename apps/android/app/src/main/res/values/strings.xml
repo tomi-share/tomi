@@ -810,7 +810,6 @@
     <string name="recipient_to_contact">To %1$s, after their approval</string>
     <string name="recipient_hint_approval">%1$s has to accept before receiving. You can withdraw the transfer until they answer.</string>
     <string name="recipient_hint_hidden">Hidden content can’t be sent to a contact. Turn off “Hide content” to choose one.</string>
-    <string name="recipient_hint_too_long">This message is too long for a contact. Shorten it, or send it as a file.</string>
     <string name="label_secret_contact">Not possible with a contact: hidden content stays on your devices.</string>
     <string name="expiry_hint_contact">%1$s decides whether to apply this expiry.</string>
     <string name="recipient_contact_blocked">Blocked on this device</string>

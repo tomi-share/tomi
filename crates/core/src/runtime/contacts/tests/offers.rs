@@ -139,6 +139,28 @@ fn receive(a: &Person, b: &Person, dev: usize, offer_id: &str) -> (OpenedOffer, 
     (opened, plain)
 }
 
+/// The message of an offer as Léa's device `dev` reads it: its blob, fetched without a claim, decrypted
+/// and read (`contacts-v1.md` §6.6). An offer without a message has an empty one.
+fn message_of(
+    b: &Person,
+    dev: usize,
+    offer_id: &str,
+    opened: &OpenedOffer,
+) -> crate::contacts::OfferMessage {
+    let Some((blob_id, size)) = opened.message_blob() else {
+        return Default::default();
+    };
+    let data = b
+        .e(dev)
+        .transport
+        .contact_download(offer_id, &format_uuid(&blob_id), 0, size)
+        .unwrap();
+    let dec = opened.message_decryptor().unwrap().unwrap();
+    let plain = dec.update(&data).unwrap();
+    dec.finalize().unwrap();
+    crate::contacts::decode_message(&plain).unwrap()
+}
+
 /// A sealed copy of what Léa's device could do next: it posts an item and commits the offer.
 fn accept(b: &Person, dev: usize, offer_id: &str) {
     let e = b.e(dev);
@@ -433,12 +455,12 @@ fn a_hidden_item_is_never_forwarded_whatever_its_title() {
 fn a_sibling_shows_the_title_of_a_message_sent_alone() {
     let (_clock, a, b) = world(2, 1);
     link_up(a.e(0), b.e(0));
-    let message = crate::contacts::OfferMessage {
-        title: Some("Pour toi".into()),
-        text: Some("à demain".into()),
-        markdown: false,
-        url: None,
-    };
+    let message = crate::contacts::OfferMessage::from_shown(
+        Some("Pour toi".into()),
+        Some("à demain".into()),
+        false,
+        None,
+    );
     let mut d = draft(Vec::new());
     d.message = message;
     let id = a.e(0).send_offer(&b.space_id, d).unwrap();
@@ -488,9 +510,12 @@ fn an_item_goes_to_a_contact_with_its_title_text_and_link() {
     let id = e.send_item_to_contact(&b.space_id, &note).unwrap();
     let (opened, _) = receive(&a, &b, 0, &id);
     assert!(opened.manifest.files.is_empty());
-    assert_eq!(opened.manifest.message.title.as_deref(), Some("Note"));
-    assert_eq!(opened.manifest.message.text.as_deref(), Some("a note"));
-    assert!(!opened.manifest.message.markdown);
+    let message = message_of(&b, 0, &id, &opened);
+    assert_eq!(message.title.as_deref(), Some("Note"));
+    assert_eq!(
+        message.text,
+        Some(crate::contacts::OfferText::plain("a note"))
+    );
     // A link.
     item.text = None;
     item.url = Some("https://example.org/".into());
@@ -498,7 +523,7 @@ fn an_item_goes_to_a_contact_with_its_title_text_and_link() {
     let id = e.send_item_to_contact(&b.space_id, &link).unwrap();
     let (opened, _) = receive(&a, &b, 0, &id);
     assert_eq!(
-        opened.manifest.message.url.as_deref(),
+        message_of(&b, 0, &id, &opened).url.as_deref(),
         Some("https://example.org/")
     );
     // A Markdown text with a file: both go.
@@ -513,8 +538,10 @@ fn an_item_goes_to_a_contact_with_its_title_text_and_link() {
     let both = e.enqueue(item).unwrap();
     let id = e.send_item_to_contact(&b.space_id, &both).unwrap();
     let (opened, plain) = receive(&a, &b, 0, &id);
-    assert_eq!(opened.manifest.message.text.as_deref(), Some("# caption"));
-    assert!(opened.manifest.message.markdown);
+    assert_eq!(
+        message_of(&b, 0, &id, &opened).text,
+        Some(crate::contacts::OfferText::markdown("# caption"))
+    );
     assert_eq!(plain, vec![b"jpg".to_vec()]);
     assert_eq!(
         code_of(e.send_item_to_contact(&b.space_id, &new_space_id().unwrap())),
@@ -995,6 +1022,53 @@ fn an_upload_cut_in_the_middle_goes_on_from_the_relays_offset_after_a_restart() 
 }
 
 #[test]
+fn the_blob_of_a_message_is_staged_and_resumed_after_a_restart_like_a_file() {
+    let (_clock, mut a, b) = link_with_fresh_state();
+    let dir = tempfile::tempdir().unwrap();
+    let hub = hub_of(&a);
+    // The file goes up; the message's blob, after it, is cut.
+    a.relay.fail_next_after(
+        "contact_put_blob_part",
+        1,
+        RelayError::Network("connection lost".into()),
+    );
+    let mut d = draft(vec![file(dir.path(), "a.txt", b"a")]);
+    d.message = crate::contacts::OfferMessage::from_shown(
+        Some("Pour toi".into()),
+        Some("à demain".into()),
+        false,
+        None,
+    );
+    let id = a.e(0).send_offer(&b.space_id, d).unwrap();
+    assert_eq!(state_of(a.e(0), &id), OfferState::Uploading);
+    // Two staged blobs: the file and the message, encrypted (never the text in the clear).
+    let staged = staged_files(a.e(0));
+    assert_eq!(staged.len(), 2);
+    let outbox = a.e(0).store.file_path("outbox");
+    for name in &staged {
+        let data = std::fs::read(outbox.join(name)).unwrap();
+        let clear = "à demain".as_bytes();
+        assert!(!data.windows(clear.len()).any(|w| w == clear));
+    }
+    // What the sender shows is files only, with the message beside them.
+    let view = a.e(0).outgoing_offer(&id).unwrap();
+    assert_eq!(view.names, vec!["a.txt"]);
+    assert_eq!(view.sizes, vec![1]);
+    assert_eq!(view.title.as_deref(), Some("Pour toi"));
+
+    restart(&mut a, 0);
+    a.e(0).sync().unwrap();
+    assert_eq!(state_of(a.e(0), &id), OfferState::Pending);
+    assert!(staged_files(a.e(0)).is_empty());
+    assert_eq!(hub.offer_state(&b.space_id, &id), Some("pending"));
+    let (opened, plain) = receive(&a, &b, 0, &id);
+    assert_eq!(plain, vec![b"a".to_vec()]);
+    let m = message_of(&b, 0, &id, &opened);
+    assert_eq!(m.title.as_deref(), Some("Pour toi"));
+    assert_eq!(m.shown_text().0.as_deref(), Some("à demain"));
+}
+
+#[test]
 fn a_post_whose_answer_was_lost_is_repeated_byte_for_byte() {
     let (_clock, a, b) = link_with_fresh_state();
     let dir = tempfile::tempdir().unwrap();
@@ -1033,6 +1107,7 @@ fn a_post_whose_answer_was_lost_is_repeated_byte_for_byte() {
             .iter()
             .map(|b| b.blob_id.clone())
             .collect(),
+        message_blob_id: None,
     };
     let again = e.transport.contact_post_offer(&b.space_id, &post).unwrap();
     assert!(again.replayed);

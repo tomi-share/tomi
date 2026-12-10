@@ -655,12 +655,7 @@ fn from_offer_draft(d: FfiOfferDraft) -> OfferDraft {
                 thumbnail: None,
             })
             .collect(),
-        message: OfferMessage {
-            title: d.title,
-            text: d.text,
-            markdown: d.markdown,
-            url: d.url,
-        },
+        message: OfferMessage::from_shown(d.title, d.text, d.markdown, d.url),
         keep_secs: d.keep_secs,
         secret: false,
     }
@@ -698,10 +693,11 @@ fn to_request_contact(c: RequestContact) -> FfiRequestContact {
 }
 
 fn to_request_preview(p: RequestPreview) -> FfiRequestPreview {
+    let (text, markdown) = p.message.shown_text();
     FfiRequestPreview {
         title: p.message.title,
-        text: p.message.text,
-        markdown: p.message.markdown,
+        text,
+        markdown,
         url: p.message.url,
         names: p.names,
         sizes: p.sizes,

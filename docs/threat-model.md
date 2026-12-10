@@ -399,8 +399,8 @@ author, or for a device that is not contact-capable.
   never sent (nothing tells the person, which is a known gap).
 - **Sending an item of the feed** (the card menu) stages nothing: the core reads the item's own files. It has the same 3 s undo
   window as every send.
-- **The recipient decides every time.** A request shows its message (title, text, link) and the names and sizes of the files, never a file, and nothing is
-  downloaded before the answer. Its notification is generic (no name, size or count, never an "Accept" action). The sender never
+- **The recipient decides every time.** A request shows its message (title, text, link) and the names and sizes of the files, never a file, and no
+  file is downloaded before the answer (the blob of the message is, see below). Its notification is generic (no name, size or count, never an "Accept" action). The sender never
   deletes the recipient's copy.
 - **A new device** of a person receives the signed link statements of the contacts when it is paired, whatever it answered about the
   history (it would otherwise start with no contact). They are the statements already signed, never re-signed.
@@ -410,10 +410,15 @@ author, or for a device that is not contact-capable.
   signs it, and a set that breaks the chain suspends the link. Trade-off: whoever controls one of the contact's devices (or pairs
   one into their space) receives what is sent to that contact from then on, with nothing shown to the sender; before, an
   unconfirmed device was left out until the sender confirmed it. Removing the contact, or exchanging again, is the answer.
-- **An offer may carry a message** (a title, a text and a link) besides or instead of files. It is sealed in the manifest like the
-  names: the relay sees an offer with no blob, never its text. The recipient sees the message on the request before answering;
-  the text is plain or Markdown and is rendered like any received text (never HTML). The sender's devices keep it sealed in the
-  store (the detail of a sent offer); the record that tells the sender's other devices carries the title only when there is no file.
+- **An offer may carry a message** (a title, a text and a link) besides or instead of files, with the room of an item (1 MiB
+  padded). It travels in a blob of its own, encrypted like a file under a key that only the sealed manifest holds: the relay
+  sees one more blob and its size (padded to 256 bytes, so it learns the length of the message to within 256 bytes, as it
+  does for an item), never its text. The relay serves that blob before any claim to the devices the offer is sealed to, so
+  the recipient's device fetches it when the offer arrives and shows the message on the request before answering; a blob
+  that does not authenticate refuses the offer. The text is plain or Markdown and is rendered like any received text (never
+  HTML). Staged for upload, the message is encrypted in `outbox/` like the files, its key sealed with the offer's row. The
+  sender's devices keep it sealed in the store (the detail of a sent offer); the record that tells the sender's other devices
+  carries the title only when there is no file.
 - **Thumbnails of received images are made by the recipient's device** when it accepts (the sender's never travels): the app
   decodes the decrypted image in memory, never on disk. Decoding an image a contact chose is a new surface at that moment; the
   same decoder would read it when the person opens the file.

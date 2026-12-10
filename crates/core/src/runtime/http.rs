@@ -1510,11 +1510,14 @@ impl RelayTransport for HttpTransport {
             .iter()
             .map(|b| uuid_segment(b))
             .collect::<TResult<Vec<_>>>()?;
-        let body = json!({
+        let mut body = json!({
             "offer_id": uuid_segment(&offer.offer_id)?,
             "envelope": B64.encode(&offer.envelope),
             "blob_ids": blob_ids,
         });
+        if let Some(m) = &offer.message_blob_id {
+            body["message_blob_id"] = json!(uuid_segment(m)?);
+        }
         let (status, v) = contact(self.json_call("POST", &path, Some(body)))?;
         Ok(OfferPosted {
             created_at_ms: get_ts(&v, "created_at")?,

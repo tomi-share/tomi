@@ -23,7 +23,8 @@
 //!
 //! The files themselves are STREAM blobs (`format-v1.md` §6) under the file keys of the manifest and
 //! the chunk AAD of [`offer_chunk_aad`]: [`offer_chunk_encryptor`] and
-//! [`OpenedOffer::chunk_decryptor`] are the two ends. Pure code: no database, no network, no clock
+//! [`OpenedOffer::chunk_decryptor`] are the two ends. The message, if any, is one more blob after the
+//! files, encrypted the same way ([`OpenedOffer::message_decryptor`]). Pure code: no database, no network, no clock
 //! (the caller gives `now_ms` and the [`Ledger`]).
 
 use x25519_dalek::{PublicKey as XPublic, StaticSecret};
@@ -41,10 +42,12 @@ use crate::stream::{ChunkDecryptor, ChunkEncryptor};
 
 use super::device_set::{AcceptedEntry, AcceptedSet};
 use super::ledger::Ledger;
-use super::manifest::{check_manifest_input, read_manifest, write_manifest, OfferMessage};
+use super::manifest::{
+    blob_list, check_manifest_input, read_manifest, write_manifest, OfferMessage,
+};
 use super::names::sanitize_name;
 use super::{
-    Manifest, ManifestFile, JSON_INT_MAX, MANIFEST_PADDED_MAX, MAX_RECIPIENT_DEVICES,
+    Manifest, ManifestFile, MessageBlob, JSON_INT_MAX, MANIFEST_PADDED_MAX, MAX_RECIPIENT_DEVICES,
     OFFER_ENVELOPE_MAX, OFFER_FORMAT, OFFER_MAGIC, OFFER_TTL_SECS,
 };
 
@@ -208,8 +211,10 @@ pub struct OfferInput {
     /// 0 to 32 files, in the order of the blob list. Their blobs are already encrypted with
     /// [`offer_chunk_encryptor`]; `size` is the plaintext size. None only with a message.
     pub files: Vec<ManifestFile>,
-    /// The title, text and link sent with the files, or alone (§6.6).
-    pub message: OfferMessage,
+    /// The blob of the message sent with the files, or alone (§6.6): the last of the blob list,
+    /// encrypted with [`offer_chunk_encryptor`] at index `files.len()` from
+    /// [`encode_message`](super::encode_message).
+    pub message: Option<MessageBlob>,
     /// The sender's suggestion to keep the files (1 to 2 592 000 seconds).
     pub keep_secs: Option<u64>,
 }
@@ -236,18 +241,21 @@ pub fn recipients_of(set: &AcceptedSet) -> Vec<OfferRecipient> {
     set.recipients().map(OfferRecipient::from).collect()
 }
 
-/// Matches the blobs the relay lists for an offer to the files of its manifest **by blob id**, and
-/// returns the size of each in **manifest order**: the `relay_blob_sizes` [`open_offer`] wants (the
-/// order the signature binds, §6.5). The relay lists an offer's blobs in no defined order
+/// Matches the blobs the relay lists for an offer to the blobs of its manifest (the files, then the
+/// message: [`Manifest::blobs`]) **by blob id**, and returns the size of each in **manifest order**:
+/// the `relay_blob_sizes` [`open_offer`] wants (the order the signature binds, §6.5). The relay lists an offer's blobs in no defined order
 /// (`api-v1.md` §4.15.4), so a recipient never relies on it.
 ///
 /// The two sets must be **equal**: a blob the manifest names that the relay does not list, a blob the
 /// relay lists that the manifest does not name, and an id listed twice (on either side) are
 /// `offer_blob_mismatch` (§6.6). The sizes are not judged here: [`open_offer`] compares them with the
 /// plaintext sizes of the manifest.
-pub fn match_blobs(files: &[ManifestFile], relay_blobs: &[([u8; 16], u64)]) -> Result<Vec<u64>> {
+pub fn match_blobs(
+    manifest_blobs: &[([u8; 16], u64)],
+    relay_blobs: &[([u8; 16], u64)],
+) -> Result<Vec<u64>> {
     let mismatch = || contact(ContactError::OfferBlobMismatch);
-    if files.len() != relay_blobs.len() {
+    if manifest_blobs.len() != relay_blobs.len() {
         return Err(mismatch());
     }
     let mut listed = std::collections::BTreeMap::new();
@@ -256,10 +264,10 @@ pub fn match_blobs(files: &[ManifestFile], relay_blobs: &[([u8; 16], u64)]) -> R
             return Err(mismatch());
         }
     }
-    let mut sizes = Vec::with_capacity(files.len());
-    for f in files {
+    let mut sizes = Vec::with_capacity(manifest_blobs.len());
+    for (id, _) in manifest_blobs {
         // Taken out: an id the manifest repeats is not there the second time.
-        sizes.push(listed.remove(&f.blob_id).ok_or_else(mismatch)?);
+        sizes.push(listed.remove(id).ok_or_else(mismatch)?);
     }
     if !listed.is_empty() {
         return Err(mismatch());
@@ -388,23 +396,18 @@ fn build(
     let manifest = match manifest_override {
         Some(text) => Zeroizing::new(text.to_owned()),
         None => {
-            check_manifest_input(&input.files, &input.message, input.keep_secs)?;
-            write_manifest(&input.files, &input.message, input.keep_secs)?
+            check_manifest_input(&input.files, input.message.as_ref(), input.keep_secs)?;
+            write_manifest(&input.files, input.message.as_ref(), input.keep_secs)?
         }
     };
 
-    // The signature binds the blob list with the exact sizes the relay will report.
-    let blob_sizes: Vec<u64> = input
-        .files
-        .iter()
-        .map(|f| encrypted_attachment_len(f.size))
+    // The signature binds the blob list (the files, then the message) with the exact sizes the
+    // relay will report.
+    let blobs: Vec<([u8; 16], u64)> = blob_list(&input.files, input.message.as_ref())
+        .into_iter()
+        .map(|(id, size)| (id, encrypted_attachment_len(size)))
         .collect();
-    let blobs: Vec<([u8; 16], u64)> = input
-        .files
-        .iter()
-        .zip(&blob_sizes)
-        .map(|(f, s)| (f.blob_id, *s))
-        .collect();
+    let blob_sizes: Vec<u64> = blobs.iter().map(|(_, s)| *s).collect();
     let sender_ed = signer.ed_public();
     let tbs = offer_tbs(
         &input.sender_space,
@@ -559,7 +562,7 @@ pub struct OpenedOffer {
     /// The sender's signed clock.
     pub created_at_ms: u64,
     pub manifest: Manifest,
-    /// The size of each blob on the relay (signed).
+    /// The size of each blob on the relay (signed), the files then the message.
     pub blob_sizes: Vec<u64>,
 }
 
@@ -568,6 +571,7 @@ impl std::fmt::Debug for OpenedOffer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("OpenedOffer")
             .field("files", &self.manifest.files.len())
+            .field("message", &self.manifest.message.is_some())
             .field("sender_confirmed", &self.sender_confirmed)
             .finish_non_exhaustive()
     }
@@ -577,7 +581,8 @@ impl std::fmt::Debug for OpenedOffer {
 /// `keep_secs`, the sanitised message. No file byte, no declared type, no thumbnail, no HTML.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfferPreview {
-    /// The title, text and link, sanitised (`read_manifest`).
+    /// The title, text and link, sanitised ([`decode_message`](super::decode_message)): read from
+    /// the blob of the message by the caller, which downloads it.
     pub message: OfferMessage,
     /// Sanitised (`sanitize_name`).
     pub names: Vec<String>,
@@ -589,10 +594,11 @@ pub struct OfferPreview {
 }
 
 impl OpenedOffer {
-    /// The preview of the request (§6.7 step 7, §7.1).
-    pub fn preview(&self) -> OfferPreview {
+    /// The preview of the request (§6.7 step 8, §7.1), with the message read from its blob (empty
+    /// for an offer that has none).
+    pub fn preview(&self, message: OfferMessage) -> OfferPreview {
         OfferPreview {
-            message: self.manifest.message.clone(),
+            message,
             names: self
                 .manifest
                 .files
@@ -620,6 +626,30 @@ impl OpenedOffer {
             file.nonce_prefix,
             file.size,
         )
+    }
+
+    /// Decryptor of the blob of the message, under its key and the offer chunk AAD of index
+    /// `files.len()` (§6.6); `None` when the offer has no message. Feed it the downloaded blob, call
+    /// `finalize`, then [`decode_message`](super::decode_message): any authentication failure or a
+    /// size other than the manifest's rejects the offer.
+    pub fn message_decryptor(&self) -> Result<Option<ChunkDecryptor>> {
+        let Some(m) = &self.manifest.message else {
+            return Ok(None);
+        };
+        let index = u32::try_from(self.manifest.files.len())
+            .map_err(|_| CoreError::input("too many files"))?;
+        Ok(Some(ChunkDecryptor::with_aad(
+            offer_chunk_aad(&self.offer_id, index),
+            m.key.clone(),
+            m.nonce_prefix,
+            m.size,
+        )?))
+    }
+
+    /// The size of the blob of the message on the relay (signed), if there is one.
+    pub fn message_blob(&self) -> Option<([u8; 16], u64)> {
+        let m = self.manifest.message.as_ref()?;
+        Some((m.blob_id, *self.blob_sizes.get(self.manifest.files.len())?))
     }
 }
 
@@ -788,16 +818,16 @@ fn open(
     let relay_blob_sizes: &[u64] = match relay_blobs {
         RelayBlobs::Sizes(sizes) => sizes,
         RelayBlobs::Listed(listed) => {
-            matched = match_blobs(&manifest.files, listed)?;
+            matched = match_blobs(&manifest.blobs(), listed)?;
             &matched
         }
     };
-    if relay_blob_sizes.len() != manifest.files.len()
-        || manifest
-            .files
+    let manifest_blobs = manifest.blobs();
+    if relay_blob_sizes.len() != manifest_blobs.len()
+        || manifest_blobs
             .iter()
             .zip(relay_blob_sizes)
-            .any(|(f, size)| *size != encrypted_attachment_len(f.size))
+            .any(|((_, plain), size)| *size != encrypted_attachment_len(*plain))
     {
         return Err(contact(ContactError::OfferBlobMismatch));
     }
@@ -821,11 +851,10 @@ fn open(
         .iter()
         .find(|s| s.ed25519 == sender_ed)
         .ok_or_else(|| contact(ContactError::OfferSenderUnknown))?;
-    let blobs: Vec<([u8; 16], u64)> = manifest
-        .files
+    let blobs: Vec<([u8; 16], u64)> = manifest_blobs
         .iter()
         .zip(relay_blob_sizes)
-        .map(|(f, s)| (f.blob_id, *s))
+        .map(|((id, _), s)| (*id, *s))
         .collect();
     let tbs = offer_tbs(
         &sender_space,

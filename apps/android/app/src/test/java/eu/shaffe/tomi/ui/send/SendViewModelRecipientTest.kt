@@ -210,21 +210,15 @@ class SendViewModelRecipientTest {
     }
 
     @Test
-    fun `a text too long for a contact blocks the send and says so`() = runTest {
+    fun `a long text goes to a contact as it goes to my devices`() = runTest {
         val h = harness(fakeContact(PEER_A, "Léa"))
         h.vm.onRecipientChange(lea)
+        // Over the old 10 240 bytes of a contact: only the 1 MiB of an item counts, and the core checks it.
         h.vm.onTextChange("é".repeat(5_121))
-        assertFalse(h.vm.canSend)
-        assertEquals(RecipientHint.TooLong, h.vm.recipientRules.hint)
+        assertTrue(h.vm.canSend)
+        assertEquals(RecipientHint.Approval, h.vm.recipientRules.hint)
         h.vm.send()
-        assertTrue("nothing was staged", h.offerStaging.dirs.isEmpty())
-
-        h.vm.onTextChange("é".repeat(5_120))
-        assertTrue(h.vm.canSend)
-        // My devices take the long text.
-        h.vm.onTextChange("é".repeat(5_121))
-        h.vm.onRecipientChange(Recipient.MyDevices)
-        assertTrue(h.vm.canSend)
+        assertEquals("é".repeat(5_121), h.offerStaging.read("draft-1")!!.message.text)
     }
 
     @Test

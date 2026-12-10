@@ -23,7 +23,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio_util::io::ReaderStream;
-use tomi_core::DeviceSet;
+use tomi_core::contacts::{MAX_OFFER_BLOBS, MAX_OFFER_FILES};
+use tomi_core::{encrypted_attachment_len, DeviceSet, MAX_PAYLOAD_LEN};
 
 use super::blobs::{parse_range, Window};
 use super::{empty, json};
@@ -463,7 +464,22 @@ fn purge_offer_blobs(tx: &Connection, offer_id: &[u8], out: &mut Vec<[u8; 16]>) 
         "DELETE FROM inbox_blobs WHERE offer_id = ?1",
         params![offer_id],
     )?;
+    tx.execute(
+        "DELETE FROM inbox_message_blobs WHERE offer_id = ?1",
+        params![offer_id],
+    )?;
     Ok(())
+}
+
+/// The blob of an offer's message, if it has one.
+fn message_blob_of(tx: &Connection, offer_id: &[u8; 16]) -> ApiResult<Option<Vec<u8>>> {
+    Ok(tx
+        .query_row(
+            "SELECT blob_id FROM inbox_message_blobs WHERE offer_id = ?1",
+            params![offer_id.to_vec()],
+            |r| r.get(0),
+        )
+        .optional()?)
 }
 
 /// `GET /v1/contacts/links`: the caller's own halves, nothing that depends on the peer.
@@ -1238,13 +1254,28 @@ pub async fn post_offer(
     let mut o = json_body(&ctx.parts, body, st.cfg.max_json_body_bytes, true).await?;
     let offer_id = o.uuid("offer_id", true);
     let envelope = o.b64("envelope", true);
-    // An empty list is an offer of a message alone (`contact_messages`): the envelope carries it.
-    let blob_ids = o.uuid_list("blob_ids", true, st.cfg.max_blobs_per_item as usize);
+    // The files, then the blob of the message (`contact_messages`), which `message_blob_id` names:
+    // the protocol's own bound, whatever `max_blobs_per_item` is (it bounds the files below).
+    let blob_ids = o.uuid_list("blob_ids", true, MAX_OFFER_BLOBS);
+    let message_blob = o.uuid("message_blob_id", false);
     let peer = parse_peer(&peer)?;
     o.finish()?;
     let (Some(offer_id), Some(envelope), Some(blob_ids)) = (offer_id, envelope, blob_ids) else {
         return Err(ApiError::internal("validated fields missing"));
     };
+    if blob_ids.is_empty() {
+        return Err(ApiError::field(
+            "/blob_ids",
+            "an offer lists at least one blob",
+        ));
+    }
+    if message_blob.is_some_and(|m| !blob_ids.contains(&m)) {
+        return Err(ApiError::field("/message_blob_id", "not one of blob_ids"));
+    }
+    let n_files = blob_ids.len() - usize::from(message_blob.is_some());
+    if n_files > MAX_OFFER_FILES || n_files as u64 > st.cfg.max_blobs_per_item {
+        return Err(ApiError::field("/blob_ids", "too many blobs"));
+    }
     if envelope.len() as u64 > st.cfg.contact_max_envelope_bytes {
         return Err(ApiError::payload_too_large(
             st.cfg.contact_max_envelope_bytes,
@@ -1316,7 +1347,8 @@ pub async fn post_offer(
                 h.recipients
             }
         };
-        // Blobs: reserved for this link by this sender, complete, attached to nothing.
+        // Blobs: reserved for this link by this sender, complete, attached to nothing. The message's
+        // is bounded like an item's payload, and is not counted with the files.
         let mut total: u64 = 0;
         for id in &blob_ids {
             let row = other.db.read_sync(|tx| {
@@ -1337,7 +1369,15 @@ pub async fn post_offer(
             if attached != 0 {
                 return Err(ApiError::new(Code::BlobAttached).detail("A blob is already attached."));
             }
-            total = total.saturating_add(u64::try_from(size).unwrap_or(0));
+            let size = u64::try_from(size).unwrap_or(0);
+            if message_blob == Some(*id) {
+                let max = encrypted_attachment_len(MAX_PAYLOAD_LEN as u64);
+                if size > max {
+                    return Err(ApiError::payload_too_large(max));
+                }
+            } else {
+                total = total.saturating_add(size);
+            }
         }
         if total > max_item {
             return Err(ApiError::payload_too_large(max_item));
@@ -1367,6 +1407,12 @@ pub async fn post_offer(
                 tx.execute(
                     "UPDATE inbox_blobs SET offer_id = ?2 WHERE blob_id = ?1",
                     params![id.to_vec(), offer_id.to_vec()],
+                )?;
+            }
+            if let Some(m) = message_blob {
+                tx.execute(
+                    "INSERT OR REPLACE INTO inbox_message_blobs (offer_id, blob_id) VALUES (?1, ?2)",
+                    params![offer_id.to_vec(), m.to_vec()],
                 )?;
             }
             Ok(Tx::Commit(()))
@@ -1606,7 +1652,9 @@ fn inbox_blob_list(tx: &Connection, offer_id: &[u8]) -> ApiResult<Vec<Value>> {
     Ok(rows)
 }
 
-/// `GET|HEAD /v1/contacts/inbox/{offer_id}/blobs/{blob_id}`: only while the caller holds the live lease.
+/// `GET|HEAD /v1/contacts/inbox/{offer_id}/blobs/{blob_id}`: only while the caller holds the live lease,
+/// except the blob of the offer's message, which any device the offer is sealed to reads while the
+/// offer is open (pending or claimed), so that the message is shown before anyone answers.
 pub async fn download(
     State(st): State<AppState>,
     Path((offer, blob)): Path<(String, String)>,
@@ -1623,8 +1671,11 @@ pub async fn download(
             let row = offer_row(tx, &oid)?
                 .filter(|r| r.visible_to(&dev))
                 .ok_or_else(ApiError::not_found)?;
-            if !(row.live_lease(now) && row.claim_device.as_deref() == Some(dev.device_id.as_str()))
-            {
+            let holder =
+                row.live_lease(now) && row.claim_device.as_deref() == Some(dev.device_id.as_str());
+            let message = matches!(row.effective(now), "pending" | "claimed")
+                && message_blob_of(tx, &oid)?.as_deref() == Some(bid.as_slice());
+            if !holder && !message {
                 return Err(ApiError::new(Code::OfferNotClaimed)
                     .detail("Claim the offer before downloading."));
             }
@@ -1945,6 +1996,10 @@ pub fn sweep(st: &crate::state::Inner, space: &Arc<Space>, now: i64) -> (u64, Ve
         tx.execute(
             "DELETE FROM inbox_offers WHERE closed_at IS NOT NULL AND closed_at <= ?1",
             params![now.saturating_sub(retention)],
+        )?;
+        tx.execute(
+            "DELETE FROM inbox_message_blobs WHERE offer_id NOT IN (SELECT offer_id FROM inbox_offers)",
+            [],
         )?;
         // Tombstones of removed links go with the retention too (the registered halves stay).
         tx.execute(

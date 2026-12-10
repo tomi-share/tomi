@@ -93,8 +93,6 @@ class SendViewModel(
             hasText = title.isNotBlank() || text.isNotBlank(),
             hasFiles = attachments.isNotEmpty(),
             secret = secret,
-            // Counted only for a contact (a long text is fine for the person's own devices). The link written in the text is in the text here.
-            tooLong = recipient is Recipient.Contact && RecipientLogic.exceedsContactLimits(title.trim(), text.trim(), null),
         )
 
     /** The contacts the "Recipient" section offers: none (the section is hidden) while the relay does not offer contacts. */

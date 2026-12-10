@@ -846,7 +846,6 @@
     <string name="recipient_to_contact">Кому: %1$s, после одобрения</string>
     <string name="recipient_hint_approval">%1$s сначала должен(на) принять. Отправку можно отозвать, пока нет ответа.</string>
     <string name="recipient_hint_hidden">Скрытое содержимое нельзя отправить контакту. Отключите «Скрыть содержимое», чтобы выбрать контакт.</string>
-    <string name="recipient_hint_too_long">Это сообщение слишком длинное для контакта. Сократите его или отправьте как файл.</string>
     <string name="label_secret_contact">С контактом это невозможно: скрытое содержимое остаётся на ваших устройствах.</string>
     <string name="expiry_hint_contact">Применять ли этот срок действия, решает %1$s.</string>
     <string name="recipient_contact_blocked">Заблокирован на этом устройстве</string>

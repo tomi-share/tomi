@@ -123,8 +123,8 @@ data class RequestFile(val name: String, val size: Long) {
 
 /**
  * The message an offer carries besides its files: a title, a text (plain or Markdown, never HTML) and an `http(s)` link, each optional.
- * Content (golden rule 3): [toString] prints only the shape. The core enforces the limits ([TITLE_MAX_BYTES], [TEXT_MAX_BYTES],
- * [URL_MAX_BYTES], in UTF-8 bytes): an offer over one of them is [ContactFailure.TooLarge].
+ * Content (golden rule 3): [toString] prints only the shape. The limit is the one of an item, enforced by the core: 1 MiB for the
+ * whole message, none per part.
  */
 data class OfferMessage(
     val title: String? = null,
@@ -136,23 +136,11 @@ data class OfferMessage(
     /** No title, no text, no link: an offer of files only. */
     val isEmpty: Boolean get() = title.isNullOrEmpty() && text.isNullOrEmpty() && url.isNullOrEmpty()
 
-    /** Over one of the limits of the core: it would be refused ([ContactFailure.TooLarge]). */
-    val exceedsLimits: Boolean get() = exceedsLimits(title, text, url)
-
     override fun toString(): String =
         "OfferMessage(title=${title != null}, text=${text != null}, markdown=$markdown, url=${url != null}, <redacted>)"
 
     companion object {
         val NONE = OfferMessage()
-        const val TITLE_MAX_BYTES = 512
-        const val TEXT_MAX_BYTES = 10_240
-        const val URL_MAX_BYTES = 2_048
-
-        /** A title, a text or a link over the limits of an offer, counted in UTF-8 bytes as the core counts them. */
-        fun exceedsLimits(title: String?, text: String?, url: String?): Boolean =
-            utf8Bytes(title) > TITLE_MAX_BYTES || utf8Bytes(text) > TEXT_MAX_BYTES || utf8Bytes(url) > URL_MAX_BYTES
-
-        private fun utf8Bytes(value: String?): Int = value?.toByteArray(Charsets.UTF_8)?.size ?: 0
     }
 }
 

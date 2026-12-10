@@ -611,7 +611,6 @@ export const id: Dictionary = {
     recipientToContact: "Ke {name}, setelah disetujui",
     recipientHintApproval:
       "{name} harus menerima terlebih dahulu. Anda bisa menarik pengiriman selama belum ada jawaban.",
-    recipientHintTooLong: "Pesan ini terlalu panjang untuk kontak. Persingkat, atau kirim sebagai file.",
     recipientHintHidden:
       "Konten tersembunyi tidak bisa dikirim ke kontak. Matikan “Sembunyikan konten” untuk memilih kontak.",
     recipientSecretOff: "Tidak bisa untuk kontak: konten tersembunyi tetap di perangkat Anda.",

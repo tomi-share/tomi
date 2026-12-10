@@ -789,7 +789,6 @@
     <string name="recipient_to_contact">送信先：%1$s（承認後）</string>
     <string name="recipient_hint_approval">%1$sが受け入れるまで、ファイルは届きません。返答があるまでは送信を取り下げられます。</string>
     <string name="recipient_hint_hidden">非表示にした内容は連絡先に送れません。連絡先を選ぶには「内容を非表示にする」をオフにしてください。</string>
-    <string name="recipient_hint_too_long">このメッセージは連絡先に送るには長すぎます。短くするか、ファイルとして送ってください。</string>
     <string name="label_secret_contact">連絡先宛てでは使えません。非表示の内容は自分のデバイスにとどまります。</string>
     <string name="expiry_hint_contact">この有効期限を適用するかどうかは、%1$sが決めます。</string>
     <string name="recipient_contact_blocked">このデバイスでブロック中</string>

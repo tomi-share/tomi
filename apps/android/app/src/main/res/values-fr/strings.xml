@@ -810,7 +810,6 @@
     <string name="recipient_to_contact">Vers %1$s, après son accord</string>
     <string name="recipient_hint_approval">%1$s doit accepter avant de recevoir. Tu peux retirer l’envoi tant qu’il n’y a pas de réponse.</string>
     <string name="recipient_hint_hidden">Un contenu masqué ne peut pas être envoyé à un contact. Désactive « Masquer le contenu » pour en choisir un.</string>
-    <string name="recipient_hint_too_long">Ce message est trop long pour un contact. Raccourcis-le, ou envoie-le sous forme de fichier.</string>
     <string name="label_secret_contact">Impossible avec un contact : le contenu masqué reste sur tes appareils.</string>
     <string name="expiry_hint_contact">%1$s décide d’appliquer ou non cette expiration.</string>
     <string name="recipient_contact_blocked">Bloqué sur cet appareil</string>

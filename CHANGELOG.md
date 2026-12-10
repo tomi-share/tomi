@@ -78,6 +78,11 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 - Contacts (all apps, core, relay): a transfer to a contact can carry a title, a text and a link, with or without files, like an
   item sent to one's own devices; the recipient reads them on the request and gets an ordinary item. Devices and relays of an
   older version keep receiving files (`FLAG_OFFER_MESSAGE`, relay feature `contact_messages`; `spec/contacts-v1.md` §3.1, §6).
+  The message is written as the title, the text and the link of an item (`text` is the item's `{plain, markdown,
+  source_format}`, without HTML), so an item sent to a contact arrives with the same text; the shape of 0.2.0-beta.2
+  (`text{body, format}`) is no longer read. It travels as a blob of its own, up to 1 MiB like an item, instead of in the
+  manifest: the former 512 / 10 240 / 2 048-byte limits are gone, and the relay serves that blob to the recipient's devices
+  before any claim so that the request shows it (`message_blob_id`, up to 33 blobs per offer).
 - Contacts: a contact's devices are trusted without a confirmation, and the apps no longer show them (owner decision of
   2026-12-09, `spec/contacts-v1.md` §3.4); a device keeps its own entry in its contacts' lists current by itself.
 - Contacts: an image accepted from a contact gets a thumbnail made by the accepting device; a sent transfer opens a detail.

@@ -43,34 +43,15 @@ final class RecipientLogicTests: XCTestCase {
         XCTAssertEqual(rules.hint, .approval, "the line still says that the contact accepts first")
     }
 
-    func testAMessageOverTheLimitsOfAContactIsNotSentToOne() {
-        let rules = RecipientLogic.rules(lea, hasText: true, hasFiles: true, secret: false, tooLong: true)
-        XCTAssertFalse(rules.canSend)
-        XCTAssertEqual(rules.hint, .tooLong)
-        // The person's own devices take it as it is.
-        let mine = RecipientLogic.rules(.myDevices, hasText: true, hasFiles: false, secret: false, tooLong: true)
-        XCTAssertTrue(mine.canSend)
-        XCTAssertEqual(mine.hint, .none)
-        // Hidden content and an incomplete share say so first.
-        XCTAssertEqual(RecipientLogic.rules(lea, hasText: true, hasFiles: false, secret: true, tooLong: true).hint, .hiddenContent)
+    func testHiddenContentThenAnIncompleteShareAreSaidBeforeTheApproval() {
+        // The length of the message is no rule of the form: a contact has the limit of an item (1 MiB in all), which the core checks.
         XCTAssertEqual(
-            RecipientLogic.rules(lea, hasText: true, hasFiles: true, secret: false, filesIncomplete: true, tooLong: true).hint,
-            .filesIncomplete
+            RecipientLogic.rules(lea, hasText: true, hasFiles: true, secret: true, filesIncomplete: true).hint,
+            .hiddenContent
         )
-    }
-
-    func testTheLimitsOfAContactAreCountedInUTF8BytesAsTheCoreCountsThem() {
-        func repeated(_ s: String, _ n: Int) -> String { String(repeating: s, count: n) }
-        XCTAssertFalse(RecipientLogic.exceedsContactLimits(title: nil, text: nil, url: nil))
-        XCTAssertFalse(RecipientLogic.exceedsContactLimits(
-            title: repeated("a", 512), text: repeated("b", 10_240), url: "https://" + repeated("c", 2_040)
-        ))
-        XCTAssertTrue(RecipientLogic.exceedsContactLimits(title: repeated("a", 513), text: nil, url: nil))
-        XCTAssertTrue(RecipientLogic.exceedsContactLimits(title: nil, text: repeated("b", 10_241), url: nil))
-        XCTAssertTrue(RecipientLogic.exceedsContactLimits(title: nil, text: nil, url: "https://" + repeated("c", 2_041)))
-        // "é" is two bytes: 256 of them fill a title, 257 overflow it.
-        XCTAssertFalse(RecipientLogic.exceedsContactLimits(title: repeated("é", 256), text: nil, url: nil))
-        XCTAssertTrue(RecipientLogic.exceedsContactLimits(title: repeated("é", 257), text: nil, url: nil))
+        let incomplete = RecipientLogic.rules(lea, hasText: true, hasFiles: true, secret: false, filesIncomplete: true)
+        XCTAssertFalse(incomplete.canSend)
+        XCTAssertEqual(incomplete.hint, .filesIncomplete)
     }
 
     func testHiddenContentNeverGoesToAContactWhateverElseIsTrue() {

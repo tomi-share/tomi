@@ -172,21 +172,16 @@ final class SendRecipientTests: XCTestCase {
         XCTAssertTrue(manifest.message.markdown)
     }
 
-    func testATextTooLongForAContactBlocksTheSendAndSaysSo() async {
+    func testALongTextGoesToAContactAsItGoesToMyDevices() async throws {
         let h = harness([contact()])
         h.model.onRecipientChange(lea)
+        // Over the old 10 240 bytes of a contact: only the 1 MiB of an item counts, and the core checks it.
         h.model.onTextChange(String(repeating: "é", count: 5_121))
-        XCTAssertFalse(h.model.canSend)
-        XCTAssertEqual(h.model.recipientRules.hint, .tooLong)
+        XCTAssertTrue(h.model.canSend)
+        XCTAssertEqual(h.model.recipientRules.hint, .approval)
         await h.model.send()
-        XCTAssertTrue(h.offerStaging.dirs.isEmpty, "nothing was staged")
-
-        h.model.onTextChange(String(repeating: "é", count: 5_120))
-        XCTAssertTrue(h.model.canSend)
-        // My devices take the long text.
-        h.model.onTextChange(String(repeating: "é", count: 5_121))
-        h.model.onRecipientChange(.myDevices)
-        XCTAssertTrue(h.model.canSend)
+        let manifest = try XCTUnwrap(h.offerStaging.read(draftId: "draft-1"))
+        XCTAssertEqual(manifest.message.text, String(repeating: "é", count: 5_121))
     }
 
     func testTheExpiryOfAContactNeverIsAfterReading() async throws {

@@ -12,12 +12,12 @@
 //! | `attachments[i]` | new `blob_id`, new `key` and `nonce_prefix`; `name` sanitised; `mime` from the fixed table by the sanitised extension; `size`; `thumbnail` only the one this device made (`ImportedFile::thumbnail`), never the sender's |
 //! | `provenance` | `{"kind":"contact","space_id","offer_id","name":<petname>,"level","at"}` |
 //! | `expires_at` | absent, unless the user chose to keep for `keep_secs`: then `now + keep_secs`, computed here |
-//! | `title` | the message's title, sanitised (`sanitize_title`) |
-//! | `text` | the message's text, sanitised (`sanitize_text`): `plain`, and `markdown` with `source_format: "markdown"` when the sender said so; never `html` |
+//! | `title` | the title of the message (read from its blob, `decode_message`), sanitised (`sanitize_title`) |
+//! | `text` | the message's `text` object as the sender wrote it, `plain` and `markdown` sanitised (`sanitize_text`), with its `source_format`; never `html` |
 //! | `url` | the message's link (`http` or `https`) |
 //!
 //! Dropped, never read as authority and never written: `secret`, `read_policy`, `expires_at`,
-//! `source_device`, `audience`, `thumbnail`, `html`, `mime` and every unknown field. The reader of the manifest (`read_manifest`) does not even keep them, so this function
+//! `source_device`, `audience`, `thumbnail`, `html`, `mime` and every unknown field. The readers of the manifest and of the message (`read_manifest`, `decode_message`) do not even keep them, so this function
 //! could not copy one if it tried: the item is not secret and has the default read policy.
 //!
 //! The result goes through the ordinary parser ([`Item`]), which keeps the payload bytes in
@@ -33,6 +33,7 @@ use crate::crypto::{format_uuid, parse_uuid, KEY_LEN, NONCE_PREFIX_LEN};
 use crate::error::{CoreError, Result};
 use crate::item::Item;
 
+use super::manifest::OfferMessage;
 use super::names::{mime_for, sanitize_name};
 use super::offer::OpenedOffer;
 use super::statements::VerificationLevel;
@@ -70,6 +71,9 @@ pub struct LocalImport {
     pub level: VerificationLevel,
     /// The user chose "keep for `keep_secs`" at acceptance: `expires_at = now + keep_secs`.
     pub apply_keep: bool,
+    /// The message, as read from its blob ([`decode_message`](super::decode_message)) when the
+    /// request was made: the one the person saw before consenting. Empty for an offer without one.
+    pub message: OfferMessage,
 }
 
 /// Builds the recipient's new item from an opened offer (§7.4), through the allowlist.
@@ -81,6 +85,24 @@ pub struct LocalImport {
 /// Errors (`invalid_input`): the new item id is not a canonical UUID or is the offer id, the number
 /// of imported files differs from the manifest's, a new blob id is not a UUID, is repeated or is one
 /// of the sender's, the device id or a time is out of range.
+/// The most the item [`project`] makes adds to the message of an offer, thumbnails aside: its ids
+/// and times, its provenance (a petname of up to 255 bytes, escaped), an expiry, and one attachment
+/// entry per file. A sender keeps the JSON of its message under `MAX_PAYLOAD_LEN` minus this, so
+/// that the item the recipient makes of it fits an item (`contacts-v1.md` §6.6); the recipient
+/// leaves out the thumbnails that would not fit.
+pub fn item_overhead_max(names: &[String]) -> usize {
+    const FIXED: usize = 2_048;
+    const PER_FILE: usize = 384;
+    FIXED
+        + names
+            .iter()
+            .map(|n| {
+                let name = sanitize_name(n);
+                PER_FILE + serde_json::to_string(&name).map_or(6 * name.len() + 2, |s| s.len())
+            })
+            .sum::<usize>()
+}
+
 pub fn project(opened: &OpenedOffer, local: &LocalImport) -> Result<Item> {
     let offer_id = format_uuid(&opened.offer_id);
     let new_id = parse_uuid(&local.new_item_id, "new item id")?;
@@ -100,8 +122,9 @@ pub fn project(opened: &OpenedOffer, local: &LocalImport) -> Result<Item> {
     let mut attachments = Vec::with_capacity(local.files.len());
     for (sent, imported) in opened.manifest.files.iter().zip(&local.files) {
         let blob_id = parse_uuid(&imported.blob_id, "new blob id")?;
-        // New and unique, and none of the sender's blob ids (not only the one at the same index).
-        if opened.manifest.files.iter().any(|f| f.blob_id == blob_id) || seen.contains(&blob_id) {
+        // New and unique, and none of the sender's blob ids (not only the one at the same index, nor
+        // only the files: the blob of the message too).
+        if opened.manifest.blobs().iter().any(|(id, _)| *id == blob_id) || seen.contains(&blob_id) {
             return Err(CoreError::input("a new blob id is new and unique"));
         }
         seen.push(blob_id);
@@ -132,16 +155,20 @@ pub fn project(opened: &OpenedOffer, local: &LocalImport) -> Result<Item> {
             "at": local.now_ms,
         },
     });
-    let m = &opened.manifest.message;
+    let m = &local.message;
     if let Some(t) = &m.title {
         item["title"] = json!(t);
     }
+    // The text is the item's own `text` object, copied as the sender wrote it (`html` never comes).
     if let Some(t) = &m.text {
-        item["text"] = if m.markdown {
-            json!({"plain": t, "markdown": t, "source_format": "markdown"})
-        } else {
-            json!({"plain": t, "source_format": "plain"})
-        };
+        let mut text = json!({
+            "plain": t.plain,
+            "source_format": if t.markdown_by_default { "markdown" } else { "plain" },
+        });
+        if let Some(md) = &t.markdown {
+            text["markdown"] = json!(md);
+        }
+        item["text"] = text;
     }
     if let Some(u) = &m.url {
         item["url"] = json!(u);

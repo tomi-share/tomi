@@ -828,7 +828,6 @@
     <string name="recipient_to_contact">Para %1$s, após a aprovação</string>
     <string name="recipient_hint_approval">%1$s precisa aceitar antes de receber. Você pode retirar o envio enquanto não houver resposta.</string>
     <string name="recipient_hint_hidden">Conteúdo oculto não pode ser enviado a um contato. Desative “Ocultar conteúdo” para escolher um.</string>
-    <string name="recipient_hint_too_long">Esta mensagem é longa demais para um contato. Encurte-a ou envie-a como arquivo.</string>
     <string name="label_secret_contact">Não é possível com um contato: o conteúdo oculto fica nos seus dispositivos.</string>
     <string name="expiry_hint_contact">%1$s decide se aplica esta expiração.</string>
     <string name="recipient_contact_blocked">Bloqueado neste dispositivo</string>

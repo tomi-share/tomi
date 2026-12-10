@@ -234,20 +234,20 @@ class ShareViewModelRecipientTest {
     }
 
     @Test
-    fun `a text too long for a contact is not sent to one`() = runTest {
+    fun `a long text goes to a contact as it goes to my devices`() = runTest {
         val h = harness()
         h.share(ShareInput(text = "mot ".repeat(2_600), streams = files("devis.pdf").streams))
         h.options()
         h.vm.onRecipientChange(lea)
-        val options = h.vm.state.value as ShareUiState.Options
-        val rules = h.vm.rulesOf(options)!!
-        assertEquals(RecipientHint.TooLong, rules.hint)
-        assertFalse(rules.canSend)
+        val rules = h.vm.rulesOf(h.vm.state.value)!!
+        assertEquals(RecipientHint.Approval, rules.hint)
+        assertTrue(rules.canSend)
 
         h.vm.confirm()
 
-        assertEquals("nothing was sent", options, h.vm.state.value)
-        assertTrue(h.offerStaging.dirs.isEmpty())
+        assertTrue(h.vm.state.value is ShareUiState.SentToContact)
+        // Over the old 10 240 bytes of a contact: only the 1 MiB of an item counts, and the core checks it.
+        assertTrue(h.offerStaging.read("draft-1")!!.message.text!!.length > 10_240)
     }
 
     @Test

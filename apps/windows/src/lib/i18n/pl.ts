@@ -631,7 +631,6 @@ export const pl: Dictionary = {
     recipientMyDevices: "Moje urządzenia",
     recipientToContact: "Do: {name}, po zatwierdzeniu",
     recipientHintApproval: "{name} musi najpierw zaakceptować. Możesz wycofać wysyłkę, dopóki nie nadejdzie odpowiedź.",
-    recipientHintTooLong: "Ta wiadomość jest za długa dla kontaktu. Skróć ją albo wyślij jako plik.",
     recipientHintHidden: "Ukrytej treści nie można wysłać do kontaktu. Wyłącz „Ukryj treść”, aby wybrać kontakt.",
     recipientSecretOff: "Niemożliwe w przypadku kontaktu: ukryta treść zostaje na Twoich urządzeniach.",
     recipientExpiryHint: "{name} decyduje, czy zastosować ten termin wygaśnięcia.",

@@ -151,7 +151,7 @@ class ShareViewModel(
      * What the options sheet does for its recipient and its content (null in the other states). A contact gets the whole share, as the person's
      * own devices do: the subject, the text, the link and the files. Hidden content, a sensitive flag of the sending app or content that looks
      * like a secret never goes to a contact, files that were left out before this screen saw them (too many, not readable) make the offer
-     * incomplete (all or nothing), and a message over the limits of a contact cannot be sent to one.
+     * incomplete (all or nothing). The message has the size limit of an item, as for the person's own devices.
      */
     fun rulesOf(state: ShareUiState): RecipientRules? = (state as? ShareUiState.Options)?.let { options ->
         val parsed = options.parsed
@@ -162,7 +162,6 @@ class ShareViewModel(
             secret = options.secret,
             contactsBlocked = options.secretLocked || parsed.looksSecret,
             filesIncomplete = parsed.droppedStreams > 0,
-            tooLong = options.recipient is Recipient.Contact && parsed.contactMessage().exceedsLimits,
         )
     }
 

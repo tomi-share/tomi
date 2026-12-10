@@ -182,6 +182,8 @@ struct Offer {
     closed_at: Option<i64>,
     item_id: Option<String>,
     seq: u64,
+    /// The blob of the message, which the recipient's devices read before any claim.
+    message_blob: Option<String>,
 }
 
 impl Offer {
@@ -665,11 +667,23 @@ impl ContactHub {
         let mut sorted = req.blob_ids.clone();
         sorted.sort();
         let distinct: BTreeSet<&String> = sorted.iter().collect();
-        // An empty list is a message alone (`contact_messages`).
-        if distinct.len() != sorted.len() {
+        if sorted.is_empty() || distinct.len() != sorted.len() {
             return api(422, "validation_failed");
         }
-        if sorted.len() > h.limits.max_blobs_per_item {
+        // The files, then the message's blob (`contact_messages`): the protocol's bound on the list,
+        // the operator's on the files.
+        if req
+            .message_blob_id
+            .as_ref()
+            .is_some_and(|m| !req.blob_ids.contains(m))
+        {
+            return api(422, "validation_failed");
+        }
+        let n_files = sorted.len() - usize::from(req.message_blob_id.is_some());
+        if sorted.len() > crate::contacts::MAX_OFFER_BLOBS
+            || n_files > crate::contacts::MAX_OFFER_FILES
+            || n_files > h.limits.max_blobs_per_item
+        {
             return api(422, "validation_failed");
         }
         if req.envelope.len() > h.limits.max_envelope_bytes {
@@ -728,7 +742,16 @@ impl ContactHub {
             if b.offer.is_some() {
                 return api(409, "blob_attached");
             }
-            total = total.saturating_add(b.size);
+            // The message is bounded like an item's payload, and not counted with the files.
+            if req.message_blob_id.as_ref() == Some(id) {
+                if b.size
+                    > crate::format::encrypted_attachment_len(crate::format::MAX_PAYLOAD_LEN as u64)
+                {
+                    return api(413, "payload_too_large");
+                }
+            } else {
+                total = total.saturating_add(b.size);
+            }
         }
         if total > h.limits.max_item_blob_bytes {
             return api(413, "payload_too_large");
@@ -763,6 +786,7 @@ impl ContactHub {
                 closed_at: None,
                 item_id: None,
                 seq: inbox.seq,
+                message_blob: req.message_blob_id.clone(),
             },
         );
         for id in &req.blob_ids {
@@ -920,7 +944,12 @@ impl ContactHub {
         let Some(o) = inbox.offers.get(offer_id).filter(|o| o.visible_to(who)) else {
             return not_found();
         };
-        if !(o.live_lease(who.now) && o.claim_device.as_deref() == Some(who.device.as_str())) {
+        let holder =
+            o.live_lease(who.now) && o.claim_device.as_deref() == Some(who.device.as_str());
+        // The message's blob: any device the offer is sealed to, while it is open.
+        let message = matches!(o.effective(who.now), OState::Pending | OState::Claimed)
+            && o.message_blob.as_deref() == Some(blob_id);
+        if !holder && !message {
             return api(409, "offer_not_claimed");
         }
         let Some(b) = inbox
