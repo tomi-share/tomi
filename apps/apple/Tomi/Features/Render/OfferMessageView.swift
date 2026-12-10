@@ -5,7 +5,9 @@ import TomiKit
 /// The message of an offer to or from a contact: its title, its link, then its text, rendered as the feed renders a text: Markdown when
 /// the sender said it is (`OfferMessage.markdown`), plain text otherwise, keeping its line breaks and with the links written in it
 /// openable. Never HTML: an offer carries none. Nothing when the message is empty. Shown on the request card (before consenting) and in
-/// the detail of a sent offer, on this device only: the message is content and is never printed. Android `OfferMessageView`.
+/// the detail of a sent offer, on this device only: the message is content and is never printed. Android `OfferMessageView`. It lives
+/// with the renderers, not in `Features/Contacts`: its text is selectable like any rendered text, and the contact screens never are
+/// (`ContactsConfinementTests`, which guards the safety code).
 struct OfferMessageView: View {
     let message: OfferMessage
 
