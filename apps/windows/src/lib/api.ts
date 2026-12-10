@@ -366,7 +366,7 @@ export interface Contact {
   devices: ContactDevice[];
   /** The link shows "needs verification": offer a new exchange. */
   needsVerification: boolean;
-  /** Files can be sent right now: active, with a confirmed device that can receive them. */
+  /** Files can be sent right now: active, with a device that can receive them. */
   canSend: boolean;
 }
 export type ExchangePhase =
@@ -410,15 +410,13 @@ export interface ExchangePrompt {
 // the names and sizes of the files and nothing else (no preview, no thumbnail). The rules (what is open, what
 // is expanded, the warnings, what can be pressed) are in Rust (`request_view.rs`, with the cases of the Android
 // ones); what a request holds is content: these calls are for this window only.
-export type RequestWarning = "unknownSender" | "newDevice" | "executable";
+export type RequestWarning = "unknownSender" | "executable";
 export type AnsweredLine = "accepted" | "refused" | "expired" | "rejectedUnverified" | "rejectedHiddenContent";
 export interface RequestSender {
   /** What this person calls the contact, now. */
   petname: string;
   initial: string;
   level: VerificationLevel | null;
-  /** Signed by a device of the contact that nobody confirmed yet. */
-  fromNewDevice: boolean;
 }
 export interface RequestFileView {
   name: string;
@@ -426,12 +424,25 @@ export interface RequestFileView {
   /** The name is a program or a script: marked. */
   program: boolean;
 }
+/**
+ * The message sent with an offer, or alone (spec/contacts-v1.md §6.6): a title, a text (Markdown when
+ * `markdown`, else plain text; never HTML) and a link. Content: shown, never logged.
+ */
+export interface OfferMessage {
+  title: string | null;
+  text: string | null;
+  markdown: boolean;
+  url: string | null;
+}
 export interface RequestCard {
   offerId: string;
   /** `null`: it could not be attributed, shown as an unknown sender. */
   sender: RequestSender | null;
   /** This PC is importing the files. */
   accepting: boolean;
+  /** Empty (all `null`) for a request of files only. */
+  message: OfferMessage;
+  /** Empty for a message alone. */
   files: RequestFileView[];
   totalBytes: number;
   receivedAt: number;
@@ -496,7 +507,7 @@ export interface InboxReport {
 // line, what a sent offer offers) are in Rust (`contact_view.rs`), with their tests. Neither the list
 // nor the page carries a code or a key: the safety code is read on its own, by this window only.
 export type ContactFilter = "all" | "favourites" | "toVerify";
-export type ContactStatus = "suspended" | "needsVerification" | "newDevice" | "inPerson" | "remote" | "none";
+export type ContactStatus = "suspended" | "needsVerification" | "inPerson" | "remote" | "none";
 /** A line of the list. */
 export interface ContactRow {
   peerSpaceId: string;
@@ -527,11 +538,6 @@ export interface ContactListView {
   /** Requests that wait for an answer: a count, until the requests screen exists. */
   pendingRequests: number;
 }
-export type DeviceKind = "notCapable" | "confirmed" | "toConfirm";
-export interface SheetDevice {
-  fingerprint: string;
-  kind: DeviceKind;
-}
 export interface SheetContact {
   peerSpaceId: string;
   petname: string;
@@ -544,24 +550,35 @@ export interface SheetContact {
   blocked: boolean;
   suspended: boolean;
   attention: "none" | "suspended" | "needsVerification";
-  devices: SheetDevice[];
-  /** A device can be confirmed: not while the link is suspended. */
-  canConfirm: boolean;
 }
 export type OfferLabel = "uploading" | "pending" | "accepted" | "notAccepted" | "withdrawn" | "withdrawing" | "failed";
+/** A file of a sent offer: `size` is `null` when this device does not know it (another device sent it). */
+export interface SentFile {
+  name: string;
+  size: number | null;
+}
 export interface OfferCard {
   offerId: string;
   /** `null` for an offer another device made. */
   firstName: string | null;
+  /** The title sent with it, else (no file named) its link or the first line of its text: shown before a file name. */
+  heading: string | null;
   fileCount: number;
   totalBytes: number;
   label: OfferLabel;
-  /** What the card offers: take the offer back, clear it from this device, or nothing. */
+  /** What the card offers: take the offer back, delete it from this device, or nothing. */
   action: "withdraw" | "dismiss" | "none";
   /** What follows the state: how long the offer waits, when it ended, or nothing. */
   detail: "expiresIn" | "changedAt" | "none";
+  createdAt: number;
   expiresAt: number;
   changedAt: number;
+  /** For the detail: all of it on the device that sent it, the title only otherwise. */
+  message: OfferMessage;
+  /** It carried a title, a text or a link. */
+  hasMessage: boolean;
+  /** The files this device knows the names of. */
+  files: SentFile[];
 }
 export interface ContactSheet {
   contact: SheetContact;
@@ -582,15 +599,17 @@ export interface SentOffersView {
   rows: SentOfferRow[];
 }
 export type ContactAvailability = "ready" | "blocked" | "suspended" | "notReady";
-export type RecipientHint = "none" | "approval" | "filesOnly" | "attachFiles" | "hiddenContent";
+export type RecipientHint = "none" | "approval" | "tooLong" | "hiddenContent";
 /** What the form holds, as far as the recipient cares. */
 export interface FormShape {
-  /** A link or a text. */
+  /** A title, a text or a link. */
   hasText: boolean;
   hasFiles: boolean;
   secret: boolean;
-  /** The only text is a subject that came with the files: it stays here for a contact. */
-  subjectOnly: boolean;
+  /** UTF-8 sizes of what would be sent (the limits of a contact are in bytes). */
+  titleBytes: number;
+  textBytes: number;
+  urlBytes: number;
 }
 export interface RecipientRules {
   /** The draft can be sent as it is to this recipient. */
@@ -603,7 +622,6 @@ export interface RecipientRules {
   expiryOptions: ExpiryChoice[];
   /** The expiry is a suggestion the contact decides on. */
   expiryIsSuggestion: boolean;
-  subjectDropped: boolean;
 }
 export interface ChosenContact {
   peerSpaceId: string;
@@ -783,6 +801,8 @@ export const api = {
   listItems: (filter?: ItemFilter, query?: string) =>
     invoke<ItemView[]>("list_items", { filter, query }),
   itemView: (id: string) => invoke<ItemView>("item_view", { id }),
+  /** A Markdown text that is not an item (a request, a sent offer), as the sanitised document of the frame. */
+  renderMarkdown: (markdown: string, dark?: boolean) => invoke<string>("render_markdown", { markdown, dark }),
   renderItem: (id: string, mode?: RenderMode, dark?: boolean) =>
     invoke<RenderedItem>("render_item", { id, mode, dark }),
   /** The text of a code file (2 Mo at most). Never for a hidden item. */
@@ -836,8 +856,9 @@ export const api = {
   recipientPicker: (query: string, myDevices: boolean) =>
     invoke<PickerModel>("recipient_picker", { query, myDevices }),
   /**
-   * Offers the files of the composer to a contact, who has to accept: queued like an item (the same undo
-   * window). Files only, never a hidden item: Rust applies the rules again. The expiry is a suggested keep time.
+   * Offers the draft of the composer to a contact (title, text, link, files), who has to accept: queued like an
+   * item (the same undo window). Never hidden, never HTML, within the limits of a contact: Rust applies the rules
+   * again. The expiry is a suggested keep time.
    */
   sendToContact: (peer: string, input: DraftInput) => invoke<JobView>("send_to_contact", { peer, input }),
   cancelJob: (id: string) => invoke<boolean>("cancel_job", { id }),
@@ -994,9 +1015,6 @@ export const api = {
   contactsRename: (peer: string, petname: string) => invoke<Contact>("contacts_rename", { peer, petname }),
   contactsSetFavourite: (peer: string, favourite: boolean) =>
     invoke<Contact>("contacts_set_favourite", { peer, favourite }),
-  /** Confirms a new device of a contact, named by its fingerprint. */
-  contactsConfirmDevice: (peer: string, fingerprint: string) =>
-    invoke<Contact>("contacts_confirm_device", { peer, fingerprint }),
   contactsRefreshAll: () => invoke<void>("contacts_refresh_all"),
   contactsRefreshDevices: (peer: string) => invoke<Contact>("contacts_refresh_devices", { peer }),
   contactsRemove: (peer: string) => invoke<void>("contacts_remove", { peer }),
@@ -1004,7 +1022,7 @@ export const api = {
   contactsBlock: (peer: string) => invoke<void>("contacts_block", { peer }),
   contactsUnblock: (peer: string) => invoke<void>("contacts_unblock", { peer }),
   /**
-   * Queues the files of an item of the feed for a contact, who has to accept: the same 3 s undo window as every
+   * Queues an item of the feed (its title, text, link and files) for a contact, who has to accept: the same 3 s undo window as every
    * send (the job bar offers "Annuler"). A hidden item is refused when the job runs. The same item to the same
    * contact, already waiting, comes back as the job that is there (a double click).
    */

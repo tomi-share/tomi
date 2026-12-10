@@ -74,8 +74,8 @@ public struct SensitiveText: Hashable, Sendable {
     public var isBlank: Bool { value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }
 
-/// A device of a contact, as the link trusts it. `key` is what `ContactsCore.confirmDevice` hands back to the core: it is not for
-/// display, show `fingerprint`. An unconfirmed device is "a new device of ..." until the user confirms it.
+/// A device of a contact, as the link trusts it. Not shown anywhere: a contact's devices are not this person's business, and the core
+/// trusts every device of the contact's accepted device set (`confirmed` is always true now). `key` is never displayed.
 public struct ContactDevice: Hashable, Sendable {
     public var key: Data
     /// Four groups of four hexadecimal digits: the short name of the device.
@@ -110,7 +110,7 @@ public struct Contact: Hashable, Sendable, Identifiable {
     public var devices: [ContactDevice]
     /// The link shows "needs verification": show it and offer a new exchange.
     public var needsVerification: Bool
-    /// Files can be sent right now: active, with a confirmed contact-capable device.
+    /// Files can be sent right now: active, with a contact-capable device.
     public var canSend: Bool
 
     public var id: String { peerSpaceId }
@@ -182,17 +182,55 @@ public struct RequestFile: Hashable, Sendable {
     }
 }
 
-/// What the user is shown before consenting: names and sizes only, nothing is downloaded yet.
+/// The message an offer carries besides its files: a title, a text (plain or Markdown, never HTML) and an `http(s)` link, each optional.
+/// Content (golden rule 3): `description` prints only the shape. The core enforces the limits (`titleMaxBytes`, `textMaxBytes`,
+/// `urlMaxBytes`, in UTF-8 bytes): an offer over one of them is `ContactFailure.tooLarge`.
+public struct OfferMessage: Hashable, Sendable {
+    public var title: String?
+    public var text: String?
+    /// `text` is Markdown (rendered as such by the recipient); plain text otherwise.
+    public var markdown: Bool
+    public var url: String?
+
+    public static let empty = OfferMessage()
+    public static let titleMaxBytes = 512
+    public static let textMaxBytes = 10_240
+    public static let urlMaxBytes = 2_048
+
+    public init(title: String? = nil, text: String? = nil, markdown: Bool = false, url: String? = nil) {
+        self.title = title
+        self.text = text
+        self.markdown = markdown
+        self.url = url
+    }
+
+    /// No title, no text, no link: an offer of files only.
+    public var isEmpty: Bool { (title ?? "").isEmpty && (text ?? "").isEmpty && (url ?? "").isEmpty }
+
+    /// Over one of the limits of the core: it would be refused (`ContactFailure.tooLarge`).
+    public var exceedsLimits: Bool { Self.exceedsLimits(title: title, text: text, url: url) }
+
+    /// A title, a text or a link over the limits of an offer, counted in UTF-8 bytes as the core counts them.
+    public static func exceedsLimits(title: String?, text: String?, url: String?) -> Bool {
+        (title?.utf8.count ?? 0) > titleMaxBytes || (text?.utf8.count ?? 0) > textMaxBytes || (url?.utf8.count ?? 0) > urlMaxBytes
+    }
+}
+
+/// What the user is shown before consenting: the message and the names and sizes of the files; nothing is downloaded yet.
 public struct RequestPreview: Hashable, Sendable {
+    /// None for a message alone.
     public var files: [RequestFile]
     public var totalBytes: Int64
     /// The sender's suggestion to keep the files; applied only if the user accepts with `keep`. Never an expiry the sender imposes.
     public var keepSuggestion: Duration?
+    /// The title, the text and the link that came with the files (sanitised by the core).
+    public var message: OfferMessage
 
-    public init(files: [RequestFile], totalBytes: Int64, keepSuggestion: Duration?) {
+    public init(files: [RequestFile], totalBytes: Int64, keepSuggestion: Duration?, message: OfferMessage = .empty) {
         self.files = files
         self.totalBytes = totalBytes
         self.keepSuggestion = keepSuggestion
+        self.message = message
     }
 }
 
@@ -202,14 +240,11 @@ public struct RequestSender: Hashable, Sendable {
     /// What this person calls the contact, now.
     public var petname: String
     public var level: VerificationLevel?
-    /// Signed by a device of the contact that nobody confirmed yet ("from a new device of ..."): a warning that cannot be skipped.
-    public var fromNewDevice: Bool
 
-    public init(peerSpaceId: String, petname: String, level: VerificationLevel?, fromNewDevice: Bool) {
+    public init(peerSpaceId: String, petname: String, level: VerificationLevel?) {
         self.peerSpaceId = peerSpaceId
         self.petname = petname
         self.level = level
-        self.fromNewDevice = fromNewDevice
     }
 }
 
@@ -279,12 +314,19 @@ public struct OutgoingOffer: Hashable, Sendable, Identifiable {
     /// withdrawal the core has not settled at the relay yet (shown as "being withdrawn"): clearing it would be refused with
     /// `ContactFailure.notFinished`.
     public var dismissable: Bool
+    /// The title, the text and the link sent with it, when this device knows them (it sent the offer); `.empty` otherwise.
+    public var message: OfferMessage
+    /// The offer carries a message (title, text or link), even when this device does not know it (another device sent it).
+    public var hasMessage: Bool
+    /// The file sizes, in order, when this device knows them (it sent the offer); empty otherwise.
+    public var sizes: [Int64]
 
     public var id: String { offerId }
 
     public init(
         offerId: String, peerSpaceId: String, state: OfferState, createdAt: Date, changedAt: Date, expiresAt: Date, fileCount: Int,
-        totalBytes: Int64, names: [String], withdrawable: Bool, dismissable: Bool
+        totalBytes: Int64, names: [String], withdrawable: Bool, dismissable: Bool, message: OfferMessage = .empty,
+        hasMessage: Bool = false, sizes: [Int64] = []
     ) {
         self.offerId = offerId
         self.peerSpaceId = peerSpaceId
@@ -297,6 +339,9 @@ public struct OutgoingOffer: Hashable, Sendable, Identifiable {
         self.names = names
         self.withdrawable = withdrawable
         self.dismissable = dismissable
+        self.message = message
+        self.hasMessage = hasMessage
+        self.sizes = sizes
     }
 }
 
@@ -391,11 +436,11 @@ public enum ContactFailure: Error, Sendable, Hashable, CaseIterable {
     case notAccepted
     /// The link is suspended: a new exchange cures it.
     case suspended
-    /// No device of the contact is confirmed yet.
+    /// The contact has no device that can receive yet (shown like `recipientNotCapable`: the contact is not ready).
     case noConfirmedRecipient
     /// No device of the contact can receive files yet (an older app).
     case recipientNotCapable
-    /// More than 32 files, a file above 25 MiB, or an offer above 100 MiB.
+    /// More than 32 files, a file above 25 MiB, an offer above 100 MiB, or a title, a text or a link over its limit (`OfferMessage`).
     case tooLarge
     /// Too many offers already wait for this contact.
     case offerLimit
@@ -403,7 +448,8 @@ public enum ContactFailure: Error, Sendable, Hashable, CaseIterable {
     case inboxFull
     /// A hidden item is never sent to a contact.
     case hiddenNotAllowed
-    /// An offer carries files only: no title, text or link.
+    /// This contact's Tomi (their devices or their relay) can only receive files for now (an older version): send the files without the
+    /// message.
     case filesOnly
     /// The recipient is accepting this offer right now: it cannot be withdrawn.
     case claimed
@@ -485,6 +531,15 @@ extension RequestFile: CustomStringConvertible, CustomDebugStringConvertible, Cu
     public var customMirror: Mirror { redactedMirror(self) }
 }
 
+extension OfferMessage: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        "OfferMessage(title=\(title != nil), text=\(text != nil), markdown=\(markdown), url=\(url != nil), <redacted>)"
+    }
+
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { redactedMirror(self) }
+}
+
 extension RequestPreview: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     public var description: String { "RequestPreview(files=\(files.count), totalBytes=\(totalBytes), <redacted>)" }
     public var debugDescription: String { description }
@@ -493,7 +548,7 @@ extension RequestPreview: CustomStringConvertible, CustomDebugStringConvertible,
 
 extension RequestSender: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     public var description: String {
-        "RequestSender(level=\(level.map(String.init(describing:)) ?? "none"), fromNewDevice=\(fromNewDevice), <redacted>)"
+        "RequestSender(level=\(level.map(String.init(describing:)) ?? "none"), <redacted>)"
     }
 
     public var debugDescription: String { description }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { api, type SheetDevice } from "./api";
+  import { api } from "./api";
   import { contacts } from "./contacts.svelte";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
@@ -9,12 +9,12 @@
 
   /**
    * The page of the selected contact: who they are and how the link was verified, the safety code behind
-   * "Show", their devices (confirm a new one), favourite, rename, the files sent to them, and the two ways to
-   * end the link (remove, block). Every rule (what needs attention, which device can be confirmed, what a
-   * sent offer offers) comes from Rust (`contact_view.rs`). Nothing here is logged or copied: the 20 digits
-   * are held only while they are shown, on a window excluded from screen capture.
+   * "Show", favourite, rename, the files sent to them, and the two ways to end the link (remove, block). The
+   * contact's devices are not listed: they are not this person's business. Every rule (what needs attention,
+   * what a sent offer offers) comes from Rust (`contact_view.rs`). Nothing here is logged or copied: the 20
+   * digits are held only while they are shown, on a window excluded from screen capture.
    */
-  type Pending = { kind: "device"; device: SheetDevice } | { kind: "remove" } | { kind: "block" };
+  type Pending = { kind: "remove" } | { kind: "block" };
 
   const sheet = $derived(contacts.sheet);
   const c = $derived(sheet?.contact ?? null);
@@ -55,23 +55,12 @@
     }
   }
 
-  function deviceText(d: SheetDevice): string {
-    return d.kind === "notCapable"
-      ? msg.contacts.deviceNotCapable
-      : d.kind === "confirmed"
-        ? msg.contacts.deviceConfirmed
-        : msg.contacts.deviceUnconfirmed;
-  }
-
   async function confirmPending() {
     const p = pending;
     pending = null;
     if (!p || !c) return;
     const peer = c.peerSpaceId;
-    if (p.kind === "device") {
-      const fingerprint = p.device.fingerprint;
-      await contacts.act(() => api.contactsConfirmDevice(peer, fingerprint));
-    } else if (p.kind === "remove") {
+    if (p.kind === "remove") {
       await contacts.act(() => api.contactsRemove(peer));
     } else {
       // The core flags the contact first: a block that cannot reach the relay fails and leaves it listed
@@ -83,13 +72,6 @@
 
   const dialog = $derived.by(() => {
     if (!pending || !c) return null;
-    if (pending.kind === "device") {
-      return {
-        title: msg.contacts.confirmDeviceTitle,
-        message: format(msg.contacts.confirmDeviceBody, { name: c.petname }),
-        label: msg.contacts.actionConfirm,
-      };
-    }
     if (pending.kind === "remove") {
       return {
         title: format(msg.contacts.removeTitle, { name: c.petname }),
@@ -217,30 +199,6 @@
       </div>
     </section>
 
-    <section class="card" aria-labelledby="devices-title">
-      <h2 id="devices-title">{msg.devices.title}</h2>
-      {#if c.devices.length === 0}
-        <p class="muted">{msg.contacts.devicesNone}</p>
-      {/if}
-      <ul class="devices">
-        {#each c.devices as d (d.fingerprint)}
-          <li>
-            <span class="mono">{d.fingerprint}</span>
-            <span class="small" class:accent={d.kind === "toConfirm"} class:muted={d.kind !== "toConfirm"}>{deviceText(d)}</span>
-            {#if d.kind === "toConfirm"}
-              <span class="small muted">{msg.contacts.deviceConfirmHelp}</span>
-              <!-- Disabled, not hidden, while an action runs or the link is suspended. -->
-              <div class="row">
-                <button disabled={!c.canConfirm || contacts.busy} onclick={() => (pending = { kind: "device", device: d })}>
-                  {msg.contacts.deviceConfirm}
-                </button>
-              </div>
-            {/if}
-          </li>
-        {/each}
-      </ul>
-    </section>
-
     {#if sheet && sheet.offers.length > 0}
       <section aria-labelledby="sent-title" class="sent">
         <h2 id="sent-title">{msg.contacts.sentTitle}</h2>
@@ -270,7 +228,6 @@
       title={dialog.title}
       message={dialog.message}
       confirmLabel={dialog.label}
-      neutral={pending?.kind === "device"}
       onconfirm={confirmPending}
       oncancel={() => (pending = null)}
     />
@@ -353,7 +310,6 @@
     letter-spacing: 0.04em;
     user-select: none;
   }
-  .devices,
   .offers {
     list-style: none;
     margin: 0;
@@ -361,20 +317,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-  }
-  .devices li {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding-top: var(--space-2);
-    border-top: var(--border-width) solid var(--border);
-  }
-  .devices li:first-child {
-    padding-top: 0;
-    border-top: 0;
-  }
-  .accent {
-    color: var(--brand);
   }
   .sent {
     display: flex;

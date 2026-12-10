@@ -26,14 +26,15 @@ sent is an ordinary format-1 item built by the recipient (§7.4).
   two spaces; the proposed wording for the rule is in the design document, §14.4.)
 - A **link** joins two spaces. It is created in person or by a live call (§4) and registered on the relay by each side
   separately. It holds, per side, the pinned **anchor** of the other (§3.1) and the other's **device set** (§3.2).
-- An **offer** is one transfer of **files** from a sender device to the **confirmed, contact-capable devices** of the
-  recipient (§6). It is sealed once per recipient device, signed by the sending device inside the seal, and deposited
+- An **offer** is one transfer of **files and a message** (a title, a text, a link; either part may be absent) from a
+  sender device to the **contact-capable devices** of the recipient (§6). It is sealed once per recipient device, signed by the sending device inside the seal, and deposited
   in the recipient's **inbox** at the relay (`api-v1.md` §4.15). The relay never reads it.
 - The recipient **accepts or refuses every offer**. There is no auto-accept. On acceptance the recipient device
   **re-encrypts the files as ordinary attachments** and builds a **new item** with a recipient-chosen `item_id` from an
   allowlist (§7.4). The sender never reaches that copy: deletion, expiry and read policy chosen by the sender have no
   effect on it (§7.5).
-- v1 carries **files only**: no text, no link, no hidden item (§7.1). Contacts are added in person or by a live call
+- An offer carries files and a message (title, text, link), never a hidden item (§6.6, §7.1). Until 2026-12-09 it carried
+  files only; a message goes only to the devices that announce they read it (§3.2, bit 1). Contacts are added in person or by a live call
   (two labelled levels, §4.6); there is no directory and no add by handle.
 
 What the relay learns (and the operator must disclose): **which space deposits to which space, when, and the sizes**
@@ -102,7 +103,7 @@ replaces the chain by **continuity of signed device sets** from a pinned **ancho
 TBS = "tomi/contact/v1/sig/device-set" || 0x00 || uuid16(space_id) || u64be(n) || u64be(issued_at_ms)
       || signer_ed_pk (32) || u32be(count) || count × ( ed_pk (32) || x_pk (32) || u8(flags) )
 wire = TBS || signature (64)                                  // 99 + 65·count + 64 bytes
-flags: bit 0 = contact_capable; other bits are ignored by a reader and written as 0
+flags: bit 0 = contact_capable; bit 1 = reads a message (§6.6); other bits are ignored by a reader and written as 0
 ```
 
 Rules (reader, in order; any failure is `malformed_statement` unless stated): exact length; label; `1 ≤ n ≤ 2^53−1`;
@@ -110,14 +111,19 @@ Rules (reader, in order; any failure is `malformed_statement` unless stated): ex
 is one of the entries; strict Ed25519 verification (`invalid_signature`).
 
 The list holds **every non-revoked member** of the space that the signer's `TrustStore` knows, with the capability bit
-set for those that run a version supporting offers. A device that is not listed can neither receive nor sign offers.
-The statement carries **no device name** (contacts must not learn them); the UI of a contact names a device by its
-platform-independent short fingerprint and "new device".
+set for those that run a version supporting offers, and bit 1 for those that also read the message of an offer (§6.6).
+A device that is not listed can neither receive nor sign offers. The statement carries **no device name** (contacts must
+not learn them), and the apps do not show a contact's devices (§3.4).
+
+**Keeping the set current.** Besides the exchange, a device whose entry the published statement lists publishes the next
+statement when that statement lacks a member of its space, lists a device that left it, or does not carry the device's own
+flags (it looks at most once an hour, after a sync, when the person has a contact). A device the statement does not list
+never publishes: its signature would fail the continuity of §3.3 step 3; a listed sibling lists it.
 
 ### 3.3 Accepting a statement (contact side, normative)
 
 A device keeps for each link: the pinned `space_id` and `anchor_ed_pk`, the **accepted set** (`n`, entries) and, for each
-entry, a **confirmed** flag (§3.4). Given a statement `S` for that `space_id`:
+entry, a **confirmed** flag, which is always set since 2026-12-09 (§3.4). Given a statement `S` for that `space_id`:
 
 1. Decode and verify it (§3.2). A different `space_id` is `space_mismatch`.
 2. **No accepted set yet** (the statement comes from the exchange): `S.signer` MUST be the anchor, otherwise `untrusted_signer`
@@ -130,32 +136,41 @@ entry, a **confirmed** flag (§3.4). Given a statement `S` for that `space_id`:
 4. `S.n = accepted n` with **different** bytes and a signer of the accepted set: a **fork**. The link is **suspended** (reason
    `fork`, fail closed): no offer is sent to or accepted from that contact until it is healed (step 5) or re-verified (§4.6).
 5. **Healing a fork.** Keep both branches. A statement `S` with `S.n` above both, valid, signed by a device that **both branches
-   list**, resumes the link with `S` as the accepted set. An entry of `S` is confirmed if **either branch** lists it **with the
-   same X25519 key** and has it confirmed; every other entry (new to the device, or listed with another X25519 key than the
-   one confirmed) is unconfirmed. Any other statement does not heal it. While a link is suspended, statements are judged
+   list**, resumes the link with `S` as the accepted set; every entry of `S` is trusted (§3.4). Any other statement does not heal it. While a link is suspended, statements are judged
    **only** by this step, never by steps 2 to 4 or 6 against one branch: a statement signed by a device that only one branch
    lists does not resume the link.
 6. `S.n > accepted n` (no fork): it replaces the accepted set. Entries that disappeared are removed immediately (their
-   signatures are no longer accepted). Entries that are new are **unconfirmed**; entries that stay keep their flag **only if their X25519 key is
-   unchanged**: an entry that keeps its Ed25519 key but lists another X25519 key is a new device (unconfirmed again), because
-   a confirmation is about the keys the user saw and an offer is sealed to the X25519 key.
+   signatures are no longer accepted). Entries that are new, or that list another X25519 key, are trusted at once (§3.4).
 
 The relay keeps at most two statements for the highest `n` and serves both (`api-v1.md` §4.15.2), so a fork cannot be
-hidden by the relay's choosing one; a relay that withholds a newer statement only delays it (availability).
+hidden by the relay's choosing one; a relay that withholds a newer statement only delays it (availability). It also keeps the
+statements of the **last 16 values of `n`** and serves them to a contact in ascending `n`: a contact that missed a statement
+applies them in that order (the byte order of the wire forms is the order of `n` for one space), so the continuity of step 6
+is followed from the set it holds and a device that joined in between is not `no_continuity`. (Before 2026-12-10 only the
+highest `n` was kept, and a contact that missed the statement listing a new device could not follow the one that device
+signed.)
 
-### 3.4 Confirming a new device
+**A device keeps its space's statement current** (2026-12-09). At its hourly look at the contacts, a device that the
+highest stored statement lists publishes the next `n` when that statement lacks a member of the space, lists a device that
+left it, does not carry this device's own flags, or is forked (two statements both listing it: the next `n` heals the fork,
+step 5). A device that no stored statement lists never publishes: a listed sibling lists it first.
 
-A **new device** of a contact (an entry that appeared in a statement accepted after the exchange) is shown to the user
-("Léa has a new device") and starts **unconfirmed**. The confirmation is a local, per-link decision of the user and is
-synchronised to the user's other devices by the link statement (§5.1).
+### 3.4 A contact's devices are trusted
 
-- **Sending**: an offer is sealed **only** to entries that are contact-capable **and confirmed** (§6.3). If none is, the
-  send is refused at once (`no_confirmed_recipient`), whatever the relay says.
-- **Receiving**: an offer signed by an unconfirmed device is **shown with a warning that cannot be skipped** ("from a
-  new device of Léa"). The warning is on the request sheet; accepting does not confirm the device.
-- Entries present in the **first** statement of the exchange are confirmed by the exchange itself.
-- A confirmation belongs to an Ed25519 key **and** the X25519 key the user saw: a statement that lists a known device with
-  another X25519 key makes it a new, unconfirmed device again (§3.3 steps 5 and 6).
+**Decision of the owner, 2026-12-09** (replaces the confirmation of each new device): how a contact manages their own
+devices is not the user's business. Every entry of an accepted statement (§3.3) is trusted at once, with no action of the
+user and no warning: continuity of signatures from the pinned anchor is what vouches for a device. The apps do not list a
+contact's devices.
+
+- **Sending**: an offer is sealed to the contact-capable entries of the accepted set (§6.3); if none is, the send is
+  refused at once (`no_confirmed_recipient`, the code is kept), whatever the relay says.
+- **Receiving**: an offer signed by any entry of the accepted set is a request like any other.
+- A device that keeps its Ed25519 key and lists another X25519 key is trusted too.
+- What this gives up: a stolen device of the contact that signs a statement adding a device of the thief's makes that
+  device a recipient until the contact revokes it (§3.5). A stolen device could already read and sign offers; the safety
+  code of the link (§4.5) does not change, and a fork still suspends the link (§3.3 step 4).
+- The `confirmed` flags of a `LinkStatement` (§5.1) are still written and no longer read. The FFI call
+  `confirm_contact_device` stays for older apps and only checks that the device is listed.
 
 ### 3.5 Revocation and new anchor
 
@@ -319,8 +334,8 @@ relay compares a generation only when a half is registered again.
 
 **A device that learns a link from a record has no accepted set yet, and the record is its root of trust.** It accepts a statement the
 relay serves for the contact only if the statement is the set the record describes (`n` equal to `accepted_n`, listing exactly the
-record's devices; the devices the record confirmed are confirmed), or is newer (`n` above `accepted_n`) and signed by a device the
-record lists (continuity from the record; every entry is unconfirmed except the ones the record confirmed). It never starts from
+record's devices), or is newer (`n` above `accepted_n`) and signed by a device the record lists (continuity from the record).
+Every entry of the set it starts from is trusted (§3.4). It never starts from
 "whatever the anchor signed last": a replayed old statement, a statement with other devices at the same `n`, or one signed outside the
 record is no start, and the link shows "needs verification" until a statement qualifies or a new exchange pins it again.
 
@@ -346,15 +361,10 @@ count ≤ 32 (a peer with more devices cannot be linked, `device_set_too_large`)
 ```
 
 A device is listed at most once (a reader rejects a record that lists one twice); the order of the list is not constrained.
-**The confirmations a `LinkStatement` carries apply only if its `accepted_n` equals the `n` of the receiving device's own accepted
-set for that link; otherwise they are ignored** (the record may describe a set this device has not accepted, or has already
-replaced, and a confirmation must never be applied to entries the device has not seen).
+The confirmations a `LinkStatement` carries are no longer read (§3.4, 2026-12-09): every device of an accepted set is trusted.
+(Before: they applied only if `accepted_n` equalled the `n` of the receiving device's accepted set.)
 
-**Open point (owner): a confirmation binds the Ed25519 key only.** §3.4 says a confirmation belongs to an Ed25519 key **and** the
-X25519 key the user saw, but a `LinkStatement` carries the Ed25519 key only. A device that applies the confirmations of a record (or
-that starts from it) takes the X25519 key of the statement it reads as it is, and cannot tell that a device kept its Ed25519 key but
-changed its X25519 key since the user confirmed it. This is best effort. Carrying a hash of the X25519 key would change the record
-(a new `statements.json` vector); until the owner decides, the weaker binding is what is implemented.
+(The former open point on a confirmation binding the Ed25519 key only is moot: nothing is confirmed any more.)
 
 ### 5.2 `OutgoingOffer`
 
@@ -363,10 +373,12 @@ TBS = "tomi/contact/v1/sig/outgoing-offer" || 0x00 || uuid16(own_space_id) || uu
       || u64be(at_ms) || u64be(created_at_ms) || u8(state) || u16be(n_files) || u64be(total_bytes)
       || signer_ed_pk (32) || u8(len) || first_name
 state: 0 uploading, 1 pending, 2 accepted, 3 not_accepted, 4 withdrawn, 5 failed        first_name ≤ 128 bytes
-n_files 1 … 32, total_bytes ≤ 104 857 600 (a reader rejects a record outside these bounds)
+n_files 0 … 32, total_bytes ≤ 104 857 600 (a reader rejects a record outside these bounds)
 ```
 
-It lets every device of the sender show the status and withdraw. It never carries content.
+It lets every device of the sender show the status and withdraw. It never carries the files or the text. `first_name` is the name of
+the first file; for a message alone (`n_files` 0, §6.1) it is the title of the message, cut to 128 bytes, or empty. (Before: `n_files`
+was 1 … 32; a device of an older build rejects the record of a message alone and only misses its status.)
 
 ### 5.3 `OfferOutcome`
 
@@ -387,11 +399,12 @@ answered offer to another of the person's devices.
 | Limit | Value |
 |---|---|
 | Envelope | ≤ **16 384** bytes (`OFFER_ENVELOPE_MAX`; relay `413` beyond) |
-| Files per offer | 1 to 32 (apps send at most 20, `docs/FEATURES.md` §2) |
+| Files per offer | 0 to 32 (apps send at most 20, `docs/FEATURES.md` §2); 0 only with a message |
+| Message | title ≤ 512, text ≤ 10 240, link ≤ 2 048 UTF-8 bytes (and the manifest must fit; otherwise `offer_too_large`) |
 | File name in the manifest | 1 to 255 UTF-8 bytes |
 | Manifest | ≤ **12 288** bytes padded (a sender that cannot fit its names refuses: `offer_too_large`) |
 | One file | ≤ 25 MiB plaintext; the offer ≤ 100 MiB (`api-v1.md` §2.8, same as an item) |
-| Recipient devices | 1 to **20** (`max_devices`'s default; a sender with more confirmed contact-capable recipient devices refuses: `too_many_recipient_devices`) |
+| Recipient devices | 1 to **20** (`max_devices`'s default; a sender with more contact-capable recipient devices refuses: `too_many_recipient_devices`) |
 | Lifetime | 7 days from the relay's `created_at` (`contact_offer_ttl_secs`) |
 | `created_at` window (recipient) | not more than 1 hour in the future, not older than lifetime + 1 day |
 | Pending per link / per recipient | see `api-v1.md` §8.4 (proposed: 5 offers and 100 MiB per link, 500 MiB per recipient) |
@@ -416,7 +429,10 @@ clear: the relay already knows who deposits to whom.
 ### 6.3 Sealing the content key
 
 `CK` is 32 random bytes, one per offer. For each recipient device R (`R_edpk`, `R_xpk`), taken from the sender's
-**accepted, confirmed, contact-capable** entries (§3.4), never from a relay response (D38):
+**accepted, contact-capable** entries (§3.4), never from a relay response (D38). An offer that carries a message, or no
+file, is sealed **only to the entries with bit 1** (§3.2): an older reader would drop the message, or refuse an offer
+without files. If none has it the send is refused (`offer_files_only`: this contact can receive files only for now);
+so is an offer without files to a relay that does not list `contact_messages` (`api-v1.md` §4.15.6):
 
 ```
 e, E_pub    = ephemeral X25519 pair, fresh randomness
@@ -460,16 +476,27 @@ the sending device, the time, the manifest, and **the blob list in manifest orde
 
 ```json
 { "files": [ {"blob_id": "…", "name": "…", "size": 12345, "key": "<b64 32>", "nonce_prefix": "<b64 19>"} ],
-  "keep_secs": 604800 }
+  "keep_secs": 604800,
+  "message": { "text": {"body": "…", "format": "markdown"}, "title": "…", "url": "https://…" } }
 ```
 
-`files` is required, 1 to 32 entries in the order of the blob list. Per file: `blob_id` (uuid), `name`, `size` (plaintext
+`files` is required, 0 to 32 entries in the order of the blob list; an empty list needs a message. The **message**
+(added 2026-12-09; additive: an older reader ignores it, which is why §6.3 seals it only to the devices with bit 1) is
+the optional `message` object, each part on its own: `title` (string, 1 to 512 bytes), `text` (object: `body` string of 1 to 10 240 bytes,
+`format` `"plain"` or `"markdown"`, anything else read as plain), `url` (string of at most 2 048 bytes starting with
+`http://` or `https://` in any case, no white space, no control character, and none of the characters that reorder or hide
+text: U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069, U+00AD, U+180E, U+200B to U+200D, U+2060 to U+2064, U+FEFF;
+a writer drops them from a link before sending); `null` is absent, any other type or an out-of-range value
+is `offer_malformed`, and so is a manifest with no file and no message once sanitised. There is no HTML. **`title`,
+`text` and `url` at the root are not the message**: they stay hostile fields that a reader ignores (the frozen vector
+`unknown_and_dangerous_fields_are_ignored` has them). A writer adds `message` after `keep_secs`, only when there is a
+message, with `text`, `title` and `url` in that order and only when present, so an offer of files alone is written
+exactly as before (the vectors are unchanged). Per file: `blob_id` (uuid), `name`, `size` (plaintext
 bytes ≥ 0), `key` (`FK`, 32 bytes), `nonce_prefix` (19 bytes), base64 canonical as `format-v1.md` §5.4.3. `keep_secs` is
 optional (1 … 2 592 000): the sender's **suggestion** to keep the files, shown at acceptance (§7.5). Rules:
 
 - UTF-8, one root object, **a repeated key at any depth rejects the offer** (`format-v1.md` §5.4).
-- The manifest has **no** `mime`, `thumbnail`, `title`, `text`, `html`, `url`, `source_device`, `audience`, `expires_at` or
-  `read_policy`. A reader **ignores** every field it does not know, at any depth, **and never copies it anywhere**;
+- The manifest has **no** `mime`, `thumbnail`, `html`, `source_device`, `audience`, `expires_at` or `read_policy`. A reader **ignores** every field it does not know, at any depth, **and never copies it anywhere**;
   `read_policy` in particular is ignored whatever its value (an unknown value is **not** degraded to `after_first_read`).
 - **`secret` MUST be absent, `null` or `false`; any other value rejects the whole offer** (`offer_secret_refused`).
 - The set of `blob_id`s equals the signed blob list exactly (no missing, no extra, no repeated id), and each blob size equals
@@ -486,7 +513,7 @@ AAD_chunk = "tomi/offer/v1/aad/chunk" || 0x00 || u32be(offer_format) || uuid16(o
 
 ### 6.7 Opening (recipient device), normative order
 
-Inputs: the envelope, the link (`sender_space_id`, anchors, accepted set with confirmed flags), the device's `ed`/`x`
+Inputs: the envelope, the link (`sender_space_id`, anchors, accepted set), the device's `ed`/`x`
 secrets, the clock, the ledger. Each failure is a stable code (`CoreError::code()`, additive to `format-v1.md` §9.2); the
 offer is **never imported** and **kept listed as refused-locally**, never deleted silently.
 
@@ -508,7 +535,12 @@ offer is **never imported** and **kept listed as refused-locally**, never delete
 ### 7.1 What exists before consent
 
 Before the user accepts, the core extracts and stores **only** the sender (the link), the **sanitised names**, the
-**sizes**, the **count**, the total, the suggested `keep_secs` and the warnings, from an envelope of at most 16 KiB.
+**sizes**, the **count**, the total, the suggested `keep_secs`, the **sanitised message** and the warnings, from an
+envelope of at most 16 KiB. The message is sanitised once, when the manifest is read: the title loses the control and
+reordering characters (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) and every run of white space becomes one
+space; the text loses the reordering characters and the control characters but line feed and tab; both are trimmed, and
+an empty result is absent. The apps show the text as text (Markdown rendered only when it says so), never as HTML, and the
+link is not opened before the user accepts. The message is sealed with the names (`…/local-request`).
 No file byte is downloaded, no thumbnail, no HTML and no declared MIME type exists in the format, so none can reach the
 UI. The names are stored **sealed under the local key** (`tomi/offer/v1/aad/local-request`), never in clear in SQLite.
 The sizes, the count and the total are sealed with them. A local record has the layout of `format-v1.md` §7.2:
@@ -569,12 +601,15 @@ Accepting is **two-phase** (`api-v1.md` §4.15.4): **claim** (a lease, one devic
    | `id` | the new `item_id` |
    | `source_device` | the **accepting device's own** `device_id` |
    | `created_at` | the local time of the import |
-   | `attachments[i]` | `blob_id` new; `name` the sanitised name; `mime` derived **locally** from the sanitised extension through the fixed table below (anything else, and every HTML, SVG or script type, is `application/octet-stream`); `size` the authenticated length; `key`, `nonce_prefix` new; **no** `thumbnail` |
+   | `attachments[i]` | `blob_id` new; `name` the sanitised name; `mime` derived **locally** from the sanitised extension through the fixed table below (anything else, and every HTML, SVG or script type, is `application/octet-stream`); `size` the authenticated length; `key`, `nonce_prefix` new; `thumbnail` only one the **accepting device** made itself from the decrypted file (an image of at most 32 MiB; PNG or JPEG, at most 120 KiB each and 384 KiB for the item), never the sender's |
    | `provenance` | `{"kind":"contact","space_id":…,"offer_id":…,"name":<local petname at that time>,"level":"in_person"\|"remote","at":<ms>}` |
    | `expires_at` | **absent** unless the user chose "keep for `keep_secs`" at acceptance, then `now + keep_secs` computed locally (never a value from the sender) |
+   | `title` | the sanitised title of the message (§7.1) |
+   | `text` | the sanitised text: `{"plain": t, "source_format": "plain"}`, or `{"plain": t, "markdown": t, "source_format": "markdown"}`; never `html` |
+   | `url` | the link of the message |
 
    **Dropped, never read as authority and never written**: `secret`, `read_policy`, `expires_at`, `source_device`,
-   `audience`, `thumbnail`, `text`, `html`, `title`, `url`, `mime`, every unknown field. The new item is not secret and has
+   `audience`, `thumbnail`, `html`, `mime`, every unknown field. The new item is not secret and has
    the default read policy. The feed shows `provenance`, **not** the relay's `sender_device_id` (which would be the accepting
    device).
 4. `POST /v1/items` (idempotent). On `stale_key_epoch` re-seal and retry; on any other failure or a crash **release** the

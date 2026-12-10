@@ -4,8 +4,9 @@
 //! This is the Windows copy of the Android `RequestLogic` and `RequestsViewModel`
 //! (`apps/android/.../ui/contacts/`) and of the Apple `RequestLogic`, with the same rules and the same cases
 //! in the tests. The recipient accepts or refuses EVERY transfer: there is no "accept all" and no
-//! auto-accept, and nothing is shown of the content before consent (the names, sizes and count come from the
-//! capped envelope; nothing is downloaded and nothing is decoded: no preview, no thumbnail).
+//! auto-accept. Before consent the card shows the message of the offer (its title, its link and its text: plain
+//! or Markdown, never HTML) and the names, sizes and count of the files, all from the capped envelope; no file is
+//! downloaded and nothing is decoded: no preview, no thumbnail. A request may be a message with no file.
 //!
 //! * newest first; the first pending request is expanded and the others collapsed; only an expanded card has
 //!   its buttons;
@@ -27,8 +28,8 @@ use std::collections::HashSet;
 use serde::Serialize;
 
 use crate::contacts::{
-    Contact, ContactFailure, ContactLinkState, ContactRequest, ContactsCore, RequestStatus,
-    VerificationLevel,
+    Contact, ContactFailure, ContactLinkState, ContactRequest, ContactsCore, OfferMessage,
+    RequestStatus, VerificationLevel,
 };
 use crate::error::AppError;
 use crate::executable_names;
@@ -46,8 +47,6 @@ pub const REASON_HIDDEN_CONTENT: &str = "offer_secret_refused";
 pub enum RequestWarning {
     /// The core could not attribute the request to a contact (it was judged before its signature verified).
     UnknownSender,
-    /// Signed by a device of the contact that nobody confirmed yet.
-    NewDevice,
     /// At least one file is a program or a script.
     Executable,
 }
@@ -122,9 +121,6 @@ pub fn warnings(r: &ContactRequest) -> Vec<RequestWarning> {
     let mut out = Vec::new();
     if r.from.is_none() {
         out.push(RequestWarning::UnknownSender);
-    }
-    if r.from.as_ref().is_some_and(|f| f.from_new_device) {
-        out.push(RequestWarning::NewDevice);
     }
     if r.preview.as_ref().is_some_and(|p| {
         p.files
@@ -235,14 +231,12 @@ pub struct SenderView {
     pub petname: String,
     pub initial: String,
     pub level: Option<VerificationLevel>,
-    pub from_new_device: bool,
 }
 
 impl std::fmt::Debug for SenderView {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SenderView")
             .field("level", &self.level)
-            .field("from_new_device", &self.from_new_device)
             .finish_non_exhaustive()
     }
 }
@@ -271,6 +265,10 @@ pub struct RequestCard {
     pub sender: Option<SenderView>,
     /// Waiting for the person, or being imported by this device.
     pub accepting: bool,
+    /// The title, the link and the text sent with it (Markdown rendered when `markdown`, else plain
+    /// text). Empty for a request that carries files only.
+    pub message: OfferMessage,
+    /// None for a message alone.
     pub files: Vec<FileView>,
     pub total_bytes: u64,
     pub received_at: i64,
@@ -351,7 +349,6 @@ fn sender_of(r: &ContactRequest) -> Option<SenderView> {
         initial: crate::contact_view::initial_of(&f.petname),
         petname: f.petname.clone(),
         level: f.level,
-        from_new_device: f.from_new_device,
     })
 }
 
@@ -382,6 +379,11 @@ pub fn build(
                     offer_id: r.offer_id.clone(),
                     sender: sender_of(r),
                     accepting: r.status == RequestStatus::Accepting,
+                    message: r
+                        .preview
+                        .as_ref()
+                        .map(|p| p.message.clone())
+                        .unwrap_or_default(),
                     files: r
                         .preview
                         .as_ref()

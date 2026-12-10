@@ -158,6 +158,7 @@ fn nominal(offer: &Value) -> (OfferInput, Vec<OfferRecipient>, DeviceKeys, Offer
         .collect();
     let link = &offer["link"];
     let input = OfferInput {
+        message: Default::default(),
         offer_id: uuid(s(&i["offer_id"])),
         sender_space: uuid(s(&i["sender_space"])),
         recipient_space: uuid(s(&i["recipient_space"])),
@@ -480,6 +481,7 @@ fn fresh(n_recipients: usize, n_files: usize) -> Fresh {
     let sender_anchor = sender.public().ed25519.try_into().unwrap();
     let recipient_anchor = [0x77u8; 32];
     let input = OfferInput {
+        message: Default::default(),
         offer_id,
         sender_space,
         recipient_space,
@@ -656,36 +658,37 @@ fn core_offer_build_refuses_what_a_reader_would() {
 }
 
 #[test]
-fn core_offer_recipients_of_an_accepted_set_are_the_confirmed_capable_entries() {
+fn core_offer_recipients_of_an_accepted_set_are_the_capable_entries() {
     let sender = DeviceKeys::generate().unwrap();
-    let confirmed = DeviceKeys::generate().unwrap();
-    let new_device = DeviceKeys::generate().unwrap();
+    let other = DeviceKeys::generate().unwrap();
+    let old_build = DeviceKeys::generate().unwrap();
     let space = uuid(&tomi_core::new_space_id().unwrap());
-    let entries: Vec<tomi_core::DeviceSetEntry> = [&sender, &confirmed, &new_device]
-        .iter()
-        .map(|d| {
-            let p = d.public();
-            tomi_core::DeviceSetEntry {
-                ed25519: p.ed25519.try_into().unwrap(),
-                x25519: p.x25519.try_into().unwrap(),
-                flags: tomi_core::FLAG_CONTACT_CAPABLE,
-            }
-        })
-        .collect();
+    let entries: Vec<tomi_core::DeviceSetEntry> =
+        [(&sender, true), (&other, true), (&old_build, false)]
+            .iter()
+            .map(|(d, capable)| {
+                let p = d.public();
+                tomi_core::DeviceSetEntry {
+                    ed25519: p.ed25519.try_into().unwrap(),
+                    x25519: p.x25519.try_into().unwrap(),
+                    flags: if *capable {
+                        tomi_core::FLAG_CONTACT_CAPABLE
+                    } else {
+                        0
+                    },
+                }
+            })
+            .collect();
     let set = tomi_core::DeviceSet::sign(&sender, &space, 1, 1, &entries).unwrap();
-    let kept: Vec<[u8; 32]> = [&sender, &confirmed]
-        .iter()
-        .map(|d| d.public().ed25519.try_into().unwrap())
-        .collect();
-    let accepted = AcceptedSet::from_wire(set.to_bytes(), &kept).unwrap();
+    let accepted = AcceptedSet::from_wire(set.to_bytes()).unwrap();
     let r = recipients_of(&accepted);
     assert_eq!(r.len(), 2);
     assert!(r
         .iter()
-        .all(|x| x.ed25519 != new_device.public().ed25519[..]));
-    // The link built from the set carries the confirmation of each sender.
+        .all(|x| x.ed25519 != old_build.public().ed25519[..]));
+    // Every sender of the link is trusted.
     let link = OfferLink::new(space, [1; 16], [2; 32], [3; 32], &accepted);
-    assert_eq!(link.senders.iter().filter(|s| !s.confirmed).count(), 1);
+    assert!(link.senders.iter().all(|s| s.confirmed));
 }
 
 // ---------------------------------------------------------------------------
@@ -1361,6 +1364,7 @@ fn local_of(p: &Value, apply_keep: bool) -> LocalImport {
                 blob_id: s(&blob_ids[i]).to_owned(),
                 key: Zeroizing::new(a32(&keys[i])),
                 nonce_prefix: hx(&prefixes[i]).try_into().unwrap(),
+                thumbnail: None,
             })
             .collect(),
         petname: s(&l["petname"]).to_owned(),

@@ -41,6 +41,9 @@ class FakeContactsCore(
     /** The peer each [sendOffer] was for, in order (an identifier, never a name). */
     val sentPeers = CopyOnWriteArrayList<String>()
 
+    /** The message (title, text, link) each [sendOffer] was given, in order. */
+    val sentMessages = CopyOnWriteArrayList<OfferMessage>()
+
     /** While set, [sendOffer] waits for it: the upload is running (a test completes it to end the send). */
     @Volatile
     var sendGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
@@ -143,13 +146,6 @@ class FakeContactsCore(
         return replace(known(peer).copy(favourite = favourite))
     }
 
-    override suspend fun confirmDevice(peer: String, key: ByteArray): Contact {
-        enter("confirmDevice:$peer")
-        val contact = known(peer)
-        val devices = contact.devices.map { if (it.key.contentEquals(key)) ContactDevice(it.key, it.fingerprint, it.capable, confirmed = true) else it }
-        return replace(contact.copy(devices = devices, canSend = contact.state == ContactLinkState.Active && devices.any { it.confirmed && it.capable }))
-    }
-
     override suspend fun refreshAll() {
         enter("refresh")
     }
@@ -184,13 +180,14 @@ class FakeContactsCore(
         enter("unblock:$peer")
     }
 
-    override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?): String {
+    override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?, message: OfferMessage): String {
         enter("sendOffer:$peer")
         sentFiles += files
         sentKeeps += keep
         sentPeers += peer
+        sentMessages += message
         sendGate?.await()
-        return post(known(peer), files.map { it.name })
+        return post(known(peer), files.map { it.name }, message)
     }
 
     override suspend fun sendItem(peer: String, itemId: String): String {
@@ -198,12 +195,15 @@ class FakeContactsCore(
         return post(known(peer), listOf("item"))
     }
 
-    private fun post(contact: Contact, names: List<String>): String {
+    private fun post(contact: Contact, names: List<String>, message: OfferMessage = OfferMessage.NONE): String {
         if (!contact.canSend) throw ContactException(if (contact.state == ContactLinkState.Active) ContactFailure.NoConfirmedRecipient else ContactFailure.Suspended)
         val now = clock.instant()
         val id = "offer-${offerCounter.incrementAndGet()}"
         outgoingState.value = listOf(
-            OutgoingOffer(id, contact.peerSpaceId, OfferState.Pending, now, now, now.plus(Duration.ofDays(7)), names.size, 0L, names, withdrawable = true, dismissable = false),
+            OutgoingOffer(
+                id, contact.peerSpaceId, OfferState.Pending, now, now, now.plus(Duration.ofDays(7)), names.size, 0L, names,
+                withdrawable = true, dismissable = false, message = message, hasMessage = !message.isEmpty, sizes = names.map { 0L },
+            ),
         ) + outgoingState.value
         replace(contact.copy(lastUsed = now))
         return id

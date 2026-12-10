@@ -2,6 +2,7 @@ package eu.shaffe.tomi.send
 
 import eu.shaffe.tomi.core.DraftAttachment
 import eu.shaffe.tomi.core.OfferFile
+import eu.shaffe.tomi.core.OfferMessage
 import eu.shaffe.tomi.share.SharedStream
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -59,6 +60,19 @@ class OfferStagingTest {
         )
         assertEquals(manifest, OfferManifest.decode(manifest.encode()))
         assertEquals(null, OfferManifest.decode(manifest.copy(keepSecs = null).encode())!!.keepSecs)
+    }
+
+    @Test
+    fun `the message of an offer comes back as it was written, and a manifest without one has none`() {
+        val message = OfferMessage(title = "Devis \"final\"",text = "# Titre\nÀ signer\t\\ merci", markdown = true, url = "https://a.example/?q=1&r=2")
+        val manifest = OfferManifest("p", null, emptyList(), message = message)
+        assertEquals(manifest, OfferManifest.decode(manifest.encode()))
+        // Written before messages existed: files only.
+        val old = "{\"peer\":\"p\",\"keepSecs\":null,\"started\":false,\"files\":[]}"
+        assertEquals(OfferMessage.NONE, OfferManifest.decode(old)!!.message)
+        assertNull("a title that is not a text is no manifest", OfferManifest.decode("{\"peer\":\"p\",\"title\":1,\"files\":[]}"))
+        assertFalse(manifest.toString().contains("Devis"))
+        assertFalse(message.toString().contains("Titre"))
     }
 
     @Test

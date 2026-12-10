@@ -9,6 +9,7 @@ const LEA: &str = "11111111-1111-4111-8111-111111111111";
 
 fn preview(names: &[&str], keep: Option<u64>) -> RequestPreview {
     RequestPreview {
+        message: OfferMessage::default(),
         files: names
             .iter()
             .map(|n| RequestFile {
@@ -26,7 +27,6 @@ fn sender(peer: &str, name: &str) -> RequestSender {
         peer_space_id: peer.into(),
         petname: name.into(),
         level: Some(VerificationLevel::InPerson),
-        from_new_device: false,
     }
 }
 
@@ -146,15 +146,8 @@ fn a_request_being_accepted_is_expanded_when_it_is_the_only_one() {
 }
 
 #[test]
-fn a_plain_request_from_a_known_device_has_no_warning() {
+fn a_plain_request_from_a_contact_has_no_warning() {
     assert!(warnings(&pending("p", 1)).is_empty());
-}
-
-#[test]
-fn a_request_from_a_new_device_warns_even_when_everything_else_is_fine() {
-    let mut r = pending("p", 1);
-    r.from.as_mut().unwrap().from_new_device = true;
-    assert_eq!(warnings(&r), [RequestWarning::NewDevice]);
 }
 
 #[test]
@@ -181,12 +174,8 @@ fn a_request_that_could_not_be_attributed_warns_as_an_unknown_sender() {
 #[test]
 fn the_warnings_add_up_in_the_order_they_are_shown() {
     let mut r = pending("p", 1);
-    r.from.as_mut().unwrap().from_new_device = true;
     r.preview = Some(preview(&["x.bat"], None));
-    assert_eq!(
-        warnings(&r),
-        [RequestWarning::NewDevice, RequestWarning::Executable]
-    );
+    assert_eq!(warnings(&r), [RequestWarning::Executable]);
     // Nobody to blame for a program that came with no sender: the unknown sender comes first.
     r.from = None;
     assert_eq!(
@@ -620,6 +609,54 @@ fn no_view_prints_a_name_or_a_file() {
 }
 
 #[test]
+fn a_card_shows_the_message_sent_with_the_files_or_alone() {
+    let message = OfferMessage {
+        title: Some("Devis".into()),
+        text: Some("Voici le **devis**".into()),
+        markdown: true,
+        url: Some("https://example.org/devis".into()),
+    };
+    let mut r = pending("p", 1);
+    r.preview = Some(RequestPreview {
+        message: message.clone(),
+        ..preview(&["a.pdf"], None)
+    });
+    let card = &build(&[r], &[], None).open[0];
+    assert_eq!(card.message, message);
+    assert_eq!(card.files.len(), 1);
+    // A message alone: no file, and it can be accepted like any other request.
+    let mut alone = pending("q", 2);
+    alone.preview = Some(RequestPreview {
+        message: OfferMessage {
+            text: Some("12 rue des Lilas".into()),
+            ..OfferMessage::default()
+        },
+        ..preview(&[], None)
+    });
+    let card = &build(&[alone], &[], None).open[0];
+    assert!(card.files.is_empty());
+    assert_eq!(card.total_bytes, 0);
+    assert_eq!(card.message.text.as_deref(), Some("12 rue des Lilas"));
+    assert!(!card.message.markdown);
+    assert!(card.can_accept);
+    // Files only: an empty message.
+    let mut files = pending("f", 3);
+    files.preview = Some(preview(&["a.pdf"], None));
+    assert!(build(&[files], &[], None).open[0].message.is_empty());
+    // What a card prints holds none of it.
+    let mut r = pending("p", 1);
+    r.preview = Some(RequestPreview {
+        message,
+        ..preview(&["a.pdf"], None)
+    });
+    let printed = format!("{:?}", build(&[r], &[], None));
+    assert!(
+        !printed.contains("Devis") && !printed.contains("example.org"),
+        "{printed}"
+    );
+}
+
+#[test]
 fn the_card_says_everything_the_window_needs_in_camel_case() {
     let mut r = pending("p", 1);
     r.preview = Some(preview(&["a.pdf"], Some(3_600)));
@@ -629,6 +666,7 @@ fn the_card_says_everything_the_window_needs_in_camel_case() {
         "offerId",
         "sender",
         "accepting",
+        "message",
         "files",
         "totalBytes",
         "receivedAt",

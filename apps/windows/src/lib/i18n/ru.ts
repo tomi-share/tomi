@@ -465,7 +465,6 @@ export const ru: Dictionary = {
     emptyFiltered: "Подходящих контактов нет.",
     statusSuspended: "Связь приостановлена · нужна повторная проверка",
     statusNeedsVerification: "Нужна повторная проверка",
-    statusNewDevice: "Новое устройство нужно подтвердить",
     favouriteMark: "Избранный",
     levelInPerson: "Проверено лично",
     levelRemote: "Проверено удалённо",
@@ -482,19 +481,8 @@ export const ru: Dictionary = {
     safetyCode: "Код безопасности",
     safetyCodeHint:
       "Сверьте эти 20 цифр с этим человеком — лично или во время звонка в реальном времени. Если хоть одна цифра отличается, не доверяйте связи.",
-    devicesNone: "Устройства пока не известны.",
-    deviceConfirmed: "Подтверждено",
-    deviceUnconfirmed: "Новое устройство, ещё не подтверждено",
-    deviceNotCapable: "Пока не может получать файлы (старая версия приложения)",
-    deviceConfirm: "Подтвердить это устройство",
-    deviceConfirmHelp:
-      "Спросите этого человека, его ли это устройство, лично или во время звонка в реальном времени. Пока вы не подтвердите его, файлы для него не шифруются, и оно ничего не увидит.",
-    confirmDeviceTitle: "Подтвердить это устройство?",
-    confirmDeviceBody:
-      "Подтверждайте, только если {name} сказал(а) вам, что это его (её) устройство. С этого момента отправляемые вами файлы будут шифроваться и для этого устройства.",
-    actionConfirm: "Подтвердить",
     sentTitle: "Отправленное",
-    sentHint: "Очистка карточки убирает её только с этого устройства. Другой человек сохраняет то, что принял.",
+    sentHint: "Удаление карточки убирает её только с этого устройства. Другой человек сохраняет то, что принял.",
     offerTitleMore: "{first} + {more}",
     offerStateDetail: "{state} · {detail}",
     offerUploading: "Отправляется",
@@ -506,11 +494,11 @@ export const ru: Dictionary = {
     offerFailed: "Не удалось отправить",
     offerWithdraw: "Отозвать",
     offerDismiss: "Очистить",
+    offerMessageFallback: "Сообщение",
+    offerDetailTitle: "Отправлено контакту",
+    offerDetailPartial: "Отправлено с другого вашего устройства: здесь известна только часть.",
     withdrawTitle: "Отозвать эту отправку?",
-    withdrawBody: "{name} ещё не ответил(а). Файлы будут удалены с ретранслятора, а запрос исчезнет у получателя.",
-    clearTitle: "Очистить эту карточку?",
-    clearBody:
-      "Карточка исчезнет только с этого устройства. Для другого человека ничего не изменится: у него останется то, что он принял.",
+    withdrawBody: "{name} ещё не ответил(а). Отправка будет удалена с ретранслятора, а запрос исчезнет у получателя.",
     unknownContact: "Этот контакт",
     block: "Заблокировать",
     blockTitle: "Заблокировать {name}?",
@@ -607,8 +595,6 @@ export const ru: Dictionary = {
     requestsAccept: "Принять",
     requestsRefuse: "Отклонить",
     requestsBlock: "Заблокировать: {name}",
-    requestsWarnNewDevice:
-      "Этот запрос пришёл с нового устройства контакта {name}, которое вы не подтвердили. Прежде чем принять, убедитесь, что это действительно он.",
     requestsWarnExecutable:
       "Как минимум один из этих файлов — программа или скрипт. Его открытие может навредить вашему устройству. Принимайте его, только если вы его ждали.",
     requestsWarnUnknownSender:
@@ -618,7 +604,7 @@ export const ru: Dictionary = {
     requestsSuspendedNote:
       "Связь с контактом {name} приостановлена, поэтому от него ничего нельзя принять. Проверьте его заново на его странице.",
     requestsHandledElsewhere: "Другое ваше устройство уже принимает этот запрос.",
-    requestsAccepting: "Принимаем… Файлы копируются в ваше пространство.",
+    requestsAccepting: "Принимаем… Содержимое копируется в ваше пространство.",
     requestsStatusAccepted: "Принят",
     requestsStatusRefused: "Отклонён",
     requestsStatusExpired: "Истёк без ответа",
@@ -627,13 +613,14 @@ export const ru: Dictionary = {
     requestsAnsweredTitle: "Обработанные",
     requestsLimits:
       "У каждого контакта может быть не более {max} ожидающих запросов. Запрос без ответа исчезает через {days} дн.",
-    requestsEmpty: "Запросов нет. Когда контакт предложит вам файлы, вас спросят здесь.",
+    requestsEmpty: "Запросов нет. Когда контакт захочет что-то вам отправить, вас спросят здесь.",
     requestsWantsToSend: {
       one: "{name} хочет отправить вам {n} файл",
       few: "{name} хочет отправить вам {n} файла",
       many: "{name} хочет отправить вам {n} файлов",
       other: "{name} хочет отправить вам {n} файла",
     },
+    requestsWantsToSendMessage: "{name} хочет отправить вам сообщение",
     requestsBannerText: {
       one: "{n} запрос ждёт вашего ответа",
       few: "{n} запроса ждут вашего ответа",
@@ -646,16 +633,13 @@ export const ru: Dictionary = {
     recipientMyDevices: "Мои устройства",
     recipientToContact: "Кому: {name}, после одобрения",
     recipientHintApproval: "{name} сначала должен(на) принять. Отправку можно отозвать, пока нет ответа.",
-    recipientHintFilesOnly:
-      "Контакту можно отправлять только файлы. Уберите заголовок, текст или ссылку либо выберите «Мои устройства».",
-    recipientHintAttachFiles: "Прикрепите файлы, которые хотите отправить этому контакту.",
+    recipientHintTooLong: "Это сообщение слишком длинное для контакта. Сократите его или отправьте как файл.",
     recipientHintHidden:
       "Скрытое содержимое нельзя отправить контакту. Отключите «Скрыть содержимое», чтобы выбрать контакт.",
-    recipientHintSubjectDropped: "Отправляются только файлы; тема остаётся здесь.",
     recipientSecretOff: "С контактом это невозможно: скрытое содержимое остаётся на ваших устройствах.",
     recipientExpiryHint: "Применять ли этот срок действия, решает {name}.",
     recipientBlocked: "Заблокирован на этом устройстве",
-    recipientNotReady: "Пока не может получать файлы",
+    recipientNotReady: "Пока не может получать",
     recipientPickerTitle: "Кому отправить",
     recipientSearch: {
       one: "Поиск среди {n} контакта",
@@ -675,8 +659,8 @@ export const ru: Dictionary = {
     sentOfferTo: "кому: {name}",
     offerSentToast: "Отправлено. Ждём ответа.",
     offerWithdrawnToast: "Отправка отозвана.",
-    offerClearedToast: "Карточка очищена.",
-    offerNotSent: "Файлы не отправлены. {reason}",
+    offerClearedToast: "Удалено с этого устройства.",
+    offerNotSent: "Ничего не отправлено. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -856,13 +840,14 @@ export const ru: Dictionary = {
     "error.contact_exchange_busy": "Другой обмен уже открыт. Сначала завершите или отмените его.",
     "error.contact_expired": "Срок действия кода истёк. Начните заново.",
     "error.contact_file_invalid": "Один из файлов нельзя отправить: он не читается или не разрешён.",
-    "error.contact_files_only": "Контакту можно отправлять только файлы, но не скрытые элементы.",
+    "error.contact_files_only": "Tomi этого контакта пока может получать только файлы. Отправьте файлы без текста или повторите попытку после обновления Tomi на той стороне.",
     "error.contact_full_code": "Сначала сверьте все 20 цифр кода безопасности.",
+    "error.contact_hidden": "Скрытое содержимое никогда не отправляется контакту.",
     "error.contact_inbox_full": "Входящие этого контакта переполнены. Повторите попытку позже.",
     "error.contact_interrupted": "Загрузка прервана. Отправьте файлы заново.",
     "error.contact_invalid_code": "Не удалось прочитать этот код или ссылку. Проверьте и повторите попытку.",
     "error.contact_name_required": "Сначала выберите имя, под которым вы представляетесь своим контактам.",
-    "error.contact_no_confirmed_device": "Сначала подтвердите одно из устройств этого контакта.",
+    "error.contact_no_confirmed_device": "Этот контакт пока не может ничего получать.",
     "error.contact_not_accepted": "Не принято",
     "error.contact_not_capable":
       "Ни одно устройство этого контакта пока не может получать файлы. Этому человеку нужно обновить Tomi.",
@@ -874,8 +859,7 @@ export const ru: Dictionary = {
     "error.contact_self_link": "Этот код принадлежит одному из ваших собственных пространств.",
     "error.contact_suspended": "Связь приостановлена. Сначала заново проверьте этот контакт.",
     "error.contact_taken": "Этот код уже использован.",
-    "error.contact_too_large":
-      "Слишком много файлов или они слишком большие. Отправьте меньше файлов или файлы поменьше.",
+    "error.contact_too_large": "Слишком много файлов, они слишком большие или сообщение слишком длинное. Отправьте меньше файлов, файлы поменьше или более короткое сообщение.",
     "error.contact_too_many_devices": "У одного из вас больше устройств, чем может поддерживать связь.",
     "error.contact_unavailable": "Контакты недоступны на вашем ретрансляторе.",
     "error.contact_unexpected": "Что-то пошло не так. Повторите попытку.",

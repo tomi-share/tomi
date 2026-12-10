@@ -625,7 +625,6 @@
     <string name="contacts_empty_filtered">Geen contact gevonden.</string>
     <string name="contacts_status_suspended">Koppeling opgeschort · opnieuw verifiëren</string>
     <string name="contacts_status_needs_verification">Moet opnieuw worden geverifieerd</string>
-    <string name="contacts_status_new_device">Nieuw apparaat om te bevestigen</string>
     <string name="contacts_favourite_mark">Favoriet</string>
     <!-- Contacts: verification levels (always spelled out) and the contact sheet -->
     <string name="contact_level_in_person">Persoonlijk geverifieerd</string>
@@ -642,18 +641,9 @@
     <string name="contact_verify_again">Opnieuw verifiëren</string>
     <string name="contact_safety_code">Beveiligingscode</string>
     <string name="contact_safety_code_hint">Vergelijk deze 20 cijfers met die persoon, persoonlijk of tijdens een live gesprek. Verschilt er één cijfer, vertrouw de koppeling dan niet.</string>
-    <string name="contact_devices_none">Nog geen apparaat bekend.</string>
-    <string name="contact_device_confirmed">Bevestigd</string>
-    <string name="contact_device_unconfirmed">Nieuw apparaat, nog niet bevestigd</string>
-    <string name="contact_device_not_capable">Kan nog geen bestanden ontvangen (oudere app)</string>
-    <string name="contact_device_confirm">Dit apparaat bevestigen</string>
-    <string name="contact_device_confirm_help">Vraag de persoon of dit apparaat van hem of haar is, persoonlijk of tijdens een live gesprek. Zolang je het niet bevestigt, worden bestanden er niet voor versleuteld en ziet het niets.</string>
-    <string name="contact_confirm_device_title">Dit apparaat bevestigen?</string>
-    <string name="contact_confirm_device_body">Bevestig het alleen als %1$s je heeft gezegd dat het van hem of haar is. Vanaf dan worden bestanden die je verstuurt ook voor dit apparaat versleuteld.</string>
-    <string name="contact_action_confirm">Bevestigen</string>
     <!-- Contacts: the files sent to a contact -->
     <string name="contact_sent_title">Verzonden</string>
-    <string name="contact_sent_hint">Een kaart wissen haalt hem alleen van dit apparaat. De ander houdt wat die heeft geaccepteerd.</string>
+    <string name="contact_sent_hint">Een kaart verwijderen haalt hem alleen van dit apparaat. De ander houdt wat die heeft geaccepteerd.</string>
     <string name="contact_offer_title_more">%1$s + %2$s</string>
     <string name="contact_offer_state_detail">%1$s · %2$s</string>
     <string name="contact_offer_uploading">Wordt verzonden</string>
@@ -666,15 +656,15 @@
     <string name="contact_offer_withdraw">Intrekken</string>
     <string name="contact_offer_dismiss">Wissen</string>
     <string name="contact_withdraw_title">Deze verzending intrekken?</string>
-    <string name="contact_withdraw_body">%1$s heeft nog niet geantwoord. De bestanden worden van de relay verwijderd en het verzoek verdwijnt aan de andere kant.</string>
+    <string name="contact_withdraw_body">%1$s heeft nog niet geantwoord. Wat je hebt verstuurd, wordt van de relay verwijderd en het verzoek verdwijnt aan de andere kant.</string>
     <!-- Contacts: ending a link -->
     <string name="contact_block">Blokkeren</string>
     <string name="contact_block_title">%1$s blokkeren?</string>
-    <string name="contact_block_body">De koppeling wordt gesloten, zoals bij verwijderen, en Tomi weigert op dit apparaat ook elke nieuwe uitwisseling met deze persoon. Die ziet alleen dat de bestanden niet worden geaccepteerd.</string>
+    <string name="contact_block_body">De koppeling wordt gesloten, zoals bij verwijderen, en Tomi weigert op dit apparaat ook elke nieuwe uitwisseling met deze persoon. Die ziet alleen dat wat die stuurt niet wordt geaccepteerd.</string>
     <string name="contact_blocked_pending">Op dit apparaat geblokkeerd, nog niet gesloten op de relay. Blokkeer opnieuw om het nog eens te proberen.</string>
     <string name="contact_remove">Contact verwijderen</string>
     <string name="contact_remove_title">%1$s verwijderen?</string>
-    <string name="contact_remove_body">De koppeling wordt gesloten. Bestanden die je hebt verstuurd en waarop nog geen antwoord is, worden ingetrokken en de openstaande verzoeken van deze persoon worden gesloten. Wat die al heeft geaccepteerd, blijft bij die persoon. Hiervoor is een verbinding nodig.</string>
+    <string name="contact_remove_body">De koppeling wordt gesloten. Wat je hebt verstuurd en waarop nog geen antwoord is, wordt ingetrokken en de openstaande verzoeken van deze persoon worden gesloten. Wat die al heeft geaccepteerd, blijft bij die persoon. Hiervoor is een verbinding nodig.</string>
     <!-- Contacts: what a failed call says (ContactMessages). One answer, "Not accepted" (contacts_not_accepted), for a refusal, a transfer that ended, a removed or a blocked contact. -->
     <string name="contacts_error_unavailable">Contacten zijn niet beschikbaar op je relay.</string>
     <string name="contacts_error_name_required">Kies eerst de naam waarmee je je aan je contacten voorstelt.</string>
@@ -689,18 +679,18 @@
     <string name="contacts_error_blocked">Je hebt deze persoon op dit apparaat geblokkeerd.</string>
     <string name="contacts_error_full_code">Vergelijk eerst alle 20 cijfers van de beveiligingscode.</string>
     <string name="contacts_error_suspended">De koppeling is opgeschort. Verifieer dit contact eerst opnieuw.</string>
-    <string name="contacts_error_no_confirmed_device">Bevestig eerst een van de apparaten van dit contact.</string>
-    <string name="contacts_error_not_capable">Geen van de apparaten van dit contact kan al bestanden ontvangen. Die persoon moet Tomi bijwerken.</string>
-    <string name="contacts_error_too_large">Te veel bestanden, of te groot. Stuur minder of kleinere bestanden.</string>
+    <string name="contacts_error_not_capable">Geen van de apparaten van dit contact kan al ontvangen. Die persoon moet Tomi misschien bijwerken.</string>
+    <string name="contacts_error_too_large">Te groot voor een contact. Stuur minder of kleinere bestanden, of een korter bericht.</string>
     <string name="contacts_error_offer_limit">Er wachten al te veel verzendingen op dit contact. Wacht op een antwoord of trek er een in.</string>
     <string name="contacts_error_inbox_full">De inbox van dit contact is vol. Probeer het later opnieuw.</string>
-    <string name="contacts_error_files_only">Aan een contact kun je alleen bestanden sturen, nooit een verborgen item.</string>
+    <string name="contacts_error_files_only">De Tomi van dit contact kan voorlopig alleen bestanden ontvangen. Stuur de bestanden zonder de tekst, of probeer het opnieuw na een update van Tomi.</string>
+    <string name="contacts_error_hidden">Verborgen inhoud wordt nooit naar een contact gestuurd.</string>
     <string name="contacts_error_claimed">Dit contact is het nu aan het accepteren, dus het kan niet meer worden ingetrokken.</string>
     <string name="contacts_error_offer_over">Deze verzending is al afgerond.</string>
     <string name="contacts_error_not_finished">Deze verzending is nog niet afgerond. Als je hem hebt ingetrokken, probeer het over een moment opnieuw.</string>
     <string name="contacts_error_file_invalid">Een bestand kan niet worden verzonden: het is onleesbaar of niet toegestaan.</string>
     <string name="contacts_error_not_found">Dit contact staat niet meer in je lijst.</string>
-    <string name="contacts_error_interrupted">De upload is onderbroken. Verstuur de bestanden opnieuw.</string>
+    <string name="contacts_error_interrupted">De upload is onderbroken. Verstuur het opnieuw.</string>
     <string name="contacts_error_device_blocked">Dit apparaat kan de relay niet meer gebruiken.</string>
     <string name="contacts_error_invalid_code">Die code of link is onleesbaar. Controleer hem en probeer het opnieuw.</string>
     <string name="contacts_error_unexpected">Er is iets misgegaan. Probeer het opnieuw.</string>
@@ -716,7 +706,7 @@
     <string name="contact_add_mode_remote">Tijdens een live gesprek</string>
     <string name="contact_add_mode_remote_body">Bel de persoon live, met spraak of video. Jullie lezen de codes hardop voor.</string>
     <string name="contact_add_mode_remote_level">Niveau “Op afstand geverifieerd”</string>
-    <string name="contact_add_mode_note">In beide gevallen kan niemand je een bestand sturen zonder dat jij hem of haar hebt toegevoegd. Het niveau blijft zichtbaar op de pagina van het contact.</string>
+    <string name="contact_add_mode_note">In beide gevallen kan niemand je iets sturen zonder dat jij hem of haar hebt toegevoegd. Het niveau blijft zichtbaar op de pagina van het contact.</string>
     <string name="contact_add_name_title">Kies de naam die je laat zien</string>
     <string name="contact_add_name_body">Dit is de naam die de andere persoon ziet wanneer jullie elkaar toevoegen. Het is niet de naam van dit apparaat.</string>
     <string name="contact_add_name_label">Jouw naam</string>
@@ -761,7 +751,7 @@
     <string name="contact_add_petname_label">Naam in je lijst</string>
     <string name="contact_add_petname_help">Deze naam blijft op je apparaten. De persoon stelt zich voor als “%1$s”.</string>
     <string name="contact_add_same_relay">Dezelfde relay: %1$s</string>
-    <string name="contact_add_relay_note">De relay ziet dat jullie contact hebben en wanneer jullie iets uitwisselen. Hij ziet nooit de inhoud van bestanden.</string>
+    <string name="contact_add_relay_note">De relay ziet dat jullie contact hebben en wanneer jullie iets uitwisselen. Hij ziet nooit wat jullie sturen.</string>
     <string name="contact_add_different">Verschillend</string>
     <string name="contact_add_identical">Identiek</string>
     <string name="contact_add_done_title">Contact toegevoegd</string>
@@ -773,21 +763,21 @@
     <string name="contact_add_error_other_person">Deze code is van iemand anders, niet van het contact dat je verifieert. Er is niets gewijzigd.</string>
     <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
     <string name="requests_title">Verzoeken</string>
-    <string name="requests_intro">Er wordt niets naar dit apparaat gedownload voordat je akkoord gaat, en er wordt geen voorbeeld getoond. Accepteren kopieert de bestanden opnieuw versleuteld naar je ruimte. Nieuwste eerst.</string>
+    <string name="requests_intro">Er wordt niets naar dit apparaat gedownload voordat je akkoord gaat, en bestanden krijgen geen voorbeeld. Accepteren kopieert wat is gestuurd opnieuw versleuteld naar je ruimte. Nieuwste eerst.</string>
+    <string name="requests_wants_to_send_message">%1$s wil je een bericht sturen</string>
     <string name="requests_sender_unknown">Onbekende afzender</string>
     <string name="requests_keep_title">Slechts %1$s bewaren</string>
     <string name="requests_keep_help">%1$s stelt dit voor. Standaard verlopen je kopieën nooit.</string>
     <string name="requests_accept">Accepteren</string>
     <string name="requests_refuse">Weigeren</string>
     <string name="requests_block">%1$s blokkeren</string>
-    <string name="requests_warn_new_device">Dit verzoek komt van een nieuw apparaat van %1$s dat je nog niet hebt bevestigd. Controleer of het echt die persoon is voordat je accepteert.</string>
     <string name="requests_warn_executable">Minstens een van deze bestanden is een programma of script. Openen kan je apparaat beschadigen. Accepteer het alleen als je het verwachtte.</string>
     <string name="requests_warn_unknown_sender">Tomi kon niet achterhalen wie dit verzoek heeft gestuurd. Accepteer niets wat je niet herkent.</string>
     <string name="requests_program_tag">Programma</string>
     <string name="requests_has_warning">Vraagt je aandacht</string>
     <string name="requests_suspended_note">De koppeling met %1$s is opgeschort, dus er kan niets van dit contact worden geaccepteerd. Verifieer het opnieuw via de pagina van het contact.</string>
     <string name="requests_handled_elsewhere">Een ander apparaat van jou accepteert dit verzoek al.</string>
-    <string name="requests_accepting">Bezig met accepteren… De bestanden worden naar je ruimte gekopieerd.</string>
+    <string name="requests_accepting">Bezig met accepteren… Wat is verstuurd, wordt naar je ruimte gekopieerd.</string>
     <string name="requests_status_accepted">Geaccepteerd</string>
     <string name="requests_status_refused">Geweigerd</string>
     <string name="requests_status_expired">Verlopen zonder antwoord</string>
@@ -795,10 +785,10 @@
     <string name="requests_rejected_hidden">Automatisch geweigerd: verborgen inhoud wordt nooit geaccepteerd</string>
     <string name="requests_answered_title">Beantwoord</string>
     <string name="requests_limits">Elk contact kan maximaal %1$d openstaande verzoeken hebben. Een verzoek zonder antwoord verdwijnt na %2$d dagen.</string>
-    <string name="requests_empty">Geen verzoeken. Als een contact je bestanden aanbiedt, word je het hier gevraagd.</string>
+    <string name="requests_empty">Geen verzoeken. Als een contact je iets wil sturen, word je het hier gevraagd.</string>
     <string name="requests_error_claimed">Een ander apparaat van jou accepteert dit verzoek al. Wacht tot het klaar is.</string>
     <string name="channel_requests">Verzoeken</string>
-    <string name="channel_requests_desc">Melding wanneer een contact je bestanden wil sturen. Geen naam, geen bestand, geen grootte: open Tomi om het te zien.</string>
+    <string name="channel_requests_desc">Melding wanneer een contact je iets wil sturen. Geen naam, geen inhoud, geen grootte: open Tomi om het te zien.</string>
     <string name="notif_request_title">Nieuw verzoek</string>
     <string name="notif_request_text">Open Tomi om het te zien</string>
     <string name="source_from_contact">Van %1$s</string>
@@ -817,13 +807,12 @@
     <string name="recipient_my_devices">Mijn apparaten</string>
     <string name="recipient_to_contact">Naar %1$s, na goedkeuring</string>
     <string name="recipient_hint_approval">%1$s moet eerst accepteren voordat de bestanden aankomen. Je kunt de verzending intrekken zolang er geen antwoord is.</string>
-    <string name="recipient_hint_files_only">Naar een contact kun je alleen bestanden sturen. Verwijder de titel, tekst of link, of kies Mijn apparaten.</string>
-    <string name="recipient_hint_attach_files">Voeg de bestanden toe die je naar dit contact wilt sturen.</string>
     <string name="recipient_hint_hidden">Verborgen inhoud kan niet naar een contact worden gestuurd. Zet “Inhoud verbergen” uit om er een te kiezen.</string>
+    <string name="recipient_hint_too_long">Dit bericht is te lang voor een contact. Maak het korter of stuur het als bestand.</string>
     <string name="label_secret_contact">Niet mogelijk met een contact: verborgen inhoud blijft op je apparaten.</string>
     <string name="expiry_hint_contact">%1$s bepaalt of deze vervaltijd wordt toegepast.</string>
     <string name="recipient_contact_blocked">Geblokkeerd op dit apparaat</string>
-    <string name="recipient_contact_not_ready">Kan nog geen bestanden ontvangen</string>
+    <string name="recipient_contact_not_ready">Kan nog niet ontvangen</string>
     <string name="recipient_picker_title">Versturen naar</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Zoeken in %1$d contact</item>
@@ -841,17 +830,16 @@
     <string name="feed_sent_title">Naar contacten verstuurd</string>
     <string name="sent_offer_to">naar %1$s</string>
     <string name="sent_offer_unknown_contact">Dit contact</string>
-    <string name="sent_offer_clear_title">Deze kaart wissen?</string>
-    <string name="sent_offer_clear_body">De kaart verdwijnt alleen van dit apparaat. Voor de ander verandert er niets: die houdt wat is geaccepteerd.</string>
+    <string name="sent_offer_detail_title">Verstuurd naar %1$s</string>
+    <string name="sent_offer_other_device">Verstuurd vanaf een ander apparaat van je: hier is maar een deel bekend.</string>
     <string name="snackbar_offer_sent">Verstuurd. Wacht op antwoord.</string>
     <string name="snackbar_offer_sending">Verzenden…</string>
     <string name="snackbar_offer_withdrawn">Verzending ingetrokken.</string>
-    <string name="snackbar_offer_cleared">Kaart gewist.</string>
-    <string name="snackbar_offer_not_sent">De bestanden zijn niet verstuurd. %1$s</string>
+    <string name="snackbar_offer_cleared">Van dit apparaat verwijderd.</string>
+    <string name="snackbar_offer_not_sent">Niet verstuurd. %1$s</string>
 
     <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
     <string name="recipient_hint_files_incomplete">Een deel van de gedeelde bestanden kan niet naar een contact worden gestuurd (te veel of onleesbaar). Deel minder bestanden of kies Mijn apparaten.</string>
-    <string name="recipient_hint_subject_dropped">Alleen de bestanden worden verstuurd; het onderwerp blijft hier.</string>
     <string name="update_banner_title">Update %1$s beschikbaar</string>
     <string name="update_banner_text">Tomi downloadt de update van GitHub en controleert of die met de sleutel van Tomi is ondertekend. Jij bevestigt de installatie.</string>
     <string name="update_action_install">Installeren</string>

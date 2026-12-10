@@ -124,16 +124,16 @@ class FakeContactsCoreTest {
     @Test
     fun aContactThatCannotReceiveIsRefusedLikeTheCore() = runBlocking {
         val fake = FakeContactsCore()
-        val waiting = ContactDevice(ByteArray(32), "1111 2222 3333 4444", capable = true, confirmed = false)
+        val old = ContactDevice(ByteArray(32), "1111 2222 3333 4444", capable = false, confirmed = true)
         fake.contactsState.value = listOf(
-            FakeContactsCore.fakeContact(devices = listOf(waiting)),
+            FakeContactsCore.fakeContact(devices = listOf(old)),
             FakeContactsCore.fakeContact(peer = "other", state = ContactLinkState.Suspended),
         )
         assertEquals(ContactFailure.NoConfirmedRecipient, reasonOf { fake.sendItem(peer, "item") })
         assertEquals(ContactFailure.Suspended, reasonOf { fake.sendItem("other", "item") })
         assertEquals(ContactFailure.ContactNotFound, reasonOf { fake.sendItem("nobody", "item") })
-        // Confirming the new device makes it possible.
-        assertTrue(fake.confirmDevice(peer, ByteArray(32)).canSend)
+        // Once the contact has a device that can receive, it is possible.
+        fake.contactsState.value = listOf(FakeContactsCore.fakeContact())
         assertEquals("offer-1", fake.sendItem(peer, "item"))
     }
 

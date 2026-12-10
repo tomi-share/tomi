@@ -3,16 +3,22 @@
   import { clock } from "./clock.svelte";
   import Dialog from "./Dialog.svelte";
   import { format, formatBytes, formatRemainingTime, formatTimestamp, msg, pluralWith } from "./i18n";
+  import Menu, { type MenuEntry } from "./Menu.svelte";
+  import SentOfferDetail from "./SentOfferDetail.svelte";
 
   /**
-   * One offer sent to a contact. It says where the offer is (never what the recipient did with the files:
-   * refused, ended, removed and blocked all read "Not accepted"), and offers "Withdraw" while the recipient
-   * has not answered and "Clear" once it is over, as the core says. Both ask first. The rules are in Rust
-   * (`contact_view.rs`); the names of the files are content, shown here and nowhere else.
+   * One offer sent to a contact. It stays compact: what it is (its title, else its first file name), where it
+   * is (never what the recipient did with it: refused, ended, removed and blocked all read "Not accepted") and,
+   * in the feed, who it went to. A click opens its detail (`SentOfferDetail`: the message and the files).
+   * "Withdraw" while the recipient has not answered (it asks first), and once it is over "Delete from this
+   * device", as the core says: the counterpart of archiving a card of the feed, which on Windows is a menu entry
+   * ("⋮" and right click) and not a swipe. It is local, touches nobody else and asks nothing, so it is drawn in
+   * the brand colour, not in red. The rules are in Rust (`contact_view.rs`); the names and the message are
+   * content, shown here and nowhere else.
    *
    * On the page of a contact it is the card of an offer to that contact; in the feed ("Sent to contacts",
    * `showRecipient`) it also says who it went to. `run` does the call for whoever shows the card (one at a
-   * time: `busy`) and reads the list again afterwards. "Clear" is local to this device.
+   * time: `busy`) and reads the list again afterwards.
    */
   let {
     offer,
@@ -28,7 +34,9 @@
     run: (action: () => Promise<unknown>, success?: string) => Promise<boolean>;
   } = $props();
 
-  let confirming = $state<"withdraw" | "dismiss" | null>(null);
+  let confirmingWithdraw = $state(false);
+  let showDetail = $state(false);
+  let menu: Menu | undefined = $state();
 
   const LABELS = {
     uploading: () => msg.contacts.offerUploading,
@@ -46,9 +54,11 @@
   });
 
   const title = $derived.by(() => {
+    if (offer.heading !== null) return offer.heading;
     const first = offer.firstName;
-    // An offer another device made: only its count and size are known here.
     if (first === null) {
+      // A message alone, or an offer another device made: only its count and size are known here.
+      if (offer.fileCount === 0) return msg.contacts.offerMessageFallback;
       return pluralWith(msg.contacts.filesSummary, offer.fileCount, { size: formatBytes(offer.totalBytes) });
     }
     if (offer.fileCount > 1) {
@@ -74,50 +84,74 @@
     return detail ? format(msg.contacts.offerStateDetail, { state: label, detail }) : label;
   });
 
+  const entries = $derived.by((): MenuEntry[] => {
+    const list: MenuEntry[] = [{ label: msg.card.details, icon: "info", onselect: () => (showDetail = true) }];
+    if (offer.action === "withdraw") {
+      list.push({ label: msg.contacts.offerWithdraw, icon: "close", onselect: () => (confirmingWithdraw = true) });
+    } else if (offer.action === "dismiss") {
+      list.push({ label: msg.card.deleteLocal, icon: "delete", separator: true, accent: true, onselect: dismiss });
+    }
+    return list;
+  });
+
+  function onContext(e: MouseEvent) {
+    if (!menu) return;
+    e.preventDefault();
+    menu.openAt(e.clientX, e.clientY);
+  }
+
   async function withdraw() {
-    confirming = null;
+    confirmingWithdraw = false;
     await run(() => api.contactsWithdrawOffer(offer.offerId), msg.contacts.offerWithdrawnToast);
   }
 
+  /** Local only: the card goes from this device. What the other person accepted is theirs. */
   async function dismiss() {
-    confirming = null;
+    showDetail = false;
+    if (busy) return;
     await run(() => api.contactsDismissOffer(offer.offerId), msg.contacts.offerClearedToast);
   }
 </script>
 
-<li class="card">
-  <p class="title mono">{title}</p>
-  {#if showRecipient}<p class="muted small to">{format(msg.contacts.sentOfferTo, { name: recipient })}</p>{/if}
-  <p class="small" class:muted={offer.label !== "failed"} class:failed={offer.label === "failed"}>{stateText}</p>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<li class="card" oncontextmenu={onContext}>
+  <div class="head">
+    <button class="ghost open" type="button" aria-haspopup="dialog" onclick={() => (showDetail = true)}>
+      <span class="title mono">{title}</span>
+      {#if showRecipient}<span class="muted small">{format(msg.contacts.sentOfferTo, { name: recipient })}</span>{/if}
+      <span class="small" class:muted={offer.label !== "failed"} class:failed={offer.label === "failed"}>{stateText}</span>
+    </button>
+    <Menu bind:this={menu} {entries} label={msg.card.more} />
+  </div>
   {#if offer.action === "withdraw"}
     <div class="row">
-      <button disabled={busy} onclick={() => (confirming = "withdraw")}>{msg.contacts.offerWithdraw}</button>
-    </div>
-  {:else if offer.action === "dismiss"}
-    <div class="row">
-      <button class="ghost" disabled={busy} onclick={() => (confirming = "dismiss")}>
-        {msg.contacts.offerDismiss}
-      </button>
+      <button disabled={busy} onclick={() => (confirmingWithdraw = true)}>{msg.contacts.offerWithdraw}</button>
     </div>
   {/if}
 </li>
 
-{#if confirming === "withdraw"}
+{#if showDetail}
+  <SentOfferDetail
+    {offer}
+    {recipient}
+    {stateText}
+    {busy}
+    onwithdraw={() => {
+      showDetail = false;
+      confirmingWithdraw = true;
+    }}
+    ondismiss={() => void dismiss()}
+    onclose={() => (showDetail = false)}
+  />
+{/if}
+
+{#if confirmingWithdraw}
   <Dialog
     title={msg.contacts.withdrawTitle}
     message={format(msg.contacts.withdrawBody, { name: recipient })}
     confirmLabel={msg.contacts.offerWithdraw}
     onconfirm={withdraw}
-    oncancel={() => (confirming = null)}
-  />
-{:else if confirming === "dismiss"}
-  <!-- Local only: the card goes from this device. What the other person accepted is theirs. -->
-  <Dialog
-    title={msg.contacts.clearTitle}
-    message={msg.contacts.clearBody}
-    confirmLabel={msg.contacts.offerDismiss}
-    onconfirm={dismiss}
-    oncancel={() => (confirming = null)}
+    oncancel={() => (confirmingWithdraw = false)}
   />
 {/if}
 
@@ -127,13 +161,32 @@
     background: var(--surface);
     border: var(--border-width) solid var(--border);
     border-radius: var(--radius-md);
-    padding: var(--space-3) var(--space-4);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
   }
-  p {
-    margin: 0;
+  .head {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+  /* The card itself opens the detail: a plain block of text, not a drawn button. */
+  .open {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    padding: var(--space-1) 0;
+    min-height: 0;
+    font-weight: 400;
+    text-align: left;
+    border-radius: var(--radius-sm);
+  }
+  .open:hover {
+    background: transparent;
   }
   .title {
     overflow-wrap: anywhere;
@@ -143,5 +196,6 @@
   }
   .row {
     gap: var(--space-2);
+    padding-bottom: var(--space-1);
   }
 </style>

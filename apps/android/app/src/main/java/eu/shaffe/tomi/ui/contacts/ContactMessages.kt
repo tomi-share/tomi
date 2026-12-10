@@ -30,12 +30,13 @@ object ContactMessages {
         ContactFailure.FullCodeRequired -> R.string.contacts_error_full_code
         ContactFailure.NotAccepted, ContactFailure.OfferExpired -> R.string.contacts_not_accepted
         ContactFailure.Suspended -> R.string.contacts_error_suspended
-        ContactFailure.NoConfirmedRecipient -> R.string.contacts_error_no_confirmed_device
-        ContactFailure.RecipientNotCapable -> R.string.contacts_error_not_capable
+        // Devices are no longer confirmed by the person: a contact with no device that can receive yet is simply not ready.
+        ContactFailure.NoConfirmedRecipient, ContactFailure.RecipientNotCapable -> R.string.contacts_error_not_capable
         ContactFailure.TooLarge -> R.string.contacts_error_too_large
         ContactFailure.OfferLimit -> R.string.contacts_error_offer_limit
         ContactFailure.InboxFull -> R.string.contacts_error_inbox_full
-        ContactFailure.HiddenNotAllowed, ContactFailure.FilesOnly -> R.string.contacts_error_files_only
+        ContactFailure.HiddenNotAllowed -> R.string.contacts_error_hidden
+        ContactFailure.FilesOnly -> R.string.contacts_error_files_only
         ContactFailure.Claimed -> R.string.contacts_error_claimed
         ContactFailure.Closed, ContactFailure.OfferNotFound -> R.string.contacts_error_offer_over
         ContactFailure.NotFinished -> R.string.contacts_error_not_finished

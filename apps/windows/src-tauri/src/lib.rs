@@ -125,6 +125,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::list_items,
             commands::render_item,
+            commands::render_markdown,
             commands::item_view,
             commands::read_code_file,
             commands::read_image,
@@ -237,7 +238,6 @@ pub fn run() {
             commands::contacts_exchange_cancel,
             commands::contacts_rename,
             commands::contacts_set_favourite,
-            commands::contacts_confirm_device,
             commands::contacts_refresh_all,
             commands::contacts_refresh_devices,
             commands::contacts_remove,

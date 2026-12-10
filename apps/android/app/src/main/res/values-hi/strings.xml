@@ -625,7 +625,6 @@
     <string name="contacts_empty_filtered">कोई संपर्क मेल नहीं खाता।</string>
     <string name="contacts_status_suspended">कनेक्शन निलंबित · दोबारा सत्यापित करें</string>
     <string name="contacts_status_needs_verification">दोबारा सत्यापन ज़रूरी है</string>
-    <string name="contacts_status_new_device">पुष्टि के लिए नया डिवाइस</string>
     <string name="contacts_favourite_mark">पसंदीदा</string>
     <!-- Contacts: verification levels (always spelled out) and the contact sheet -->
     <string name="contact_level_in_person">आमने-सामने सत्यापित</string>
@@ -642,18 +641,9 @@
     <string name="contact_verify_again">दोबारा सत्यापित करें</string>
     <string name="contact_safety_code">सुरक्षा कोड</string>
     <string name="contact_safety_code_hint">इन 20 अंकों को इस व्यक्ति से आमने-सामने या लाइव कॉल पर मिलाएँ। एक भी अंक अलग हो तो कनेक्शन पर भरोसा न करें।</string>
-    <string name="contact_devices_none">अभी कोई डिवाइस ज्ञात नहीं है।</string>
-    <string name="contact_device_confirmed">पुष्टि हो चुकी</string>
-    <string name="contact_device_unconfirmed">नया डिवाइस, अभी पुष्टि नहीं हुई</string>
-    <string name="contact_device_not_capable">अभी फ़ाइलें नहीं पा सकता (पुराना ऐप)</string>
-    <string name="contact_device_confirm">इस डिवाइस की पुष्टि करें</string>
-    <string name="contact_device_confirm_help">इस व्यक्ति से आमने-सामने या लाइव कॉल पर पूछें कि क्या यह डिवाइस उनका है। जब तक आप पुष्टि नहीं करते, फ़ाइलें इसके लिए एन्क्रिप्ट नहीं होतीं और यह कुछ नहीं देख पाता।</string>
-    <string name="contact_confirm_device_title">इस डिवाइस की पुष्टि करें?</string>
-    <string name="contact_confirm_device_body">केवल तभी पुष्टि करें जब %1$s ने बताया हो कि यह उनका डिवाइस है। इसके बाद आपकी भेजी फ़ाइलें इस डिवाइस के लिए भी एन्क्रिप्ट होंगी।</string>
-    <string name="contact_action_confirm">पुष्टि करें</string>
     <!-- Contacts: the files sent to a contact -->
     <string name="contact_sent_title">भेजा गया</string>
-    <string name="contact_sent_hint">कार्ड साफ़ करने पर वह केवल इस डिवाइस से हटता है। दूसरे व्यक्ति के पास वही रहता है जो उसने स्वीकार किया था।</string>
+    <string name="contact_sent_hint">कार्ड हटाने पर वह केवल इस डिवाइस से हटता है। दूसरे व्यक्ति के पास वही रहता है जो उसने स्वीकार किया था।</string>
     <string name="contact_offer_title_more">%1$s + %2$s</string>
     <string name="contact_offer_state_detail">%1$s · %2$s</string>
     <string name="contact_offer_uploading">भेजा जा रहा है</string>
@@ -666,15 +656,15 @@
     <string name="contact_offer_withdraw">वापस लें</string>
     <string name="contact_offer_dismiss">साफ़ करें</string>
     <string name="contact_withdraw_title">इस भेजने को वापस लें?</string>
-    <string name="contact_withdraw_body">%1$s ने अभी जवाब नहीं दिया है। फ़ाइलें रिले से हटा दी जाती हैं और अनुरोध उनकी ओर से गायब हो जाता है।</string>
+    <string name="contact_withdraw_body">%1$s ने अभी जवाब नहीं दिया है। आपने जो भेजा है वह रिले से हटा दिया जाता है और अनुरोध उनकी ओर से गायब हो जाता है।</string>
     <!-- Contacts: ending a link -->
     <string name="contact_block">ब्लॉक करें</string>
     <string name="contact_block_title">%1$s को ब्लॉक करें?</string>
-    <string name="contact_block_body">कनेक्शन हटाने की तरह बंद हो जाता है, और Tomi इस डिवाइस पर इस व्यक्ति के साथ किसी भी नए आदान-प्रदान को भी अस्वीकार करता है। उन्हें सिर्फ़ यह दिखता है कि उनकी फ़ाइलें स्वीकार नहीं हुईं।</string>
+    <string name="contact_block_body">कनेक्शन हटाने की तरह बंद हो जाता है, और Tomi इस डिवाइस पर इस व्यक्ति के साथ किसी भी नए आदान-प्रदान को भी अस्वीकार करता है। उन्हें सिर्फ़ यह दिखता है कि उनका भेजा हुआ स्वीकार नहीं हुआ।</string>
     <string name="contact_blocked_pending">इस डिवाइस पर ब्लॉक है, पर रिले पर कनेक्शन अभी बंद नहीं हुआ। दोबारा कोशिश के लिए फिर से ब्लॉक करें।</string>
     <string name="contact_remove">संपर्क हटाएँ</string>
     <string name="contact_remove_title">%1$s को हटाएँ?</string>
-    <string name="contact_remove_body">कनेक्शन बंद हो जाता है। आपकी भेजी जिन फ़ाइलों का अभी जवाब नहीं आया है वे वापस ले ली जाती हैं और इस व्यक्ति के खुले अनुरोध बंद हो जाते हैं। जो उन्होंने पहले ही स्वीकार कर लिया है वह उन्हीं के पास रहता है। इसके लिए कनेक्शन चाहिए।</string>
+    <string name="contact_remove_body">कनेक्शन बंद हो जाता है। आपने जो भेजा है और जिसका अभी जवाब नहीं आया है वह वापस ले लिया जाता है और इस व्यक्ति के खुले अनुरोध बंद हो जाते हैं। जो उन्होंने पहले ही स्वीकार कर लिया है वह उन्हीं के पास रहता है। इसके लिए कनेक्शन चाहिए।</string>
     <!-- Contacts: what a failed call says (ContactMessages). One answer, "Not accepted" (contacts_not_accepted), for a refusal, a transfer that ended, a removed or a blocked contact. -->
     <string name="contacts_error_unavailable">आपके रिले पर संपर्क उपलब्ध नहीं हैं।</string>
     <string name="contacts_error_name_required">पहले वह नाम चुनें जो आप अपने संपर्कों को दिखाते हैं।</string>
@@ -689,18 +679,18 @@
     <string name="contacts_error_blocked">आपने इस डिवाइस पर इस व्यक्ति को ब्लॉक किया है।</string>
     <string name="contacts_error_full_code">पहले सुरक्षा कोड के सभी 20 अंक मिलाएँ।</string>
     <string name="contacts_error_suspended">कनेक्शन निलंबित है। पहले इस संपर्क को दोबारा सत्यापित करें।</string>
-    <string name="contacts_error_no_confirmed_device">पहले इस संपर्क का कोई एक डिवाइस पुष्ट करें।</string>
-    <string name="contacts_error_not_capable">इस संपर्क का कोई भी डिवाइस अभी फ़ाइलें नहीं पा सकता। उन्हें Tomi अपडेट करना होगा।</string>
-    <string name="contacts_error_too_large">फ़ाइलें बहुत ज़्यादा हैं या बहुत बड़ी हैं। कम या छोटी फ़ाइलें भेजें।</string>
+    <string name="contacts_error_not_capable">इस संपर्क का कोई भी डिवाइस अभी कुछ प्राप्त नहीं कर सकता। शायद उन्हें Tomi अपडेट करना होगा।</string>
+    <string name="contacts_error_too_large">किसी संपर्क के लिए बहुत बड़ा है। कम या छोटी फ़ाइलें, या छोटा संदेश भेजें।</string>
     <string name="contacts_error_offer_limit">इस संपर्क के लिए पहले से बहुत सारे भेजे गए आइटम इंतज़ार में हैं। जवाब का इंतज़ार करें या कोई एक वापस लें।</string>
     <string name="contacts_error_inbox_full">इस संपर्क का इनबॉक्स भरा हुआ है। बाद में फिर कोशिश करें।</string>
-    <string name="contacts_error_files_only">संपर्क को केवल फ़ाइलें भेजी जा सकती हैं, छिपा हुआ आइटम कभी नहीं।</string>
+    <string name="contacts_error_files_only">इस संपर्क का Tomi अभी केवल फ़ाइलें प्राप्त कर सकता है। फ़ाइलें टेक्स्ट के बिना भेजें, या Tomi अपडेट होने के बाद फिर से कोशिश करें।</string>
+    <string name="contacts_error_hidden">छिपाया गया कॉन्टेंट कभी भी किसी संपर्क को नहीं भेजा जाता।</string>
     <string name="contacts_error_claimed">यह संपर्क अभी इसे स्वीकार कर रहा है, इसलिए इसे वापस नहीं लिया जा सकता।</string>
     <string name="contacts_error_offer_over">यह भेजना पहले ही समाप्त हो चुका है।</string>
     <string name="contacts_error_not_finished">यह भेजना अभी पूरा नहीं हुआ है। अगर आपने इसे वापस लिया है, तो थोड़ी देर बाद फिर कोशिश करें।</string>
     <string name="contacts_error_file_invalid">एक फ़ाइल भेजी नहीं जा सकती: वह पढ़ी नहीं जा सकती या अनुमत नहीं है।</string>
     <string name="contacts_error_not_found">यह संपर्क अब आपकी सूची में नहीं है।</string>
-    <string name="contacts_error_interrupted">अपलोड बीच में रुक गया। फ़ाइलें फिर से भेजें।</string>
+    <string name="contacts_error_interrupted">अपलोड बीच में रुक गया। फिर से भेजें।</string>
     <string name="contacts_error_device_blocked">यह डिवाइस अब रिले का उपयोग नहीं कर सकता।</string>
     <string name="contacts_error_invalid_code">वह कोड या लिंक पढ़ा नहीं जा सका। जाँचकर फिर कोशिश करें।</string>
     <string name="contacts_error_unexpected">कुछ गड़बड़ हो गई। फिर कोशिश करें।</string>
@@ -716,7 +706,7 @@
     <string name="contact_add_mode_remote">लाइव कॉल पर</string>
     <string name="contact_add_mode_remote_body">व्यक्ति को लाइव कॉल करें, आवाज़ या वीडियो से। कोड आप ज़ोर से पढ़कर सुनाते हैं।</string>
     <string name="contact_add_mode_remote_level">स्तर “दूर से सत्यापित”</string>
-    <string name="contact_add_mode_note">दोनों स्थितियों में, जिसे आपने नहीं जोड़ा वह आपको फ़ाइल नहीं भेज सकता। स्तर संपर्क के पेज पर दिखता रहता है।</string>
+    <string name="contact_add_mode_note">दोनों स्थितियों में, जिसे आपने नहीं जोड़ा वह आपको कुछ नहीं भेज सकता। स्तर संपर्क के पेज पर दिखता रहता है।</string>
     <string name="contact_add_name_title">वह नाम चुनें जो आप दिखाते हैं</string>
     <string name="contact_add_name_body">एक-दूसरे को जोड़ते समय दूसरे व्यक्ति को यही नाम दिखता है। यह इस डिवाइस का नाम नहीं है।</string>
     <string name="contact_add_name_label">आपका नाम</string>
@@ -761,7 +751,7 @@
     <string name="contact_add_petname_label">आपकी सूची में नाम</string>
     <string name="contact_add_petname_help">यह नाम सिर्फ़ आपके डिवाइस पर रहता है। वे अपना परिचय “%1$s” के रूप में देते हैं।</string>
     <string name="contact_add_same_relay">वही रिले: %1$s</string>
-    <string name="contact_add_relay_note">रिले देखता है कि आप संपर्क में हैं और आप कब आदान-प्रदान करते हैं। फ़ाइलों की सामग्री वह कभी नहीं देखता।</string>
+    <string name="contact_add_relay_note">रिले देखता है कि आप संपर्क में हैं और आप कब आदान-प्रदान करते हैं। आप जो भेजते हैं उसे वह कभी नहीं देखता।</string>
     <string name="contact_add_different">अलग हैं</string>
     <string name="contact_add_identical">एक जैसे हैं</string>
     <string name="contact_add_done_title">संपर्क जुड़ गया</string>
@@ -773,21 +763,21 @@
     <string name="contact_add_error_other_person">यह कोड किसी और का है, उस संपर्क का नहीं जिसे आप सत्यापित कर रहे हैं। कुछ नहीं बदला गया।</string>
     <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
     <string name="requests_title">अनुरोध</string>
-    <string name="requests_intro">आपके सहमत होने से पहले इस डिवाइस पर कुछ भी डाउनलोड नहीं होता, और कोई पूर्वावलोकन नहीं दिखता। स्वीकार करने पर फ़ाइलें दोबारा एन्क्रिप्ट होकर आपके स्पेस में कॉपी हो जाती हैं। सबसे नए पहले।</string>
+    <string name="requests_intro">आपके सहमत होने से पहले इस डिवाइस पर कुछ भी डाउनलोड नहीं होता, और फ़ाइलों का पूर्वावलोकन नहीं दिखता। स्वीकार करने पर भेजी गई चीज़ें दोबारा एन्क्रिप्ट होकर आपके स्पेस में कॉपी हो जाती हैं। सबसे नए पहले।</string>
+    <string name="requests_wants_to_send_message">%1$s आपको एक संदेश भेजना चाहता है</string>
     <string name="requests_sender_unknown">अज्ञात प्रेषक</string>
     <string name="requests_keep_title">सिर्फ़ %1$s रखें</string>
     <string name="requests_keep_help">%1$s ने यह सुझाव दिया है। डिफ़ॉल्ट रूप से आपकी कॉपियाँ कभी समाप्त नहीं होतीं।</string>
     <string name="requests_accept">स्वीकार करें</string>
     <string name="requests_refuse">अस्वीकार करें</string>
     <string name="requests_block">%1$s को ब्लॉक करें</string>
-    <string name="requests_warn_new_device">यह अनुरोध %1$s के एक नए डिवाइस से आया है, जिसकी आपने अभी पुष्टि नहीं की है। स्वीकार करने से पहले पक्का कर लें कि वह सचमुच वही व्यक्ति है।</string>
     <string name="requests_warn_executable">इनमें से कम से कम एक फ़ाइल प्रोग्राम या स्क्रिप्ट है। इसे खोलने से आपके डिवाइस को नुकसान हो सकता है। इसे तभी स्वीकार करें जब आप इसकी उम्मीद कर रहे थे।</string>
     <string name="requests_warn_unknown_sender">Tomi यह नहीं जान सका कि यह अनुरोध किसने भेजा। जिसे आप पहचानते नहीं, उसे स्वीकार न करें।</string>
     <string name="requests_program_tag">प्रोग्राम</string>
     <string name="requests_has_warning">ध्यान देने की ज़रूरत</string>
     <string name="requests_suspended_note">%1$s के साथ कनेक्शन निलंबित है, इसलिए उनसे कुछ भी स्वीकार नहीं किया जा सकता। उनके पेज से उन्हें दोबारा सत्यापित करें।</string>
     <string name="requests_handled_elsewhere">आपका कोई दूसरा डिवाइस यह अनुरोध स्वीकार कर रहा है।</string>
-    <string name="requests_accepting">स्वीकार किया जा रहा है… फ़ाइलें आपके स्पेस में कॉपी हो रही हैं।</string>
+    <string name="requests_accepting">स्वीकार किया जा रहा है… भेजी गई सामग्री आपके स्पेस में कॉपी हो रही है।</string>
     <string name="requests_status_accepted">स्वीकार किया गया</string>
     <string name="requests_status_refused">अस्वीकार किया गया</string>
     <string name="requests_status_expired">बिना जवाब के समाप्त</string>
@@ -795,10 +785,10 @@
     <string name="requests_rejected_hidden">अपने-आप अस्वीकार किया गया: छिपा हुआ कॉन्टेंट कभी स्वीकार नहीं किया जाता</string>
     <string name="requests_answered_title">जवाब दिए गए</string>
     <string name="requests_limits">हर संपर्क के अधिकतम %1$d अनुरोध लंबित हो सकते हैं। बिना जवाब वाला अनुरोध %2$d दिन बाद गायब हो जाता है।</string>
-    <string name="requests_empty">कोई अनुरोध नहीं। जब कोई संपर्क आपको फ़ाइलें देना चाहेगा, तो यहीं पूछा जाएगा।</string>
+    <string name="requests_empty">कोई अनुरोध नहीं। जब कोई संपर्क आपको कुछ भेजना चाहेगा, तो यहीं पूछा जाएगा।</string>
     <string name="requests_error_claimed">आपका कोई दूसरा डिवाइस यह अनुरोध स्वीकार कर रहा है। उसके पूरा होने तक रुकें।</string>
     <string name="channel_requests">अनुरोध</string>
-    <string name="channel_requests_desc">जब कोई संपर्क आपको फ़ाइलें भेजना चाहे तो सूचना। कोई नाम, फ़ाइल या आकार नहीं: देखने के लिए Tomi खोलें।</string>
+    <string name="channel_requests_desc">जब कोई संपर्क आपको कुछ भेजना चाहे तो सूचना। कोई नाम, सामग्री या आकार नहीं: देखने के लिए Tomi खोलें।</string>
     <string name="notif_request_title">नया अनुरोध</string>
     <string name="notif_request_text">देखने के लिए Tomi खोलें</string>
     <string name="source_from_contact">%1$s की ओर से</string>
@@ -817,13 +807,12 @@
     <string name="recipient_my_devices">मेरे डिवाइस</string>
     <string name="recipient_to_contact">%1$s को, उनकी स्वीकृति के बाद</string>
     <string name="recipient_hint_approval">%1$s के स्वीकार करने के बाद ही फ़ाइलें पहुँचेंगी। जवाब आने तक आप भेजना वापस ले सकते हैं।</string>
-    <string name="recipient_hint_files_only">संपर्क को सिर्फ़ फ़ाइलें भेजी जा सकती हैं। शीर्षक, टेक्स्ट या लिंक हटाएँ, या “मेरे डिवाइस” चुनें।</string>
-    <string name="recipient_hint_attach_files">इस संपर्क को भेजने के लिए फ़ाइलें जोड़ें।</string>
     <string name="recipient_hint_hidden">छिपाया गया कॉन्टेंट संपर्क को नहीं भेजा जा सकता। संपर्क चुनने के लिए “कॉन्टेंट छिपाएँ” बंद करें।</string>
+    <string name="recipient_hint_too_long">यह संदेश किसी संपर्क के लिए बहुत लंबा है। इसे छोटा करें, या फ़ाइल के रूप में भेजें।</string>
     <string name="label_secret_contact">संपर्क के साथ संभव नहीं: छिपाया गया कॉन्टेंट आपके डिवाइस पर ही रहता है।</string>
     <string name="expiry_hint_contact">यह %1$s पर निर्भर है कि इस समाप्ति को लागू किया जाए या नहीं।</string>
     <string name="recipient_contact_blocked">इस डिवाइस पर ब्लॉक किया गया</string>
-    <string name="recipient_contact_not_ready">अभी फ़ाइलें प्राप्त नहीं कर सकते</string>
+    <string name="recipient_contact_not_ready">अभी प्राप्त नहीं कर सकते</string>
     <string name="recipient_picker_title">इन्हें भेजें</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">%1$d संपर्क में खोजें</item>
@@ -841,17 +830,16 @@
     <string name="feed_sent_title">संपर्कों को भेजा गया</string>
     <string name="sent_offer_to">%1$s को</string>
     <string name="sent_offer_unknown_contact">यह संपर्क</string>
-    <string name="sent_offer_clear_title">इस कार्ड को साफ़ करें?</string>
-    <string name="sent_offer_clear_body">कार्ड केवल इस डिवाइस से हटेगा। दूसरे व्यक्ति के लिए कुछ नहीं बदलता: उसने जो स्वीकार किया था वह उसके पास रहेगा।</string>
+    <string name="sent_offer_detail_title">%1$s को भेजा गया</string>
+    <string name="sent_offer_other_device">आपके किसी दूसरे डिवाइस से भेजा गया: यहाँ इसका केवल एक हिस्सा पता है।</string>
     <string name="snackbar_offer_sent">भेज दिया गया। जवाब की प्रतीक्षा है।</string>
     <string name="snackbar_offer_sending">भेजा जा रहा है…</string>
     <string name="snackbar_offer_withdrawn">भेजना वापस ले लिया गया।</string>
-    <string name="snackbar_offer_cleared">कार्ड साफ़ कर दिया गया।</string>
-    <string name="snackbar_offer_not_sent">फ़ाइलें नहीं भेजी जा सकीं। %1$s</string>
+    <string name="snackbar_offer_cleared">इस डिवाइस से हटा दिया गया।</string>
+    <string name="snackbar_offer_not_sent">नहीं भेजा जा सका। %1$s</string>
 
     <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
     <string name="recipient_hint_files_incomplete">शेयर की गई कुछ फ़ाइलें संपर्क को नहीं भेजी जा सकतीं (बहुत ज़्यादा हैं या पढ़ी नहीं जा सकतीं)। कम फ़ाइलें शेयर करें, या “मेरे डिवाइस” चुनें।</string>
-    <string name="recipient_hint_subject_dropped">सिर्फ़ फ़ाइलें भेजी जाती हैं; विषय यहीं रहता है।</string>
     <string name="update_banner_title">अपडेट %1$s उपलब्ध है</string>
     <string name="update_banner_text">Tomi इसे GitHub से डाउनलोड करता है और जाँचता है कि यह Tomi की कुंजी से हस्ताक्षरित है। इंस्टॉलेशन की पुष्टि आप करते हैं।</string>
     <string name="update_action_install">इंस्टॉल करें</string>

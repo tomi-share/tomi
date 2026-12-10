@@ -2,9 +2,9 @@
 //! window in them. The webview only draws what [`SentOffersView`] says.
 //!
 //! This is the Windows copy of the Android `SentOffersLogic` (`apps/android/.../ui/feed/`, reference
-//! suite `SentOffersLogicTest.kt`) and of the Apple one. The state, the date, "Withdraw" and "Clear" of a
-//! card are the ones of the page of a contact ([`crate::contact_view::OfferCard`]): the same wording, and
-//! "Not accepted" for every offer that ended without an answer. "Clear" is **local to this device**: the
+//! suite `SentOffersLogicTest.kt`) and of the Apple one. The state, the date, "Withdraw" and "Delete from this
+//! device" of a card are the ones of the page of a contact ([`crate::contact_view::OfferCard`]): the same wording, and
+//! "Not accepted" for every offer that ended without an answer. Deleting a card is **local to this device**: the
 //! relay and the recipient's copy are never touched.
 //!
 //! The names (of a contact, of a file) are content: nothing here logs one, and the `Debug` of every type
@@ -135,6 +135,9 @@ mod tests {
             file_count: names.len() as u32,
             total_bytes: 10 * names.len() as u64,
             names: names.iter().map(|s| (*s).into()).collect(),
+            sizes: names.iter().map(|_| 10).collect(),
+            message: crate::contacts::OfferMessage::default(),
+            has_message: false,
             withdrawable: state == OfferState::Pending,
             dismissable: state != OfferState::Pending && state != OfferState::Uploading,
         }

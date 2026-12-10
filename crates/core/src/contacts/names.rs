@@ -1,4 +1,4 @@
-//! File names and types of a received offer (`spec/contacts-v1.md` §7.1, §7.4).
+//! File names, types and the message of a received offer (`spec/contacts-v1.md` §7.1, §7.4).
 //!
 //! A name in a manifest is chosen by the sender: it is shown to the recipient before any consent
 //! and later written into an item, so it goes through [`sanitize_name`]. The type of a file is
@@ -25,6 +25,59 @@ fn is_format_char(c: char) -> bool {
 
 fn is_dropped(c: char) -> bool {
     (c.is_control() && !c.is_whitespace()) || is_format_char(c) || matches!(c, '/' | '\\' | ':')
+}
+
+/// The characters that reorder text (directional marks, embeddings, overrides and isolates): dropped
+/// from the message of an offer, so that a sender cannot make a link or a word read otherwise than it
+/// is. The other format characters (the zero-width joiner of an emoji) stay.
+fn is_bidi_control(c: char) -> bool {
+    matches!(u32::from(c), 0x061C | 0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069)
+}
+
+/// What a link of a message never holds (`contacts-v1.md` §7.1): the reordering characters and the
+/// invisible ones (zero-width space, joiners, word joiner, byte order mark, soft hyphen, Mongolian
+/// vowel separator), which would make a link read otherwise than where it goes. A sender drops them;
+/// a reader refuses a link that has one.
+pub fn is_hidden_in_link(c: char) -> bool {
+    is_bidi_control(c)
+        || matches!(
+            u32::from(c),
+            0x00AD | 0x180E | 0x200B..=0x200D | 0x2060..=0x2064 | 0xFEFF
+        )
+}
+
+/// The title of a message (`contacts-v1.md` §7.1): the reordering and control characters are
+/// dropped, every run of white space is one space, both ends are trimmed. `None` if nothing is left.
+pub fn sanitize_title(raw: &str) -> Option<String> {
+    let mut out = String::with_capacity(raw.len());
+    let mut pending_space = false;
+    for c in raw.chars() {
+        if is_bidi_control(c) || (c.is_control() && !c.is_whitespace()) {
+            continue;
+        }
+        if c.is_whitespace() {
+            pending_space = true;
+            continue;
+        }
+        if pending_space && !out.is_empty() {
+            out.push(' ');
+        }
+        pending_space = false;
+        out.push(c);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// The text of a message (`contacts-v1.md` §7.1): the reordering characters and the control
+/// characters other than line feed and tab are dropped (a carriage return included, so `\r\n` is one
+/// line break), and white space is trimmed at both ends. `None` if nothing is left.
+pub fn sanitize_text(raw: &str) -> Option<String> {
+    let kept: String = raw
+        .chars()
+        .filter(|&c| !is_bidi_control(c) && (!c.is_control() || c == '\n' || c == '\t'))
+        .collect();
+    let kept = kept.trim();
+    (!kept.is_empty()).then(|| kept.to_owned())
 }
 
 /// A Windows reserved device name: `CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`.

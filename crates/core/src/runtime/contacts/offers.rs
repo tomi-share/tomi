@@ -17,9 +17,11 @@
 //!   feed, whatever its title (a hidden item without a title included). The check is on the item the
 //!   engine holds, never on what the caller says ([`ContactError::SecretNotAllowed`]). It runs before
 //!   anything else, so it holds on a relay without contacts too. The offer format has no way to say
-//!   `secret` (§7.1), and the manifest never carries a title, a text or a link.
-//! * **Anything but files** (text, link, note): `offer_files_only`. An item that carries both a text
-//!   and files is refused too: sending its files alone would silently drop the text.
+//!   `secret` (§7.1).
+//! * **A message** (a title, a text, a link) goes with the files, or alone (§6.6), but only to the
+//!   devices of the contact that read it (`FLAG_OFFER_MESSAGE`): an older build would drop it, or
+//!   refuse an offer without files. A contact none of whose devices does is `offer_files_only` for
+//!   such an offer ("this contact's Tomi takes files only for now"); files alone still go.
 //! * A link that is not usable: removed, blocked, unknown (`not_accepted`, one answer for all three,
 //!   §7.5), suspended (`contact_suspended`), or with no confirmed contact-capable device
 //!   (`no_confirmed_recipient`); more than 20 such devices (`too_many_recipient_devices`).
@@ -70,10 +72,11 @@ use std::sync::Arc;
 use zeroize::Zeroizing;
 
 use crate::contacts::{
-    build_offer, offer_chunk_encryptor, recipients_of, sanitize_name, AcceptedSet, LinkState,
-    LinkTrust, ManifestFile, OfferInput, OfferRecipient, OfferState, OutgoingOffer,
-    OutgoingOfferRecord, KEEP_SECS_MAX, MAX_OFFER_BYTES, MAX_OFFER_FILES, MAX_OFFER_FILE_BYTES,
-    MAX_RECIPIENT_DEVICES, OFFER_TTL_SECS,
+    build_offer, is_hidden_in_link, is_message_url, offer_chunk_encryptor, sanitize_name,
+    AcceptedSet, LinkState, LinkTrust, ManifestFile, OfferInput, OfferMessage, OfferRecipient,
+    OfferState, OutgoingOffer, OutgoingOfferRecord, KEEP_SECS_MAX, MAX_OFFER_BYTES,
+    MAX_OFFER_FILES, MAX_OFFER_FILE_BYTES, MAX_RECIPIENT_DEVICES, MESSAGE_TEXT_MAX_BYTES,
+    MESSAGE_TITLE_MAX_BYTES, MESSAGE_URL_MAX_BYTES, OFFER_TTL_SECS,
 };
 use crate::crypto::{format_uuid, new_uuid, parse_uuid, random_array, random_key, to_array};
 use crate::error::{ContactError, CoreError, Result};
@@ -104,15 +107,18 @@ const MAX_RESYNCS: u32 = 3;
 // Inputs and views
 // ---------------------------------------------------------------------------------------------
 
-/// What the user chose to send to a contact: files, and the suggestion of how long to keep them.
+/// What the user chose to send to a contact: files, a message (title, text, link), and the
+/// suggestion of how long to keep them.
 ///
 /// `secret` exists so that the **core**, not the screen, refuses a hidden draft
 /// ([`ContactError::SecretNotAllowed`]): an offer has no way to carry it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfferDraft {
-    /// 1 to 32 files (the apps send at most 20). Only `path` and `name` are used: an offer has no
-    /// MIME type and no thumbnail (§6.6).
+    /// 0 to 32 files (the apps send at most 20); none only with a message. Only `path` and
+    /// `name` are used: an offer has no MIME type and no thumbnail (§6.6).
     pub files: Vec<DraftAttachment>,
+    /// The title, text and link. Empty strings count as absent; a link must be `http(s)`.
+    pub message: OfferMessage,
     /// The suggestion to keep the files, in seconds (1 to 2 592 000). **Only a suggestion** the
     /// recipient may accept: it never expires, erases or changes the recipient's copy (§7.5).
     pub keep_secs: Option<u64>,
@@ -137,6 +143,17 @@ pub struct OutgoingOfferView {
     /// The sanitised file names, in order. For an offer another device made, only the first is
     /// known (the others are empty): the record carries one name (§5.2).
     pub names: Vec<String>,
+    /// The title sent with it, known on the device that sent it.
+    pub title: Option<String>,
+    /// It carried a title, a text or a link (known on the device that sent it).
+    pub has_message: bool,
+    /// The text and the link sent with it, for the detail of the offer (the device that sent it).
+    pub text: Option<String>,
+    pub markdown: bool,
+    pub url: Option<String>,
+    /// The size of each file, in the order of `names`; empty where they are not known (an offer
+    /// another device made).
+    pub sizes: Vec<u64>,
     /// Whether [`Engine::withdraw_offer`] can still take it back.
     pub withdrawable: bool,
     /// Whether [`Engine::dismiss_outgoing_offer`] clears it now: false for an offer still
@@ -179,6 +196,17 @@ fn view_of(row: &OutgoingOfferRow, staged: bool) -> OutgoingOfferView {
         n_files: u32::try_from(row.names.len()).unwrap_or(u32::MAX),
         total_bytes: row.total_bytes,
         names: row.names.clone(),
+        title: row.message.title.clone(),
+        // An offer with no file is a message, even where only its title, or nothing of it, is known.
+        has_message: !row.message.is_empty() || row.names.is_empty(),
+        text: row.message.text.clone(),
+        markdown: row.message.markdown,
+        url: row.message.url.clone(),
+        sizes: if row.blobs.len() == row.names.len() {
+            row.blobs.iter().map(|b| b.size).collect()
+        } else {
+            Vec::new()
+        },
         withdrawable: matches!(row.state, OfferState::Uploading | OfferState::Pending),
         dismissable: dismissable(row.state, staged),
     }
@@ -272,7 +300,13 @@ pub(crate) fn write_offer_state(
         state,
         n_files: u16::try_from(o.names.len()).unwrap_or(1),
         total_bytes: o.total_bytes,
-        first_name: o.names.first().cloned().unwrap_or_default(),
+        // A message alone has no file name: its title stands in for it (§5.2).
+        first_name: o
+            .names
+            .first()
+            .cloned()
+            .or_else(|| o.message.title.clone())
+            .unwrap_or_default(),
     };
     match OutgoingOffer::sign(&a.keys, record) {
         Ok(st) => {
@@ -286,13 +320,56 @@ pub(crate) fn write_offer_state(
     }
 }
 
+/// An offer that only a build reading messages can open: it carries a message, or no file.
+fn needs_message_reader(n_files: usize, message: &OfferMessage) -> bool {
+    n_files == 0 || !message.is_empty()
+}
+
+/// The message of a draft as it is sent: each part trimmed, an empty one dropped; a link must be
+/// `http` or `https` (`invalid_input`). The limits are checked with the manifest.
+fn clean_message(m: OfferMessage) -> Result<OfferMessage> {
+    let part = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+    let out = OfferMessage {
+        title: part(m.title),
+        text: part(m.text),
+        markdown: m.markdown,
+        // What would hide or reorder text in a link is dropped, never sent (a reader refuses it).
+        url: part(
+            m.url
+                .map(|u| u.chars().filter(|&c| !is_hidden_in_link(c)).collect()),
+        ),
+    };
+    if out.url.as_deref().is_some_and(|u| !is_message_url(u)) {
+        return Err(CoreError::input("a link of a message is http or https"));
+    }
+    // Too long a message does not fit an offer: the same answer as names that do not fit.
+    if out
+        .title
+        .as_ref()
+        .is_some_and(|t| t.len() > MESSAGE_TITLE_MAX_BYTES)
+        || out
+            .text
+            .as_ref()
+            .is_some_and(|t| t.len() > MESSAGE_TEXT_MAX_BYTES)
+        || out
+            .url
+            .as_ref()
+            .is_some_and(|u| u.len() > MESSAGE_URL_MAX_BYTES)
+    {
+        return Err(contact(ContactError::OfferTooLarge));
+    }
+    Ok(out)
+}
+
 /// The link, as far as a send is concerned, and the devices an offer would be sealed to.
 struct Target {
     link: ContactLinkRow,
     recipients: Vec<OfferRecipient>,
 }
 
-fn target_of(db: &Db<'_>, a: &Active, peer: &[u8; 16]) -> Result<Target> {
+/// `message`: the offer carries a message or no file, so only the devices that read a message may
+/// receive it (`FLAG_OFFER_MESSAGE`); none of them is `offer_files_only`.
+fn target_of(db: &Db<'_>, a: &Active, peer: &[u8; 16], message: bool) -> Result<Target> {
     let link = db
         .contact_link(&a.lsk, peer)?
         .ok_or(contact(ContactError::NotAccepted))?;
@@ -313,9 +390,16 @@ fn target_of(db: &Db<'_>, a: &Active, peer: &[u8; 16]) -> Result<Target> {
         // A link learnt from another device whose devices are not known yet: nobody is confirmed.
         None => return Err(contact(ContactError::NoConfirmedRecipient)),
     };
-    let recipients = recipients_of(&set);
-    if recipients.is_empty() {
+    if set.recipients().next().is_none() {
         return Err(contact(ContactError::NoConfirmedRecipient));
+    }
+    let recipients: Vec<OfferRecipient> = set
+        .recipients()
+        .filter(|e| !message || e.receives_messages())
+        .map(OfferRecipient::from)
+        .collect();
+    if recipients.is_empty() {
+        return Err(contact(ContactError::OfferFilesOnly));
     }
     if recipients.len() > MAX_RECIPIENT_DEVICES {
         return Err(contact(ContactError::TooManyRecipientDevices));
@@ -391,6 +475,7 @@ impl Engine {
         for f in &draft.files {
             self.refuse_store_path(&f.path)?;
         }
+        let message = clean_message(draft.message)?;
         let a = self.require_contacts()?;
         let mut wanted = Vec::with_capacity(draft.files.len());
         for f in &draft.files {
@@ -400,16 +485,17 @@ impl Engine {
                 source: Source::Path(f.path.clone()),
             });
         }
-        self.send_wanted(&a, &peer, wanted, draft.keep_secs)
+        self.send_wanted(&a, &peer, wanted, message, draft.keep_secs)
     }
 
-    /// Forwards the files of an item of the feed to a contact (same rules and errors as
-    /// [`send_offer`](Self::send_offer)). The item is checked here, on what the engine holds:
+    /// Forwards an item of the feed to a contact: its title, its text, its link and its files (same
+    /// rules and errors as [`send_offer`](Self::send_offer)). The item is checked here, on what the
+    /// engine holds:
     ///
     /// * a hidden item (`secret`, or the read policy "after reading") is `secret_not_allowed`,
     ///   **whatever its title, an empty one included**;
-    /// * an item that carries a title, a text (in any flavour) or a link, or no file, is
-    ///   `offer_files_only`;
+    /// * the text goes as Markdown when the item has a Markdown flavour, otherwise as plain text;
+    ///   an HTML flavour is never sent (§6.6);
     /// * an item that cannot be read (it needs an update) or whose files are gone is `invalid_input`.
     ///
     /// The files are decrypted and encrypted again chunk by chunk into the offer's own STREAM blobs:
@@ -437,25 +523,34 @@ impl Engine {
         if item.secret || item.read_policy == crate::item::ReadPolicy::AfterFirstRead {
             return Err(contact(ContactError::SecretNotAllowed));
         }
-        // Anything but files: a title, a text in any of its flavours, a link. Its files alone would
-        // silently drop it (decision: refuse).
-        let filled = |s: &Option<String>| s.as_deref().is_some_and(|s| !s.is_empty());
-        let has_text = filled(&item.title)
-            || filled(&item.url)
-            || item
-                .text
-                .as_ref()
-                .is_some_and(|t| !t.plain.is_empty() || filled(&t.html) || filled(&t.markdown));
+        // The title, the text (Markdown if the item has it, else the plain text; never HTML) and
+        // the link go with the files.
+        let (text, markdown) = match &item.text {
+            Some(t) => match t.markdown.as_deref().filter(|m| !m.trim().is_empty()) {
+                Some(m) => (Some(m.to_owned()), true),
+                None => (Some(t.plain.clone()), false),
+            },
+            None => (None, false),
+        };
+        let message = clean_message(OfferMessage {
+            title: item.title.clone(),
+            text,
+            markdown,
+            url: item.url.clone(),
+        })?;
         let removed = item.removed_slots();
         let slots: Vec<usize> = (0..item.attachments.len())
             .filter(|i| !removed.iter().any(|r| *r as usize == *i))
             .collect();
-        if has_text || slots.is_empty() {
-            return Err(contact(ContactError::OfferFilesOnly));
+        if message.is_empty() && slots.is_empty() {
+            return Err(CoreError::input("this item has nothing to send"));
         }
         let a = self.require_contacts()?;
         // Cheap refusals before any download.
-        self.store.read(|db| target_of(db, &a, &peer)).map(|_| ())?;
+        let needs = !message.is_empty() || slots.is_empty();
+        self.store
+            .read(|db| target_of(db, &a, &peer, needs))
+            .map(|_| ())?;
         let mut wanted = Vec::with_capacity(slots.len());
         for slot in slots {
             let idx = u32::try_from(slot).map_err(|_| CoreError::input("too many attachments"))?;
@@ -474,7 +569,7 @@ impl Engine {
                 },
             });
         }
-        self.send_wanted(&a, &peer, wanted, None)
+        self.send_wanted(&a, &peer, wanted, message, None)
     }
 
     /// The common part of both entries: checks, staging, the row, the first attempt.
@@ -483,17 +578,23 @@ impl Engine {
         a: &Arc<Active>,
         peer: &[u8; 16],
         wanted: Vec<Wanted>,
+        message: OfferMessage,
         keep_secs: Option<u64>,
     ) -> Result<String> {
-        if wanted.is_empty() {
-            return Err(CoreError::input("an offer carries at least one file"));
+        if wanted.is_empty() && message.is_empty() {
+            return Err(CoreError::input("an offer carries files or a message"));
+        }
+        // A message alone needs a relay that takes an offer without blobs.
+        if wanted.is_empty() && !self.relay_feature(super::FEATURE_CONTACT_MESSAGES) {
+            return Err(contact(ContactError::OfferFilesOnly));
         }
         if let Some(k) = keep_secs {
             if !(1..=KEEP_SECS_MAX).contains(&k) {
                 return Err(CoreError::input("keep_secs must be 1 to 2 592 000"));
             }
         }
-        let target = self.store.read(|db| target_of(db, a, peer))?;
+        let needs = needs_message_reader(wanted.len(), &message);
+        let target = self.store.read(|db| target_of(db, a, peer, needs))?;
         let limits = self.limits();
         check_limits(
             &wanted.iter().map(|w| w.size_hint).collect::<Vec<_>>(),
@@ -525,6 +626,7 @@ impl Engine {
                 recipient_anchor: target.link.peer_anchor,
                 created_at_ms: u64::try_from(now).unwrap_or(0),
                 files: dry,
+                message: message.clone(),
                 keep_secs,
             },
             &target.recipients,
@@ -577,6 +679,7 @@ impl Engine {
             blobs,
             names: wanted.iter().map(|w| w.name.clone()).collect(),
             total_bytes: total,
+            message,
             dismissed: false,
         };
         let staging = OutgoingStaging {
@@ -752,18 +855,23 @@ impl Engine {
             return Ok(Step::Gone);
         }
         // The link may have changed since the offer was made (removed, suspended).
-        if let Err(e) = self.store.read(|db| target_of(db, a, &row.peer_space)) {
+        let needs = needs_message_reader(row.names.len(), &row.message);
+        if let Err(e) = self
+            .store
+            .read(|db| target_of(db, a, &row.peer_space, needs))
+        {
             return match e {
                 CoreError::Contact(c) => Ok(Step::Refused(contact(c))),
                 other => Err(other),
             };
         }
         // An offer this device holds no staging for was made on another device (a row built from its
-        // record): never driven, never ended from here.
+        // record): never driven, never ended from here. A message alone has no key to stage: its
+        // staging (the suggestion to keep) is enough.
         let Some(staging) = self
             .store
             .read(|db| db.outgoing_staging(&a.lsk, id))?
-            .filter(|s| !s.files.is_empty())
+            .filter(|s| !s.files.is_empty() || row.blobs.is_empty())
         else {
             return Ok(Step::Gone);
         };
@@ -831,7 +939,10 @@ impl Engine {
         row: &OutgoingOfferRow,
         staging: &mut OutgoingStaging,
     ) -> Result<Vec<u8>> {
-        let target = self.store.read(|db| target_of(db, a, &row.peer_space))?;
+        let needs = needs_message_reader(row.names.len(), &row.message);
+        let target = self
+            .store
+            .read(|db| target_of(db, a, &row.peer_space, needs))?;
         if staging.files.len() != row.blobs.len() || row.names.len() != row.blobs.len() {
             return Err(contact(ContactError::StagingLost));
         }
@@ -854,6 +965,7 @@ impl Engine {
                 recipient_anchor: target.link.peer_anchor,
                 created_at_ms: u64::try_from(self.clock.now_ms()).unwrap_or(0),
                 files,
+                message: row.message.clone(),
                 keep_secs: staging.keep_secs,
             },
             &target.recipients,
@@ -1513,16 +1625,14 @@ impl Engine {
 }
 
 /// The limits of an offer (`contacts-v1.md` §6.1) and of the relay, on the sizes known before the
-/// files are read. Everything above them is `offer_too_large`; no file is `invalid_input`.
+/// files are read. Everything above them is `offer_too_large`. No file is within the limits: an
+/// offer may be a message alone (whether it is empty is checked with its message).
 pub(super) fn check_limits(
     sizes: &[u64],
     max_blob_bytes: u64,
     max_item_blob_bytes: u64,
     max_blobs: u64,
 ) -> Result<()> {
-    if sizes.is_empty() {
-        return Err(CoreError::input("an offer carries at least one file"));
-    }
     let too_large = || contact(ContactError::OfferTooLarge);
     if sizes.len() > MAX_OFFER_FILES || sizes.len() as u64 > max_blobs {
         return Err(too_large());

@@ -148,7 +148,7 @@ class ContactsMappingTest {
     fun aRequestIsMapped() {
         val r = ffiRequest().toDomain()
         assertEquals("offer-1", r.offerId)
-        assertEquals(RequestSender(PEER, "Léa-PETNAME", VerificationLevel.Remote, fromNewDevice = true), r.from)
+        assertEquals(RequestSender(PEER, "Léa-PETNAME", VerificationLevel.Remote), r.from)
         assertEquals(RequestStatus.Pending, r.status)
         assertEquals(Instant.ofEpochMilli(10), r.receivedAt)
         assertEquals(Instant.ofEpochMilli(20), r.expiresAt)
@@ -159,6 +159,15 @@ class ContactsMappingTest {
         assertEquals(listOf(RequestFile("a-SECRET.pdf", 5), RequestFile("b-SECRET.png", 6)), preview.files)
         assertEquals(11L, preview.totalBytes)
         assertEquals(Duration.ofHours(1), preview.keepSuggestion)
+        assertEquals("files alone carry no message", OfferMessage.NONE, preview.message)
+    }
+
+    @Test
+    fun theMessageOfARequestIsMappedAndAnEmptyFieldIsNone() {
+        val withMessage = ffiRequest().preview!!.copy(title = "Courses", text = "- pain", markdown = true, url = "", names = emptyList(), sizes = emptyList(), count = 0u)
+        val preview = ffiRequest().copy(preview = withMessage).toDomain().preview!!
+        assertEquals(OfferMessage(title = "Courses", text = "- pain", markdown = true, url = null), preview.message)
+        assertTrue(preview.files.isEmpty())
     }
 
     @Test
@@ -205,6 +214,19 @@ class ContactsMappingTest {
         assertFalse(o.withdrawable)
         assertTrue(o.dismissable)
         assertFalse(ffiOutgoingOffer(dismissable = false).toDomain().dismissable)
+        assertFalse(o.hasMessage)
+        assertEquals(OfferMessage.NONE, o.message)
+        assertTrue(o.sizes.isEmpty())
+    }
+
+    @Test
+    fun theMessageAndSizesOfAnOutgoingOfferAreMapped() {
+        val o = ffiOutgoingOffer().copy(title = "Devis", hasMessage = true, text = "", markdown = false, url = "https://a.example", sizes = listOf(5uL, ULong.MAX_VALUE)).toDomain()
+        assertTrue(o.hasMessage)
+        assertEquals(OfferMessage(title = "Devis", url = "https://a.example"), o.message)
+        assertEquals(listOf(5L, Long.MAX_VALUE), o.sizes)
+        val elsewhere = ffiOutgoingOffer().copy(hasMessage = true).toDomain()
+        assertTrue("sent from another device: a message exists but is not known here", elsewhere.hasMessage && elsewhere.message.isEmpty)
     }
 
     @Test

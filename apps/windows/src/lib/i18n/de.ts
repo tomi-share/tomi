@@ -453,7 +453,6 @@ export const de: Dictionary = {
     emptyFiltered: "Kein Kontakt passt.",
     statusSuspended: "Verbindung ausgesetzt · erneut prüfen",
     statusNeedsVerification: "Muss erneut geprüft werden",
-    statusNewDevice: "Neues Gerät zu bestätigen",
     favouriteMark: "Favorit",
     levelInPerson: "Persönlich verifiziert",
     levelRemote: "Aus der Ferne verifiziert",
@@ -470,20 +469,8 @@ export const de: Dictionary = {
     safetyCode: "Sicherheitscode",
     safetyCodeHint:
       "Vergleiche diese 20 Ziffern mit der Person, persönlich oder in einem Live-Gespräch. Weicht eine Ziffer ab, vertraue der Verbindung nicht.",
-    devicesNone: "Noch kein Gerät bekannt.",
-    deviceConfirmed: "Bestätigt",
-    deviceUnconfirmed: "Neues Gerät, noch nicht bestätigt",
-    deviceNotCapable: "Kann noch keine Dateien empfangen (ältere App)",
-    deviceConfirm: "Dieses Gerät bestätigen",
-    deviceConfirmHelp:
-      "Frage die Person, ob dieses Gerät ihr gehört, persönlich oder in einem Live-Gespräch. Solange du es nicht bestätigst, werden Dateien nicht für es verschlüsselt und es sieht nichts.",
-    confirmDeviceTitle: "Dieses Gerät bestätigen?",
-    confirmDeviceBody:
-      "Bestätige es nur, wenn {name} dir gesagt hat, dass es ihm oder ihr gehört. Ab dann werden Dateien, die du sendest, auch für dieses Gerät verschlüsselt.",
-    actionConfirm: "Bestätigen",
     sentTitle: "Gesendet",
-    sentHint:
-      "Das Entfernen einer Karte löscht sie nur von diesem Gerät. Die andere Person behält, was sie angenommen hat.",
+    sentHint: "Das Löschen einer Karte entfernt sie nur von diesem Gerät. Die andere Person behält, was sie angenommen hat.",
     offerTitleMore: "{first} + {more}",
     offerStateDetail: "{state} · {detail}",
     offerUploading: "Wird gesendet",
@@ -495,12 +482,11 @@ export const de: Dictionary = {
     offerFailed: "Konnte nicht gesendet werden",
     offerWithdraw: "Zurückziehen",
     offerDismiss: "Entfernen",
+    offerMessageFallback: "Nachricht",
+    offerDetailTitle: "An einen Kontakt gesendet",
+    offerDetailPartial: "Von einem anderen deiner Geräte gesendet: Hier ist nur ein Teil davon bekannt.",
     withdrawTitle: "Diese Sendung zurückziehen?",
-    withdrawBody:
-      "{name} hat noch nicht geantwortet. Die Dateien werden vom Relay entfernt und die Anfrage verschwindet auf der anderen Seite.",
-    clearTitle: "Diese Karte entfernen?",
-    clearBody:
-      "Die Karte verschwindet nur von diesem Gerät. Für die andere Person ändert sich nichts: Sie behält, was sie angenommen hat.",
+    withdrawBody: "{name} hat noch nicht geantwortet. Die Sendung wird vom Relay entfernt und die Anfrage verschwindet auf der anderen Seite.",
     unknownContact: "Dieser Kontakt",
     block: "Blockieren",
     blockTitle: "{name} blockieren?",
@@ -594,8 +580,6 @@ export const de: Dictionary = {
     requestsAccept: "Annehmen",
     requestsRefuse: "Ablehnen",
     requestsBlock: "{name} blockieren",
-    requestsWarnNewDevice:
-      "Diese Anfrage kommt von einem neuen Gerät von {name}, das du nicht bestätigt hast. Vergewissere dich, dass es wirklich diese Person ist, bevor du annimmst.",
     requestsWarnExecutable:
       "Mindestens eine dieser Dateien ist ein Programm oder ein Skript. Es zu öffnen könnte dein Gerät beschädigen. Nimm sie nur an, wenn du sie erwartet hast.",
     requestsWarnUnknownSender:
@@ -605,7 +589,7 @@ export const de: Dictionary = {
     requestsSuspendedNote:
       "Die Verbindung zu {name} ist ausgesetzt, daher kann nichts von dieser Person angenommen werden. Prüfe sie auf ihrer Seite erneut.",
     requestsHandledElsewhere: "Ein anderes deiner Geräte nimmt diese Anfrage gerade an.",
-    requestsAccepting: "Wird angenommen … Die Dateien werden in deinen Raum kopiert.",
+    requestsAccepting: "Wird angenommen … Der Inhalt wird in deinen Raum kopiert.",
     requestsStatusAccepted: "Angenommen",
     requestsStatusRefused: "Abgelehnt",
     requestsStatusExpired: "Ohne Antwort abgelaufen",
@@ -614,26 +598,23 @@ export const de: Dictionary = {
     requestsAnsweredTitle: "Beantwortet",
     requestsLimits:
       "Jeder Kontakt kann höchstens {max} offene Anfragen haben. Eine unbeantwortete Anfrage verschwindet nach {days} Tagen.",
-    requestsEmpty: "Keine Anfragen. Wenn dir ein Kontakt Dateien anbietet, wirst du hier gefragt.",
+    requestsEmpty: "Keine Anfragen. Wenn dir ein Kontakt etwas senden möchte, wirst du hier gefragt.",
     requestsWantsToSend: { one: "{name} möchte dir {n} Datei senden", other: "{name} möchte dir {n} Dateien senden" },
+    requestsWantsToSendMessage: "{name} möchte dir eine Nachricht senden",
     requestsBannerText: { one: "{n} Anfrage wartet auf deine Antwort", other: "{n} Anfragen warten auf deine Antwort" },
     sourceFromContact: "Von {name}",
     detailFromContact: "Von {name} erhalten, angenommen am {date}",
     recipientLabel: "Empfänger",
     recipientMyDevices: "Meine Geräte",
     recipientToContact: "An {name}, nach Zustimmung",
-    recipientHintApproval:
-      "{name} muss zustimmen, bevor die Dateien ankommen. Du kannst die Sendung zurückziehen, solange keine Antwort vorliegt.",
-    recipientHintFilesOnly:
-      "An einen Kontakt lassen sich nur Dateien senden. Entferne Titel, Text oder Link oder wähle Meine Geräte.",
-    recipientHintAttachFiles: "Hänge die Dateien an, die du diesem Kontakt senden willst.",
+    recipientHintApproval: "{name} muss zustimmen, bevor etwas ankommt. Du kannst die Sendung zurückziehen, solange keine Antwort vorliegt.",
+    recipientHintTooLong: "Diese Nachricht ist für einen Kontakt zu lang. Kürze sie oder sende sie als Datei.",
     recipientHintHidden:
       "Verborgene Inhalte lassen sich nicht an einen Kontakt senden. Schalte „Inhalt verbergen“ aus, um einen auszuwählen.",
-    recipientHintSubjectDropped: "Es werden nur die Dateien gesendet; der Betreff bleibt hier.",
     recipientSecretOff: "Mit einem Kontakt nicht möglich: Verborgene Inhalte bleiben auf deinen Geräten.",
     recipientExpiryHint: "{name} entscheidet, ob dieser Ablauf angewendet wird.",
     recipientBlocked: "Auf diesem Gerät blockiert",
-    recipientNotReady: "Kann noch keine Dateien empfangen",
+    recipientNotReady: "Kann noch nichts empfangen",
     recipientPickerTitle: "Senden an",
     recipientSearch: { one: "{n} Kontakt durchsuchen", other: "{n} Kontakte durchsuchen" },
     recipientAll: "Alle Kontakte · {n}",
@@ -648,8 +629,8 @@ export const de: Dictionary = {
     sentOfferTo: "an {name}",
     offerSentToast: "Gesendet. Warte auf die Antwort.",
     offerWithdrawnToast: "Sendung zurückgezogen.",
-    offerClearedToast: "Karte entfernt.",
-    offerNotSent: "Die Dateien wurden nicht gesendet. {reason}",
+    offerClearedToast: "Von diesem Gerät gelöscht.",
+    offerNotSent: "Es wurde nichts gesendet. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -829,13 +810,14 @@ export const de: Dictionary = {
     "error.contact_exchange_busy": "Es ist bereits ein anderer Austausch offen. Beende oder brich ihn zuerst ab.",
     "error.contact_expired": "Der Code ist abgelaufen. Beginne neu.",
     "error.contact_file_invalid": "Eine Datei kann nicht gesendet werden: Sie ist unlesbar oder nicht erlaubt.",
-    "error.contact_files_only": "An einen Kontakt lassen sich nur Dateien senden, nie ein verborgener Eintrag.",
+    "error.contact_files_only": "Das Tomi dieses Kontakts kann vorerst nur Dateien empfangen. Sende die Dateien ohne den Text oder versuche es erneut, sobald Tomi dort aktualisiert ist.",
     "error.contact_full_code": "Vergleiche zuerst alle 20 Ziffern des Sicherheitscodes.",
+    "error.contact_hidden": "Verborgene Inhalte werden nie an einen Kontakt gesendet.",
     "error.contact_inbox_full": "Der Posteingang dieses Kontakts ist voll. Versuche es später erneut.",
     "error.contact_interrupted": "Der Upload wurde unterbrochen. Sende die Dateien erneut.",
     "error.contact_invalid_code": "Dieser Code oder Link lässt sich nicht lesen. Prüfe ihn und versuche es erneut.",
     "error.contact_name_required": "Wähle zuerst den Namen, unter dem du dich deinen Kontakten zeigst.",
-    "error.contact_no_confirmed_device": "Bestätige zuerst eines der Geräte dieses Kontakts.",
+    "error.contact_no_confirmed_device": "Dieser Kontakt kann noch nichts empfangen.",
     "error.contact_not_accepted": "Nicht angenommen",
     "error.contact_not_capable":
       "Keines der Geräte dieses Kontakts kann schon Dateien empfangen. Die Person muss Tomi aktualisieren.",
@@ -848,7 +830,7 @@ export const de: Dictionary = {
     "error.contact_self_link": "Dieser Code gehört zu einem deiner eigenen Räume.",
     "error.contact_suspended": "Die Verbindung ist ausgesetzt. Prüfe diesen Kontakt zuerst erneut.",
     "error.contact_taken": "Dieser Code wurde bereits verwendet.",
-    "error.contact_too_large": "Zu viele oder zu große Dateien. Sende weniger oder kleinere Dateien.",
+    "error.contact_too_large": "Zu viele oder zu große Dateien, oder eine zu lange Nachricht. Sende weniger oder kleinere Dateien oder eine kürzere Nachricht.",
     "error.contact_too_many_devices": "Einer von euch hat mehr Geräte, als eine Verbindung tragen kann.",
     "error.contact_unavailable": "Kontakte sind auf deinem Relay nicht verfügbar.",
     "error.contact_unexpected": "Etwas ist schiefgelaufen. Versuche es erneut.",

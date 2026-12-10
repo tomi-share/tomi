@@ -20,8 +20,7 @@ import java.time.Instant
 /** The rules of the Requests screen: order, expansion, the warnings that cannot be skipped, the keep flag, and what Accept needs. */
 class RequestLogicTest {
     private val t0 = Instant.parse("2026-12-01T10:00:00Z")
-    private val lea = RequestSender("peer-lea", "Léa", VerificationLevel.InPerson, fromNewDevice = false)
-    private val newDeviceOfLea = lea.copy(fromNewDevice = true)
+    private val lea = RequestSender("peer-lea", "Léa", VerificationLevel.InPerson)
 
     private fun preview(vararg names: String, keep: Duration? = null) =
         RequestPreview(names.map { RequestFile(it, 10L) }, 10L * names.size, keep)
@@ -86,13 +85,8 @@ class RequestLogicTest {
     // --- Warnings: computed from the request, never skipped -----------------------------------------------------------------
 
     @Test
-    fun aPlainRequestFromAKnownDeviceHasNoWarning() {
+    fun aPlainRequestFromAContactHasNoWarning() {
         assertEquals(emptyList<RequestWarning>(), RequestLogic.warnings(request("r")))
-    }
-
-    @Test
-    fun aRequestFromANewDeviceWarnsEvenWhenEverythingElseIsFine() {
-        assertEquals(listOf(RequestWarning.NewDevice), RequestLogic.warnings(request("r", from = newDeviceOfLea)))
     }
 
     @Test
@@ -108,8 +102,6 @@ class RequestLogicTest {
 
     @Test
     fun theWarningsAddUpInTheOrderTheyAreShown() {
-        val all = request("r", from = newDeviceOfLea, preview = preview("setup.msi"))
-        assertEquals(listOf(RequestWarning.NewDevice, RequestWarning.Executable), RequestLogic.warnings(all))
         assertEquals(
             listOf(RequestWarning.UnknownSender, RequestWarning.Executable),
             RequestLogic.warnings(request("u", from = null, preview = preview("a.sh"))),
@@ -118,8 +110,8 @@ class RequestLogicTest {
 
     @Test
     fun theWarningsOfACardDoNotDependOnWhatThePersonDid() {
-        val risky = request("r", from = newDeviceOfLea, preview = preview("setup.exe", keep = Duration.ofDays(7)))
-        val expected = listOf(RequestWarning.NewDevice, RequestWarning.Executable)
+        val risky = request("r", from = null, preview = preview("setup.exe", keep = Duration.ofDays(7)))
+        val expected = listOf(RequestWarning.UnknownSender, RequestWarning.Executable)
         for (expanded in listOf(true, false)) for (keep in listOf(true, false)) for (working in listOf(true, false)) {
             val card = RequestCardState(risky, expanded = expanded, keep = keep, working = working, contactSuspended = false)
             assertEquals(expected, card.warnings)

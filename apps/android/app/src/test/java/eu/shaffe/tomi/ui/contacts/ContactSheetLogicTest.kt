@@ -1,6 +1,7 @@
 package eu.shaffe.tomi.ui.contacts
 
 import eu.shaffe.tomi.R
+import eu.shaffe.tomi.core.OfferMessage
 import eu.shaffe.tomi.core.OfferState
 import eu.shaffe.tomi.core.OutgoingOffer
 import org.junit.Assert.assertEquals
@@ -105,5 +106,48 @@ class ContactSheetLogicTest {
         assertNull(PetnameInput.submitted("   "))
         assertNull(PetnameInput.submitted("\n\t"))
         assertNull(PetnameInput.submitted(""))
+    }
+
+    private fun sent(
+        names: List<String> = emptyList(),
+        message: OfferMessage = OfferMessage.NONE,
+        sizes: List<Long> = names.map { 1L },
+        fileCount: Int = names.size,
+    ) = offer(OfferState.Pending, names = names).copy(fileCount = fileCount, message = message, hasMessage = !message.isEmpty, sizes = sizes)
+
+    @Test
+    fun aCardIsNamedByItsTitleThenItsFilesThenItsLinkThenItsText() {
+        val all = OfferMessage(title = " Devis ", text = "Bonjour", url = "https://a.example")
+        assertEquals(OfferHeading.Title("Devis"), OfferCards.heading(sent(listOf("a.pdf"), all)))
+        assertEquals(OfferHeading.File("a.pdf", 2), OfferCards.heading(sent(listOf("a.pdf", "b.pdf", "c.pdf"), all.copy(title = null))))
+        assertEquals(OfferHeading.Title("https://a.example"), OfferCards.heading(sent(message = all.copy(title = "  "))))
+        assertEquals(OfferHeading.Title("Bonjour"), OfferCards.heading(sent(message = OfferMessage(text = "\n  \n Bonjour \nla suite"))))
+    }
+
+    @Test
+    fun anOfferOfAnotherDeviceIsNamedByWhatIsKnownOfIt() {
+        // Names unknown: the count. A message with no title known here: "Text".
+        assertEquals(OfferHeading.Count(3), OfferCards.heading(sent(listOf("", "", ""), sizes = emptyList())))
+        assertEquals(OfferHeading.Message, OfferCards.heading(offer(OfferState.Pending, names = emptyList()).copy(hasMessage = true)))
+    }
+
+    @Test
+    fun theFirstLineOfATextIsItsFirstNonBlankLine() {
+        assertEquals("deux", OfferCards.firstLine("  \n\tdeux \ntrois"))
+        assertNull(OfferCards.firstLine(" \n "))
+        assertNull(OfferCards.firstLine(null))
+    }
+
+    @Test
+    fun theDetailListsTheKnownFilesWithTheirSizesAndSaysWhenItKnowsOnlyPart() {
+        val mine = sent(listOf("a.pdf", "b.png"), sizes = listOf(5L, 6L))
+        assertEquals(listOf("a.pdf" to 5L, "b.png" to 6L), OfferCards.files(mine))
+        assertFalse(OfferCards.knownInPart(mine))
+        assertFalse("a message alone is known whole", OfferCards.knownInPart(sent(message = OfferMessage(text = "x"))))
+        val elsewhere = sent(listOf("a.pdf", ""), sizes = emptyList())
+        assertEquals(listOf<Pair<String, Long?>>("a.pdf" to null), OfferCards.files(elsewhere))
+        assertTrue(OfferCards.knownInPart(elsewhere))
+        // A message sent from another device: this one knows only that there is one.
+        assertTrue(OfferCards.knownInPart(offer(OfferState.Pending, names = emptyList()).copy(hasMessage = true)))
     }
 }

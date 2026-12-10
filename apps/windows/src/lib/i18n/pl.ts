@@ -459,7 +459,6 @@ export const pl: Dictionary = {
     emptyFiltered: "Żaden kontakt nie pasuje.",
     statusSuspended: "Połączenie zawieszone · zweryfikuj ponownie",
     statusNeedsVerification: "Wymaga ponownej weryfikacji",
-    statusNewDevice: "Nowe urządzenie do potwierdzenia",
     favouriteMark: "Ulubiony",
     levelInPerson: "Zweryfikowano osobiście",
     levelRemote: "Zweryfikowano zdalnie",
@@ -476,19 +475,8 @@ export const pl: Dictionary = {
     safetyCode: "Kod bezpieczeństwa",
     safetyCodeHint:
       "Porównaj te 20 cyfr z tą osobą, osobiście lub podczas rozmowy na żywo. Jeśli choć jedna cyfra się różni, nie ufaj połączeniu.",
-    devicesNone: "Nie znamy jeszcze żadnego urządzenia.",
-    deviceConfirmed: "Potwierdzone",
-    deviceUnconfirmed: "Nowe urządzenie, jeszcze niepotwierdzone",
-    deviceNotCapable: "Nie może jeszcze odbierać plików (starsza aplikacja)",
-    deviceConfirm: "Potwierdź to urządzenie",
-    deviceConfirmHelp:
-      "Zapytaj tę osobę, czy to jej urządzenie, osobiście lub podczas rozmowy na żywo. Dopóki go nie potwierdzisz, pliki nie są dla niego szyfrowane i nic nie zobaczy.",
-    confirmDeviceTitle: "Potwierdzić to urządzenie?",
-    confirmDeviceBody:
-      "Potwierdź je tylko wtedy, gdy {name} powiedział(a) ci, że jest jego (jej). Odtąd pliki, które wysyłasz, będą szyfrowane także dla tego urządzenia.",
-    actionConfirm: "Potwierdź",
     sentTitle: "Wysłane",
-    sentHint: "Wyczyszczenie karty usuwa ją tylko z tego urządzenia. Druga osoba zachowuje to, co przyjęła.",
+    sentHint: "Usunięcie karty usuwa ją tylko z tego urządzenia. Druga osoba zachowuje to, co przyjęła.",
     offerTitleMore: "{first} + {more}",
     offerStateDetail: "{state} · {detail}",
     offerUploading: "Wysyłanie",
@@ -500,11 +488,11 @@ export const pl: Dictionary = {
     offerFailed: "Nie udało się wysłać",
     offerWithdraw: "Wycofaj",
     offerDismiss: "Wyczyść",
+    offerMessageFallback: "Wiadomość",
+    offerDetailTitle: "Wysłane do kontaktu",
+    offerDetailPartial: "Wysłane z innego twojego urządzenia: znana jest tu tylko część.",
     withdrawTitle: "Wycofać tę wysyłkę?",
-    withdrawBody:
-      "{name} jeszcze nie odpowiedział(a). Pliki zostaną usunięte z przekaźnika, a prośba zniknie po drugiej stronie.",
-    clearTitle: "Wyczyścić tę kartę?",
-    clearBody: "Karta znika tylko z tego urządzenia. Dla drugiej osoby nic się nie zmienia: zachowuje to, co przyjęła.",
+    withdrawBody: "{name} jeszcze nie odpowiedział(a). Wysyłka zostanie usunięta z przekaźnika, a prośba zniknie po drugiej stronie.",
     unknownContact: "Ten kontakt",
     block: "Zablokuj",
     blockTitle: "Zablokować {name}?",
@@ -605,8 +593,6 @@ export const pl: Dictionary = {
     requestsAccept: "Przyjmij",
     requestsRefuse: "Odrzuć",
     requestsBlock: "Zablokuj: {name}",
-    requestsWarnNewDevice:
-      "Ta prośba pochodzi z nowego urządzenia kontaktu {name}, którego jeszcze nie potwierdzono. Zanim przyjmiesz, upewnij się, że to naprawdę ta osoba.",
     requestsWarnExecutable:
       "Co najmniej jeden z tych plików to program lub skrypt. Jego otwarcie może zaszkodzić twojemu urządzeniu. Przyjmij go tylko wtedy, gdy się go spodziewasz.",
     requestsWarnUnknownSender:
@@ -616,7 +602,7 @@ export const pl: Dictionary = {
     requestsSuspendedNote:
       "Połączenie z kontaktem {name} jest zawieszone, więc nic od tej osoby nie można przyjąć. Zweryfikuj ją ponownie na jej stronie.",
     requestsHandledElsewhere: "Inne twoje urządzenie właśnie przyjmuje tę prośbę.",
-    requestsAccepting: "Przyjmowanie… Pliki są kopiowane do twojej przestrzeni.",
+    requestsAccepting: "Przyjmowanie… Zawartość jest kopiowana do twojej przestrzeni.",
     requestsStatusAccepted: "Przyjęta",
     requestsStatusRefused: "Odrzucona",
     requestsStatusExpired: "Wygasła bez odpowiedzi",
@@ -625,13 +611,14 @@ export const pl: Dictionary = {
     requestsAnsweredTitle: "Rozpatrzone",
     requestsLimits:
       "Każdy kontakt może mieć najwyżej {max} oczekujących próśb. Prośba bez odpowiedzi znika po {days} dniach.",
-    requestsEmpty: "Brak próśb. Gdy kontakt zaproponuje ci pliki, zapytamy cię o to tutaj.",
+    requestsEmpty: "Brak próśb. Gdy kontakt zechce ci coś wysłać, zapytamy cię o to tutaj.",
     requestsWantsToSend: {
       one: "{name} chce ci wysłać {n} plik",
       few: "{name} chce ci wysłać {n} pliki",
       many: "{name} chce ci wysłać {n} plików",
       other: "{name} chce ci wysłać {n} pliku",
     },
+    requestsWantsToSendMessage: "{name} chce ci wysłać wiadomość",
     requestsBannerText: {
       one: "{n} prośba czeka na twoją odpowiedź",
       few: "{n} prośby czekają na twoją odpowiedź",
@@ -644,15 +631,12 @@ export const pl: Dictionary = {
     recipientMyDevices: "Moje urządzenia",
     recipientToContact: "Do: {name}, po zatwierdzeniu",
     recipientHintApproval: "{name} musi najpierw zaakceptować. Możesz wycofać wysyłkę, dopóki nie nadejdzie odpowiedź.",
-    recipientHintFilesOnly:
-      "Do kontaktu można wysyłać tylko pliki. Usuń tytuł, tekst lub link albo wybierz Moje urządzenia.",
-    recipientHintAttachFiles: "Dołącz pliki, które chcesz wysłać do tego kontaktu.",
+    recipientHintTooLong: "Ta wiadomość jest za długa dla kontaktu. Skróć ją albo wyślij jako plik.",
     recipientHintHidden: "Ukrytej treści nie można wysłać do kontaktu. Wyłącz „Ukryj treść”, aby wybrać kontakt.",
-    recipientHintSubjectDropped: "Wysyłane są tylko pliki; temat zostaje tutaj.",
     recipientSecretOff: "Niemożliwe w przypadku kontaktu: ukryta treść zostaje na Twoich urządzeniach.",
     recipientExpiryHint: "{name} decyduje, czy zastosować ten termin wygaśnięcia.",
     recipientBlocked: "Zablokowany na tym urządzeniu",
-    recipientNotReady: "Nie może jeszcze odbierać plików",
+    recipientNotReady: "Nie może jeszcze odbierać",
     recipientPickerTitle: "Wyślij do",
     recipientSearch: {
       one: "Szukaj wśród {n} kontaktu",
@@ -671,8 +655,8 @@ export const pl: Dictionary = {
     sentOfferTo: "do: {name}",
     offerSentToast: "Wysłano. Czeka na odpowiedź.",
     offerWithdrawnToast: "Wysyłka wycofana.",
-    offerClearedToast: "Karta wyczyszczona.",
-    offerNotSent: "Pliki nie zostały wysłane. {reason}",
+    offerClearedToast: "Usunięto z tego urządzenia.",
+    offerNotSent: "Nic nie zostało wysłane. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -852,13 +836,14 @@ export const pl: Dictionary = {
     "error.contact_exchange_busy": "Inna wymiana jest już otwarta. Najpierw ją zakończ lub anuluj.",
     "error.contact_expired": "Kod wygasł. Zacznij od nowa.",
     "error.contact_file_invalid": "Nie można wysłać jednego z plików: jest nieczytelny lub niedozwolony.",
-    "error.contact_files_only": "Do kontaktu można wysyłać tylko pliki, nigdy ukrytych elementów.",
+    "error.contact_files_only": "Tomi tego kontaktu może na razie odbierać tylko pliki. Wyślij pliki bez tekstu albo spróbuj ponownie po aktualizacji Tomi po drugiej stronie.",
     "error.contact_full_code": "Najpierw porównaj wszystkie 20 cyfr kodu bezpieczeństwa.",
+    "error.contact_hidden": "Ukryta zawartość nigdy nie jest wysyłana do kontaktu.",
     "error.contact_inbox_full": "Skrzynka odbiorcza tego kontaktu jest pełna. Spróbuj ponownie później.",
     "error.contact_interrupted": "Przesyłanie zostało przerwane. Wyślij pliki ponownie.",
     "error.contact_invalid_code": "Nie można odczytać tego kodu ani linku. Sprawdź go i spróbuj ponownie.",
     "error.contact_name_required": "Najpierw wybierz nazwę, pod którą przedstawiasz się swoim kontaktom.",
-    "error.contact_no_confirmed_device": "Najpierw potwierdź jedno z urządzeń tego kontaktu.",
+    "error.contact_no_confirmed_device": "Ten kontakt nie może jeszcze niczego odbierać.",
     "error.contact_not_accepted": "Nieprzyjęte",
     "error.contact_not_capable":
       "Żadne urządzenie tego kontaktu nie może jeszcze odbierać plików. Ta osoba musi zaktualizować Tomi.",
@@ -871,7 +856,7 @@ export const pl: Dictionary = {
     "error.contact_self_link": "Ten kod należy do jednej z twoich własnych przestrzeni.",
     "error.contact_suspended": "Połączenie jest zawieszone. Najpierw zweryfikuj ten kontakt ponownie.",
     "error.contact_taken": "Ten kod został już użyty.",
-    "error.contact_too_large": "Zbyt wiele plików lub są zbyt duże. Wyślij mniej plików albo mniejsze.",
+    "error.contact_too_large": "Zbyt wiele plików, zbyt duże pliki lub zbyt długa wiadomość. Wyślij mniej plików, mniejsze pliki albo krótszą wiadomość.",
     "error.contact_too_many_devices": "Jedno z was ma więcej urządzeń, niż może obsłużyć połączenie.",
     "error.contact_unavailable": "Kontakty nie są dostępne na twoim przekaźniku.",
     "error.contact_unexpected": "Coś poszło nie tak. Spróbuj ponownie.",

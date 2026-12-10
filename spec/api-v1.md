@@ -855,7 +855,7 @@ transfer. `server_time` lets the client estimate the offset of its clock (it tak
 
 `features` (additive) is the list of the relay's capabilities; a client MUST tolerate its absence (older
 relay: no capability) and ignore unknown strings. Defined capability: `attachment_tombstones`, that is, the
-route `POST /v1/attachment-tombstones` (§4.8 bis). Second capability: `contacts`, the routes of §4.15 (off by default). A client offers the function only if the relay lists it;
+route `POST /v1/attachment-tombstones` (§4.8 bis). Second capability: `contacts`, the routes of §4.15 (off by default), listed with `contact_messages` (an offer may carry no blob, §4.15.6). A client offers the function only if the relay lists it;
 **the relay must therefore be deployed before the apps** (§12, B.2). The same list is in SpaceState (§3.3).
 
 The push services of the relay are announced the same way, one capability each: `push_fcm`, `push_apns`,
@@ -1910,14 +1910,15 @@ caller's **own halves only**, with no field that depends on the peer.
 
 `PUT /v1/contacts/device-set` — B. Body `{ "statement": b64 }`, a `DeviceSet` (`contacts-v1.md` §3.2). The relay checks: decoding;
 `space_id` is the caller's; **`signer` is the caller's `sign_pk`**; every listed entry is a **current non-revoked member** with the
-same `sign_pk` and `kx_pk` (a revoked device cannot be listed); and then `n`: above the stored highest `n` → replaces everything;
+same `sign_pk` and `kx_pk` (a revoked device cannot be listed); and then `n`: above the stored highest `n` → becomes the highest (the statements of the last 16 values of `n` are kept, older ones dropped);
 equal with identical bytes → `200`; equal with **different** bytes → both are kept (at most two) and served (`201`); equal as a
 third distinct statement → `409 device_set_conflict`; below → `409 device_set_stale` (extension `n`). Violations of the first
 rules are `422 validation_failed` (`field = "/statement"`). The relay does not check continuity (it has no accepted history):
 contacts do (`contacts-v1.md` §3.3).
 
-`GET /v1/contacts/links/{peer_space_id}/device-set` — B. `200 { "n": integer, "statements": [b64, …] }` (one statement, or two for a
-fork). `404 not_found` — **one and the same answer** — if the link is not active, was removed by either side, never existed, or the
+`GET /v1/contacts/links/{peer_space_id}/device-set` — B. `200 { "n": integer, "statements": [b64, …] }`: `n` is the highest stored
+`n`, `statements` every kept statement in ascending `n` (the relay keeps those of the last 16 values of `n`, two for a fork;
+before 2026-12-10, only the highest), so that a contact that missed one follows the chain (`contacts-v1.md` §3.3). `404 not_found` — **one and the same answer** — if the link is not active, was removed by either side, never existed, or the
 peer has published nothing.
 
 `GET /v1/contacts/device-set` — B. The caller's **own** space: `200 { "n": integer, "statements": [b64, …] }`, the statement (or the two
@@ -1946,7 +1947,8 @@ sender is refused at once instead of waiting 7 days.
   entries sorted without duplicate, **each `recipient_ed_pk` a contact-capable entry of the peer's stored device set and a current non-revoked member of the peer's space**, otherwise
   `409 device_set_stale` with `n` (a revoked device that the peer has not yet removed from a published set is therefore refused, and
   `recipient_not_capable` is computed over capable entries that are still members); two stored statements for the highest `n` also give `409 device_set_conflict`); another
-  `offer_format` is accepted unchecked (a newer sender); `blob_ids`: 1 to `max_blobs_per_item`, each blob reserved **for this link**
+  `offer_format` is accepted unchecked (a newer sender); `blob_ids`: 0 to `max_blobs_per_item` (an empty list is an offer of a
+  message alone, `contacts-v1.md` §6.6, capability `contact_messages`; an older relay answers `422`), each blob reserved **for this link**
   by this sender, **complete**, attached to nothing (`404` / `409 blob_incomplete` / `409 blob_attached`), total ≤
   `max_item_blob_bytes`; pending offers of the link < `contact_max_pending_offers` (`409 offer_limit`). Effects (one transaction in
   the peer's database, under the contact lock): row `pending`, `expires_at = now + contact_offer_ttl_secs`, the blobs **attached to the
@@ -2002,7 +2004,8 @@ swept after `contact_reservation_ttl_secs`, **never** the blobs of an offer.
 
 #### 4.15.6 Capabilities
 
-`features` (§4.2, §3.3) gains `contacts`. A device announces that it can receive offers by the **capability bit of its entry in the
+`features` (§4.2, §3.3) gains `contacts`, and `contact_messages` with it: `POST …/offers` takes an empty `blob_ids` (an offer of
+a message alone). A client does not send an offer without files to a relay that does not list it. A device announces that it can receive offers by the **capability bit of its entry in the
 published device set** (`contacts-v1.md` §3.2), not by a field of `DeviceRecord`: the bit travels inside a signed statement and
 therefore reaches the sender's `TrustStore` decisions, not the relay's word.
 
@@ -4132,7 +4135,7 @@ its devices.
 - Switch of the web panel: given contacts switched on or off from the panel while the relay runs, then the routes, `features` and the contact `limits` follow at the next request, the setting survives a restart, and "back to the configuration" restores `contacts_enabled`; turning them on without a default quota of a space is `400`, and so is removing that quota while they are asked for; a quota that is missing anyway turns them off (`quota_missing`).
 - **Isolation**: a session of space S cannot read or write any row or file of another space through a contact route except the contact tables of the **peer of an active link**; an unknown, never-registered, removed and blocked peer give the **same** `404` (byte-identical body apart from `request_id`); no response says whether a peer registered or removed a link.
 - Link: active only when both halves exist and agree on both anchors; one link per `peer_anchor` and per peer space; removal withdraws the caller's pending offers and refuses the peer's.
-- Device set: signer = caller; listed devices are current non-revoked members; higher `n` replaces; two distinct statements for the highest `n` are both served; a third gives `409`; a revoked device cannot be listed.
+- Device set: signer = caller; listed devices are current non-revoked members; a higher `n` becomes the highest and a contact is served the last 16 values of `n` in ascending order; two distinct statements for the highest `n` are both served; a third gives `409`; a revoked device cannot be listed.
 - **Deposit needs a live session of the sender's space**: a revoked device is cut at once (`403 revoked`), including mid-upload.
 - **Budgets**: reservations count; the four `scope`s of `inbox_full` fire in order; inbox bytes count in the relay total and not in either space's `used_bytes`; a reservation without an offer is swept after `contact_reservation_ttl_secs`; **a blob attached to an offer survives the 24-hour sweep and the 7-day offer lifetime**.
 - An offer is **listed only when all its blobs are complete**; it is visible only to the devices named in its envelope; no blob byte is served without a live lease.

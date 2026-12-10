@@ -34,12 +34,19 @@ pub mod statements;
 
 pub use device_set::{
     accept, device_set_tbs, heal, AcceptedEntry, AcceptedSet, DeviceSet, DeviceSetEntry,
-    IgnoredReason, LinkTrust, SetOutcome, SuspendedReason, DEVICE_SET_MAX_ENTRIES,
-    FLAG_CONTACT_CAPABLE,
+    IgnoredReason, LinkTrust, SetOutcome, SuspendedReason, DEVICE_SET_MAX_ENTRIES, FLAGS_KNOWN,
+    FLAG_CONTACT_CAPABLE, FLAG_OFFER_MESSAGE,
 };
 pub use ledger::{Ledger, LedgerEntry, LEDGER_RETENTION_MS};
-pub use manifest::{read_manifest, Manifest, ManifestFile, KEEP_SECS_MAX, MANIFEST_NAME_MAX_BYTES};
-pub use names::{mime_for, sanitize_name, FALLBACK_FILE_NAME, FILE_NAME_MAX_BYTES};
+pub use manifest::{
+    is_message_url, read_manifest, Manifest, ManifestFile, OfferMessage, KEEP_SECS_MAX,
+    MANIFEST_NAME_MAX_BYTES, MESSAGE_TEXT_MAX_BYTES, MESSAGE_TITLE_MAX_BYTES,
+    MESSAGE_URL_MAX_BYTES,
+};
+pub use names::{
+    is_hidden_in_link, mime_for, sanitize_name, sanitize_text, sanitize_title, FALLBACK_FILE_NAME,
+    FILE_NAME_MAX_BYTES,
+};
 pub use offer::{
     build_offer, match_blobs, offer_chunk_aad, offer_chunk_encryptor, open_offer,
     open_offer_listed, recipients_of, BuiltOffer, LinkSender, OfferInput, OfferLink, OfferPreview,

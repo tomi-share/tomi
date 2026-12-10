@@ -67,6 +67,8 @@ class RealTomiCore(
     private val attachmentUriOf: (path: String, mime: String?, name: String?) -> String? = { _, _, _ -> null },
     /** The thumbnail the sender puts in an outgoing attachment (blocking, called off the main thread); null for none. */
     private val makeThumbnail: (DraftAttachment) -> DraftThumbnail? = { null },
+    /** The thumbnail of an image a contact sent, from its MIME type and decrypted bytes, in memory (blocking, on the accepting thread). */
+    private val makeContactThumbnail: (mime: String, data: ByteArray) -> DraftThumbnail? = { _, _ -> null },
     /** The configuration of the demo space (called off the main thread, when it is entered); null: no way into the demo. */
     private val demoConfig: (() -> DemoConfig)? = null,
 ) : TomiCore {
@@ -91,7 +93,9 @@ class RealTomiCore(
     private var lastItems: List<TomiItem> = emptyList()
 
     /** Before [init]: the first state read asks the core whether it offers contacts. Shares [changes] and [bridge] with the feed. */
-    private val realContacts = RealContacts(native, bridge, changes, notify = { changes.tryEmit(Unit) }, retryDelaysMs = retryDelaysMs)
+    private val realContacts = RealContacts(
+        native, bridge, changes, notify = { changes.tryEmit(Unit) }, retryDelaysMs = retryDelaysMs, makeThumbnail = makeContactThumbnail,
+    )
 
     private val joinLock = Any()
     private var join: FfiJoinSession? = null

@@ -16,7 +16,8 @@ import java.time.Duration
  * Contract notes:
  * - A contact is another person's space. The recipient accepts every transfer: nothing is imported before [accept], and a sender only ever
  *   reads "not accepted" ([OfferState.NotAccepted]), never whether it was a refusal.
- * - Offers carry files only, never a hidden item ([ContactFailure.HiddenNotAllowed], [ContactFailure.FilesOnly]).
+ * - An offer carries a message (title, text, link), files, or both, never a hidden item ([ContactFailure.HiddenNotAllowed]). A contact whose Tomi
+ *   is older takes files only ([ContactFailure.FilesOnly]).
  * - Every suspending call may throw [ContactException]; any other exception of this type is a bug. Cancelling the caller never cancels what
  *   created something at the relay (an exchange, an offer): it runs to its end ([sendOffer], [startInvite], [join], [accept]...).
  * - [available] is false on a relay without the feature, before a session told, and on the demo: hide the contacts then.
@@ -66,9 +67,6 @@ interface ContactsCore {
     /** Marks or unmarks a favourite. Local only. */
     suspend fun setFavourite(peer: String, favourite: Boolean): Contact
 
-    /** The user confirms a new device of a contact ([ContactDevice.key]): files can be sent to it from then on. */
-    suspend fun confirmDevice(peer: String, key: ByteArray): Contact
-
     /** Reads the device sets of the contacts that need it again (a "refresh" gesture). */
     suspend fun refreshAll()
 
@@ -89,14 +87,17 @@ interface ContactsCore {
     suspend fun unblock(peer: String)
 
     /**
-     * Sends [files] to a contact and returns the id of the offer. The files are read before this returns (the app may delete its staged
-     * copies after); the recipient is asked once the upload is done. [keep] is a suggestion the recipient may follow (1 second to 30 days):
-     * it never expires or erases their copy. Suspends for the upload (up to 100 MiB) and runs to its end even if the caller goes away. After
-     * a network failure the offer stays [OfferState.Uploading] and goes on at the next sync.
+     * Sends [files] and [message] to a contact (either may be empty, not both) and returns the id of the offer. The files are read before this
+     * returns (the app may delete its staged copies after); the recipient is asked once the upload is done. [keep] is a suggestion the recipient
+     * may follow (1 second to 30 days): it never expires or erases their copy. Suspends for the upload (up to 100 MiB) and runs to its end even
+     * if the caller goes away. After a network failure the offer stays [OfferState.Uploading] and goes on at the next sync.
      */
-    suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration? = null): String
+    suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration? = null, message: OfferMessage = OfferMessage.NONE): String
 
-    /** Forwards the files of an item of the feed to a contact (same rules as [sendOffer]); a hidden item is [ContactFailure.HiddenNotAllowed]. */
+    /**
+     * Forwards an item of the feed to a contact: its title, text and link with its files (same rules as [sendOffer]). A hidden item is
+     * [ContactFailure.HiddenNotAllowed].
+     */
     suspend fun sendItem(peer: String, itemId: String): String
 
     /** Takes an offer back while the recipient has not accepted it ([ContactFailure.Claimed], [ContactFailure.Closed]). */
@@ -116,7 +117,8 @@ interface ContactsCore {
     suspend fun syncInbox(): InboxReport
 
     /**
-     * Accepts a request: imports its files as an ordinary item of this person's space and returns the id of that item. [keep] applies the
+     * Accepts a request: imports its message and its files as an ordinary item of this person's space and returns the id of that item. Each
+     * image gets a thumbnail made on this device from its decrypted bytes, in memory (the sender's thumbnail never travels). [keep] applies the
      * sender's suggested keep time as an expiry; without it the item never expires. Suspends for the whole import (up to 100 MiB) and runs to
      * its end even if the caller goes away. After a network failure the request is pending again and nothing is left behind.
      */
@@ -146,13 +148,12 @@ interface ContactsCore {
         override suspend fun recent(limit: Int): List<Contact> = unavailable()
         override suspend fun rename(peer: String, petname: String): Contact = unavailable()
         override suspend fun setFavourite(peer: String, favourite: Boolean): Contact = unavailable()
-        override suspend fun confirmDevice(peer: String, key: ByteArray): Contact = unavailable()
         override suspend fun refreshAll() = unavailable()
         override suspend fun refreshDevices(peer: String): Contact = unavailable()
         override suspend fun remove(peer: String) = unavailable()
         override suspend fun block(peer: String) = unavailable()
         override suspend fun unblock(peer: String) = unavailable()
-        override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?): String = unavailable()
+        override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?, message: OfferMessage): String = unavailable()
         override suspend fun sendItem(peer: String, itemId: String): String = unavailable()
         override suspend fun withdraw(offerId: String) = unavailable()
         override suspend fun dismissOffer(offerId: String) = unavailable()

@@ -11,14 +11,14 @@ final class RequestsViewModelTests: XCTestCase {
 
     private func request(
         _ id: String, peer: String? = nil, noSender: Bool = false, status: RequestStatus = .pending, at: Date? = nil, keep: Duration? = nil,
-        files: [String] = ["devis.pdf"], newDevice: Bool = false, handledElsewhere: Bool = false, reason: String? = nil
+        files: [String] = ["devis.pdf"], handledElsewhere: Bool = false, reason: String? = nil
     ) -> ContactRequest {
         let received = at ?? t0
         let sender = peer ?? lea
         let open = status == .pending || status == .accepting
         return ContactRequest(
             offerId: id,
-            from: noSender ? nil : RequestSender(peerSpaceId: sender, petname: sender == lea ? "Léa" : "Marc", level: .inPerson, fromNewDevice: newDevice),
+            from: noSender ? nil : RequestSender(peerSpaceId: sender, petname: sender == lea ? "Léa" : "Marc", level: .inPerson),
             status: status, receivedAt: received, expiresAt: received.addingTimeInterval(7 * 86_400), handledElsewhere: handledElsewhere,
             reason: reason, itemId: nil,
             preview: open ? RequestPreview(files: files.map { RequestFile(name: $0, size: 100) }, totalBytes: Int64(100 * files.count), keepSuggestion: keep) : nil

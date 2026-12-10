@@ -56,12 +56,11 @@ class RequestsViewModelTest {
         at: Instant = t0,
         keep: Duration? = null,
         files: List<String> = listOf("devis.pdf"),
-        newDevice: Boolean = false,
         handledElsewhere: Boolean = false,
         reason: String? = null,
     ) = ContactRequest(
         offerId = id,
-        from = peer?.let { RequestSender(it, if (it == lea) "Léa" else "Marc", VerificationLevel.InPerson, newDevice) },
+        from = peer?.let { RequestSender(it, if (it == lea) "Léa" else "Marc", VerificationLevel.InPerson) },
         status = status,
         receivedAt = at,
         expiresAt = at.plus(Duration.ofDays(7)),

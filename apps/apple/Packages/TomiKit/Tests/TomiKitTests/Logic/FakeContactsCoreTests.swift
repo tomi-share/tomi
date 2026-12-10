@@ -24,7 +24,7 @@ final class FakeContactsCoreTests: XCTestCase {
         XCTAssertFalse(none.state.available)
         let reasons = [
             await reasonOf { _ = try await none.contact(peer: self.peer) },
-            await reasonOf { _ = try await none.sendOffer(peer: self.peer, files: [], keep: nil) },
+            await reasonOf { _ = try await none.sendOffer(peer: self.peer, files: [], keep: nil, message: .empty) },
             await reasonOf { _ = try await none.startInvite(mode: .inPerson) },
             await reasonOf { _ = try await none.accept(offerId: "o", keep: false) },
             await reasonOf { _ = try await none.presentedName() },
@@ -86,7 +86,7 @@ final class FakeContactsCoreTests: XCTestCase {
         let fake = FakeContactsCore()
         fake.state.contacts = [FakeContactsCore.fakeContact()]
         let file = OfferFile(path: "/p/a", name: "a.pdf")
-        let id = try await fake.sendOffer(peer: peer, files: [file], keep: .seconds(3600))
+        let id = try await fake.sendOffer(peer: peer, files: [file], keep: .seconds(3600), message: .empty)
         XCTAssertEqual(fake.state.outgoingOffers.map(\.offerId), [id])
         XCTAssertEqual(fake.state.outgoingOffers.first?.state, .pending)
         XCTAssertEqual(fake.sentFiles, [[file]])
@@ -114,8 +114,8 @@ final class FakeContactsCoreTests: XCTestCase {
         let fake = FakeContactsCore()
         fake.state.contacts = [FakeContactsCore.fakeContact()]
         let file = OfferFile(path: "/p/a", name: "a.pdf")
-        let id = try await fake.sendOffer(peer: peer, files: [file], keep: nil)
-        let other = try await fake.sendOffer(peer: peer, files: [OfferFile(path: "/p/b", name: "b.pdf")], keep: nil)
+        let id = try await fake.sendOffer(peer: peer, files: [file], keep: nil, message: .empty)
+        let other = try await fake.sendOffer(peer: peer, files: [OfferFile(path: "/p/b", name: "b.pdf")], keep: nil, message: .empty)
         let unfinished = await reasonOf { try await fake.dismissOffer(offerId: id) }
         XCTAssertEqual(unfinished, .notFinished)
         XCTAssertEqual(fake.state.outgoingOffers.count, 2)
@@ -130,20 +130,19 @@ final class FakeContactsCoreTests: XCTestCase {
 
     func testAContactThatCannotReceiveIsRefusedLikeTheCore() async throws {
         let fake = FakeContactsCore()
-        let waiting = ContactDevice(key: Data(count: 32), fingerprint: "1111 2222 3333 4444", capable: true, confirmed: false)
+        let old = ContactDevice(key: Data(count: 32), fingerprint: "1111 2222 3333 4444", capable: false, confirmed: true)
         fake.state.contacts = [
-            FakeContactsCore.fakeContact(devices: [waiting]),
+            FakeContactsCore.fakeContact(devices: [old]),
             FakeContactsCore.fakeContact(peer: "other", state: .suspended),
         ]
-        let unconfirmed = await reasonOf { _ = try await fake.sendItem(peer: self.peer, itemId: "item") }
-        XCTAssertEqual(unconfirmed, .noConfirmedRecipient)
+        let notCapable = await reasonOf { _ = try await fake.sendItem(peer: self.peer, itemId: "item") }
+        XCTAssertEqual(notCapable, .noConfirmedRecipient)
         let suspended = await reasonOf { _ = try await fake.sendItem(peer: "other", itemId: "item") }
         XCTAssertEqual(suspended, .suspended)
         let unknown = await reasonOf { _ = try await fake.sendItem(peer: "nobody", itemId: "item") }
         XCTAssertEqual(unknown, .contactNotFound)
-        // Confirming the new device makes it possible.
-        let confirmed = try await fake.confirmDevice(peer: peer, key: Data(count: 32))
-        XCTAssertTrue(confirmed.canSend)
+        // Once the contact has a device that can receive, it is possible.
+        fake.state.contacts = [FakeContactsCore.fakeContact()]
         let id = try await fake.sendItem(peer: peer, itemId: "item")
         XCTAssertEqual(id, "offer-1")
     }

@@ -61,6 +61,8 @@ pub use offers::{OfferDraft, OutgoingOfferView};
 
 /// Capability of the relay: the routes of `api-v1.md` §4.15.
 pub(crate) const FEATURE_CONTACTS: &str = "contacts";
+/// Capability of the relay: an offer may carry no blob, a message alone (`api-v1.md` §4.15.3).
+pub(crate) const FEATURE_CONTACT_MESSAGES: &str = "contact_messages";
 
 /// Whether this build can **receive** offers, which is what the contact-capable bit of the device
 /// set announces (`contacts-v1.md` §3.2, `api-v1.md` §4.15.6). It does (`inbox`, `accept`), so the bit
@@ -96,12 +98,17 @@ impl Engine {
     /// `false` until a session has told (a device that never reached its relay, a relay without
     /// the feature). Reads the database only.
     pub fn contacts_available(&self) -> bool {
+        self.relay_feature(FEATURE_CONTACTS)
+    }
+
+    /// Whether the relay listed `feature` at the last session (reads the database only).
+    pub(crate) fn relay_feature(&self, feature: &str) -> bool {
         self.store
             .read(|db| db.meta_get(FEATURES_KEY))
             .ok()
             .flatten()
             .and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok())
-            .is_some_and(|f| f.iter().any(|s| s == FEATURE_CONTACTS))
+            .is_some_and(|f| f.iter().any(|s| s == feature))
     }
 
     /// The device can use the contacts without the relay: provisioned, and the relay offers them

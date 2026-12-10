@@ -132,6 +132,9 @@ private fun isReducedMotion(context: Context): Boolean =
  * faster, and is stuck to the left end of the pill from 75 % on. On validation the card slides
  * out while the pill stretches (220 ms, ease-out cubic), then the row collapses in height (180 ms). With "remove animations" there is
  * no animation: the row is removed at once.
+ *
+ * [endVisual] replaces the icon and the label of the left side for a card that is not an item of the feed (a card of "Sent to contacts",
+ * deleted from this device): the same gesture, the same stages and the same colours, another meaning.
  */
 @Composable
 fun SwipeToArchive(
@@ -143,6 +146,7 @@ fun SwipeToArchive(
     onPinAction: (PinAction) -> Unit = {},
     keepOpen: Boolean = true,
     onOpenChange: (Boolean) -> Unit = {},
+    endVisual: SwipeVisual? = null,
     content: @Composable () -> Unit,
 ) {
     val currentAction by rememberUpdatedState(action)
@@ -277,7 +281,7 @@ fun SwipeToArchive(
         }
     }
 
-    val label = action?.let { stringResource(if (it == ArchiveAction.Archive) R.string.action_archive else R.string.action_unarchive) }
+    val label = action?.let { endVisual?.label ?: stringResource(if (it == ArchiveAction.Archive) R.string.action_archive else R.string.action_unarchive) }
     val pinLabel = pinAction?.let { stringResource(if (it == PinAction.Pin) R.string.action_pin else R.string.action_unpin) }
     val showBackground by remember { derivedStateOf { SwipeArchiveLogic.magnitude(state.offset) > 0f } }
     /** The card is dragged to the right: the pill under it is the one of the pin. */
@@ -328,7 +332,7 @@ fun SwipeToArchive(
                     icon = if (onStartSide) {
                         if (pinAction == PinAction.Unpin) Icons.Filled.PushPin else Icons.Outlined.PushPin
                     } else {
-                        if (action == ArchiveAction.Unarchive) Icons.Outlined.Unarchive else Icons.Outlined.Archive
+                        endVisual?.icon ?: if (action == ArchiveAction.Unarchive) Icons.Outlined.Unarchive else Icons.Outlined.Archive
                     },
                     label = shownLabel,
                     enabled = isOpen,
@@ -354,6 +358,9 @@ fun SwipeToArchive(
         }
     }
 }
+
+/** The icon and the label (for the accessibility services) of the pill of a swipe that is not an archive. */
+class SwipeVisual(val icon: ImageVector, val label: String)
 
 /**
  * The `brand` pill with the action icon, in the zone revealed under the card. The whole pill enters from the right with a zoom and

@@ -567,10 +567,16 @@ pub async fn put_device_set(State(st): State<AppState>, req: Request) -> ApiResu
                     Ok(StatusCode::CREATED)
                 }
                 _ => {
-                    tx.execute("DELETE FROM contact_device_sets", [])?;
                     tx.execute(
                         "INSERT INTO contact_device_sets (statement, n, at) VALUES (?1, ?2, ?3)",
                         params![raw, n, now],
+                    )?;
+                    // The chain is kept, not only its end: a contact that missed a statement still
+                    // follows the continuity from the one it holds (`contacts-v1.md` §3.3).
+                    tx.execute(
+                        "DELETE FROM contact_device_sets WHERE n NOT IN
+                           (SELECT DISTINCT n FROM contact_device_sets ORDER BY n DESC LIMIT ?1)",
+                        params![DEVICE_SET_CHAIN],
                     )?;
                     Ok(StatusCode::CREATED)
                 }
@@ -597,21 +603,30 @@ pub async fn own_device_set(State(st): State<AppState>, req: Request) -> ApiResu
         .db
         .read(move |tx| {
             store::require_caller(tx, &dev)?;
-            device_set_answer(tx)
+            device_set_answer(tx, false)
         })
         .await?;
     Ok(json(StatusCode::OK, v))
 }
 
 /// `{ "n", "statements" }` for the highest `n` stored in a space, or `404` when none is.
-fn device_set_answer(tx: &Connection) -> ApiResult<Value> {
-    let mut s = tx.prepare(
-        "SELECT statement, n FROM contact_device_sets WHERE n = (SELECT MAX(n) FROM contact_device_sets) ORDER BY at, statement",
-    )?;
+/// How many values of `n` the relay keeps for a space (with the two statements of a fork each).
+const DEVICE_SET_CHAIN: i64 = 16;
+
+/// The stored statements: those of the highest `n` only (`chain` false: what a publisher reads of
+/// its own space), or the whole kept chain in ascending `n` (what a contact reads, so that it can
+/// follow the continuity from an older statement). `n` is the highest either way.
+fn device_set_answer(tx: &Connection, chain: bool) -> ApiResult<Value> {
+    let sql = if chain {
+        "SELECT statement, n FROM contact_device_sets ORDER BY n, at, statement"
+    } else {
+        "SELECT statement, n FROM contact_device_sets WHERE n = (SELECT MAX(n) FROM contact_device_sets) ORDER BY at, statement"
+    };
+    let mut s = tx.prepare(sql)?;
     let rows: Vec<(Vec<u8>, i64)> = s
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    let Some(n) = rows.first().map(|r| r.1) else {
+    let Some(n) = rows.iter().map(|r| r.1).max() else {
         return Err(ApiError::not_found());
     };
     Ok(
@@ -632,7 +647,7 @@ pub async fn get_device_set(
     let v = locked(&st, move |st| {
         caller_ok(&me, &dev)?;
         let other = active_peer(st, &me, &peer)?;
-        other.db.read_sync(|tx| device_set_answer(tx))
+        other.db.read_sync(|tx| device_set_answer(tx, true))
     })
     .await?;
     Ok(json(StatusCode::OK, v))
@@ -1223,10 +1238,8 @@ pub async fn post_offer(
     let mut o = json_body(&ctx.parts, body, st.cfg.max_json_body_bytes, true).await?;
     let offer_id = o.uuid("offer_id", true);
     let envelope = o.b64("envelope", true);
+    // An empty list is an offer of a message alone (`contact_messages`): the envelope carries it.
     let blob_ids = o.uuid_list("blob_ids", true, st.cfg.max_blobs_per_item as usize);
-    if blob_ids.as_ref().is_some_and(Vec::is_empty) {
-        o.error("blob_ids", "at least one blob is required");
-    }
     let peer = parse_peer(&peer)?;
     o.finish()?;
     let (Some(offer_id), Some(envelope), Some(blob_ids)) = (offer_id, envelope, blob_ids) else {

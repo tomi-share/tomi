@@ -3,6 +3,7 @@ package eu.shaffe.tomi.ui.send
 import eu.shaffe.tomi.core.Contact
 import eu.shaffe.tomi.core.ContactLinkState
 import eu.shaffe.tomi.core.ContactsCore
+import eu.shaffe.tomi.core.OfferMessage
 import eu.shaffe.tomi.share.ExpiryChoice
 import eu.shaffe.tomi.share.ExpiryPolicy
 import eu.shaffe.tomi.ui.contacts.ContactListLogic
@@ -29,14 +30,11 @@ enum class ContactAvailability { Ready, Blocked, Suspended, NotReady }
 enum class RecipientHint {
     None,
 
-    /** A contact is chosen and the content is files: the contact accepts first, and the transfer can be withdrawn until they answer. */
+    /** A contact is chosen: the contact accepts first, and the transfer can be withdrawn until they answer. */
     Approval,
 
-    /** A contact is chosen but the draft has a title, a text or a link: only files can be sent to a contact. */
-    FilesOnly,
-
-    /** A contact is chosen but there is no file yet. */
-    AttachFiles,
+    /** A contact is chosen but the title, the text or the link is over the limits of a contact: shorten it, or send it as a file. */
+    TooLong,
 
     /** The content is hidden: it never goes to a contact, so none can be chosen. */
     HiddenContent,
@@ -46,8 +44,8 @@ enum class RecipientHint {
 }
 
 /**
- * What the rest of the send form does for the chosen recipient. A hint for the screen: the core refuses a hidden item and anything but files
- * too (`secret_not_allowed`, `offer_files_only`), so this never is the only guard.
+ * What the rest of the send form does for the chosen recipient. A hint for the screen: the core refuses a hidden item and a message over its limits
+ * too (`secret_not_allowed`, `offer_too_large`), so this never is the only guard.
  */
 data class RecipientRules(
     /** The draft can be sent as it is to this recipient. */
@@ -61,8 +59,6 @@ data class RecipientRules(
     val expiryOptions: List<ExpiryChoice>,
     /** The expiry is a suggestion that the contact may or may not apply ("Léa decides whether to apply this expiry"). */
     val expiryIsSuggestion: Boolean,
-    /** A contact is chosen and the draft is files with only a subject: the subject is left out, and the screen says so. */
-    val subjectDropped: Boolean = false,
 )
 
 /** One line of the picker of the contacts. */
@@ -180,10 +176,11 @@ object RecipientLogic {
 
     /**
      * What the form does for [recipient] and the draft: [hasText] is a title, a text or a link (anything that is not a file), [hasFiles] an
-     * attachment, [secret] the "Hide content" switch.
+     * attachment, [secret] the "Hide content" switch. A contact gets what the person's own devices get (title, text, link, files, any of them), as
+     * long as it is not hidden, not empty, complete and within the limits of a contact.
      * [contactsBlocked]: the content is hidden whatever the switch says (the sending app flagged it, or it looks like a secret), so no contact can be
-     * chosen. [filesIncomplete]: some of the shared files were left out before the screen saw them. [subjectOnly]: the only text is a subject
-     * that came with the files, which is left out for a contact (it is not [hasText]).
+     * chosen. [filesIncomplete]: some of the shared files were left out before the screen saw them. [tooLong]: the title, the text or the link is
+     * over the limits of a contact ([exceedsContactLimits]).
      */
     fun rules(
         recipient: Recipient,
@@ -192,7 +189,7 @@ object RecipientLogic {
         secret: Boolean,
         contactsBlocked: Boolean = false,
         filesIncomplete: Boolean = false,
-        subjectOnly: Boolean = false,
+        tooLong: Boolean = false,
     ): RecipientRules = when (recipient) {
         Recipient.MyDevices -> RecipientRules(
             canSend = true,
@@ -205,22 +202,27 @@ object RecipientLogic {
         is Recipient.Contact -> {
             val hint = when {
                 secret || contactsBlocked -> RecipientHint.HiddenContent
-                hasText -> RecipientHint.FilesOnly
-                !hasFiles -> RecipientHint.AttachFiles
                 filesIncomplete -> RecipientHint.FilesIncomplete
+                tooLong -> RecipientHint.TooLong
                 else -> RecipientHint.Approval
             }
             RecipientRules(
-                canSend = hint == RecipientHint.Approval,
+                // An empty draft has nothing to send, whoever it is for.
+                canSend = hint == RecipientHint.Approval && (hasText || hasFiles),
                 hint = hint,
                 contactsEnabled = !secret && !contactsBlocked,
                 secretSwitchEnabled = false,
                 expiryOptions = ExpiryPolicy.optionsForContact(),
                 expiryIsSuggestion = true,
-                subjectDropped = subjectOnly && hasFiles && !hasText,
             )
         }
     }
+
+    /**
+     * A title, a text or a link that a contact cannot be sent: over 512, 10 240 or 2 048 bytes in UTF-8 (the limits of the core,
+     * [OfferMessage]). The text is the one that would be sent: its plain or Markdown form, never its HTML flavour.
+     */
+    fun exceedsContactLimits(title: String?, text: String?, url: String?): Boolean = OfferMessage.exceedsLimits(title, text, url)
 
     /** The suggestion for the core: seconds, null for "Never". */
     fun keepSecs(recipient: Recipient, expiry: ExpiryChoice): Long? =

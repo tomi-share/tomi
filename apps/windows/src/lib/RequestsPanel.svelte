@@ -5,6 +5,7 @@
   import { contacts } from "./contacts.svelte";
   import Dialog from "./Dialog.svelte";
   import Icon from "./Icon.svelte";
+  import OfferMessageView from "./OfferMessageView.svelte";
   import {
     format,
     formatBytes,
@@ -18,8 +19,9 @@
   /**
    * The requests: what contacts offered to send, and nothing of it before the person agrees. Newest first, the
    * first pending request expanded and the others collapsed; every transfer is accepted or refused on its own
-   * card (there is no "accept all"). A card shows the sender, the names and sizes of the files, the count and the
-   * total, how long the request lives and what the sender suggests about keeping the copies, with the warnings
+   * card (there is no "accept all"). A card shows the sender, the message (title, link, text: Markdown rendered,
+   * else plain text, never HTML), the names and sizes of the files, the count and the total (no files block for a
+   * message alone), how long the request lives and what the sender suggests about keeping the copies, with the warnings
    * that cannot be dismissed. No preview and no thumbnail: nothing was downloaded. The rules are in Rust
    * (`request_view.rs`, with the cases of the Android ones); this draws them. What is shown is content (names of
    * contacts and of files): on this window and nowhere else.
@@ -41,25 +43,23 @@
   const senderName = (c: { sender: { petname: string } | null }) =>
     c.sender?.petname ?? msg.contacts.requestsSenderUnknown;
 
-  /** "2 files · 4.1 MB". The names are never part of a line that is not the file list. */
-  const countAndSize = (c: RequestCard) =>
-    pluralWith(msg.contacts.filesSummary, c.files.length, { size: formatBytes(c.totalBytes) });
+  /** "2 files · 4.1 MB" (nothing for a message alone). The names are never part of a line that is not the file list. */
+  const countAndSize = (c: RequestCard): string | null =>
+    c.files.length === 0 ? null : pluralWith(msg.contacts.filesSummary, c.files.length, { size: formatBytes(c.totalBytes) });
 
-  /** "when it came · expires in 7 d": the expiry only while there is time left. */
+  /** "2 files · 4.1 MB · when it came · expires in 7 d": the expiry only while there is time left. */
   function whenAndExpiry(c: RequestCard): string {
-    const parts = [formatTimestamp(c.receivedAt)];
+    const parts = [countAndSize(c) ?? msg.contacts.offerMessageFallback, formatTimestamp(c.receivedAt)];
     if (c.expiresAt > clock.now) {
       parts.push(format(msg.card.expiresIn, { when: formatRemainingTime(c.expiresAt - clock.now) }));
     }
     return parts.join(" · ");
   }
 
-  function warningText(w: RequestWarning, name: string): string {
+  function warningText(w: RequestWarning): string {
     switch (w) {
       case "unknownSender":
         return msg.contacts.requestsWarnUnknownSender;
-      case "newDevice":
-        return format(msg.contacts.requestsWarnNewDevice, { name });
       default:
         return msg.contacts.requestsWarnExecutable;
     }
@@ -144,8 +144,12 @@
           <div class="row top">
             {@render who(c.sender)}
             <div class="grow">
-              <h2>{pluralWith(msg.contacts.requestsWantsToSend, c.files.length, { name })}</h2>
-              <p class="muted small">{countAndSize(c)} · {whenAndExpiry(c)}</p>
+              <h2>
+                {c.files.length === 0
+                  ? format(msg.contacts.requestsWantsToSendMessage, { name })
+                  : pluralWith(msg.contacts.requestsWantsToSend, c.files.length, { name })}
+              </h2>
+              <p class="muted small">{whenAndExpiry(c)}</p>
             </div>
           </div>
           {#if c.sender?.level}
@@ -153,17 +157,23 @@
           {/if}
           <!-- The warnings come with the buttons: there is no way to dismiss them, and no button that skips them. -->
           {#each c.warnings as w (w)}
-            <p class="warning" role="note"><Icon name="error" size={20} />{warningText(w, name)}</p>
+            <p class="warning" role="note"><Icon name="error" size={20} />{warningText(w)}</p>
           {/each}
-          <ul class="files" aria-label={msg.contacts.requestsTitle}>
-            {#each c.files as f, i (i)}
-              <li>
-                {#if f.program}<span class="program"><Icon name="error" size={16} label={msg.contacts.requestsProgramTag} /></span>{/if}
-                <span class="mono name">{f.name}</span>
-                <span class="muted small tnum">{formatBytes(f.size)}</span>
-              </li>
-            {/each}
-          </ul>
+          <!-- The message first (title, link, text), then the files. Never HTML: Markdown is rendered in Rust. -->
+          {#if c.message.title !== null || c.message.url !== null || c.message.text !== null}
+            <OfferMessageView message={c.message} />
+          {/if}
+          {#if c.files.length > 0}
+            <ul class="files" aria-label={msg.contacts.requestsTitle}>
+              {#each c.files as f, i (i)}
+                <li>
+                  {#if f.program}<span class="program"><Icon name="error" size={16} label={msg.contacts.requestsProgramTag} /></span>{/if}
+                  <span class="mono name">{f.name}</span>
+                  <span class="muted small tnum">{formatBytes(f.size)}</span>
+                </li>
+              {/each}
+            </ul>
+          {/if}
           <!-- Only when the sender suggested a keep time. The sender never imposes an expiry: unticked, the copies never expire. -->
           {#if c.keepSuggestionSecs !== null}
             <label class="keep">
@@ -204,7 +214,7 @@
           {@render who(c.sender)}
           <span class="grow text">
             <span class="name">{senderName(c)}</span>
-            <span class="muted small">{countAndSize(c)} · {whenAndExpiry(c)}</span>
+            <span class="muted small">{whenAndExpiry(c)}</span>
           </span>
           {#if c.warnings.length > 0}
             <span class="program"><Icon name="error" size={20} label={msg.contacts.requestsHasWarning} /></span>

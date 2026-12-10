@@ -1,6 +1,5 @@
 package eu.shaffe.tomi.ui.contacts
 
-import eu.shaffe.tomi.core.ContactDevice
 import eu.shaffe.tomi.core.ContactException
 import eu.shaffe.tomi.core.ContactFailure
 import eu.shaffe.tomi.core.ContactLinkState
@@ -33,10 +32,6 @@ import java.time.Instant
 @OptIn(ExperimentalCoroutinesApi::class)
 class ContactSheetViewModelTest {
     private val peerB = "99999999-2222-4333-8444-555555555555"
-    private val confirmedKey = ByteArray(32) { 7 }
-    private val newKey = ByteArray(32) { 9 }
-    private val confirmed = ContactDevice(confirmedKey, "AAAA BBBB CCCC DDDD", capable = true, confirmed = true)
-    private val unconfirmed = ContactDevice(newKey, "1111 2222 3333 4444", capable = true, confirmed = false)
 
     @Before
     fun setUp() {
@@ -48,10 +43,10 @@ class ContactSheetViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun core(vararg devices: ContactDevice): FakeContactsCore =
+    private fun core(): FakeContactsCore =
         FakeContactsCore().also {
             it.contactsState.value = listOf(
-                fakeContact(PEER_A, "Léa", devices = devices.toList().ifEmpty { listOf(confirmed) }),
+                fakeContact(PEER_A, "Léa"),
                 fakeContact(peerB, "Marc"),
             )
         }
@@ -124,47 +119,6 @@ class ContactSheetViewModelTest {
         core.contactsState.value = core.contactsState.value.filterNot { it.peerSpaceId == PEER_A }
 
         assertTrue(viewModel.uiState.first { it.gone }.gone)
-    }
-
-    // ---- devices ----
-
-    @Test
-    fun `confirming a device hands the core the key of that device`() = runTest {
-        val core = core(confirmed, unconfirmed)
-        val viewModel = viewModel(core)
-
-        viewModel.confirmDevice(unconfirmed)
-
-        assertTrue(core.calls.contains("confirmDevice:$PEER_A"))
-        val devices = viewModel.uiState.first { it.contact?.devices?.all { d -> d.confirmed } == true }.contact!!.devices
-        // The fake confirms the device whose key it was given, and no other.
-        assertTrue(devices.all { it.confirmed })
-        assertEquals(2, devices.size)
-    }
-
-    @Test
-    fun `confirming leaves the other unconfirmed devices alone`() = runTest {
-        val other = ContactDevice(ByteArray(32) { 5 }, "5555 6666 7777 8888", capable = true, confirmed = false)
-        val core = core(confirmed, unconfirmed, other)
-        val viewModel = viewModel(core)
-
-        viewModel.confirmDevice(unconfirmed)
-
-        val devices = viewModel.uiState.first { it.contact?.devices?.any { d -> d.key.contentEquals(newKey) && d.confirmed } == true }.contact!!.devices
-        assertTrue(devices.first { it.key.contentEquals(newKey) }.confirmed)
-        assertFalse(devices.first { it.key.contentEquals(other.key) }.confirmed)
-    }
-
-    @Test
-    fun `a device that could not be confirmed is a message`() = runTest {
-        val core = core(confirmed, unconfirmed)
-        val viewModel = viewModel(core)
-        core.nextFailure = ContactFailure.Suspended
-
-        viewModel.confirmDevice(unconfirmed)
-
-        assertEquals(message(ContactFailure.Suspended), viewModel.failures.first())
-        assertFalse(viewModel.uiState.first { it.loaded }.contact!!.devices.all { it.confirmed })
     }
 
     // ---- favourite and name ----

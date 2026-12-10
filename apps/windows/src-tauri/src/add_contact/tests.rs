@@ -252,9 +252,6 @@ impl ContactsCore for Fake {
     async fn set_favourite(&self, _p: &str, _f: bool) -> Result<Contact, ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
-    async fn confirm_device(&self, _p: &str, _f: &str) -> Result<Contact, ContactFailure> {
-        Err(ContactFailure::Unavailable)
-    }
     async fn refresh_all(&self) -> Result<(), ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
@@ -276,6 +273,7 @@ impl ContactsCore for Fake {
         &self,
         _p: &str,
         _f: Vec<OfferFile>,
+        _m: crate::contacts::OfferMessage,
         _k: Option<u64>,
     ) -> Result<String, ContactFailure> {
         Err(ContactFailure::Unavailable)

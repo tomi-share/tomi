@@ -642,7 +642,6 @@
     <string name="contacts_empty_filtered">Nessun contatto corrisponde.</string>
     <string name="contacts_status_suspended">Collegamento sospeso · da verificare di nuovo</string>
     <string name="contacts_status_needs_verification">Da verificare di nuovo</string>
-    <string name="contacts_status_new_device">Nuovo dispositivo da confermare</string>
     <string name="contacts_favourite_mark">Preferito</string>
     <!-- Contacts: verification levels (always spelled out) and the contact sheet -->
     <string name="contact_level_in_person">Verificato di persona</string>
@@ -659,18 +658,9 @@
     <string name="contact_verify_again">Verifica di nuovo</string>
     <string name="contact_safety_code">Codice di sicurezza</string>
     <string name="contact_safety_code_hint">Confronta queste 20 cifre con la persona, di persona o durante una chiamata in diretta. Se una sola cifra è diversa, non fidarti del collegamento.</string>
-    <string name="contact_devices_none">Nessun dispositivo noto per ora.</string>
-    <string name="contact_device_confirmed">Confermato</string>
-    <string name="contact_device_unconfirmed">Nuovo dispositivo, non ancora confermato</string>
-    <string name="contact_device_not_capable">Non può ancora ricevere file (app meno recente)</string>
-    <string name="contact_device_confirm">Conferma questo dispositivo</string>
-    <string name="contact_device_confirm_help">Chiedi alla persona se questo dispositivo è il suo, di persona o durante una chiamata in diretta. Finché non lo confermi, i file non vengono cifrati per lui e non vede nulla.</string>
-    <string name="contact_confirm_device_title">Confermare questo dispositivo?</string>
-    <string name="contact_confirm_device_body">Confermalo solo se %1$s ti ha detto che è suo. Da quel momento, i file che gli invii vengono cifrati anche per questo dispositivo.</string>
-    <string name="contact_action_confirm">Conferma</string>
     <!-- Contacts: the files sent to a contact -->
     <string name="contact_sent_title">Inviati</string>
-    <string name="contact_sent_hint">Cancellare una scheda la rimuove solo da questo dispositivo. L’altra persona conserva ciò che ha accettato.</string>
+    <string name="contact_sent_hint">Eliminare una scheda la rimuove solo da questo dispositivo. L’altra persona conserva ciò che ha accettato.</string>
     <string name="contact_offer_title_more">%1$s + %2$s</string>
     <string name="contact_offer_state_detail">%1$s · %2$s</string>
     <string name="contact_offer_uploading">Invio in corso</string>
@@ -683,15 +673,15 @@
     <string name="contact_offer_withdraw">Ritira</string>
     <string name="contact_offer_dismiss">Cancella</string>
     <string name="contact_withdraw_title">Ritirare questo invio?</string>
-    <string name="contact_withdraw_body">%1$s non ha ancora risposto. I file vengono rimossi dal relay e la richiesta scompare dal suo lato.</string>
+    <string name="contact_withdraw_body">%1$s non ha ancora risposto. Ciò che hai inviato viene rimosso dal relay e la richiesta scompare dal suo lato.</string>
     <!-- Contacts: ending a link -->
     <string name="contact_block">Blocca</string>
     <string name="contact_block_title">Bloccare %1$s?</string>
-    <string name="contact_block_body">Il collegamento viene chiuso, come per una rimozione, e Tomi rifiuta anche qualsiasi nuovo scambio con questa persona su questo dispositivo. Vedrà solo che i suoi file non vengono accettati.</string>
+    <string name="contact_block_body">Il collegamento viene chiuso, come per una rimozione, e Tomi rifiuta anche qualsiasi nuovo scambio con questa persona su questo dispositivo. Vedrà solo che ciò che invia non viene accettato.</string>
     <string name="contact_blocked_pending">Bloccato su questo dispositivo, non ancora chiuso sul relay. Blocca di nuovo per riprovare.</string>
     <string name="contact_remove">Rimuovi contatto</string>
     <string name="contact_remove_title">Rimuovere %1$s?</string>
-    <string name="contact_remove_body">Il collegamento viene chiuso. I file che hai inviato e che non hanno ancora una risposta vengono ritirati e le richieste aperte di questa persona vengono chiuse. Ciò che ha già accettato resta a lei. Serve una connessione.</string>
+    <string name="contact_remove_body">Il collegamento viene chiuso. Ciò che hai inviato e che non ha ancora una risposta viene ritirato e le richieste aperte di questa persona vengono chiuse. Ciò che ha già accettato resta a lei. Serve una connessione.</string>
     <!-- Contacts: what a failed call says (ContactMessages). One answer, "Not accepted" (contacts_not_accepted), for a refusal, a transfer that ended, a removed or a blocked contact. -->
     <string name="contacts_error_unavailable">I contatti non sono disponibili sul tuo relay.</string>
     <string name="contacts_error_name_required">Scegli prima il nome con cui ti presenti ai tuoi contatti.</string>
@@ -706,18 +696,18 @@
     <string name="contacts_error_blocked">Hai bloccato questa persona su questo dispositivo.</string>
     <string name="contacts_error_full_code">Confronta prima tutte le 20 cifre del codice di sicurezza.</string>
     <string name="contacts_error_suspended">Il collegamento è sospeso. Verifica prima di nuovo questo contatto.</string>
-    <string name="contacts_error_no_confirmed_device">Conferma prima uno dei dispositivi di questo contatto.</string>
-    <string name="contacts_error_not_capable">Nessun dispositivo di questo contatto può ancora ricevere file. Deve aggiornare Tomi.</string>
-    <string name="contacts_error_too_large">Troppi file o file troppo grandi. Invia meno file o file più piccoli.</string>
+    <string name="contacts_error_not_capable">Nessun dispositivo di questo contatto può ancora ricevere. Potrebbe dover aggiornare Tomi.</string>
+    <string name="contacts_error_too_large">Troppo grande per un contatto. Invia meno file, file più piccoli o un messaggio più breve.</string>
     <string name="contacts_error_offer_limit">Ci sono già troppi invii in attesa per questo contatto. Attendi una risposta o ritirane uno.</string>
     <string name="contacts_error_inbox_full">La casella di ricezione di questo contatto è piena. Riprova più tardi.</string>
-    <string name="contacts_error_files_only">A un contatto si possono inviare solo file, mai un elemento nascosto.</string>
+    <string name="contacts_error_files_only">Il Tomi di questo contatto per ora può ricevere solo file. Invia i file senza il testo o riprova dopo l’aggiornamento del suo Tomi.</string>
+    <string name="contacts_error_hidden">Un contenuto nascosto non viene mai inviato a un contatto.</string>
     <string name="contacts_error_claimed">Questo contatto lo sta accettando in questo momento, quindi non si può ritirare.</string>
     <string name="contacts_error_offer_over">Questo invio è già concluso.</string>
     <string name="contacts_error_not_finished">Questo invio non è ancora concluso. Se l’hai ritirato, riprova tra poco.</string>
     <string name="contacts_error_file_invalid">Un file non può essere inviato: è illeggibile o non consentito.</string>
     <string name="contacts_error_not_found">Questo contatto non è più nella tua lista.</string>
-    <string name="contacts_error_interrupted">Il caricamento è stato interrotto. Invia di nuovo i file.</string>
+    <string name="contacts_error_interrupted">Il caricamento è stato interrotto. Invialo di nuovo.</string>
     <string name="contacts_error_device_blocked">Questo dispositivo non può più usare il relay.</string>
     <string name="contacts_error_invalid_code">Quel codice o collegamento non è leggibile. Controllalo e riprova.</string>
     <string name="contacts_error_unexpected">Qualcosa è andato storto. Riprova.</string>
@@ -733,7 +723,7 @@
     <string name="contact_add_mode_remote">In una chiamata in diretta</string>
     <string name="contact_add_mode_remote_body">Chiama la persona in diretta, a voce o in video. Leggete i codici ad alta voce.</string>
     <string name="contact_add_mode_remote_level">Livello «Verificato a distanza»</string>
-    <string name="contact_add_mode_note">In entrambi i casi nessuno può inviarti un file se non lo hai aggiunto. Il livello resta visibile nella scheda del contatto.</string>
+    <string name="contact_add_mode_note">In entrambi i casi nessuno può inviarti nulla se non lo hai aggiunto. Il livello resta visibile nella scheda del contatto.</string>
     <string name="contact_add_name_title">Scegli il nome che presenti</string>
     <string name="contact_add_name_body">È il nome che l’altra persona vede quando vi aggiungete a vicenda. Non è il nome di questo dispositivo.</string>
     <string name="contact_add_name_label">Il tuo nome</string>
@@ -778,7 +768,7 @@
     <string name="contact_add_petname_label">Nome nella tua lista</string>
     <string name="contact_add_petname_help">Questo nome resta sui tuoi dispositivi. La persona si presenta come «%1$s».</string>
     <string name="contact_add_same_relay">Stesso relay: %1$s</string>
-    <string name="contact_add_relay_note">Il relay vede che siete in contatto e quando vi scambiate qualcosa. Non vede mai il contenuto dei file.</string>
+    <string name="contact_add_relay_note">Il relay vede che siete in contatto e quando vi scambiate qualcosa. Non vede mai ciò che vi inviate.</string>
     <string name="contact_add_different">Diversi</string>
     <string name="contact_add_identical">Identici</string>
     <string name="contact_add_done_title">Contatto aggiunto</string>
@@ -790,21 +780,21 @@
     <string name="contact_add_error_other_person">Questo codice appartiene a un’altra persona, non al contatto che stai verificando. Non è stato modificato nulla.</string>
     <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
     <string name="requests_title">Richieste</string>
-    <string name="requests_intro">Niente viene scaricato su questo dispositivo prima del tuo consenso e non viene mostrata alcuna anteprima. Accettare copia i file nel tuo spazio, cifrati di nuovo. Le più recenti per prime.</string>
+    <string name="requests_intro">Niente viene scaricato su questo dispositivo prima del tuo consenso e i file non vengono mostrati in anteprima. Accettare copia ciò che è stato inviato nel tuo spazio, cifrato di nuovo. Le più recenti per prime.</string>
+    <string name="requests_wants_to_send_message">%1$s vuole inviarti un messaggio</string>
     <string name="requests_sender_unknown">Mittente sconosciuto</string>
-    <string name="requests_keep_title">Conservali solo %1$s</string>
+    <string name="requests_keep_title">Conservare solo %1$s</string>
     <string name="requests_keep_help">%1$s lo suggerisce. Per impostazione predefinita, le tue copie non scadono mai.</string>
     <string name="requests_accept">Accetta</string>
     <string name="requests_refuse">Rifiuta</string>
     <string name="requests_block">Blocca %1$s</string>
-    <string name="requests_warn_new_device">Questa richiesta arriva da un nuovo dispositivo di %1$s che non hai confermato. Assicurati che sia davvero questa persona prima di accettare.</string>
     <string name="requests_warn_executable">Almeno uno di questi file è un programma o uno script. Aprirlo potrebbe danneggiare il tuo dispositivo. Accettalo solo se te lo aspettavi.</string>
     <string name="requests_warn_unknown_sender">Tomi non è riuscito a capire chi ha inviato questa richiesta. Non accettare nulla che non riconosci.</string>
     <string name="requests_program_tag">Programma</string>
     <string name="requests_has_warning">Richiede la tua attenzione</string>
     <string name="requests_suspended_note">Il collegamento con %1$s è sospeso, quindi non si può accettare nulla da questa persona. Verificala di nuovo dalla sua scheda.</string>
     <string name="requests_handled_elsewhere">Un altro dei tuoi dispositivi sta accettando questa richiesta.</string>
-    <string name="requests_accepting">Accettazione in corso… I file vengono copiati nel tuo spazio.</string>
+    <string name="requests_accepting">Accettazione in corso… Ciò che è stato inviato viene copiato nel tuo spazio.</string>
     <string name="requests_status_accepted">Accettata</string>
     <string name="requests_status_refused">Rifiutata</string>
     <string name="requests_status_expired">Scaduta senza risposta</string>
@@ -812,10 +802,10 @@
     <string name="requests_rejected_hidden">Rifiutata automaticamente: i contenuti nascosti non vengono mai accettati</string>
     <string name="requests_answered_title">Con risposta</string>
     <string name="requests_limits">Ogni contatto può avere al massimo %1$d richieste in sospeso. Una richiesta senza risposta scompare dopo %2$d giorni.</string>
-    <string name="requests_empty">Nessuna richiesta. Quando un contatto ti offre dei file, te lo chiederemo qui.</string>
+    <string name="requests_empty">Nessuna richiesta. Quando un contatto vuole inviarti qualcosa, te lo chiederemo qui.</string>
     <string name="requests_error_claimed">Un altro dei tuoi dispositivi sta accettando questa richiesta. Aspetta che finisca.</string>
     <string name="channel_requests">Richieste</string>
-    <string name="channel_requests_desc">Avviso quando un contatto vuole inviarti dei file. Nessun nome, nessun file, nessuna dimensione: apri Tomi per vederla.</string>
+    <string name="channel_requests_desc">Avviso quando un contatto vuole inviarti qualcosa. Nessun nome, nessun contenuto, nessuna dimensione: apri Tomi per vederla.</string>
     <string name="notif_request_title">Nuova richiesta</string>
     <string name="notif_request_text">Apri Tomi per vederla</string>
     <string name="source_from_contact">Da %1$s</string>
@@ -836,13 +826,12 @@
     <string name="recipient_my_devices">I miei dispositivi</string>
     <string name="recipient_to_contact">A %1$s, dopo la sua approvazione</string>
     <string name="recipient_hint_approval">%1$s deve accettare prima di ricevere. Puoi ritirare l’invio finché non c’è una risposta.</string>
-    <string name="recipient_hint_files_only">A un contatto si possono inviare solo file. Rimuovi titolo, testo o link, oppure scegli I miei dispositivi.</string>
-    <string name="recipient_hint_attach_files">Allega i file da inviare a questo contatto.</string>
     <string name="recipient_hint_hidden">Un contenuto nascosto non può essere inviato a un contatto. Disattiva “Nascondi il contenuto” per sceglierne uno.</string>
+    <string name="recipient_hint_too_long">Questo messaggio è troppo lungo per un contatto. Accorcialo o invialo come file.</string>
     <string name="label_secret_contact">Non possibile con un contatto: il contenuto nascosto resta sui tuoi dispositivi.</string>
     <string name="expiry_hint_contact">%1$s decide se applicare questa scadenza.</string>
     <string name="recipient_contact_blocked">Bloccato su questo dispositivo</string>
-    <string name="recipient_contact_not_ready">Non può ancora ricevere file</string>
+    <string name="recipient_contact_not_ready">Non può ancora ricevere</string>
     <string name="recipient_picker_title">Invia a</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Cerca tra %1$d contatto</item>
@@ -861,17 +850,16 @@
     <string name="feed_sent_title">Inviato ai contatti</string>
     <string name="sent_offer_to">a %1$s</string>
     <string name="sent_offer_unknown_contact">Questo contatto</string>
-    <string name="sent_offer_clear_title">Cancellare questa scheda?</string>
-    <string name="sent_offer_clear_body">La scheda scompare solo da questo dispositivo. Per l’altra persona non cambia nulla: conserva ciò che ha accettato.</string>
+    <string name="sent_offer_detail_title">Inviato a %1$s</string>
+    <string name="sent_offer_other_device">Inviato da un altro dei tuoi dispositivi: qui se ne conosce solo una parte.</string>
     <string name="snackbar_offer_sent">Inviato. In attesa della risposta.</string>
     <string name="snackbar_offer_sending">Invio in corso…</string>
     <string name="snackbar_offer_withdrawn">Invio ritirato.</string>
-    <string name="snackbar_offer_cleared">Scheda cancellata.</string>
-    <string name="snackbar_offer_not_sent">I file non sono stati inviati. %1$s</string>
+    <string name="snackbar_offer_cleared">Scheda eliminata da questo dispositivo.</string>
+    <string name="snackbar_offer_not_sent">Non inviato. %1$s</string>
 
     <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
     <string name="recipient_hint_files_incomplete">Alcuni dei file condivisi non possono essere inviati a un contatto (troppi o illeggibili). Condividi meno file o scegli I miei dispositivi.</string>
-    <string name="recipient_hint_subject_dropped">Vengono inviati solo i file; l’oggetto resta qui.</string>
     <string name="update_banner_title">Aggiornamento %1$s disponibile</string>
     <string name="update_banner_text">Tomi la scarica da GitHub e verifica che sia firmata con la chiave di Tomi. L’installazione la confermi tu.</string>
     <string name="update_action_install">Installa</string>

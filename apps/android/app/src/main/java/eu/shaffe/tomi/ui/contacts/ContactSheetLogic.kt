@@ -10,11 +10,33 @@ enum class OfferAction {
     /** Takes the offer back: the recipient has not answered yet. */
     Withdraw,
 
-    /** Clears the card from this device once the offer is finished; the recipient's copy is never touched. */
+    /**
+     * Deletes the card from this device once the offer is finished (the swipe of the card, its menu and its accessibility action; no button); the
+     * recipient's copy is never touched.
+     */
     Dismiss,
 
     /** Nothing to do: the offer is still going. */
     None,
+}
+
+/** The one line that names a sent offer on its card. */
+sealed interface OfferHeading {
+    /** The title sent with it, or, for a message without one, its link or the first line of its text. */
+    data class Title(val text: String) : OfferHeading {
+        override fun toString(): String = "OfferHeading.Title(<redacted>)"
+    }
+
+    /** The first file name, and how many more files there are. */
+    data class File(val name: String, val more: Int) : OfferHeading {
+        override fun toString(): String = "OfferHeading.File(more=$more, <redacted>)"
+    }
+
+    /** Files whose names this device does not know (an offer another device of the person made): "3 files · 4.2 MB". */
+    data class Count(val files: Int) : OfferHeading
+
+    /** A message this device knows nothing of (another device sent it, with no title): "Text". */
+    data object Message : OfferHeading
 }
 
 /** What follows the state on a card of a sent offer. */
@@ -73,6 +95,35 @@ object OfferCards {
 
     /** The first file name the card shows, or null when this device does not know any (an offer another device of the person made). */
     fun firstName(offer: OutgoingOffer): String? = offer.names.firstOrNull { it.isNotBlank() }
+
+    /**
+     * What names the offer on its compact card: its title, else its first file name (and the number of the others), else, for a message with no
+     * title, its link or the first line of its text. An offer another device made may only be known by its number of files.
+     */
+    fun heading(offer: OutgoingOffer): OfferHeading {
+        offer.message.title?.trim()?.takeIf { it.isNotEmpty() }?.let { return OfferHeading.Title(it) }
+        firstName(offer)?.let { return OfferHeading.File(it, (offer.fileCount - 1).coerceAtLeast(0)) }
+        if (offer.fileCount > 0) return OfferHeading.Count(offer.fileCount)
+        offer.message.url?.trim()?.takeIf { it.isNotEmpty() }?.let { return OfferHeading.Title(it) }
+        firstLine(offer.message.text)?.let { return OfferHeading.Title(it) }
+        return OfferHeading.Message
+    }
+
+    /** The first line of [text] that is not blank, trimmed; null when there is none. */
+    fun firstLine(text: String?): String? = text?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() }
+
+    /**
+     * The files of the detail, names and sizes. A size is null when this device does not know it (another device sent the offer, which also
+     * leaves all names but the first empty).
+     */
+    fun files(offer: OutgoingOffer): List<Pair<String, Long?>> =
+        offer.names.mapIndexed { index, name -> name to offer.sizes.getOrNull(index) }.filter { it.first.isNotBlank() }
+
+    /** The detail says that this device knows only part of the offer (its files or its message): another device of the person sent it. */
+    fun knownInPart(offer: OutgoingOffer): Boolean =
+        (offer.fileCount > 0 && offer.sizes.size < offer.fileCount) ||
+            offer.names.any { it.isBlank() } ||
+            (offer.hasMessage && offer.message.isEmpty)
 }
 
 /** What a person may type as the name of a contact: 1 to 255 bytes (UTF-8), no control character (the core refuses anything else). */

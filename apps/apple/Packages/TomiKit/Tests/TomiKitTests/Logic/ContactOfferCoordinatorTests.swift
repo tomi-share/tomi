@@ -83,6 +83,35 @@ final class ContactOfferCoordinatorTests: XCTestCase {
         XCTAssertTrue(s.scheduler.scheduled.isEmpty)
     }
 
+    func testAMessageAloneIsStagedAndHandedToTheCoreWithItsTitleTextAndLink() async throws {
+        let s = setup()
+        let message = OfferMessage(title: "Courses", text: "- pain\n- lait", markdown: true, url: "https://a.example")
+        _ = try await s.coordinator.submit(peer: peerA, files: [], keepSecs: nil, message: message)
+        XCTAssertEqual(s.staging.read(draftId: "draft-1")?.message, message)
+        let dispatched = await s.coordinator.dispatch("draft-1")
+        XCTAssertEqual(dispatched, .handed)
+        XCTAssertEqual(s.contacts.sentMessages, [message])
+        XCTAssertEqual(s.contacts.sentFiles.first?.isEmpty, true)
+    }
+
+    func testNothingAtAllIsNotAnOffer() async {
+        let s = setup()
+        let failure = await failureOf { _ = try await s.coordinator.submit(peer: peerA, files: [], keepSecs: nil) }
+        XCTAssertEqual(failure, .fileInvalid)
+        XCTAssertTrue(s.staging.dirs.isEmpty)
+    }
+
+    func testAMessageOverTheLimitsOfAContactIsToldBeforeAnythingIsCopied() async {
+        let s = setup()
+        let long = OfferMessage(text: String(repeating: "a", count: OfferMessage.textMaxBytes + 1))
+        let failure = await failureOf { _ = try await s.coordinator.submit(peer: peerA, files: [file("a.pdf")], keepSecs: nil, message: long) }
+        XCTAssertEqual(failure, .tooLarge)
+        XCTAssertEqual(ContactOfferCoordinator.precheck([], message: OfferMessage(title: String(repeating: "é", count: 257))), .tooLarge)
+        XCTAssertNil(ContactOfferCoordinator.precheck([], message: OfferMessage(title: String(repeating: "é", count: 256))))
+        XCTAssertTrue(s.staging.dirs.isEmpty)
+        XCTAssertEqual(s.staging.stageCalls, 0)
+    }
+
     func testTheChecksAreHintsAnUnknownSizeIsNotGuessed() {
         XCTAssertNil(ContactOfferCoordinator.precheck([file("a.pdf", size: -1)]))
         XCTAssertNil(ContactOfferCoordinator.precheck((1 ... 32).map { file("f\($0)") }))
@@ -231,6 +260,7 @@ final class ContactOfferCoordinatorTests: XCTestCase {
         XCTAssertEqual(s.contacts.sentPeers, [peerA])
         XCTAssertEqual(s.contacts.sentKeeps, [Duration.seconds(86_400)] as [Duration?])
         XCTAssertEqual(s.contacts.sentFiles[0].map(\.name), ["devis.pdf"])
+        XCTAssertEqual(s.contacts.sentMessages, [OfferMessage.empty], "files alone carry no message")
         XCTAssertTrue(s.staging.dirs.isEmpty)
         XCTAssertNil(s.outcomes.pending, "a success is not published")
         // The core marks the contact as used itself: the job never does.

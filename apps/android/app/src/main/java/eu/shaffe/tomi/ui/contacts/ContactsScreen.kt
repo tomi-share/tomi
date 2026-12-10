@@ -320,7 +320,7 @@ private fun ContactRow(contact: Contact, onClick: () -> Unit) {
                     stringResource(caption),
                     color = when (status) {
                         ContactStatus.Suspended -> MaterialTheme.colorScheme.error
-                        ContactStatus.NeedsVerification, ContactStatus.NewDevice -> MaterialTheme.colorScheme.primary
+                        ContactStatus.NeedsVerification -> MaterialTheme.colorScheme.primary
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     },
                     style = MaterialTheme.typography.bodySmall,
@@ -340,7 +340,6 @@ private fun ContactRow(contact: Contact, onClick: () -> Unit) {
 private fun ContactStatus.captionRes(): Int? = when (this) {
     ContactStatus.Suspended -> R.string.contacts_status_suspended
     ContactStatus.NeedsVerification -> R.string.contacts_status_needs_verification
-    ContactStatus.NewDevice -> R.string.contacts_status_new_device
     ContactStatus.InPerson -> R.string.contact_level_in_person
     ContactStatus.Remote -> R.string.contact_level_remote
     ContactStatus.None -> null

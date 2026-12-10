@@ -458,7 +458,6 @@ export const es: Dictionary = {
     emptyFiltered: "Ningún contacto coincide.",
     statusSuspended: "Vínculo suspendido · verifica de nuevo",
     statusNeedsVerification: "Hay que verificarlo de nuevo",
-    statusNewDevice: "Dispositivo nuevo por confirmar",
     favouriteMark: "Favorito",
     levelInPerson: "Verificado en persona",
     levelRemote: "Verificado a distancia",
@@ -475,19 +474,8 @@ export const es: Dictionary = {
     safetyCode: "Código de seguridad",
     safetyCodeHint:
       "Compara estos 20 dígitos con esta persona, en persona o durante una llamada en directo. Si un solo dígito difiere, no confíes en el vínculo.",
-    devicesNone: "Todavía no se conoce ningún dispositivo.",
-    deviceConfirmed: "Confirmado",
-    deviceUnconfirmed: "Dispositivo nuevo, aún sin confirmar",
-    deviceNotCapable: "Aún no puede recibir archivos (app anterior)",
-    deviceConfirm: "Confirmar este dispositivo",
-    deviceConfirmHelp:
-      "Pregunta a esta persona si este dispositivo es suyo, en persona o durante una llamada en directo. Mientras no lo confirmes, los archivos no se cifran para él y no verá nada.",
-    confirmDeviceTitle: "¿Confirmar este dispositivo?",
-    confirmDeviceBody:
-      "Confírmalo solo si {name} te ha dicho que es suyo. A partir de entonces, los archivos que le envíes también se cifrarán para este dispositivo.",
-    actionConfirm: "Confirmar",
     sentTitle: "Enviados",
-    sentHint: "Borrar una tarjeta solo la quita de este dispositivo. La otra persona conserva lo que aceptó.",
+    sentHint: "Eliminar una tarjeta solo la quita de este dispositivo. La otra persona conserva lo que aceptó.",
     offerTitleMore: "{first} + {more}",
     offerStateDetail: "{state} · {detail}",
     offerUploading: "Enviando",
@@ -499,12 +487,11 @@ export const es: Dictionary = {
     offerFailed: "No se pudo enviar",
     offerWithdraw: "Retirar",
     offerDismiss: "Borrar",
+    offerMessageFallback: "Mensaje",
+    offerDetailTitle: "Enviado a un contacto",
+    offerDetailPartial: "Enviado desde otro de tus dispositivos: aquí solo se conoce una parte.",
     withdrawTitle: "¿Retirar este envío?",
-    withdrawBody:
-      "{name} aún no ha respondido. Los archivos se quitan del retransmisor y la solicitud desaparece de su lado.",
-    clearTitle: "¿Borrar esta tarjeta?",
-    clearBody:
-      "La tarjeta solo desaparece de este dispositivo. Para la otra persona no cambia nada: conserva lo que aceptó.",
+    withdrawBody: "{name} aún no ha respondido. El envío se quita del retransmisor y la solicitud desaparece de su lado.",
     unknownContact: "Este contacto",
     block: "Bloquear",
     blockTitle: "¿Bloquear a {name}?",
@@ -599,8 +586,6 @@ export const es: Dictionary = {
     requestsAccept: "Aceptar",
     requestsRefuse: "Rechazar",
     requestsBlock: "Bloquear a {name}",
-    requestsWarnNewDevice:
-      "Esta solicitud viene de un dispositivo nuevo de {name} que no has confirmado. Asegúrate de que es realmente esa persona antes de aceptar.",
     requestsWarnExecutable:
       "Al menos uno de estos archivos es un programa o un script. Abrirlo podría dañar tu dispositivo. Acéptalo solo si lo esperabas.",
     requestsWarnUnknownSender: "Tomi no pudo saber quién envió esta solicitud. No aceptes nada que no reconozcas.",
@@ -609,7 +594,7 @@ export const es: Dictionary = {
     requestsSuspendedNote:
       "El vínculo con {name} está suspendido, así que no se puede aceptar nada de esa persona. Vuelve a verificarla desde su ficha.",
     requestsHandledElsewhere: "Otro de tus dispositivos está aceptando esta solicitud.",
-    requestsAccepting: "Aceptando… Los archivos se están copiando en tu espacio.",
+    requestsAccepting: "Aceptando… El contenido se está copiando en tu espacio.",
     requestsStatusAccepted: "Aceptada",
     requestsStatusRefused: "Rechazada",
     requestsStatusExpired: "Caducó sin respuesta",
@@ -618,12 +603,13 @@ export const es: Dictionary = {
     requestsAnsweredTitle: "Respondidas",
     requestsLimits:
       "Cada contacto puede tener como máximo {max} solicitudes pendientes. Una solicitud sin respuesta desaparece a los {days} días.",
-    requestsEmpty: "No hay solicitudes. Cuando un contacto te ofrezca archivos, se te preguntará aquí.",
+    requestsEmpty: "No hay solicitudes. Cuando un contacto quiera enviarte algo, se te preguntará aquí.",
     requestsWantsToSend: {
       one: "{name} quiere enviarte {n} archivo",
       many: "{name} quiere enviarte {n} de archivos",
       other: "{name} quiere enviarte {n} archivos",
     },
+    requestsWantsToSendMessage: "{name} quiere enviarte un mensaje",
     requestsBannerText: {
       one: "{n} solicitud espera tu respuesta",
       many: "{n} de solicitudes esperan tu respuesta",
@@ -635,16 +621,13 @@ export const es: Dictionary = {
     recipientMyDevices: "Mis dispositivos",
     recipientToContact: "Para {name}, tras su aprobación",
     recipientHintApproval: "{name} debe aceptar antes de recibir. Puedes retirar el envío mientras no haya respuesta.",
-    recipientHintFilesOnly:
-      "A un contacto solo se pueden enviar archivos. Quita el título, el texto o el enlace, o elige Mis dispositivos.",
-    recipientHintAttachFiles: "Adjunta los archivos que quieras enviar a este contacto.",
+    recipientHintTooLong: "Este mensaje es demasiado largo para un contacto. Acórtalo o envíalo como archivo.",
     recipientHintHidden:
       "El contenido oculto no se puede enviar a un contacto. Desactiva “Ocultar contenido” para elegir uno.",
-    recipientHintSubjectDropped: "Solo se envían los archivos; el asunto se queda aquí.",
     recipientSecretOff: "No es posible con un contacto: el contenido oculto se queda en tus dispositivos.",
     recipientExpiryHint: "{name} decide si aplica esta expiración.",
     recipientBlocked: "Bloqueado en este dispositivo",
-    recipientNotReady: "Aún no puede recibir archivos",
+    recipientNotReady: "Aún no puede recibir",
     recipientPickerTitle: "Enviar a",
     recipientSearch: {
       one: "Buscar entre {n} contacto",
@@ -663,8 +646,8 @@ export const es: Dictionary = {
     sentOfferTo: "para {name}",
     offerSentToast: "Enviado. Esperando su respuesta.",
     offerWithdrawnToast: "Envío retirado.",
-    offerClearedToast: "Tarjeta borrada.",
-    offerNotSent: "No se enviaron los archivos. {reason}",
+    offerClearedToast: "Eliminado de este dispositivo.",
+    offerNotSent: "No se envió nada. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -844,13 +827,14 @@ export const es: Dictionary = {
     "error.contact_exchange_busy": "Ya hay otro intercambio abierto. Termínalo o cancélalo primero.",
     "error.contact_expired": "El código expiró. Empieza de nuevo.",
     "error.contact_file_invalid": "No se puede enviar un archivo: no se puede leer o no está permitido.",
-    "error.contact_files_only": "A un contacto solo se pueden enviar archivos, nunca un elemento oculto.",
+    "error.contact_files_only": "El Tomi de este contacto solo puede recibir archivos por ahora. Envía los archivos sin el texto, o vuelve a intentarlo cuando haya actualizado Tomi.",
     "error.contact_full_code": "Compara primero los 20 dígitos del código de seguridad.",
+    "error.contact_hidden": "El contenido oculto nunca se envía a un contacto.",
     "error.contact_inbox_full": "La bandeja de entrada de este contacto está llena. Inténtalo más tarde.",
     "error.contact_interrupted": "La subida se interrumpió. Vuelve a enviar los archivos.",
     "error.contact_invalid_code": "No se puede leer ese código o enlace. Compruébalo e inténtalo de nuevo.",
     "error.contact_name_required": "Elige primero el nombre con el que te presentas a tus contactos.",
-    "error.contact_no_confirmed_device": "Confirma primero uno de los dispositivos de este contacto.",
+    "error.contact_no_confirmed_device": "Este contacto aún no puede recibir nada.",
     "error.contact_not_accepted": "No aceptado",
     "error.contact_not_capable":
       "Ningún dispositivo de este contacto puede recibir archivos todavía. Tiene que actualizar Tomi.",
@@ -862,7 +846,7 @@ export const es: Dictionary = {
     "error.contact_self_link": "Ese código pertenece a uno de tus propios espacios.",
     "error.contact_suspended": "El vínculo está suspendido. Verifica de nuevo este contacto primero.",
     "error.contact_taken": "Ese código ya se usó.",
-    "error.contact_too_large": "Demasiados archivos o demasiado grandes. Envía menos archivos o más pequeños.",
+    "error.contact_too_large": "Demasiados archivos, archivos demasiado grandes o un mensaje demasiado largo. Envía menos archivos o más pequeños, o un mensaje más corto.",
     "error.contact_too_many_devices": "Uno de vosotros tiene más dispositivos de los que un vínculo admite.",
     "error.contact_unavailable": "Los contactos no están disponibles en tu retransmisor.",
     "error.contact_unexpected": "Algo salió mal. Inténtalo de nuevo.",

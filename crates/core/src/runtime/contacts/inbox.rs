@@ -54,8 +54,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
 
 use crate::contacts::{
-    open_offer_listed, ContactError, Ledger, LinkState, LinkTrust, OfferLink, OfferPreview,
-    OpenedOffer, OutcomeKind, VerificationLevel, OFFER_ENVELOPE_MAX, OFFER_TTL_SECS,
+    open_offer_listed, ContactError, Ledger, LinkState, LinkTrust, OfferLink, OfferMessage,
+    OfferPreview, OpenedOffer, OutcomeKind, VerificationLevel, OFFER_ENVELOPE_MAX, OFFER_TTL_SECS,
 };
 use crate::crypto::{format_uuid, parse_uuid};
 use crate::error::{CoreError, Result};
@@ -123,6 +123,9 @@ pub struct RequestContact {
 /// a name.
 #[derive(Clone, PartialEq, Eq)]
 pub struct RequestPreview {
+    /// The sanitised title, text and link (`contacts-v1.md` §7.1). The text is shown as text,
+    /// never rendered from HTML.
+    pub message: OfferMessage,
     pub names: Vec<String>,
     pub sizes: Vec<u64>,
     pub count: usize,
@@ -143,6 +146,7 @@ impl std::fmt::Debug for RequestPreview {
 impl From<OfferPreview> for RequestPreview {
     fn from(p: OfferPreview) -> Self {
         Self {
+            message: p.message,
             names: p.names,
             sizes: p.sizes,
             count: p.count,
@@ -668,7 +672,8 @@ impl Engine {
         let open = matches!(row.state, RequestState::Pending | RequestState::Claimed);
         let (contact, preview) = self.store.read(|db| {
             let contact = if row.attributed {
-                // A device the user confirmed since the offer arrived is no longer "new".
+                // Every device the link lists is trusted now (§3.4): a request kept from an older
+                // build, when a new device had to be confirmed, is no longer "from a new device".
                 let confirmed = match db.link_trust(&row.peer_space)? {
                     Some(LinkTrust::Active(set)) if open => set
                         .entry(&row.sender_device)

@@ -8,11 +8,12 @@
 //! * the recipient is the person's own devices (the default, and the only value the quick paths use) or
 //!   a contact, who has to accept; it is **never restored from memory**: a new draft starts on "My
 //!   devices";
-//! * a contact gets **files and nothing else**: a title, a text or a link blocks the send, a subject that
-//!   came alone with the files is left out and the screen says so, and **hidden content never goes to
-//!   a contact** (no contact can be chosen while the content is hidden, and the switch is off while one
-//!   is chosen). The core refuses both too (`secret_not_allowed`, `offer_files_only`): this is a hint
-//!   for the screen, never the only guard;
+//! * a contact gets what the person's own devices get: a title, a text (plain or Markdown, never HTML),
+//!   a link, files, any combination that is not empty, within the limits of a contact (title 512, text
+//!   10 240, link 2 048 UTF-8 bytes: over them the send is blocked and the screen says to shorten the
+//!   message or send it as a file). **Hidden content never goes to a contact** (no contact can be chosen
+//!   while the content is hidden, and the switch is off while one is chosen). The core refuses both too
+//!   (`secret_not_allowed`, `offer_too_large`): this is a hint for the screen, never the only guard;
 //! * the expiry of a contact has no "After reading" and means a **suggestion** the contact may or may
 //!   not apply: it becomes the keep time handed to the core;
 //! * who can be chosen: a suspended link, a contact with no confirmed device and a half-done block are
@@ -34,7 +35,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::contact_view::{self, filter_contacts, group_by_letter, initial_of, ContactFilter};
-use crate::contacts::{Contact, ContactLinkState};
+use crate::contacts::{
+    Contact, ContactLinkState, MESSAGE_TEXT_MAX_BYTES, MESSAGE_TITLE_MAX_BYTES,
+    MESSAGE_URL_MAX_BYTES,
+};
 use crate::expiry::{self, ExpiryChoice};
 
 /// Whether a contact can be chosen right now, and why not.
@@ -104,13 +108,12 @@ pub fn resolve(recipient: &Recipient, contacts: &[Contact]) -> Recipient {
 #[serde(rename_all = "camelCase")]
 pub enum RecipientHint {
     None,
-    /// A contact is chosen and the content is files: the contact accepts first, and the transfer can be
-    /// withdrawn until they answer.
+    /// A contact is chosen: the contact accepts first, and the transfer can be withdrawn until they
+    /// answer.
     Approval,
-    /// A contact is chosen but the draft has a title, a text or a link: only files can be sent.
-    FilesOnly,
-    /// A contact is chosen but there is no file yet.
-    AttachFiles,
+    /// A contact is chosen but the title, the text or the link is over the limits of a contact: the
+    /// message cannot go as it is (shorten it, or send it as a file).
+    TooLong,
     /// The content is hidden: it never goes to a contact, so none can be chosen.
     HiddenContent,
 }
@@ -130,9 +133,6 @@ pub struct RecipientRules {
     pub expiry_options: Vec<ExpiryChoice>,
     /// The expiry is a suggestion the contact may or may not apply.
     pub expiry_is_suggestion: bool,
-    /// A contact is chosen and the draft is files with only a subject: the subject is left out, and the
-    /// screen says so.
-    pub subject_dropped: bool,
 }
 
 /// What the form holds, as far as the recipient cares.
@@ -145,10 +145,23 @@ pub struct FormShape {
     pub has_files: bool,
     /// The "Hide content" switch.
     pub secret: bool,
-    /// The only text is a subject that came with the files: it is left out for a contact (it is not
-    /// `has_text`).
+    /// The sizes of the title, the text and the link as they would be sent, in UTF-8 bytes (the
+    /// limits of a contact are in bytes).
     #[serde(default)]
-    pub subject_only: bool,
+    pub title_bytes: usize,
+    #[serde(default)]
+    pub text_bytes: usize,
+    #[serde(default)]
+    pub url_bytes: usize,
+}
+
+impl FormShape {
+    /// The title, the text or the link is over the limits of a contact.
+    pub fn too_long(&self) -> bool {
+        self.title_bytes > MESSAGE_TITLE_MAX_BYTES
+            || self.text_bytes > MESSAGE_TEXT_MAX_BYTES
+            || self.url_bytes > MESSAGE_URL_MAX_BYTES
+    }
 }
 
 pub fn rules(recipient: &Recipient, form: FormShape) -> RecipientRules {
@@ -156,7 +169,7 @@ pub fn rules(recipient: &Recipient, form: FormShape) -> RecipientRules {
         has_text,
         has_files,
         secret,
-        subject_only,
+        ..
     } = form;
     match recipient {
         Recipient::MyDevices => RecipientRules {
@@ -170,26 +183,23 @@ pub fn rules(recipient: &Recipient, form: FormShape) -> RecipientRules {
             secret_switch_enabled: true,
             expiry_options: expiry::options_for(secret, has_files),
             expiry_is_suggestion: false,
-            subject_dropped: false,
         },
         Recipient::Contact(_) => {
             let hint = if secret {
                 RecipientHint::HiddenContent
-            } else if has_text {
-                RecipientHint::FilesOnly
-            } else if !has_files {
-                RecipientHint::AttachFiles
+            } else if form.too_long() {
+                RecipientHint::TooLong
             } else {
                 RecipientHint::Approval
             };
             RecipientRules {
-                can_send: hint == RecipientHint::Approval,
+                // Something to send: a title, a text, a link or a file.
+                can_send: hint == RecipientHint::Approval && (has_text || has_files),
                 hint,
                 contacts_enabled: !secret,
                 secret_switch_enabled: false,
                 expiry_options: expiry::options_for_contact(),
                 expiry_is_suggestion: true,
-                subject_dropped: subject_only && has_files && !has_text,
             }
         }
     }
@@ -498,7 +508,9 @@ mod tests {
             has_text,
             has_files,
             secret,
-            subject_only: false,
+            title_bytes: 0,
+            text_bytes: 0,
+            url_bytes: 0,
         }
     }
 
@@ -515,25 +527,53 @@ mod tests {
     }
 
     #[test]
-    fn a_contact_gets_files_and_nothing_else() {
-        let files = rules(&lea(), form(false, true, false));
-        assert!(files.can_send);
-        assert_eq!(files.hint, RecipientHint::Approval);
-
-        // A title, a text or a link blocks the send, even with files.
-        let with_text = rules(&lea(), form(true, true, false));
-        assert!(!with_text.can_send);
-        assert_eq!(with_text.hint, RecipientHint::FilesOnly);
-        let text_only = rules(&lea(), form(true, false, false));
-        assert!(!text_only.can_send);
-        assert_eq!(text_only.hint, RecipientHint::FilesOnly);
+    fn a_contact_gets_a_message_files_or_both() {
+        for (has_text, has_files) in [(false, true), (true, true), (true, false)] {
+            let r = rules(&lea(), form(has_text, has_files, false));
+            assert!(r.can_send, "text {has_text}, files {has_files}");
+            assert_eq!(r.hint, RecipientHint::Approval);
+        }
     }
 
     #[test]
-    fn a_contact_with_nothing_attached_asks_for_files() {
+    fn an_empty_draft_does_not_go_to_a_contact() {
         let r = rules(&lea(), form(false, false, false));
         assert!(!r.can_send);
-        assert_eq!(r.hint, RecipientHint::AttachFiles);
+        // The line still says how it works.
+        assert_eq!(r.hint, RecipientHint::Approval);
+    }
+
+    #[test]
+    fn a_message_over_the_limits_of_a_contact_blocks_the_send_and_says_so() {
+        let at = |title_bytes, text_bytes, url_bytes| FormShape {
+            title_bytes,
+            text_bytes,
+            url_bytes,
+            ..form(true, true, false)
+        };
+        // At the limits: it goes.
+        let r = rules(&lea(), at(512, 10_240, 2_048));
+        assert!(r.can_send);
+        assert_eq!(r.hint, RecipientHint::Approval);
+        // One byte over any of them: it does not, and the screen says why.
+        for shape in [at(513, 0, 0), at(0, 10_241, 0), at(0, 0, 2_049)] {
+            let r = rules(&lea(), shape);
+            assert!(!r.can_send, "{shape:?}");
+            assert_eq!(r.hint, RecipientHint::TooLong);
+        }
+        // The person's own devices have no such limit here.
+        let mine = rules(&Recipient::MyDevices, at(0, 10_241, 0));
+        assert!(mine.can_send);
+        assert_eq!(mine.hint, RecipientHint::None);
+        // Hidden content is said first: no contact can be chosen anyway.
+        let hidden = rules(
+            &lea(),
+            FormShape {
+                secret: true,
+                ..at(0, 10_241, 0)
+            },
+        );
+        assert_eq!(hidden.hint, RecipientHint::HiddenContent);
     }
 
     #[test]
@@ -576,42 +616,6 @@ mod tests {
         assert_eq!(keep_secs(&lea(), ExpiryChoice::Day7), Some(7 * 86_400));
         assert_eq!(keep_secs(&lea(), ExpiryChoice::Never), None);
         assert_eq!(keep_secs(&lea(), ExpiryChoice::AfterFirstRead), None);
-    }
-
-    #[test]
-    fn a_subject_that_came_alone_with_the_files_is_left_out_and_the_screen_says_so() {
-        let shape = FormShape {
-            has_text: false,
-            has_files: true,
-            secret: false,
-            subject_only: true,
-        };
-        let r = rules(&lea(), shape);
-        assert!(r.can_send);
-        assert!(r.subject_dropped);
-        // Nothing is dropped for the person's own devices, nor without files.
-        assert!(!rules(&Recipient::MyDevices, shape).subject_dropped);
-        assert!(
-            !rules(
-                &lea(),
-                FormShape {
-                    has_files: false,
-                    ..shape
-                }
-            )
-            .subject_dropped
-        );
-        // A text next to the subject is a text: it blocks the send, and nothing is "dropped".
-        assert!(
-            !rules(
-                &lea(),
-                FormShape {
-                    has_text: true,
-                    ..shape
-                }
-            )
-            .subject_dropped
-        );
     }
 
     // ---- who can be chosen ----

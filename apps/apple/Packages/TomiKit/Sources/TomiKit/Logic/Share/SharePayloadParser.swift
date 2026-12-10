@@ -82,6 +82,12 @@ public struct ParsedShare: Hashable, Sendable, CustomStringConvertible, CustomDe
 
     public var isEmpty: Bool { title == nil && text == nil && url == nil && files.isEmpty }
 
+    /// The message a contact gets from this share: its title, its text as plain text or Markdown (an HTML flavour goes as its plain text:
+    /// an offer never carries HTML), and its link. The files go beside it.
+    public var contactMessage: OfferMessage {
+        OfferMessage(title: title, text: text?.plain, markdown: text?.sourceFormat == .markdown, url: url)
+    }
+
     public var description: String { "ParsedShare(looksSecret=\(looksSecret), <redacted>)" }
     public var debugDescription: String { description }
     public var customMirror: Mirror { Mirror(self, children: [], displayStyle: .struct) }

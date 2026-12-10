@@ -627,7 +627,6 @@
     <string name="contacts_empty_filtered">No contact matches.</string>
     <string name="contacts_status_suspended">Link suspended · verify again</string>
     <string name="contacts_status_needs_verification">Needs to be verified again</string>
-    <string name="contacts_status_new_device">New device to confirm</string>
     <string name="contacts_favourite_mark">Favourite</string>
     <!-- Contacts: verification levels (always spelled out) and the contact sheet -->
     <string name="contact_level_in_person">Verified in person</string>
@@ -644,18 +643,9 @@
     <string name="contact_verify_again">Verify again</string>
     <string name="contact_safety_code">Safety code</string>
     <string name="contact_safety_code_hint">Compare these 20 digits with this person, in person or during a live call. If one digit differs, don’t trust the link.</string>
-    <string name="contact_devices_none">No device known yet.</string>
-    <string name="contact_device_confirmed">Confirmed</string>
-    <string name="contact_device_unconfirmed">New device, not confirmed yet</string>
-    <string name="contact_device_not_capable">Can’t receive files yet (older app)</string>
-    <string name="contact_device_confirm">Confirm this device</string>
-    <string name="contact_device_confirm_help">Ask this person whether this device is theirs, in person or during a live call. Until you confirm it, files are not encrypted for it and it sees nothing.</string>
-    <string name="contact_confirm_device_title">Confirm this device?</string>
-    <string name="contact_confirm_device_body">Only confirm it if %1$s told you it is theirs. From then on, the files you send them are also encrypted for this device.</string>
-    <string name="contact_action_confirm">Confirm</string>
-    <!-- Contacts: the files sent to a contact -->
+    <!-- Contacts: what is sent to a contact (a message, files, or both) -->
     <string name="contact_sent_title">Sent</string>
-    <string name="contact_sent_hint">Clearing a card only removes it from this device. The other person keeps what they accepted.</string>
+    <string name="contact_sent_hint">Deleting a card only removes it from this device. The other person keeps what they accepted.</string>
     <string name="contact_offer_title_more">%1$s + %2$s</string>
     <string name="contact_offer_state_detail">%1$s · %2$s</string>
     <string name="contact_offer_uploading">Sending</string>
@@ -668,15 +658,15 @@
     <string name="contact_offer_withdraw">Withdraw</string>
     <string name="contact_offer_dismiss">Clear</string>
     <string name="contact_withdraw_title">Withdraw this transfer?</string>
-    <string name="contact_withdraw_body">%1$s hasn’t answered yet. The files are removed from the relay and the request disappears for them.</string>
+    <string name="contact_withdraw_body">%1$s hasn’t answered yet. What you sent is removed from the relay and the request disappears for them.</string>
     <!-- Contacts: ending a link -->
     <string name="contact_block">Block</string>
     <string name="contact_block_title">Block %1$s?</string>
-    <string name="contact_block_body">The link is closed, like a removal, and Tomi also refuses any new exchange with this person on this device. They only see that their files are not accepted.</string>
+    <string name="contact_block_body">The link is closed, like a removal, and Tomi also refuses any new exchange with this person on this device. They only see that what they send is not accepted.</string>
     <string name="contact_blocked_pending">Blocked on this device, not closed at the relay yet. Block again to retry.</string>
     <string name="contact_remove">Remove contact</string>
     <string name="contact_remove_title">Remove %1$s?</string>
-    <string name="contact_remove_body">The link is closed. Files you sent that have no answer yet are withdrawn and this person’s open requests are closed. What they already accepted stays with them. This needs a connection.</string>
+    <string name="contact_remove_body">The link is closed. What you sent that has no answer yet is withdrawn and this person’s open requests are closed. What they already accepted stays with them. This needs a connection.</string>
     <!-- Contacts: what a failed call says (ContactMessages). One answer, "Not accepted" (contacts_not_accepted), for a refusal, a transfer that ended, a removed or a blocked contact. -->
     <string name="contacts_error_unavailable">Contacts aren’t available on your relay.</string>
     <string name="contacts_error_name_required">Choose the name you present to your contacts first.</string>
@@ -691,18 +681,18 @@
     <string name="contacts_error_blocked">You blocked this person on this device.</string>
     <string name="contacts_error_full_code">Compare all 20 digits of the safety code first.</string>
     <string name="contacts_error_suspended">The link is suspended. Verify this contact again first.</string>
-    <string name="contacts_error_no_confirmed_device">Confirm one of this contact’s devices first.</string>
-    <string name="contacts_error_not_capable">None of this contact’s devices can receive files yet. They need to update Tomi.</string>
-    <string name="contacts_error_too_large">Too many files, or too large. Send fewer or smaller files.</string>
+    <string name="contacts_error_not_capable">None of this contact’s devices can receive yet. They may need to update Tomi.</string>
+    <string name="contacts_error_too_large">Too large for a contact. Send fewer or smaller files, or a shorter message.</string>
     <string name="contacts_error_offer_limit">Too many transfers are already waiting for this contact. Wait for an answer or withdraw one.</string>
     <string name="contacts_error_inbox_full">This contact’s inbox is full. Try again later.</string>
-    <string name="contacts_error_files_only">Only files can be sent to a contact, never a hidden item.</string>
+    <string name="contacts_error_files_only">This contact’s Tomi can only receive files for now. Send the files without the text, or try again once they have updated Tomi.</string>
+    <string name="contacts_error_hidden">Hidden content is never sent to a contact.</string>
     <string name="contacts_error_claimed">This contact is accepting it right now, so it can’t be withdrawn.</string>
     <string name="contacts_error_offer_over">This transfer is already over.</string>
     <string name="contacts_error_not_finished">This transfer isn’t finished yet. If you withdrew it, try again in a moment.</string>
     <string name="contacts_error_file_invalid">A file can’t be sent: it can’t be read or isn’t allowed.</string>
     <string name="contacts_error_not_found">This contact is no longer in your list.</string>
-    <string name="contacts_error_interrupted">The upload was interrupted. Send the files again.</string>
+    <string name="contacts_error_interrupted">The upload was interrupted. Send it again.</string>
     <string name="contacts_error_device_blocked">This device can no longer use the relay.</string>
     <string name="contacts_error_invalid_code">That code or link can’t be read. Check it and try again.</string>
     <string name="contacts_error_unexpected">Something went wrong. Try again.</string>
@@ -718,7 +708,7 @@
     <string name="contact_add_mode_remote">On a live call</string>
     <string name="contact_add_mode_remote_body">Call the person live, by voice or video. You read the codes aloud.</string>
     <string name="contact_add_mode_remote_level">Level “Verified remotely”</string>
-    <string name="contact_add_mode_note">Either way, nobody can send you a file unless you added them. The level stays shown on the contact’s page.</string>
+    <string name="contact_add_mode_note">Either way, nobody can send you anything unless you added them. The level stays shown on the contact’s page.</string>
     <string name="contact_add_name_title">Choose the name you present</string>
     <string name="contact_add_name_body">This is the name the other person sees when you add each other. It is not the name of this device.</string>
     <string name="contact_add_name_label">Your name</string>
@@ -763,7 +753,7 @@
     <string name="contact_add_petname_label">Name in your list</string>
     <string name="contact_add_petname_help">This name stays on your devices. They present themselves as “%1$s”.</string>
     <string name="contact_add_same_relay">Same relay: %1$s</string>
-    <string name="contact_add_relay_note">The relay sees that you are in contact and when you exchange. It never sees file content.</string>
+    <string name="contact_add_relay_note">The relay sees that you are in contact and when you exchange. It never sees what you send.</string>
     <string name="contact_add_different">Different</string>
     <string name="contact_add_identical">Identical</string>
     <string name="contact_add_done_title">Contact added</string>
@@ -775,21 +765,21 @@
     <string name="contact_add_error_other_person">This code belongs to someone else, not to the contact you are verifying. Nothing was changed.</string>
     <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
     <string name="requests_title">Requests</string>
-    <string name="requests_intro">Nothing is downloaded to this device before you agree, and no preview is shown. Accepting copies the files into your space, encrypted again. Newest first.</string>
+    <string name="requests_intro">Nothing is downloaded to this device before you agree, and files are not previewed. Accepting copies what was sent into your space, encrypted again. Newest first.</string>
+    <string name="requests_wants_to_send_message">%1$s wants to send you a message</string>
     <string name="requests_sender_unknown">Unknown sender</string>
-    <string name="requests_keep_title">Keep them for %1$s only</string>
+    <string name="requests_keep_title">Keep it for %1$s only</string>
     <string name="requests_keep_help">%1$s suggests it. By default, your copies never expire.</string>
     <string name="requests_accept">Accept</string>
     <string name="requests_refuse">Refuse</string>
     <string name="requests_block">Block %1$s</string>
-    <string name="requests_warn_new_device">This request comes from a new device of %1$s that you haven’t confirmed. Make sure it is really them before you accept.</string>
     <string name="requests_warn_executable">At least one of these files is a program or a script. Opening it could harm your device. Only accept it if you were expecting it.</string>
     <string name="requests_warn_unknown_sender">Tomi couldn’t tell who sent this request. Don’t accept anything you don’t recognise.</string>
     <string name="requests_program_tag">Program</string>
     <string name="requests_has_warning">Needs your attention</string>
     <string name="requests_suspended_note">The link with %1$s is suspended, so nothing can be accepted from them. Verify them again from their page.</string>
     <string name="requests_handled_elsewhere">Another of your devices is accepting this request.</string>
-    <string name="requests_accepting">Accepting… The files are being copied into your space.</string>
+    <string name="requests_accepting">Accepting… What was sent is being copied into your space.</string>
     <string name="requests_status_accepted">Accepted</string>
     <string name="requests_status_refused">Refused</string>
     <string name="requests_status_expired">Expired without an answer</string>
@@ -797,10 +787,10 @@
     <string name="requests_rejected_hidden">Refused automatically: hidden content is never accepted</string>
     <string name="requests_answered_title">Answered</string>
     <string name="requests_limits">Each contact can have at most %1$d pending requests. A request left unanswered disappears after %2$d days.</string>
-    <string name="requests_empty">No requests. When a contact offers you files, you’ll be asked here.</string>
+    <string name="requests_empty">No requests. When a contact wants to send you something, you’ll be asked here.</string>
     <string name="requests_error_claimed">Another of your devices is accepting this request. Wait for it to finish.</string>
     <string name="channel_requests">Requests</string>
-    <string name="channel_requests_desc">Alert when a contact wants to send you files. No name, no file, no size: open Tomi to see it.</string>
+    <string name="channel_requests_desc">Alert when a contact wants to send you something. No name, no content, no size: open Tomi to see it.</string>
     <string name="notif_request_title">New request</string>
     <string name="notif_request_text">Open Tomi to see it</string>
     <string name="source_from_contact">From %1$s</string>
@@ -819,13 +809,12 @@
     <string name="recipient_my_devices">My devices</string>
     <string name="recipient_to_contact">To %1$s, after their approval</string>
     <string name="recipient_hint_approval">%1$s has to accept before receiving. You can withdraw the transfer until they answer.</string>
-    <string name="recipient_hint_files_only">Only files can be sent to a contact. Remove the title, text or link, or choose My devices.</string>
-    <string name="recipient_hint_attach_files">Attach the files to send to this contact.</string>
     <string name="recipient_hint_hidden">Hidden content can’t be sent to a contact. Turn off “Hide content” to choose one.</string>
+    <string name="recipient_hint_too_long">This message is too long for a contact. Shorten it, or send it as a file.</string>
     <string name="label_secret_contact">Not possible with a contact: hidden content stays on your devices.</string>
     <string name="expiry_hint_contact">%1$s decides whether to apply this expiry.</string>
     <string name="recipient_contact_blocked">Blocked on this device</string>
-    <string name="recipient_contact_not_ready">Can’t receive files yet</string>
+    <string name="recipient_contact_not_ready">Can’t receive yet</string>
     <string name="recipient_picker_title">Send to</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Search %1$d contact</item>
@@ -838,22 +827,21 @@
     <string name="notice_recipient_hidden">Hidden content can’t go to a contact. The recipient is back to My devices.</string>
     <string name="notice_too_late_contact">Too late: the transfer has already left. Withdraw it from “Sent to contacts” while they haven’t answered.</string>
     <string name="share_too_late_contact">Too late: the transfer has already left. Open Tomi and withdraw it from “Sent to contacts” while they haven’t answered.</string>
-    <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->
+    <!-- Contacts: sending an item to a contact, and the feed ("Sent to contacts") -->
     <string name="action_send_to_contact">Send to a contact</string>
     <string name="feed_sent_title">Sent to contacts</string>
     <string name="sent_offer_to">to %1$s</string>
     <string name="sent_offer_unknown_contact">This contact</string>
-    <string name="sent_offer_clear_title">Clear this card?</string>
-    <string name="sent_offer_clear_body">The card only disappears from this device. Nothing changes for the other person: they keep what they accepted.</string>
+    <string name="sent_offer_detail_title">Sent to %1$s</string>
+    <string name="sent_offer_other_device">Sent from another of your devices: only part of it is known here.</string>
     <string name="snackbar_offer_sent">Sent. Waiting for their answer.</string>
     <string name="snackbar_offer_sending">Sending…</string>
     <string name="snackbar_offer_withdrawn">Transfer withdrawn.</string>
-    <string name="snackbar_offer_cleared">Card cleared.</string>
-    <string name="snackbar_offer_not_sent">The files weren’t sent. %1$s</string>
+    <string name="snackbar_offer_cleared">Deleted from this device.</string>
+    <string name="snackbar_offer_not_sent">Not sent. %1$s</string>
 
     <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
     <string name="recipient_hint_files_incomplete">Some of the shared files can’t be sent to a contact (too many, or not readable). Share fewer files, or choose My devices.</string>
-    <string name="recipient_hint_subject_dropped">Only the files are sent; the subject stays here.</string>
     <!-- Updates: the self-update of the `foss` build (GitHub releases). Not in the `play` build. -->
     <string name="update_banner_title">Update %1$s available</string>
     <string name="update_banner_text">Tomi downloads it from GitHub and checks that it is signed with Tomi’s key. You confirm the installation.</string>

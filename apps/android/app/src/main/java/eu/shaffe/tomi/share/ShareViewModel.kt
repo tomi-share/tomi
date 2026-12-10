@@ -148,22 +148,21 @@ class ShareViewModel(
     }
 
     /**
-     * What the options sheet does for its recipient and its content (null in the other states). A title that came with files and is all the text
-     * there is (the subject of the share) is not text for a contact: it is left out, and the sheet says so ([RecipientRules.subjectDropped]).
-     * Hidden content, a sensitive flag of the sending app or content that looks like a secret never goes to a contact, and files that were
-     * left out before this screen saw them (too many, not readable) make the offer incomplete: all or nothing.
+     * What the options sheet does for its recipient and its content (null in the other states). A contact gets the whole share, as the person's
+     * own devices do: the subject, the text, the link and the files. Hidden content, a sensitive flag of the sending app or content that looks
+     * like a secret never goes to a contact, files that were left out before this screen saw them (too many, not readable) make the offer
+     * incomplete (all or nothing), and a message over the limits of a contact cannot be sent to one.
      */
     fun rulesOf(state: ShareUiState): RecipientRules? = (state as? ShareUiState.Options)?.let { options ->
         val parsed = options.parsed
-        val subjectOnly = parsed.title != null && parsed.text == null && parsed.url == null && parsed.streams.isNotEmpty()
         RecipientLogic.rules(
             options.recipient,
-            hasText = parsed.text != null || parsed.url != null || (parsed.title != null && !subjectOnly),
+            hasText = parsed.title != null || parsed.text != null || parsed.url != null,
             hasFiles = parsed.streams.isNotEmpty(),
             secret = options.secret,
             contactsBlocked = options.secretLocked || parsed.looksSecret,
             filesIncomplete = parsed.droppedStreams > 0,
-            subjectOnly = subjectOnly,
+            tooLong = options.recipient is Recipient.Contact && parsed.contactMessage().exceedsLimits,
         )
     }
 
@@ -307,8 +306,8 @@ class ShareViewModel(
     }
 
     /**
-     * Files to a contact: the contact is looked up again (one removed, blocked or suspended meanwhile is never sent to: the sheet stays open on
-     * "My devices"), then the files are staged for the job that hands them to the core after the undo window.
+     * To a contact: the contact is looked up again (one removed, blocked or suspended meanwhile is never sent to: the sheet stays open on
+     * "My devices"), then the message and the files are staged for the job that hands them to the core after the undo window.
      */
     private fun submitToContact(options: ShareUiState.Options, target: Recipient.Contact) {
         busyState.value = true
@@ -319,7 +318,12 @@ class ShareViewModel(
                     mutableState.value = options.copy(recipient = Recipient.MyDevices)
                     return@launch
                 }
-                val sent = contactOffers.submit(fresh.peer, options.parsed.streams, RecipientLogic.keepSecs(fresh, options.expiry))
+                val sent = contactOffers.submit(
+                    fresh.peer,
+                    options.parsed.streams,
+                    RecipientLogic.keepSecs(fresh, options.expiry),
+                    message = options.parsed.contactMessage(),
+                )
                 mutableState.value = ShareUiState.SentToContact(sent, options.parsed, options.expiry, fresh)
             } catch (e: CancellationException) {
                 throw e
@@ -337,3 +341,4 @@ class ShareViewModel(
         const val STOP_TIMEOUT_MS = 5_000L
     }
 }
+

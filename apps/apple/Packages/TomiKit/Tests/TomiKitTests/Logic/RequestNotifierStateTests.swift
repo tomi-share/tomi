@@ -7,7 +7,7 @@ final class RequestNotifierStateTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_764_583_200)
     private func request(_ id: String, _ status: RequestStatus = .pending) -> ContactRequest {
         ContactRequest(
-            offerId: id, from: RequestSender(peerSpaceId: "peer", petname: "Léa-PETNAME", level: .inPerson, fromNewDevice: false),
+            offerId: id, from: RequestSender(peerSpaceId: "peer", petname: "Léa-PETNAME", level: .inPerson),
             status: status, receivedAt: t0, expiresAt: t0.addingTimeInterval(3600), handledElsewhere: false, reason: nil, itemId: nil,
             preview: RequestPreview(files: [RequestFile(name: "SECRET-FILE.pdf", size: 123)], totalBytes: 123, keepSuggestion: nil)
         )

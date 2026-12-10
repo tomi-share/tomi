@@ -40,12 +40,13 @@ class ContactMessagesTest {
     @Test
     fun `failures that mean the same thing to the person share a message, the others do not`() {
         assertEquals(ContactMessages.of(ContactFailure.ExchangeBusy), ContactMessages.of(ContactFailure.ChannelLimit))
-        assertEquals(ContactMessages.of(ContactFailure.HiddenNotAllowed), ContactMessages.of(ContactFailure.FilesOnly))
+        assertNotEquals(ContactMessages.of(ContactFailure.HiddenNotAllowed), ContactMessages.of(ContactFailure.FilesOnly))
         assertEquals(ContactMessages.of(ContactFailure.Closed), ContactMessages.of(ContactFailure.OfferNotFound))
         assertNotEquals(ContactMessages.of(ContactFailure.Claimed), ContactMessages.of(ContactFailure.Closed))
         assertNotEquals(ContactMessages.of(ContactFailure.NotFinished), ContactMessages.of(ContactFailure.Closed))
         assertNotEquals(ContactMessages.of(ContactFailure.Suspended), ContactMessages.of(ContactFailure.NoConfirmedRecipient))
-        assertNotEquals(ContactMessages.of(ContactFailure.NoConfirmedRecipient), ContactMessages.of(ContactFailure.RecipientNotCapable))
+        // Devices are no longer confirmed by the person: no device that can receive yet is "not ready", as an older app is.
+        assertEquals(ContactMessages.of(ContactFailure.NoConfirmedRecipient), ContactMessages.of(ContactFailure.RecipientNotCapable))
         assertNotEquals(ContactMessages.of(ContactFailure.WrongCode), ContactMessages.of(ContactFailure.InvalidCode))
     }
 

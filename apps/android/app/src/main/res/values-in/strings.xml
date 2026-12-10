@@ -609,7 +609,6 @@
     <string name="contacts_empty_filtered">Tidak ada kontak yang cocok.</string>
     <string name="contacts_status_suspended">Koneksi dijeda · verifikasi ulang</string>
     <string name="contacts_status_needs_verification">Perlu diverifikasi ulang</string>
-    <string name="contacts_status_new_device">Perangkat baru perlu dikonfirmasi</string>
     <string name="contacts_favourite_mark">Favorit</string>
     <!-- Contacts: verification levels (always spelled out) and the contact sheet -->
     <string name="contact_level_in_person">Diverifikasi langsung</string>
@@ -626,15 +625,6 @@
     <string name="contact_verify_again">Verifikasi ulang</string>
     <string name="contact_safety_code">Kode keamanan</string>
     <string name="contact_safety_code_hint">Bandingkan 20 digit ini dengan orangnya, secara langsung atau saat panggilan langsung. Jika satu digit saja berbeda, jangan percayai koneksinya.</string>
-    <string name="contact_devices_none">Belum ada perangkat yang diketahui.</string>
-    <string name="contact_device_confirmed">Terkonfirmasi</string>
-    <string name="contact_device_unconfirmed">Perangkat baru, belum dikonfirmasi</string>
-    <string name="contact_device_not_capable">Belum dapat menerima berkas (aplikasi lama)</string>
-    <string name="contact_device_confirm">Konfirmasi perangkat ini</string>
-    <string name="contact_device_confirm_help">Tanyakan kepada orangnya apakah perangkat ini miliknya, secara langsung atau saat panggilan langsung. Sampai Anda mengonfirmasinya, berkas tidak dienkripsi untuknya dan perangkat itu tidak melihat apa pun.</string>
-    <string name="contact_confirm_device_title">Konfirmasi perangkat ini?</string>
-    <string name="contact_confirm_device_body">Konfirmasi hanya jika %1$s memberi tahu Anda bahwa itu miliknya. Setelah itu, berkas yang Anda kirim juga dienkripsi untuk perangkat ini.</string>
-    <string name="contact_action_confirm">Konfirmasi</string>
     <!-- Contacts: the files sent to a contact -->
     <string name="contact_sent_title">Terkirim</string>
     <string name="contact_sent_hint">Menghapus kartu hanya menghilangkannya dari perangkat ini. Orang lain tetap menyimpan apa yang telah diterimanya.</string>
@@ -650,15 +640,15 @@
     <string name="contact_offer_withdraw">Tarik kembali</string>
     <string name="contact_offer_dismiss">Hapus</string>
     <string name="contact_withdraw_title">Tarik kembali pengiriman ini?</string>
-    <string name="contact_withdraw_body">%1$s belum menjawab. Berkas dihapus dari relai dan permintaan menghilang di sisi mereka.</string>
+    <string name="contact_withdraw_body">%1$s belum menjawab. Apa yang Anda kirim dihapus dari relai dan permintaan menghilang di sisi mereka.</string>
     <!-- Contacts: ending a link -->
     <string name="contact_block">Blokir</string>
     <string name="contact_block_title">Blokir %1$s?</string>
-    <string name="contact_block_body">Koneksi ditutup, seperti saat penghapusan, dan Tomi juga menolak setiap pertukaran baru dengan orang ini di perangkat ini. Mereka hanya melihat bahwa berkas mereka tidak diterima.</string>
+    <string name="contact_block_body">Koneksi ditutup, seperti saat penghapusan, dan Tomi juga menolak setiap pertukaran baru dengan orang ini di perangkat ini. Mereka hanya melihat bahwa kiriman mereka tidak diterima.</string>
     <string name="contact_blocked_pending">Diblokir di perangkat ini, belum ditutup di relai. Blokir lagi untuk mencoba ulang.</string>
     <string name="contact_remove">Hapus kontak</string>
     <string name="contact_remove_title">Hapus %1$s?</string>
-    <string name="contact_remove_body">Koneksi ditutup. Berkas yang Anda kirim dan belum dijawab ditarik kembali, dan permintaan terbuka dari orang ini ditutup. Apa yang sudah mereka terima tetap bersama mereka. Ini memerlukan koneksi internet.</string>
+    <string name="contact_remove_body">Koneksi ditutup. Kiriman Anda yang belum dijawab ditarik kembali, dan permintaan terbuka dari orang ini ditutup. Apa yang sudah mereka terima tetap bersama mereka. Ini memerlukan koneksi internet.</string>
     <!-- Contacts: what a failed call says (ContactMessages). One answer, "Not accepted" (contacts_not_accepted), for a refusal, a transfer that ended, a removed or a blocked contact. -->
     <string name="contacts_error_unavailable">Kontak tidak tersedia di relai Anda.</string>
     <string name="contacts_error_name_required">Pilih dulu nama yang Anda tampilkan kepada kontak Anda.</string>
@@ -673,18 +663,18 @@
     <string name="contacts_error_blocked">Anda memblokir orang ini di perangkat ini.</string>
     <string name="contacts_error_full_code">Bandingkan dulu semua 20 digit kode keamanan.</string>
     <string name="contacts_error_suspended">Koneksi dijeda. Verifikasi kontak ini lagi dulu.</string>
-    <string name="contacts_error_no_confirmed_device">Konfirmasi dulu salah satu perangkat kontak ini.</string>
-    <string name="contacts_error_not_capable">Belum ada perangkat kontak ini yang dapat menerima berkas. Mereka perlu memperbarui Tomi.</string>
-    <string name="contacts_error_too_large">File terlalu banyak atau terlalu besar. Kirim lebih sedikit file atau file yang lebih kecil.</string>
+    <string name="contacts_error_not_capable">Belum ada perangkat kontak ini yang dapat menerima. Mereka mungkin perlu memperbarui Tomi.</string>
+    <string name="contacts_error_too_large">Terlalu besar untuk kontak. Kirim lebih sedikit berkas, berkas yang lebih kecil, atau pesan yang lebih pendek.</string>
     <string name="contacts_error_offer_limit">Terlalu banyak pengiriman yang menunggu kontak ini. Tunggu jawaban atau tarik satu.</string>
     <string name="contacts_error_inbox_full">Kotak masuk kontak ini penuh. Coba lagi nanti.</string>
-    <string name="contacts_error_files_only">Ke kontak hanya berkas yang dapat dikirim, tidak pernah item tersembunyi.</string>
+    <string name="contacts_error_files_only">Tomi milik kontak ini untuk sementara hanya bisa menerima berkas. Kirim berkas tanpa teks, atau coba lagi setelah Tomi mereka diperbarui.</string>
+    <string name="contacts_error_hidden">Konten tersembunyi tidak pernah dikirim ke kontak.</string>
     <string name="contacts_error_claimed">Kontak ini sedang menerimanya, jadi tidak dapat ditarik kembali.</string>
     <string name="contacts_error_offer_over">Pengiriman ini sudah berakhir.</string>
     <string name="contacts_error_not_finished">Pengiriman ini belum selesai. Jika Anda menariknya kembali, coba lagi sebentar lagi.</string>
     <string name="contacts_error_file_invalid">Ada berkas yang tidak dapat dikirim: tidak dapat dibaca atau tidak diizinkan.</string>
     <string name="contacts_error_not_found">Kontak ini sudah tidak ada di daftar Anda.</string>
-    <string name="contacts_error_interrupted">Pengunggahan terhenti. Kirim ulang berkasnya.</string>
+    <string name="contacts_error_interrupted">Pengunggahan terhenti. Kirim ulang.</string>
     <string name="contacts_error_device_blocked">Perangkat ini tidak dapat lagi menggunakan relai.</string>
     <string name="contacts_error_invalid_code">Kode atau tautan itu tidak dapat dibaca. Periksa lalu coba lagi.</string>
     <string name="contacts_error_unexpected">Terjadi kesalahan. Coba lagi.</string>
@@ -700,7 +690,7 @@
     <string name="contact_add_mode_remote">Lewat panggilan langsung</string>
     <string name="contact_add_mode_remote_body">Telepon orangnya secara langsung, suara atau video. Anda membacakan kode dengan lantang.</string>
     <string name="contact_add_mode_remote_level">Tingkat “Diverifikasi jarak jauh”</string>
-    <string name="contact_add_mode_note">Dalam kedua kasus, siapa pun yang belum Anda tambahkan tidak bisa mengirim berkas kepada Anda. Tingkatnya tetap tampil di halaman kontak.</string>
+    <string name="contact_add_mode_note">Dalam kedua kasus, siapa pun yang belum Anda tambahkan tidak bisa mengirim apa pun kepada Anda. Tingkatnya tetap tampil di halaman kontak.</string>
     <string name="contact_add_name_title">Pilih nama yang Anda tampilkan</string>
     <string name="contact_add_name_body">Ini nama yang dilihat orang lain saat kalian saling menambahkan. Ini bukan nama perangkat ini.</string>
     <string name="contact_add_name_label">Nama Anda</string>
@@ -745,7 +735,7 @@
     <string name="contact_add_petname_label">Nama di daftar Anda</string>
     <string name="contact_add_petname_help">Nama ini hanya tersimpan di perangkat Anda. Orangnya memperkenalkan diri sebagai “%1$s”.</string>
     <string name="contact_add_same_relay">Relai yang sama: %1$s</string>
-    <string name="contact_add_relay_note">Relai melihat bahwa Anda berhubungan dan kapan Anda bertukar. Relai tidak pernah melihat isi berkas.</string>
+    <string name="contact_add_relay_note">Relai melihat bahwa Anda berhubungan dan kapan Anda bertukar. Relai tidak pernah melihat apa yang Anda kirim.</string>
     <string name="contact_add_different">Berbeda</string>
     <string name="contact_add_identical">Identik</string>
     <string name="contact_add_done_title">Kontak ditambahkan</string>
@@ -757,21 +747,21 @@
     <string name="contact_add_error_other_person">Kode ini milik orang lain, bukan kontak yang sedang Anda verifikasi. Tidak ada yang diubah.</string>
     <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
     <string name="requests_title">Permintaan</string>
-    <string name="requests_intro">Tidak ada yang diunduh ke perangkat ini sebelum Anda setuju, dan tidak ada pratinjau yang ditampilkan. Menerima akan menyalin berkas ke ruang Anda, dienkripsi ulang. Yang terbaru lebih dulu.</string>
+    <string name="requests_intro">Tidak ada yang diunduh ke perangkat ini sebelum Anda setuju, dan berkas tidak dipratinjau. Menerima akan menyalin apa yang dikirim ke ruang Anda, dienkripsi ulang. Yang terbaru lebih dulu.</string>
+    <string name="requests_wants_to_send_message">%1$s ingin mengirim pesan kepada Anda</string>
     <string name="requests_sender_unknown">Pengirim tidak dikenal</string>
     <string name="requests_keep_title">Simpan hanya selama %1$s</string>
     <string name="requests_keep_help">%1$s menyarankannya. Secara default, salinan Anda tidak pernah kedaluwarsa.</string>
     <string name="requests_accept">Terima</string>
     <string name="requests_refuse">Tolak</string>
     <string name="requests_block">Blokir %1$s</string>
-    <string name="requests_warn_new_device">Permintaan ini berasal dari perangkat baru milik %1$s yang belum Anda konfirmasi. Pastikan itu benar-benar dia sebelum menerima.</string>
     <string name="requests_warn_executable">Setidaknya satu dari berkas ini adalah program atau skrip. Membukanya dapat membahayakan perangkat Anda. Terima hanya jika Anda memang menantikannya.</string>
     <string name="requests_warn_unknown_sender">Tomi tidak dapat mengetahui siapa yang mengirim permintaan ini. Jangan terima apa pun yang tidak Anda kenali.</string>
     <string name="requests_program_tag">Program</string>
     <string name="requests_has_warning">Perlu perhatian Anda</string>
     <string name="requests_suspended_note">Tautan dengan %1$s dijeda, sehingga tidak ada yang dapat diterima darinya. Verifikasi lagi dari halamannya.</string>
     <string name="requests_handled_elsewhere">Perangkat Anda yang lain sedang menerima permintaan ini.</string>
-    <string name="requests_accepting">Sedang menerima… Berkas sedang disalin ke ruang Anda.</string>
+    <string name="requests_accepting">Sedang menerima… Kiriman sedang disalin ke ruang Anda.</string>
     <string name="requests_status_accepted">Diterima</string>
     <string name="requests_status_refused">Ditolak</string>
     <string name="requests_status_expired">Kedaluwarsa tanpa jawaban</string>
@@ -779,10 +769,10 @@
     <string name="requests_rejected_hidden">Ditolak otomatis: konten tersembunyi tidak pernah diterima</string>
     <string name="requests_answered_title">Sudah dijawab</string>
     <string name="requests_limits">Setiap kontak dapat memiliki paling banyak %1$d permintaan tertunda. Permintaan yang tidak dijawab akan hilang setelah %2$d hari.</string>
-    <string name="requests_empty">Tidak ada permintaan. Saat kontak menawarkan berkas kepada Anda, Anda akan ditanya di sini.</string>
+    <string name="requests_empty">Tidak ada permintaan. Saat kontak ingin mengirim sesuatu kepada Anda, Anda akan ditanya di sini.</string>
     <string name="requests_error_claimed">Perangkat Anda yang lain sedang menerima permintaan ini. Tunggu hingga selesai.</string>
     <string name="channel_requests">Permintaan</string>
-    <string name="channel_requests_desc">Peringatan saat kontak ingin mengirim berkas kepada Anda. Tanpa nama, berkas, atau ukuran: buka Tomi untuk melihatnya.</string>
+    <string name="channel_requests_desc">Peringatan saat kontak ingin mengirim sesuatu kepada Anda. Tanpa nama, isi, atau ukuran: buka Tomi untuk melihatnya.</string>
     <string name="notif_request_title">Permintaan baru</string>
     <string name="notif_request_text">Buka Tomi untuk melihatnya</string>
     <string name="source_from_contact">Dari %1$s</string>
@@ -799,13 +789,12 @@
     <string name="recipient_my_devices">Perangkat saya</string>
     <string name="recipient_to_contact">Ke %1$s, setelah disetujui</string>
     <string name="recipient_hint_approval">%1$s harus menerima terlebih dahulu. Anda bisa menarik pengiriman selama belum ada jawaban.</string>
-    <string name="recipient_hint_files_only">Hanya file yang bisa dikirim ke kontak. Hapus judul, teks, atau tautan, atau pilih Perangkat saya.</string>
-    <string name="recipient_hint_attach_files">Lampirkan file yang ingin dikirim ke kontak ini.</string>
     <string name="recipient_hint_hidden">Konten tersembunyi tidak bisa dikirim ke kontak. Matikan “Sembunyikan konten” untuk memilih kontak.</string>
+    <string name="recipient_hint_too_long">Pesan ini terlalu panjang untuk kontak. Persingkat, atau kirim sebagai berkas.</string>
     <string name="label_secret_contact">Tidak bisa untuk kontak: konten tersembunyi tetap di perangkat Anda.</string>
     <string name="expiry_hint_contact">%1$s yang memutuskan apakah kedaluwarsa ini diterapkan.</string>
     <string name="recipient_contact_blocked">Diblokir di perangkat ini</string>
-    <string name="recipient_contact_not_ready">Belum bisa menerima file</string>
+    <string name="recipient_contact_not_ready">Belum bisa menerima</string>
     <string name="recipient_picker_title">Kirim ke</string>
     <plurals name="recipient_picker_search">
         <item quantity="other">Cari di %1$d kontak</item>
@@ -822,17 +811,16 @@
     <string name="feed_sent_title">Dikirim ke kontak</string>
     <string name="sent_offer_to">ke %1$s</string>
     <string name="sent_offer_unknown_contact">Kontak ini</string>
-    <string name="sent_offer_clear_title">Hapus kartu ini?</string>
-    <string name="sent_offer_clear_body">Kartu hanya hilang dari perangkat ini. Bagi orang lain tidak ada yang berubah: mereka tetap menyimpan apa yang telah diterima.</string>
+    <string name="sent_offer_detail_title">Dikirim ke %1$s</string>
+    <string name="sent_offer_other_device">Dikirim dari perangkat Anda yang lain: hanya sebagian yang diketahui di sini.</string>
     <string name="snackbar_offer_sent">Terkirim. Menunggu jawaban.</string>
     <string name="snackbar_offer_sending">Mengirim…</string>
     <string name="snackbar_offer_withdrawn">Pengiriman ditarik.</string>
-    <string name="snackbar_offer_cleared">Kartu dihapus.</string>
-    <string name="snackbar_offer_not_sent">File tidak terkirim. %1$s</string>
+    <string name="snackbar_offer_cleared">Dihapus dari perangkat ini.</string>
+    <string name="snackbar_offer_not_sent">Tidak terkirim. %1$s</string>
 
     <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
     <string name="recipient_hint_files_incomplete">Sebagian file yang dibagikan tidak bisa dikirim ke kontak (terlalu banyak atau tidak terbaca). Bagikan lebih sedikit file, atau pilih Perangkat saya.</string>
-    <string name="recipient_hint_subject_dropped">Hanya file yang dikirim; subjek tetap di sini.</string>
     <string name="update_banner_title">Pembaruan %1$s tersedia</string>
     <string name="update_banner_text">Tomi mengunduhnya dari GitHub dan memastikan pembaruan itu ditandatangani dengan kunci Tomi. Anda yang mengonfirmasi pemasangan.</string>
     <string name="update_action_install">Pasang</string>

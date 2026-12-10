@@ -5,12 +5,7 @@ import XCTest
 // expansion, the warnings that cannot be skipped, the keep flag, and what Accept needs.
 final class RequestLogicTests: XCTestCase {
     private let t0 = Date(timeIntervalSince1970: 1_764_583_200)
-    private let lea = RequestSender(peerSpaceId: "peer-lea", petname: "Léa", level: .inPerson, fromNewDevice: false)
-    private var newDeviceOfLea: RequestSender {
-        var sender = lea
-        sender.fromNewDevice = true
-        return sender
-    }
+    private let lea = RequestSender(peerSpaceId: "peer-lea", petname: "Léa", level: .inPerson)
 
     private func preview(_ names: String..., keep: Duration? = nil) -> RequestPreview {
         RequestPreview(files: names.map { RequestFile(name: $0, size: 10) }, totalBytes: Int64(10 * names.count), keepSuggestion: keep)
@@ -83,12 +78,8 @@ final class RequestLogicTests: XCTestCase {
 
     // MARK: Warnings: computed from the request, never skipped
 
-    func testAPlainRequestFromAKnownDeviceHasNoWarning() {
+    func testAPlainRequestFromAContactHasNoWarning() {
         XCTAssertEqual(RequestLogic.warnings(request("r")), [])
-    }
-
-    func testARequestFromANewDeviceWarnsEvenWhenEverythingElseIsFine() {
-        XCTAssertEqual(RequestLogic.warnings(request("r", from: .some(newDeviceOfLea))), [.newDevice])
     }
 
     func testAProgramInTheFilesWarns() {
@@ -101,20 +92,18 @@ final class RequestLogicTests: XCTestCase {
     }
 
     func testTheWarningsAddUpInTheOrderTheyAreShown() {
-        let all = request("r", from: .some(newDeviceOfLea), preview: .some(preview("setup.msi")))
-        XCTAssertEqual(RequestLogic.warnings(all), [.newDevice, .executable])
         XCTAssertEqual(
             RequestLogic.warnings(request("u", from: .some(nil), preview: .some(preview("a.sh")))), [.unknownSender, .executable]
         )
     }
 
     func testTheWarningsOfACardDoNotDependOnWhatThePersonDid() {
-        let risky = request("r", from: .some(newDeviceOfLea), preview: .some(preview("setup.exe", keep: .seconds(7 * 86_400))))
+        let risky = request("r", from: .some(nil), preview: .some(preview("setup.exe", keep: .seconds(7 * 86_400))))
         for expanded in [true, false] {
             for keep in [true, false] {
                 for working in [true, false] {
                     let card = RequestCardState(request: risky, expanded: expanded, keep: keep, working: working, contactSuspended: false)
-                    XCTAssertEqual(card.warnings, [.newDevice, .executable])
+                    XCTAssertEqual(card.warnings, [.unknownSender, .executable])
                 }
             }
         }

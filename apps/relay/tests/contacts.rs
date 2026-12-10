@@ -453,14 +453,19 @@ async fn device_sets_are_the_callers_own_current_members_and_a_fork_is_served_wh
     let s1 = set_statement(&w.b.space_id, d0, 1, two);
     put(d0, &s1).await.ok(201);
     put(d0, &s1).await.ok(200);
-    // A fork: two statements for n = 2 are both kept and both served.
+    // A fork: two statements for n = 2 are both kept and both served, after the chain before them.
     let s2a = set_statement(&w.b.space_id, d0, 2, two);
     let s2b = set_statement(&w.b.space_id, d1, 2, two);
     put(d0, &s2a).await.ok(201);
     put(d1, &s2b).await.ok(201);
     let got = w.a.get(&w.ad[0], &w.to_b("/device-set")).await.ok(200);
     assert_eq!(got["n"], 2);
-    assert_eq!(got["statements"].as_array().unwrap().len(), 2);
+    let served = got["statements"].as_array().unwrap();
+    assert_eq!(served.len(), 3);
+    assert_eq!(served[0], b64(&s1));
+    // The publisher reads back the highest n only.
+    let own = w.b.get(d0, "/v1/contacts/device-set").await.ok(200);
+    assert_eq!(own["statements"].as_array().unwrap().len(), 2);
     // A third distinct one is refused, and an older one is stale.
     let s2c = set_statement(&w.b.space_id, d0, 2, &[(d0, 1), (d1, 0)]);
     put(d0, &s2c).await.err(409, "device_set_conflict");
@@ -483,6 +488,27 @@ async fn device_sets_are_the_callers_own_current_members_and_a_fork_is_served_wh
     )
     .await
     .ok(201);
+}
+
+#[tokio::test]
+async fn a_contact_is_served_the_last_sixteen_n_so_it_can_follow_the_chain() {
+    let w = world().await;
+    w.link().await;
+    let d0 = &w.bd[0];
+    let one = &[(d0, 1u8)];
+    for n in 1..=20u64 {
+        let body = json!({ "statement": b64(&set_statement(&w.b.space_id, d0, n, one)) });
+        w.b.bearer("PUT", "/v1/contacts/device-set", d0.tok(), Some(body))
+            .await
+            .ok(201);
+    }
+    let got = w.a.get(&w.ad[0], &w.to_b("/device-set")).await.ok(200);
+    assert_eq!(got["n"], 20);
+    let served = got["statements"].as_array().unwrap();
+    let want: Vec<Value> = (5..=20u64)
+        .map(|n| json!(b64(&set_statement(&w.b.space_id, d0, n, one))))
+        .collect();
+    assert_eq!(*served, want, "n = 5 to 20, in ascending n");
 }
 
 #[tokio::test]

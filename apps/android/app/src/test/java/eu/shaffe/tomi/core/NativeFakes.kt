@@ -26,6 +26,7 @@ import uniffi.tomi_core.FfiItem
 import uniffi.tomi_core.FfiJoinOutcome
 import uniffi.tomi_core.FfiJoinPrompt
 import uniffi.tomi_core.FfiJoinSession
+import uniffi.tomi_core.ContactThumbnailer
 import uniffi.tomi_core.FfiOfferDraft
 import uniffi.tomi_core.FfiOutgoingOffer
 import uniffi.tomi_core.FfiPairingPeer
@@ -360,6 +361,10 @@ internal open class NativeFake : RustTomiCoreInterface {
     var listRequestsImpl: () -> List<FfiRequest> = { throw AssertionError("listRequests was not expected") }
     var requestImpl: (String) -> FfiRequest = { throw AssertionError("request was not expected") }
     var acceptOfferImpl: (String, Boolean) -> String = { _, _ -> throw AssertionError("acceptOffer was not expected") }
+
+    /** The thumbnailer handed to the last [acceptOfferWithThumbnails]: a test calls it as the core would. */
+    @Volatile
+    var lastThumbnailer: ContactThumbnailer? = null
     var refuseOfferImpl: (String) -> Unit = { throw AssertionError("refuseOffer was not expected") }
     var dismissRequestImpl: (String) -> Unit = { throw AssertionError("dismissRequest was not expected") }
     var itemProvenanceImpl: (String) -> FfiProvenance? = { throw AssertionError("itemProvenance was not expected") }
@@ -499,6 +504,12 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun acceptOffer(offerId: String, keep: Boolean): String {
         record("acceptOffer:$offerId:$keep")
+        return acceptOfferImpl(offerId, keep)
+    }
+
+    override fun acceptOfferWithThumbnails(offerId: String, keep: Boolean, thumbnailer: ContactThumbnailer): String {
+        record("acceptOfferWithThumbnails:$offerId:$keep")
+        lastThumbnailer = thumbnailer
         return acceptOfferImpl(offerId, keep)
     }
 
@@ -695,7 +706,13 @@ internal fun ffiRequest(offerId: String = "offer-1", withContact: Boolean = true
     handledElsewhere = false,
     reason = null,
     itemId = null,
-    preview = FfiRequestPreview(listOf("a-SECRET.pdf", "b-SECRET.png"), listOf(5uL, 6uL), 2u, 11uL, 3_600uL),
+    preview = FfiRequestPreview(
+        names = listOf("a-SECRET.pdf", "b-SECRET.png"),
+        sizes = listOf(5uL, 6uL),
+        count = 2u,
+        totalBytes = 11uL,
+        keepSecs = 3_600uL,
+    ),
 )
 
 internal fun ffiOutgoingOffer(offerId: String = "offer-2", dismissable: Boolean = true) = FfiOutgoingOffer(

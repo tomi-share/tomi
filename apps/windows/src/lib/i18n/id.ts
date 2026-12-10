@@ -453,7 +453,6 @@ export const id: Dictionary = {
     emptyFiltered: "Tidak ada kontak yang cocok.",
     statusSuspended: "Koneksi dijeda · verifikasi ulang",
     statusNeedsVerification: "Perlu diverifikasi ulang",
-    statusNewDevice: "Perangkat baru perlu dikonfirmasi",
     favouriteMark: "Favorit",
     levelInPerson: "Diverifikasi langsung",
     levelRemote: "Diverifikasi jarak jauh",
@@ -470,17 +469,6 @@ export const id: Dictionary = {
     safetyCode: "Kode keamanan",
     safetyCodeHint:
       "Bandingkan 20 digit ini dengan orangnya, secara langsung atau saat panggilan langsung. Jika satu digit saja berbeda, jangan percayai koneksinya.",
-    devicesNone: "Belum ada perangkat yang diketahui.",
-    deviceConfirmed: "Terkonfirmasi",
-    deviceUnconfirmed: "Perangkat baru, belum dikonfirmasi",
-    deviceNotCapable: "Belum dapat menerima berkas (aplikasi lama)",
-    deviceConfirm: "Konfirmasi perangkat ini",
-    deviceConfirmHelp:
-      "Tanyakan kepada orangnya apakah perangkat ini miliknya, secara langsung atau saat panggilan langsung. Sampai Anda mengonfirmasinya, berkas tidak dienkripsi untuknya dan perangkat itu tidak melihat apa pun.",
-    confirmDeviceTitle: "Konfirmasi perangkat ini?",
-    confirmDeviceBody:
-      "Konfirmasi hanya jika {name} memberi tahu Anda bahwa itu miliknya. Setelah itu, berkas yang Anda kirim juga dienkripsi untuk perangkat ini.",
-    actionConfirm: "Konfirmasi",
     sentTitle: "Terkirim",
     sentHint:
       "Menghapus kartu hanya menghilangkannya dari perangkat ini. Orang lain tetap menyimpan apa yang telah diterimanya.",
@@ -495,11 +483,11 @@ export const id: Dictionary = {
     offerFailed: "Tidak dapat dikirim",
     offerWithdraw: "Tarik kembali",
     offerDismiss: "Hapus",
+    offerMessageFallback: "Pesan",
+    offerDetailTitle: "Dikirim ke kontak",
+    offerDetailPartial: "Dikirim dari perangkat Anda yang lain: hanya sebagian yang diketahui di sini.",
     withdrawTitle: "Tarik kembali pengiriman ini?",
-    withdrawBody: "{name} belum menjawab. Berkas dihapus dari relai dan permintaan menghilang di sisi mereka.",
-    clearTitle: "Hapus kartu ini?",
-    clearBody:
-      "Kartu hanya hilang dari perangkat ini. Bagi orang lain tidak ada yang berubah: mereka tetap menyimpan apa yang telah diterima.",
+    withdrawBody: "{name} belum menjawab. Pengiriman dihapus dari relai dan permintaan menghilang di sisi mereka.",
     unknownContact: "Kontak ini",
     block: "Blokir",
     blockTitle: "Blokir {name}?",
@@ -591,8 +579,6 @@ export const id: Dictionary = {
     requestsAccept: "Terima",
     requestsRefuse: "Tolak",
     requestsBlock: "Blokir {name}",
-    requestsWarnNewDevice:
-      "Permintaan ini berasal dari perangkat baru milik {name} yang belum Anda konfirmasi. Pastikan itu benar-benar dia sebelum menerima.",
     requestsWarnExecutable:
       "Setidaknya satu dari berkas ini adalah program atau skrip. Membukanya dapat membahayakan perangkat Anda. Terima hanya jika Anda memang menantikannya.",
     requestsWarnUnknownSender:
@@ -602,7 +588,7 @@ export const id: Dictionary = {
     requestsSuspendedNote:
       "Tautan dengan {name} dijeda, sehingga tidak ada yang dapat diterima darinya. Verifikasi lagi dari halamannya.",
     requestsHandledElsewhere: "Perangkat Anda yang lain sedang menerima permintaan ini.",
-    requestsAccepting: "Sedang menerima… Berkas sedang disalin ke ruang Anda.",
+    requestsAccepting: "Sedang menerima… Isinya sedang disalin ke ruang Anda.",
     requestsStatusAccepted: "Diterima",
     requestsStatusRefused: "Ditolak",
     requestsStatusExpired: "Kedaluwarsa tanpa jawaban",
@@ -611,11 +597,12 @@ export const id: Dictionary = {
     requestsAnsweredTitle: "Sudah dijawab",
     requestsLimits:
       "Setiap kontak dapat memiliki paling banyak {max} permintaan tertunda. Permintaan yang tidak dijawab akan hilang setelah {days} hari.",
-    requestsEmpty: "Tidak ada permintaan. Saat kontak menawarkan berkas kepada Anda, Anda akan ditanya di sini.",
+    requestsEmpty: "Tidak ada permintaan. Saat kontak ingin mengirim sesuatu kepada Anda, Anda akan ditanya di sini.",
     requestsWantsToSend: {
       one: "{name} ingin mengirim {n} berkas kepada Anda",
       other: "{name} ingin mengirim {n} berkas kepada Anda",
     },
+    requestsWantsToSendMessage: "{name} ingin mengirim pesan kepada Anda",
     requestsBannerText: { one: "{n} permintaan menunggu jawaban Anda", other: "{n} permintaan menunggu jawaban Anda" },
     sourceFromContact: "Dari {name}",
     detailFromContact: "Berasal dari {name}, diterima pada {date}",
@@ -624,16 +611,13 @@ export const id: Dictionary = {
     recipientToContact: "Ke {name}, setelah disetujui",
     recipientHintApproval:
       "{name} harus menerima terlebih dahulu. Anda bisa menarik pengiriman selama belum ada jawaban.",
-    recipientHintFilesOnly:
-      "Hanya file yang bisa dikirim ke kontak. Hapus judul, teks, atau tautan, atau pilih Perangkat saya.",
-    recipientHintAttachFiles: "Lampirkan file yang ingin dikirim ke kontak ini.",
+    recipientHintTooLong: "Pesan ini terlalu panjang untuk kontak. Persingkat, atau kirim sebagai file.",
     recipientHintHidden:
       "Konten tersembunyi tidak bisa dikirim ke kontak. Matikan “Sembunyikan konten” untuk memilih kontak.",
-    recipientHintSubjectDropped: "Hanya file yang dikirim; subjek tetap di sini.",
     recipientSecretOff: "Tidak bisa untuk kontak: konten tersembunyi tetap di perangkat Anda.",
     recipientExpiryHint: "{name} yang memutuskan apakah kedaluwarsa ini diterapkan.",
     recipientBlocked: "Diblokir di perangkat ini",
-    recipientNotReady: "Belum bisa menerima file",
+    recipientNotReady: "Belum bisa menerima",
     recipientPickerTitle: "Kirim ke",
     recipientSearch: { one: "Cari di {n} kontak", other: "Cari di {n} kontak" },
     recipientAll: "Semua kontak · {n}",
@@ -647,8 +631,8 @@ export const id: Dictionary = {
     sentOfferTo: "ke {name}",
     offerSentToast: "Terkirim. Menunggu jawaban.",
     offerWithdrawnToast: "Pengiriman ditarik.",
-    offerClearedToast: "Kartu dihapus.",
-    offerNotSent: "File tidak terkirim. {reason}",
+    offerClearedToast: "Dihapus dari perangkat ini.",
+    offerNotSent: "Tidak ada yang terkirim. {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -828,13 +812,14 @@ export const id: Dictionary = {
     "error.contact_exchange_busy": "Pertukaran lain sudah terbuka. Selesaikan atau batalkan dulu.",
     "error.contact_expired": "Kode sudah kedaluwarsa. Mulai lagi.",
     "error.contact_file_invalid": "Ada berkas yang tidak dapat dikirim: tidak dapat dibaca atau tidak diizinkan.",
-    "error.contact_files_only": "Ke kontak hanya berkas yang dapat dikirim, tidak pernah item tersembunyi.",
+    "error.contact_files_only": "Tomi milik kontak ini untuk sementara hanya dapat menerima berkas. Kirim berkasnya tanpa teks, atau coba lagi setelah mereka memperbarui Tomi.",
     "error.contact_full_code": "Bandingkan dulu semua 20 digit kode keamanan.",
+    "error.contact_hidden": "Konten tersembunyi tidak pernah dikirim ke kontak.",
     "error.contact_inbox_full": "Kotak masuk kontak ini penuh. Coba lagi nanti.",
     "error.contact_interrupted": "Pengunggahan terhenti. Kirim ulang berkasnya.",
     "error.contact_invalid_code": "Kode atau tautan itu tidak dapat dibaca. Periksa lalu coba lagi.",
     "error.contact_name_required": "Pilih dulu nama yang Anda tampilkan kepada kontak Anda.",
-    "error.contact_no_confirmed_device": "Konfirmasi dulu salah satu perangkat kontak ini.",
+    "error.contact_no_confirmed_device": "Kontak ini belum bisa menerima apa pun.",
     "error.contact_not_accepted": "Tidak diterima",
     "error.contact_not_capable":
       "Belum ada perangkat kontak ini yang dapat menerima berkas. Mereka perlu memperbarui Tomi.",
@@ -846,8 +831,7 @@ export const id: Dictionary = {
     "error.contact_self_link": "Kode itu milik salah satu ruang Anda sendiri.",
     "error.contact_suspended": "Koneksi dijeda. Verifikasi kontak ini lagi dulu.",
     "error.contact_taken": "Kode itu sudah digunakan.",
-    "error.contact_too_large":
-      "File terlalu banyak atau terlalu besar. Kirim lebih sedikit file atau file yang lebih kecil.",
+    "error.contact_too_large": "File terlalu banyak atau terlalu besar, atau pesan terlalu panjang. Kirim lebih sedikit file, file yang lebih kecil, atau pesan yang lebih pendek.",
     "error.contact_too_many_devices":
       "Salah satu dari Anda memiliki lebih banyak perangkat daripada yang dapat ditampung satu koneksi.",
     "error.contact_unavailable": "Kontak tidak tersedia di relai Anda.",

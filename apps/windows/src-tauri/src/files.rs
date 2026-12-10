@@ -171,13 +171,21 @@ fn encode_thumbnail(img: &image::DynamicImage) -> Option<(Vec<u8>, &'static str)
 /// [`THUMB_MAX_BYTES`]. If the first try is too heavy, the image is shrunk a little and
 /// encoded again before giving up (no thumbnail is better than a refused item).
 fn thumbnail_bytes(path: &Path) -> Option<(Vec<u8>, &'static str)> {
+    thumbnail_of(image::ImageReader::open(path).ok()?)
+}
+
+/// [`thumbnail_bytes`] of an image held in memory: the images a contact sent, decrypted when the
+/// offer is accepted, whose clear bytes are never written to the disk. PNG or JPEG, at most
+/// [`THUMB_MAX_BYTES`]; `None` for bytes that are not an image this app can decode.
+pub fn thumbnail_from_bytes(data: &[u8]) -> Option<(Vec<u8>, &'static str)> {
+    thumbnail_of(image::ImageReader::new(std::io::Cursor::new(data)))
+}
+
+fn thumbnail_of<R: std::io::BufRead + std::io::Seek>(
+    reader: image::ImageReader<R>,
+) -> Option<(Vec<u8>, &'static str)> {
     use image::ImageDecoder;
-    let mut decoder = image::ImageReader::open(path)
-        .ok()?
-        .with_guessed_format()
-        .ok()?
-        .into_decoder()
-        .ok()?;
+    let mut decoder = reader.with_guessed_format().ok()?.into_decoder().ok()?;
     let orientation = decoder
         .orientation()
         .unwrap_or(image::metadata::Orientation::NoTransforms);
@@ -624,6 +632,25 @@ mod tests {
         assert_eq!(guess_mime("x.png"), "image/png");
         assert_eq!(guess_mime("x.pdf"), "application/pdf");
         assert_eq!(guess_mime("x.unknownext"), "application/octet-stream");
+    }
+
+    #[test]
+    fn an_image_in_memory_gets_the_same_thumbnail_as_on_the_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("photo.png");
+        let img = image::RgbImage::from_fn(900, 700, |x, y| {
+            image::Rgb([(x % 256) as u8, (y % 256) as u8, ((x * y) % 256) as u8])
+        });
+        img.save(&path).unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        let (data, mime) = thumbnail_from_bytes(&bytes).expect("a thumbnail");
+        assert_eq!((data.clone(), mime), thumbnail_bytes(&path).unwrap());
+        assert!(data.len() <= THUMB_MAX_BYTES);
+        assert!(mime == "image/png" || mime == "image/jpeg");
+        // What is not an image has none, and nothing breaks.
+        assert!(thumbnail_from_bytes(b"%PDF-1.7 not an image").is_none());
+        assert!(thumbnail_from_bytes(&[]).is_none());
+        assert!(thumbnail_from_bytes(&bytes[..bytes.len() / 3]).is_none());
     }
 
     #[test]

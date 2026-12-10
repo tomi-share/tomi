@@ -505,7 +505,8 @@ impl OfferState {
 /// (`contacts-v1.md` §6.1).
 fn check_offer_size(n_files: u16, total_bytes: u64) -> Result<()> {
     check_int(total_bytes, "outgoing offer: total_bytes")?;
-    if n_files == 0 || usize::from(n_files) > MAX_OFFER_FILES {
+    // 0 is an offer of a message alone (`contacts-v1.md` §6.6).
+    if usize::from(n_files) > MAX_OFFER_FILES {
         return Err(CoreError::statement("outgoing offer: n_files out of range"));
     }
     if total_bytes > MAX_OFFER_BYTES {
@@ -517,7 +518,7 @@ fn check_offer_size(n_files: u16, total_bytes: u64) -> Result<()> {
 }
 
 /// The content of an [`OutgoingOffer`].
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct OutgoingOfferRecord {
     pub own_space: [u8; 16],
     pub peer_space: [u8; 16],
@@ -527,13 +528,27 @@ pub struct OutgoingOfferRecord {
     pub state: OfferState,
     pub n_files: u16,
     pub total_bytes: u64,
-    /// Name of the first file: at most 128 bytes (cut on a character boundary when the record is
-    /// built). It is display only.
+    /// Name of the first file, or the title of a message alone: at most 128 bytes (cut on a
+    /// character boundary when the record is built). It is display only.
     pub first_name: String,
 }
 
+// The first name is content (a file name or a title): never printed.
+impl std::fmt::Debug for OutgoingOfferRecord {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OutgoingOfferRecord")
+            .field("offer_id", &self.offer_id)
+            .field("at_ms", &self.at_ms)
+            .field("state", &self.state)
+            .field("n_files", &self.n_files)
+            .field("total_bytes", &self.total_bytes)
+            .finish_non_exhaustive()
+    }
+}
+
 /// A signed record of the status of an offer sent, so that every device of the sender can show it
-/// and withdraw it (`contacts-v1.md` §5.2). It never carries content.
+/// and withdraw it (`contacts-v1.md` §5.2). It never carries the files or the text. Its `Debug`
+/// is the record's, which never prints the first name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutgoingOffer {
     pub record: OutgoingOfferRecord,

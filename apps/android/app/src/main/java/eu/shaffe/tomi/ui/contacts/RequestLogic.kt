@@ -15,9 +15,6 @@ enum class RequestWarning {
     /** The core could not attribute the request to a contact (it was judged before its signature verified). */
     UnknownSender,
 
-    /** Signed by a device of the contact that nobody confirmed yet. */
-    NewDevice,
-
     /** At least one file is a program or a script ([ExecutableNames]). */
     Executable,
 }
@@ -71,7 +68,6 @@ object RequestLogic {
     /** The warnings of [request], in the order they are shown. Computed from what the core says, never from what the person did. */
     fun warnings(request: ContactRequest): List<RequestWarning> = buildList {
         if (request.from == null) add(RequestWarning.UnknownSender)
-        if (request.from?.fromNewDevice == true) add(RequestWarning.NewDevice)
         if (request.preview?.files?.any { ExecutableNames.isExecutable(it.name) } == true) add(RequestWarning.Executable)
     }
 

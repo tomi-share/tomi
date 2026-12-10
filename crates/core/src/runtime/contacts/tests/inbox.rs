@@ -46,6 +46,7 @@ fn send(a: &Person, b: &Person, files: &[(&str, &[u8])], keep_secs: Option<u64>)
         .send_offer(
             &b.space_id,
             OfferDraft {
+                message: Default::default(),
                 files,
                 keep_secs,
                 secret: false,
@@ -194,6 +195,7 @@ fn deposit(a: &Person, b: &Person, c: Craft<'_>) -> String {
     let signer = c.signer.unwrap_or_else(|| a.nodes[0].keys());
     let built = build_offer_with(
         &OfferInput {
+            message: Default::default(),
             offer_id,
             sender_space: alex_space(a),
             recipient_space: lea,
@@ -506,7 +508,9 @@ fn what_the_sender_dictates_is_ignored_and_the_names_are_sanitised() {
     // A manifest with every field the format does not know, a hostile `read_policy`, `secret: false`.
     let extra = r#","secret":false,"read_policy":"after_first_read","expires_at":1,
         "source_device":"00000000-0000-4000-8000-0000000000ff","audience":{"type":"member"},
-        "title":"Pwned","text":{"plain":"x","html":"<script>1</script>"},"url":"https://evil.example",
+        "title":"root","text":{"plain":"root"},"url":"https://root.example",
+        "message":{"title":"Pwned\u202e","text":{"body":"<b>x</b>","html":"<script>1</script>","format":"html"},
+        "url":"https://evil.example"},
         "mime":"text/html","keep_secs":60,"thumbnail":"AAAA""#;
     let files: &[(&str, &[u8])] = &[
         ("dir/inv:oice\u{202e}fdp.exe", b"one"),
@@ -532,19 +536,17 @@ fn what_the_sender_dictates_is_ignored_and_the_names_are_sanitised() {
     let json = payload_of(e, &item);
     assert_ne!(json["id"], id.as_str());
     assert_eq!(json["source_device"], b.nodes[0].id.as_str());
-    for dropped in [
-        "secret",
-        "read_policy",
-        "expires_at",
-        "audience",
-        "title",
-        "text",
-        "url",
-    ] {
+    for dropped in ["secret", "read_policy", "expires_at", "audience"] {
         assert!(json.get(dropped).is_none(), "{dropped} copied: {json}");
     }
-    assert!(!json.to_string().contains("evil.example"));
-    assert!(!json.to_string().contains("Pwned"));
+    // The message is the sender's to write, but only from `message` and only as text: sanitised,
+    // never HTML. A `title`, `text` or `url` at the root is ignored.
+    assert_eq!(json["title"], "Pwned");
+    assert_eq!(json["text"]["plain"], "<b>x</b>");
+    assert_eq!(json["text"]["source_format"], "plain");
+    assert!(json["text"].get("html").is_none());
+    assert!(!json.to_string().contains("script"));
+    assert_eq!(json["url"], "https://evil.example");
     let atts = json["attachments"].as_array().unwrap();
     for (att, name) in atts.iter().zip(&want) {
         assert_eq!(att["name"], name.as_str());
@@ -1548,14 +1550,14 @@ fn what_the_relay_says_of_a_closed_offer_is_a_word_and_the_outcome_of_the_person
 // ---------------------------------------------------------------------------------------------
 
 #[test]
-fn accepting_an_offer_of_an_unconfirmed_device_does_not_confirm_it_and_the_warning_is_live() {
+fn a_device_an_older_build_left_unconfirmed_brings_no_warning() {
     let (_clock, a, b) = {
         let (clock, a, b) = world(2, 1);
         link_up(a.e(0), b.e(0));
         (clock, a, b)
     };
     let sender = a.nodes[1].ed();
-    // Alex's second device is a device Léa has not confirmed.
+    // An older build stored Alex's second device as "not confirmed".
     b.e(0)
         .store
         .tx(|db| {
@@ -1571,30 +1573,26 @@ fn accepting_an_offer_of_an_unconfirmed_device_does_not_confirm_it_and_the_warni
             db.put_link_trust(&peer, &LinkTrust::Active(set))
         })
         .unwrap();
-    let signed = || Craft {
-        signer: Some(a.nodes[1].keys()),
-        ..Craft::new(&[("a.txt", b"new device")])
-    };
-    let first = deposit(&a, &b, signed());
-    let second = deposit(&a, &b, signed());
-    assert_eq!(read(&b, 0).new_requests, 2);
-    assert!(view(&b, 0, &first).contact.unwrap().from_new_device);
-    let item = b.e(0).accept_offer(&first, false).unwrap();
-    assert_eq!(plain_of(b.e(0), &item, 0), b"new device");
-    let still: Vec<bool> = b
+    // Every device the link lists is trusted when it is read again (§3.4).
+    assert!(b
         .e(0)
         .contact(&a.space_id)
         .unwrap()
         .devices
         .iter()
-        .filter(|d| d.ed25519 == sender)
-        .map(|d| d.confirmed)
-        .collect();
-    assert_eq!(still, vec![false], "accepting never confirms a device");
-    assert!(view(&b, 0, &second).contact.unwrap().from_new_device);
-    // The user confirms it: the warning of the request that waits goes with it.
-    b.e(0).confirm_contact_device(&a.space_id, &sender).unwrap();
-    assert!(!view(&b, 0, &second).contact.unwrap().from_new_device);
+        .all(|d| d.confirmed));
+    let first = deposit(
+        &a,
+        &b,
+        Craft {
+            signer: Some(a.nodes[1].keys()),
+            ..Craft::new(&[("a.txt", b"second device")])
+        },
+    );
+    assert_eq!(read(&b, 0).new_requests, 1);
+    assert!(!view(&b, 0, &first).contact.unwrap().from_new_device);
+    let item = b.e(0).accept_offer(&first, false).unwrap();
+    assert_eq!(plain_of(b.e(0), &item, 0), b"second device");
 }
 
 #[test]
@@ -1736,4 +1734,255 @@ fn the_view_of_an_item_never_prints_the_name_of_its_contact() {
     }
     let prov = format!("{:?}", view.provenance.unwrap());
     assert!(!prov.contains(&petname), "{prov}");
+}
+
+// ---------------------------------------------------------------------------------------------
+// A message with the files, or alone (`contacts-v1.md` §6.6)
+// ---------------------------------------------------------------------------------------------
+
+fn message(
+    title: &str,
+    text: &str,
+    markdown: bool,
+    url: Option<&str>,
+) -> crate::contacts::OfferMessage {
+    crate::contacts::OfferMessage {
+        title: Some(title.to_owned()),
+        text: Some(text.to_owned()),
+        markdown,
+        url: url.map(str::to_owned),
+    }
+}
+
+fn send_message(
+    a: &Person,
+    b: &Person,
+    files: &[(&str, &[u8])],
+    m: crate::contacts::OfferMessage,
+) -> Result<String> {
+    let dir = tempfile::tempdir().unwrap();
+    let files = files
+        .iter()
+        .map(|(name, content)| file(dir.path(), name, content))
+        .collect();
+    a.e(0).send_offer(
+        &b.space_id,
+        OfferDraft {
+            message: m,
+            files,
+            keep_secs: None,
+            secret: false,
+        },
+    )
+}
+
+#[test]
+fn a_message_goes_with_the_files_and_becomes_the_text_of_the_new_item() {
+    let (_clock, a, b) = link_with_fresh_state();
+    let id = send_message(
+        &a,
+        &b,
+        &[("plan.pdf", b"the plan")],
+        message(
+            "  Pour toi\u{202E}  ",
+            "**Bonjour**\r\nà demain\u{2066}",
+            true,
+            Some("https://example.org/x"),
+        ),
+    )
+    .unwrap();
+    let sent = a.e(0).outgoing_offer(&id).unwrap();
+    assert_eq!(
+        sent.title.as_deref(),
+        Some("Pour toi\u{202E}"),
+        "kept as written, trimmed"
+    );
+    assert!(sent.has_message);
+    read(&b, 0);
+    // Before consent: the sanitised message, next to the names.
+    let p = view(&b, 0, &id).preview.unwrap();
+    assert_eq!(p.message.title.as_deref(), Some("Pour toi"));
+    assert_eq!(p.message.text.as_deref(), Some("**Bonjour**\nà demain"));
+    assert!(p.message.markdown);
+    assert_eq!(p.message.url.as_deref(), Some("https://example.org/x"));
+    assert_eq!(p.names, vec!["plan.pdf"]);
+    assert!(!format!("{p:?}").contains("Bonjour"), "never in a log");
+    // After consent: an ordinary item with the title, the text (Markdown) and the link.
+    let item = b.e(0).accept_offer(&id, false).unwrap();
+    let v = payload_of(b.e(0), &item);
+    assert_eq!(v["title"], "Pour toi");
+    assert_eq!(v["text"]["plain"], "**Bonjour**\nà demain");
+    assert_eq!(v["text"]["markdown"], "**Bonjour**\nà demain");
+    assert_eq!(v["text"]["source_format"], "markdown");
+    assert!(v["text"].get("html").is_none());
+    assert_eq!(v["url"], "https://example.org/x");
+    assert_eq!(plain_of(b.e(0), &item, 0), b"the plan");
+}
+
+#[test]
+fn a_message_alone_is_an_offer_without_files() {
+    let (_clock, a, b) = link_with_fresh_state();
+    let id = send_message(&a, &b, &[], message("Hello", "plain text", false, None)).unwrap();
+    assert_eq!(hub_of(&a).blob_count(&b.space_id), 0);
+    read(&b, 0);
+    let p = view(&b, 0, &id).preview.unwrap();
+    assert_eq!(p.count, 0);
+    assert_eq!(p.message.text.as_deref(), Some("plain text"));
+    let item = b.e(0).accept_offer(&id, false).unwrap();
+    let v = payload_of(b.e(0), &item);
+    assert_eq!(v["title"], "Hello");
+    assert_eq!(v["text"]["plain"], "plain text");
+    assert_eq!(v["text"]["source_format"], "plain");
+    assert!(v["text"].get("markdown").is_none());
+    assert!(v["attachments"].as_array().is_none_or(Vec::is_empty));
+    assert_eq!(
+        a.e(0).outgoing_offer(&id).unwrap().state,
+        crate::contacts::OfferState::Pending
+    );
+}
+
+#[test]
+fn a_message_is_refused_when_nothing_can_carry_it_and_files_alone_still_go() {
+    // An empty draft, a link that is not http(s), a text above the limit.
+    let (_clock, a, b) = link_with_fresh_state();
+    let empty = crate::contacts::OfferMessage {
+        title: Some("   ".into()),
+        ..Default::default()
+    };
+    assert_eq!(code_of(send_message(&a, &b, &[], empty)), "invalid_input");
+    let js = crate::contacts::OfferMessage {
+        url: Some("javascript:alert(1)".into()),
+        ..Default::default()
+    };
+    assert_eq!(code_of(send_message(&a, &b, &[], js)), "invalid_input");
+    let long = crate::contacts::OfferMessage {
+        text: Some("x".repeat(crate::contacts::MESSAGE_TEXT_MAX_BYTES + 1)),
+        ..Default::default()
+    };
+    assert_eq!(code_of(send_message(&a, &b, &[], long)), "offer_too_large");
+
+    // Léa's devices run a build that reads files only: no message reaches them.
+    let peer = parse_uuid(&b.space_id, "peer").unwrap();
+    let set = match a
+        .e(0)
+        .store
+        .read(|db| db.link_trust(&peer))
+        .unwrap()
+        .unwrap()
+    {
+        LinkTrust::Active(s) => s,
+        LinkTrust::Suspended { .. } => panic!(),
+    };
+    let entries: Vec<crate::contacts::DeviceSetEntry> = set
+        .entries
+        .iter()
+        .map(|e| crate::contacts::DeviceSetEntry {
+            ed25519: e.ed25519,
+            x25519: e.x25519,
+            flags: crate::contacts::FLAG_CONTACT_CAPABLE,
+        })
+        .collect();
+    let wire =
+        crate::contacts::DeviceSet::sign(&b.nodes[0].keys(), &peer, set.n + 1, 1_000, &entries)
+            .unwrap();
+    let old = crate::contacts::AcceptedSet::from_wire(wire.to_bytes()).unwrap();
+    a.e(0)
+        .store
+        .tx(|db| db.put_link_trust(&peer, &LinkTrust::Active(old)))
+        .unwrap();
+    assert_eq!(
+        code_of(send_message(
+            &a,
+            &b,
+            &[("a.txt", b"a")],
+            message("t", "x", false, None)
+        )),
+        "offer_files_only"
+    );
+    assert_eq!(
+        code_of(send_message(&a, &b, &[], message("t", "x", false, None))),
+        "offer_files_only"
+    );
+    send_message(&a, &b, &[("a.txt", b"a")], Default::default()).unwrap();
+}
+
+#[test]
+fn a_message_alone_needs_a_relay_that_takes_an_offer_without_files() {
+    let (_clock, a, b) = link_with_fresh_state();
+    a.e(0)
+        .store
+        .tx(|db| db.meta_set(crate::runtime::engine::FEATURES_KEY, br#"["contacts"]"#))
+        .unwrap();
+    assert_eq!(
+        code_of(send_message(&a, &b, &[], message("t", "x", false, None))),
+        "offer_files_only"
+    );
+    send_message(&a, &b, &[("a.txt", b"a")], message("t", "x", false, None)).unwrap();
+}
+
+#[test]
+fn an_accepted_image_gets_a_thumbnail_made_on_this_device() {
+    let (_clock, a, b) = link_with_fresh_state();
+    let id = send(
+        &a,
+        &b,
+        &[
+            ("photo.jpg", b"jpeg bytes"),
+            ("notes.txt", b"text"),
+            ("logo.png", b"png bytes"),
+            ("huge.png", b"png bytes too"),
+        ],
+        None,
+    );
+    read(&b, 0);
+    let seen = std::sync::Mutex::new(Vec::new());
+    let make = |mime: &str, data: &[u8]| {
+        seen.lock().unwrap().push((mime.to_owned(), data.to_vec()));
+        match data {
+            b"jpeg bytes" => Some(crate::item::Thumbnail {
+                mime: "image/jpeg".into(),
+                data: vec![1, 2, 3],
+            }),
+            // Not a raster format a card shows: left out.
+            b"png bytes" => Some(crate::item::Thumbnail {
+                mime: "image/svg+xml".into(),
+                data: vec![4],
+            }),
+            // Above 120 KiB: left out.
+            _ => Some(crate::item::Thumbnail {
+                mime: "image/png".into(),
+                data: vec![0; 120 * 1024 + 1],
+            }),
+        }
+    };
+    let item = b.e(0).accept_offer_with(&id, false, Some(&make)).unwrap();
+    // Only the images reach the maker, with their decrypted bytes and the MIME type of their name.
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![
+            ("image/jpeg".to_owned(), b"jpeg bytes".to_vec()),
+            ("image/png".to_owned(), b"png bytes".to_vec()),
+            ("image/png".to_owned(), b"png bytes too".to_vec()),
+        ]
+    );
+    let v = payload_of(b.e(0), &item);
+    let atts = v["attachments"].as_array().unwrap();
+    assert_eq!(atts[0]["thumbnail"]["mime"], "image/jpeg");
+    assert_eq!(atts[0]["thumbnail"]["data"], B64.encode([1, 2, 3]));
+    for att in &atts[1..] {
+        assert!(att.get("thumbnail").is_none());
+    }
+    assert_eq!(plain_of(b.e(0), &item, 0), b"jpeg bytes");
+}
+
+#[test]
+fn a_maker_that_panics_only_costs_the_thumbnail() {
+    let (_clock, a, b) = link_with_fresh_state();
+    let id = send(&a, &b, &[("photo.jpg", b"jpeg bytes")], None);
+    read(&b, 0);
+    let make = |_: &str, _: &[u8]| -> Option<crate::item::Thumbnail> { panic!("decoder") };
+    let item = b.e(0).accept_offer_with(&id, false, Some(&make)).unwrap();
+    let v = payload_of(b.e(0), &item);
+    assert!(v["attachments"][0].get("thumbnail").is_none());
+    assert_eq!(plain_of(b.e(0), &item, 0), b"jpeg bytes");
 }

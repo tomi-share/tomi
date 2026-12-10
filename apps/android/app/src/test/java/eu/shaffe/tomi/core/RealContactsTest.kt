@@ -41,8 +41,18 @@ class RealContactsTest {
         scope.cancel()
     }
 
-    private fun contacts(native: NativeFake, retry: List<Long> = listOf(0L, 0L)) =
-        RealContacts(native, BlockingBridge(scope, Dispatchers.IO), changes, notify = { notified.incrementAndGet() }, retryDelaysMs = retry)
+    private fun contacts(
+        native: NativeFake,
+        retry: List<Long> = listOf(0L, 0L),
+        makeThumbnail: (String, ByteArray) -> DraftThumbnail? = { _, _ -> null },
+    ) = RealContacts(
+        native,
+        BlockingBridge(scope, Dispatchers.IO),
+        changes,
+        notify = { notified.incrementAndGet() },
+        retryDelaysMs = retry,
+        makeThumbnail = makeThumbnail,
+    )
 
     private suspend fun reasonOf(block: suspend () -> Unit): ContactFailure {
         try {
@@ -158,7 +168,6 @@ class RealContactsTest {
             recentContactsImpl = { here(); emptyList() }
             renameContactImpl = { _, _ -> here(); ffiContact() }
             setFavouriteImpl = { _, _ -> here(); ffiContact() }
-            confirmContactDeviceImpl = { _, _ -> here(); ffiContact() }
             refreshContactsImpl = { here() }
             refreshContactDevicesImpl = { here(); ffiContact() }
             removeContactImpl = { here() }
@@ -182,7 +191,6 @@ class RealContactsTest {
         c.recent(3)
         c.rename(PEER, "x")
         c.setFavourite(PEER, true)
-        c.confirmDevice(PEER, ByteArray(32))
         c.refreshAll()
         c.refreshDevices(PEER)
         c.remove(PEER)
@@ -200,7 +208,7 @@ class RealContactsTest {
         c.setPresentedName("Alex")
         c.startInvite(VerificationLevel.InPerson)
         c.join(SensitiveText("4821-crayon-renard"), VerificationLevel.Remote)
-        assertEquals(22, threads.size)
+        assertEquals(21, threads.size)
         assertTrue("a call ran on the caller's thread", threads.none { it === caller })
     }
 
@@ -212,7 +220,6 @@ class RealContactsTest {
             recentContactsImpl = { emptyList() }
             acceptOfferImpl = { _, _ -> "item-9" }
             sendItemToContactImpl = { _, _ -> "offer-10" }
-            confirmContactDeviceImpl = { _, key -> assertEquals(32, key.size); ffiContact() }
         }
         val c = contacts(native)
         assertEquals("offer-9", c.sendOffer(PEER, listOf(OfferFile("/p/a", "a.pdf"), OfferFile("/p/b", "b.png")), Duration.ofHours(2)))
@@ -220,16 +227,60 @@ class RealContactsTest {
         assertEquals("item-9", c.accept("o", keep = true))
         assertEquals("offer-10", c.sendItem(PEER, "i"))
         c.recent(-4)
-        c.confirmDevice(PEER, ByteArray(32))
 
         val first = drafts[0]
         assertEquals(listOf("a.pdf", "b.png"), first.files.map { it.name })
         assertEquals(listOf("/p/a", "/p/b"), first.files.map { it.path })
         assertEquals(7_200uL, first.keepSecs)
         assertNull("no keep time is no suggestion", drafts[1].keepSecs)
-        assertTrue(native.calls.contains("acceptOffer:o:true"))
+        assertNull("files alone carry no message", first.title ?: first.text ?: first.url)
+        assertFalse(first.markdown)
+        assertTrue("an offer is accepted with thumbnails", native.calls.contains("acceptOfferWithThumbnails:o:true"))
+        assertFalse(native.calls.contains("acceptOffer:o:true"))
         assertTrue(native.calls.contains("sendItemToContact:$PEER:i"))
         assertTrue("a negative limit is none, not a huge number", native.calls.contains("recentContacts:0"))
+    }
+
+    @Test
+    fun aMessageGoesToTheCoreWithItsTitleTextAndLinkAndEmptyFieldsAsNone() = runBlocking {
+        val drafts = CopyOnWriteArrayList<uniffi.tomi_core.FfiOfferDraft>()
+        val native = NativeFake().apply { sendOfferImpl = { _, d -> drafts += d; "offer" } }
+        val c = contacts(native)
+        c.sendOffer(PEER, emptyList(), message = OfferMessage(title = "Courses", text = "- pain", markdown = true, url = "https://a.example"))
+        c.sendOffer(PEER, emptyList(), message = OfferMessage(title = "", text = "", markdown = true, url = ""))
+        val full = drafts[0]
+        assertTrue(full.files.isEmpty())
+        assertEquals("Courses", full.title)
+        assertEquals("- pain", full.text)
+        assertTrue(full.markdown)
+        assertEquals("https://a.example", full.url)
+        val empty = drafts[1]
+        assertNull(empty.title)
+        assertNull(empty.text)
+        assertNull(empty.url)
+        assertFalse("Markdown with no text is no Markdown", empty.markdown)
+    }
+
+    @Test
+    fun theThumbnailerOfAnAcceptanceHandsTheThumbnailBackAndAFailureIsNone() = runBlocking {
+        val seen = CopyOnWriteArrayList<String>()
+        val native = NativeFake().apply { acceptOfferImpl = { _, _ -> "item" } }
+        val c = contacts(native, makeThumbnail = { mime, data ->
+            seen += mime + ":" + data.size
+            when (mime) {
+                "image/png" -> DraftThumbnail(byteArrayOf(1, 2, 3), "image/jpeg")
+                "image/gif" -> throw IllegalStateException("cannot decode")
+                else -> null
+            }
+        })
+        c.accept("o", keep = false)
+        val thumbnailer = native.lastThumbnailer!!
+        val made = thumbnailer.thumbnail("image/png", ByteArray(10))!!
+        assertEquals("image/jpeg", made.mime)
+        assertEquals(listOf<Byte>(1, 2, 3), made.data.toList())
+        assertNull("a failure of the maker is no thumbnail", thumbnailer.thumbnail("image/gif", ByteArray(4)))
+        assertNull(thumbnailer.thumbnail("application/pdf", ByteArray(4)))
+        assertEquals(listOf("image/png:10", "image/gif:4", "application/pdf:4"), seen)
     }
 
     @Test

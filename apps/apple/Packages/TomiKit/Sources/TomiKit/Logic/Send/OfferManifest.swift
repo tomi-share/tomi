@@ -2,7 +2,8 @@ import Foundation
 
 // Port of apps/android/app/src/main/java/eu/shaffe/tomi/send/OfferManifest.kt.
 
-/// What a staged offer needs to be sent later: who it goes to, the suggested keep time, and the staged files. It sits in `manifest.json`
+/// What a staged offer needs to be sent later: who it goes to, the suggested keep time, the staged files and the message (title, text,
+/// link). It sits in `manifest.json`
 /// next to the files (`offer-staging/<draftId>/`) and nowhere else. The file names are content (AGENTS.md, golden rule 3), so the
 /// description prints only the shape.
 ///
@@ -15,12 +16,15 @@ public struct OfferManifest: Equatable, Sendable {
     public var keepSecs: Int64?
     public var files: [OfferFile]
     public var started: Bool
+    /// The title, the text and the link that go with the files (or alone). Sealed with the rest of the manifest.
+    public var message: OfferMessage
 
-    public init(peer: String, keepSecs: Int64?, files: [OfferFile], started: Bool = false) {
+    public init(peer: String, keepSecs: Int64?, files: [OfferFile], started: Bool = false, message: OfferMessage = .empty) {
         self.peer = peer
         self.keepSecs = keepSecs
         self.files = files
         self.started = started
+        self.message = message
     }
 
     private struct Stored: Codable {
@@ -33,11 +37,19 @@ public struct OfferManifest: Equatable, Sendable {
         var keepSecs: Int64?
         var started: Bool?
         var files: [StoredFile]
+        // Absent in a manifest written before messages existed: files only.
+        var title: String?
+        var text: String?
+        var markdown: Bool?
+        var url: String?
     }
 
     /// The manifest as the bytes that `FileOfferStaging` seals into `manifest.sealed`.
     public func encode() -> Data {
-        let stored = Stored(peer: peer, keepSecs: keepSecs, started: started, files: files.map { .init(path: $0.path, name: $0.name) })
+        let stored = Stored(
+            peer: peer, keepSecs: keepSecs, started: started, files: files.map { .init(path: $0.path, name: $0.name) },
+            title: message.title, text: message.text, markdown: message.markdown ? true : nil, url: message.url
+        )
         // A value of this shape always encodes.
         return (try? JSONEncoder().encode(stored)) ?? Data()
     }
@@ -47,7 +59,8 @@ public struct OfferManifest: Equatable, Sendable {
         guard let stored = try? JSONDecoder().decode(Stored.self, from: data) else { return nil }
         return OfferManifest(
             peer: stored.peer, keepSecs: stored.keepSecs, files: stored.files.map { OfferFile(path: $0.path, name: $0.name) },
-            started: stored.started == true
+            started: stored.started == true,
+            message: OfferMessage(title: stored.title, text: stored.text, markdown: stored.markdown == true, url: stored.url)
         )
     }
 }

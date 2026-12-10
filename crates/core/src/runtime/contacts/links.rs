@@ -35,7 +35,7 @@ const UNVERIFIED_KEY: &str = "contact_unverified";
 /// State of a link as the user sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContactState {
-    /// Offers can be sent to this contact (to its confirmed devices).
+    /// Offers can be sent to this contact (to its contact-capable devices).
     Active,
     /// Nothing is sent to or accepted from this contact: a fork of its device set, or a link the
     /// other devices of the person suspended and this one could not resume. Cured by a newer
@@ -53,7 +53,7 @@ pub struct ContactDeviceView {
     /// name. Four groups of four hexadecimal digits.
     pub fingerprint: String,
     pub contact_capable: bool,
-    /// The user (or the exchange) vouched for it. An unconfirmed device is "a new device of Léa".
+    /// Always `true`: every device a link accepts is trusted (`contacts-v1.md` §3.4).
     pub confirmed: bool,
 }
 
@@ -88,12 +88,7 @@ pub struct ContactView {
 }
 
 impl ContactView {
-    /// The devices that are not confirmed yet.
-    pub fn unconfirmed_devices(&self) -> impl Iterator<Item = &ContactDeviceView> {
-        self.devices.iter().filter(|d| !d.confirmed)
-    }
-
-    /// Whether offers can be sent to this contact's confirmed devices right now.
+    /// Whether offers can be sent to this contact's devices right now.
     pub fn can_send(&self) -> bool {
         self.state == ContactState::Active
             && self
@@ -340,7 +335,12 @@ pub(crate) fn withdraw_local_offers(
             state: OfferState::Withdrawn,
             n_files: u16::try_from(o.names.len()).unwrap_or(1),
             total_bytes: o.total_bytes,
-            first_name: o.names.first().cloned().unwrap_or_default(),
+            first_name: o
+                .names
+                .first()
+                .cloned()
+                .or_else(|| o.message.title.clone())
+                .unwrap_or_default(),
         };
         // A record that cannot be signed (an offer outside the limits of §5.2) only costs the
         // other devices the news: the offer is withdrawn here and at the relay all the same.
@@ -507,10 +507,9 @@ impl Engine {
         })
     }
 
-    /// The user confirms a new device of a contact ("Léa has a new device", `contacts-v1.md` §3.4):
-    /// it can receive offers from now on. The confirmation belongs to the Ed25519 key **and** the
-    /// X25519 key the statement listed. Refused (`contact_suspended`) while the link is suspended,
-    /// and for a device the accepted set does not list.
+    /// Kept for the apps of an older build: every device a link accepts is trusted (`contacts-v1.md`
+    /// §3.4), so there is nothing to confirm. Checks only that the device is one of the contact's.
+    /// Refused (`contact_suspended`) while the link is suspended.
     pub fn confirm_contact_device(&self, peer: &str, ed25519: &[u8]) -> Result<ContactView> {
         let ed: [u8; 32] = crate::crypto::to_array(ed25519, "device key")?;
         self.edit_link(peer, |row, trust| {
@@ -520,7 +519,7 @@ impl Engine {
             }
             match trust {
                 Some(LinkTrust::Active(set)) => {
-                    if set.confirm(&ed) {
+                    if set.lists(&ed) {
                         Ok(())
                     } else {
                         Err(CoreError::input("this device is not one of the contact's"))

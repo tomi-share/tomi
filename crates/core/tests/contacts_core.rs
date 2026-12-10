@@ -26,8 +26,8 @@ use tomi_core::contacts::{
     AcceptedSet, DeviceSet, DeviceSetEntry, IgnoredReason, LinkDevice, LinkRecord, LinkState,
     LinkStatement, LinkTrust, OfferOutcome, OfferState, OutcomeKind, OutcomeRecord, OutgoingOffer,
     OutgoingOfferRecord, SetOutcome, SuspendedReason, VerificationLevel, DEVICE_SET_MAX_ENTRIES,
-    FLAG_CONTACT_CAPABLE, MAX_OFFER_BYTES, MAX_OFFER_FILES, PRESENTED_NAME_MAX_BYTES,
-    SAFETY_CODE_DIGITS, STATEMENT_WIRE_MAX,
+    FLAG_CONTACT_CAPABLE, FLAG_OFFER_MESSAGE, MAX_OFFER_BYTES, MAX_OFFER_FILES,
+    PRESENTED_NAME_MAX_BYTES, SAFETY_CODE_DIGITS, STATEMENT_WIRE_MAX,
 };
 use tomi_core::{ContactError, CoreError, DeviceKeys, TrustStore};
 
@@ -86,14 +86,11 @@ fn tag(r: &Result<SetOutcome, CoreError>) -> String {
     }
 }
 
-/// The accepted set of a vector (`prev`, `branch_a`, `branch_b`): every entry confirmed, as after
-/// the exchange.
+/// The accepted set of a vector (`prev`, `branch_a`, `branch_b`).
 fn accepted_of(p: &Value) -> AcceptedSet {
-    let wire = hx(&p["wire"]);
-    let set = AcceptedSet::from_wire(&wire, &[]).unwrap();
+    let set = AcceptedSet::from_wire(&hx(&p["wire"])).unwrap();
     assert_eq!(set.n, p["n"].as_u64().unwrap());
-    let all: Vec<[u8; 32]> = set.entries.iter().map(|e| e.ed25519).collect();
-    AcceptedSet::from_wire(&wire, &all).unwrap()
+    set
 }
 
 fn accepted(o: SetOutcome) -> AcceptedSet {
@@ -219,13 +216,16 @@ fn core_refuses_to_sign_an_invalid_device_set() {
         });
     }
     assert!(DeviceSet::sign(&k, &sp, 1, T0, &many).is_err());
-    // Flag bits other than bit 0 are written as 0.
+    // Flag bits other than the known ones (0: contacts, 1: messages) are written as 0.
     let loud = DeviceSetEntry {
         flags: 0xff,
         ..entry(&a1)
     };
     let set = DeviceSet::sign(&k, &sp, 1, T0, &[loud]).unwrap();
-    assert_eq!(set.entries[0].flags, FLAG_CONTACT_CAPABLE);
+    assert_eq!(
+        set.entries[0].flags,
+        FLAG_CONTACT_CAPABLE | FLAG_OFFER_MESSAGE
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -233,12 +233,11 @@ fn core_refuses_to_sign_an_invalid_device_set() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn core_new_device_is_unconfirmed_and_gets_no_offer() {
+fn core_a_new_device_of_the_contact_is_trusted_at_once() {
     let [a1, a2, a3] = c::alex();
     let sp = uuid(ALEX);
     let first =
         accepted(accept(&sp, &a1.ed_pk, None, set_of(&a1, 1, &[&a1, &a2]).to_bytes()).unwrap());
-    // The exchange confirms every entry of the first statement.
     assert!(first.entries.iter().all(|e| e.confirmed));
     assert_eq!(first.recipients().count(), 2);
 
@@ -252,43 +251,22 @@ fn core_new_device_is_unconfirmed_and_gets_no_offer() {
         .unwrap(),
     );
     assert_eq!(second.n, 2);
-    // A1 and A2 keep their flag, A3 is new and unconfirmed: no offer is sealed to it.
-    assert!(second.entry(&a1.ed_pk).unwrap().confirmed);
-    assert!(second.entry(&a2.ed_pk).unwrap().confirmed);
-    let new = second.entry(&a3.ed_pk).unwrap();
-    assert!(!new.confirmed && new.contact_capable());
-    let to: Vec<[u8; 32]> = second.recipients().map(|e| e.ed25519).collect();
-    assert!(!to.contains(&a3.ed_pk) && to.len() == 2);
-    assert_eq!(second.unconfirmed().count(), 1);
-
-    // The user confirms it.
-    let mut second = second;
-    assert!(second.confirm(&a3.ed_pk));
-    assert!(!second.confirm(&[9; 32]));
+    // A3 is new: continuity from the anchor vouches for it, so offers are sealed to it too (§3.4).
+    assert!(second.entries.iter().all(|e| e.confirmed));
     assert_eq!(second.recipients().count(), 3);
-}
 
-#[test]
-fn core_a_device_that_changes_its_x25519_key_is_unconfirmed_again() {
-    let [a1, a2, _] = c::alex();
-    let sp = uuid(ALEX);
-    let first =
-        accepted(accept(&sp, &a1.ed_pk, None, set_of(&a1, 1, &[&a1, &a2]).to_bytes()).unwrap());
-    // A1 signs n = 2 in which A2 keeps its Ed25519 key but presents another X25519 key.
+    // So is a device that keeps its Ed25519 key and presents another X25519 key.
     let swapped = DeviceSetEntry {
         x25519: [0x77; 32],
         ..entry(&a2)
     };
-    let wire = DeviceSet::sign(&keys(&a1), &sp, 2, T0 + 2000, &[entry(&a1), swapped])
+    let wire = DeviceSet::sign(&keys(&a1), &sp, 3, T0 + 3000, &[entry(&a1), swapped])
         .unwrap()
         .to_bytes()
         .to_vec();
-    let second = accepted(accept(&sp, &a1.ed_pk, Some(&first), &wire).unwrap());
-    assert!(second.entry(&a1.ed_pk).unwrap().confirmed);
-    assert!(
-        !second.entry(&a2.ed_pk).unwrap().confirmed,
-        "a confirmation is about the keys the user saw"
-    );
+    let third = accepted(accept(&sp, &a1.ed_pk, Some(&second), &wire).unwrap());
+    let a2_now = third.entry(&a2.ed_pk).unwrap();
+    assert!(a2_now.confirmed && a2_now.x25519 == [0x77; 32]);
 }
 
 #[test]
@@ -463,11 +441,9 @@ fn core_a_fork_suspends_and_a_higher_statement_of_both_branches_heals_it() {
         .unwrap(),
     );
     assert_eq!(healed.n, 3);
-    // A1 and A2 were confirmed; A3 was listed by the first branch but never confirmed by the user
-    // (it appeared after the exchange): it is still unconfirmed.
-    assert!(healed.entry(&a1.ed_pk).unwrap().confirmed);
-    assert!(healed.entry(&a2.ed_pk).unwrap().confirmed);
-    assert!(!healed.entry(&a3.ed_pk).unwrap().confirmed);
+    // Every device of the healed statement is trusted.
+    assert!(healed.entries.iter().all(|e| e.confirmed));
+    assert!(healed.lists(&a3.ed_pk));
 }
 
 // ---------------------------------------------------------------------------
@@ -1209,84 +1185,36 @@ fn core_suspended_link_is_healed_only_by_heal_never_by_accept() {
     assert_eq!(out.tag(), "accepted");
 }
 
-/// A branch of a fork: `signer` signs `n` listing `entries`, `confirmed` are the user's.
-fn branch(
-    signer: &Device,
-    n: u64,
-    entries: &[DeviceSetEntry],
-    confirmed: &[&Device],
-) -> AcceptedSet {
+/// A branch of a fork: `signer` signs `n` listing `entries`.
+fn branch(signer: &Device, n: u64, entries: &[DeviceSetEntry]) -> AcceptedSet {
     let wire = DeviceSet::sign(&keys(signer), &uuid(ALEX), n, T0 + n * 1000, entries).unwrap();
-    let ed: Vec<[u8; 32]> = confirmed.iter().map(|d| d.ed_pk).collect();
-    AcceptedSet::from_wire(wire.to_bytes(), &ed).unwrap()
+    AcceptedSet::from_wire(wire.to_bytes()).unwrap()
 }
 
 #[test]
-fn core_heal_keeps_a_confirmation_given_in_either_branch() {
+fn core_heal_trusts_every_device_of_the_healing_statement() {
     let [a1, a2, a3] = c::alex();
     let sp = uuid(ALEX);
     let (e1, e2, e3) = (entry(&a1), entry(&a2), entry(&a3));
-    // Branch A: A3 is listed but not confirmed. Branch B: A3 is listed and confirmed. A2 is
-    // confirmed only in A.
-    let a = branch(&a1, 2, &[e1.clone(), e2.clone(), e3.clone()], &[&a1, &a2]);
-    let b = branch(&a2, 2, &[e1.clone(), e2.clone(), e3.clone()], &[&a1, &a3]);
-    let healed = accepted(heal(&sp, &a, &b, set_of(&a1, 3, &[&a1, &a2, &a3]).to_bytes()).unwrap());
-    assert!(healed.entry(&a1.ed_pk).unwrap().confirmed);
-    assert!(
-        healed.entry(&a2.ed_pk).unwrap().confirmed,
-        "confirmed in A only"
-    );
-    assert!(
-        healed.entry(&a3.ed_pk).unwrap().confirmed,
-        "confirmed in B only"
-    );
-    // A device neither branch listed is new: unconfirmed.
+    let a = branch(&a1, 2, &[e1.clone(), e2.clone(), e3.clone()]);
+    let b = branch(&a2, 2, &[e1.clone(), e2.clone()]);
+    // A device neither branch listed, and A3 with another X25519 key: trusted all the same.
     let x = Device::new("X", 0x70, 0xb0);
-    let bigger = DeviceSet::sign(&keys(&a1), &sp, 3, T0 + 3000, &[e1, e2, e3, entry(&x)]).unwrap();
-    let healed = accepted(heal(&sp, &a, &b, bigger.to_bytes()).unwrap());
-    assert!(!healed.entry(&x.ed_pk).unwrap().confirmed);
-}
-
-#[test]
-fn core_heal_does_not_carry_a_confirmation_to_another_x25519_key() {
-    let [a1, a2, a3] = c::alex();
-    let sp = uuid(ALEX);
-    let (e1, e2) = (entry(&a1), entry(&a2));
-    let with_key = |x: [u8; 32]| DeviceSetEntry {
-        x25519: x,
-        ..entry(&a3)
+    let other_key = DeviceSetEntry {
+        x25519: [0x31; 32],
+        ..e3
     };
-    let (x_a, x_b, x_c) = (a3.x_pk, [0x31; 32], [0x32; 32]);
-    // Branch A lists A3 with its key, confirmed; branch B lists A3 with another key, unconfirmed.
-    let a = branch(
-        &a1,
-        2,
-        &[e1.clone(), e2.clone(), with_key(x_a)],
-        &[&a1, &a2, &a3],
-    );
-    let b = branch(
-        &a2,
-        2,
-        &[e1.clone(), e2.clone(), with_key(x_b)],
-        &[&a1, &a2],
-    );
-    let heal_with = |x: [u8; 32]| {
-        let s = DeviceSet::sign(
-            &keys(&a1),
-            &sp,
-            3,
-            T0 + 3000,
-            &[e1.clone(), e2.clone(), with_key(x)],
-        )
-        .unwrap();
-        accepted(heal(&sp, &a, &b, s.to_bytes()).unwrap())
-    };
-    // The healed statement takes the key B listed: A confirmed another key, B did not confirm it.
-    assert!(!heal_with(x_b).entry(&a3.ed_pk).unwrap().confirmed);
-    // A key neither branch listed: unconfirmed.
-    assert!(!heal_with(x_c).entry(&a3.ed_pk).unwrap().confirmed);
-    // The key A confirmed stays confirmed.
-    assert!(heal_with(x_a).entry(&a3.ed_pk).unwrap().confirmed);
+    let s = DeviceSet::sign(
+        &keys(&a1),
+        &sp,
+        3,
+        T0 + 3000,
+        &[e1, e2, other_key, entry(&x)],
+    )
+    .unwrap();
+    let healed = accepted(heal(&sp, &a, &b, s.to_bytes()).unwrap());
+    assert_eq!(healed.entries.len(), 4);
+    assert!(healed.entries.iter().all(|e| e.confirmed));
 }
 
 #[test]
@@ -1303,8 +1231,9 @@ fn core_outgoing_offer_is_bounded() {
         )
     };
     sign(1, 0).unwrap();
+    // A message alone: no file.
+    sign(0, 0).unwrap();
     sign(MAX_OFFER_FILES as u16, MAX_OFFER_BYTES).unwrap();
-    assert!(sign(0, 10).is_err());
     assert!(sign(MAX_OFFER_FILES as u16 + 1, 10).is_err());
     assert!(sign(1, MAX_OFFER_BYTES + 1).is_err());
     assert!(sign(1, 1 << 53).is_err());
@@ -1322,7 +1251,7 @@ fn core_outgoing_offer_is_bounded() {
         OutgoingOffer::from_bytes(&w)
     };
     patched(2, 65_646).unwrap();
-    assert!(patched(0, 10).is_err());
+    patched(0, 0).unwrap();
     assert!(patched(33, 10).is_err());
     assert!(patched(2, MAX_OFFER_BYTES + 1).is_err());
     assert!(patched(2, 1 << 53).is_err());

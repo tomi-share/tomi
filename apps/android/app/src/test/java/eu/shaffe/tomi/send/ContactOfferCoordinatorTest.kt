@@ -6,6 +6,7 @@ import eu.shaffe.tomi.core.FakeContactsCore
 import eu.shaffe.tomi.core.FakeContactsCore.Companion.PEER_A
 import eu.shaffe.tomi.core.FakeContactsCore.Companion.fakeContact
 import eu.shaffe.tomi.core.OfferFile
+import eu.shaffe.tomi.core.OfferMessage
 import eu.shaffe.tomi.share.SharedStream
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -112,6 +113,35 @@ class ContactOfferCoordinatorTest {
         assertEquals(ContactFailure.TooLarge, failureOf { s.coordinator.submit(PEER_A, together, null) })
         assertTrue("nothing was staged", s.staging.dirs.isEmpty())
         assertTrue(s.scheduler.scheduled.isEmpty())
+    }
+
+    @Test
+    fun `a message alone is staged and handed to the core with its title, text and link`() = runTest {
+        val s = setup()
+        val message = OfferMessage(title = "Courses", text = "- pain\n- lait", markdown = true, url = "https://a.example")
+        s.coordinator.submit(PEER_A, emptyList(), null, message = message)
+        assertEquals(message, s.staging.read("draft-1")!!.message)
+        assertEquals(OfferDispatch.Handed, s.coordinator.dispatch("draft-1"))
+        assertEquals(message, s.contacts.sentMessages.single())
+        assertTrue(s.contacts.sentFiles.single().isEmpty())
+    }
+
+    @Test
+    fun `nothing at all is not an offer`() = runTest {
+        val s = setup()
+        assertEquals(ContactFailure.FileInvalid, failureOf { s.coordinator.submit(PEER_A, emptyList(), null) })
+        assertTrue(s.staging.dirs.isEmpty())
+    }
+
+    @Test
+    fun `a message over the limits of a contact is told before anything is copied`() = runTest {
+        val s = setup()
+        val long = OfferMessage(text = "a".repeat(OfferMessage.TEXT_MAX_BYTES + 1))
+        assertEquals(ContactFailure.TooLarge, failureOf { s.coordinator.submit(PEER_A, listOf(stream("a.pdf")), null, message = long) })
+        assertEquals(ContactFailure.TooLarge, ContactOfferCoordinator.precheck(emptyList(), OfferMessage(title = "é".repeat(257))))
+        assertNull(ContactOfferCoordinator.precheck(emptyList(), OfferMessage(title = "é".repeat(256))))
+        assertTrue(s.staging.dirs.isEmpty())
+        assertEquals(0, s.staging.stageCalls)
     }
 
     @Test

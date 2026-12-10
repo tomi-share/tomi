@@ -33,7 +33,6 @@ final class WrappedContacts: ContactsCore {
     func setFavourite(peer: String, favourite: Bool) async throws -> Contact {
         try await inner.setFavourite(peer: peer, favourite: favourite)
     }
-    func confirmDevice(peer: String, key: Data) async throws -> Contact { try await inner.confirmDevice(peer: peer, key: key) }
     func refreshAll() async throws { try await inner.refreshAll() }
     func refreshDevices(peer: String) async throws -> Contact { try await inner.refreshDevices(peer: peer) }
     func remove(peer: String) async throws {
@@ -42,8 +41,8 @@ final class WrappedContacts: ContactsCore {
     }
     func block(peer: String) async throws { try await inner.block(peer: peer) }
     func unblock(peer: String) async throws { try await inner.unblock(peer: peer) }
-    func sendOffer(peer: String, files: [OfferFile], keep: Duration?) async throws -> String {
-        try await inner.sendOffer(peer: peer, files: files, keep: keep)
+    func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage) async throws -> String {
+        try await inner.sendOffer(peer: peer, files: files, keep: keep, message: message)
     }
     func sendItem(peer: String, itemId: String) async throws -> String { try await inner.sendItem(peer: peer, itemId: itemId) }
     func withdraw(offerId: String) async throws { try await inner.withdraw(offerId: offerId) }

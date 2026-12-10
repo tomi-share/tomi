@@ -115,8 +115,10 @@ impl Inner {
         }
         let mut list = crate::store::features(&services);
         // `contacts` (`api-v1.md` §4.15) only when the operator turned the feature on.
+        // `contact_messages`: an offer may carry no blob, a message alone (`api-v1.md` §4.15.3).
         if self.contacts_on() {
             list.push("contacts".to_owned());
+            list.push("contact_messages".to_owned());
         }
         list
     }

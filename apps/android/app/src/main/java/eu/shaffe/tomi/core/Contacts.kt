@@ -5,12 +5,13 @@ import java.time.Instant
 
 /*
  * Contacts and direct sharing, as the UI sees them (spec/contacts-v1.md, docs/contacts-direct-sharing.md). A contact is ANOTHER person's
- * space, not a device of this person's: what is sent to one is a file offer that the recipient accepts or not.
+ * space, not a device of this person's: what is sent to one is an offer (a title, a text, a link, files: any of them) that the recipient
+ * accepts or not.
  *
  * Every name here is content (AGENTS.md, golden rule 3): the name this person gave a contact, the name the contact presents, the names of
  * the files. The `toString()` of every class that holds one is redacted, so that a log line, a crash report or a `"$state"` cannot leak it.
  * The codes of an exchange (verification code, safety code, pairing code) are [VerificationCode], [SafetyCode] and [SensitiveText].
- * Nothing here carries a key the core did not choose to show: a device key is only handed back to the core ([ContactDevice.key]).
+ * Nothing here carries a key the core did not choose to show: a device key ([ContactDevice.key]) is never displayed.
  */
 
 /** How a link was verified: face to face, or by a live call. A link takes the weaker of the two people's declarations. */
@@ -38,8 +39,8 @@ value class SafetyCode(private val raw: String) {
 }
 
 /**
- * A device of a contact, as the link trusts it. [key] is what [ContactsCore.confirmDevice] hands back to the core: it is not for display,
- * show [fingerprint]. An unconfirmed device is "a new device of ..." until the user confirms it.
+ * A device of a contact, as the link trusts it. Not shown anywhere: a contact's devices are not this person's business, and the core trusts every
+ * device of the contact's accepted device set ([confirmed] is always true now). [key] is never displayed.
  */
 class ContactDevice(
     val key: ByteArray,
@@ -84,7 +85,7 @@ data class Contact(
     val devices: List<ContactDevice>,
     /** The link shows "needs verification": show it and offer a new exchange. */
     val needsVerification: Boolean,
-    /** Files can be sent right now: active, with a confirmed contact-capable device. */
+    /** Files can be sent right now: active, with a contact-capable device. */
     val canSend: Boolean,
 ) {
     /** The names and the codes are content: only the shape is printed. */
@@ -120,12 +121,50 @@ data class RequestFile(val name: String, val size: Long) {
     override fun toString(): String = "RequestFile(<redacted>)"
 }
 
-/** What the user is shown before consenting: names and sizes only, nothing is downloaded yet. */
+/**
+ * The message an offer carries besides its files: a title, a text (plain or Markdown, never HTML) and an `http(s)` link, each optional.
+ * Content (golden rule 3): [toString] prints only the shape. The core enforces the limits ([TITLE_MAX_BYTES], [TEXT_MAX_BYTES],
+ * [URL_MAX_BYTES], in UTF-8 bytes): an offer over one of them is [ContactFailure.TooLarge].
+ */
+data class OfferMessage(
+    val title: String? = null,
+    val text: String? = null,
+    /** [text] is Markdown (rendered as such by the recipient); plain text otherwise. */
+    val markdown: Boolean = false,
+    val url: String? = null,
+) {
+    /** No title, no text, no link: an offer of files only. */
+    val isEmpty: Boolean get() = title.isNullOrEmpty() && text.isNullOrEmpty() && url.isNullOrEmpty()
+
+    /** Over one of the limits of the core: it would be refused ([ContactFailure.TooLarge]). */
+    val exceedsLimits: Boolean get() = exceedsLimits(title, text, url)
+
+    override fun toString(): String =
+        "OfferMessage(title=${title != null}, text=${text != null}, markdown=$markdown, url=${url != null}, <redacted>)"
+
+    companion object {
+        val NONE = OfferMessage()
+        const val TITLE_MAX_BYTES = 512
+        const val TEXT_MAX_BYTES = 10_240
+        const val URL_MAX_BYTES = 2_048
+
+        /** A title, a text or a link over the limits of an offer, counted in UTF-8 bytes as the core counts them. */
+        fun exceedsLimits(title: String?, text: String?, url: String?): Boolean =
+            utf8Bytes(title) > TITLE_MAX_BYTES || utf8Bytes(text) > TEXT_MAX_BYTES || utf8Bytes(url) > URL_MAX_BYTES
+
+        private fun utf8Bytes(value: String?): Int = value?.toByteArray(Charsets.UTF_8)?.size ?: 0
+    }
+}
+
+/** What the user is shown before consenting: the message and the names and sizes of the files; nothing is downloaded yet. */
 data class RequestPreview(
+    /** None for a message alone. */
     val files: List<RequestFile>,
     val totalBytes: Long,
     /** The sender's suggestion to keep the files; applied only if the user accepts with `keep`. Never an expiry the sender imposes. */
     val keepSuggestion: Duration?,
+    /** The title, the text and the link that came with the files (sanitised by the core). */
+    val message: OfferMessage = OfferMessage.NONE,
 ) {
     override fun toString(): String = "RequestPreview(files=${files.size}, totalBytes=$totalBytes, <redacted>)"
 }
@@ -136,10 +175,8 @@ data class RequestSender(
     /** What this person calls the contact, now. */
     val petname: String,
     val level: VerificationLevel?,
-    /** Signed by a device of the contact that nobody confirmed yet ("from a new device of ..."): a warning that cannot be skipped. */
-    val fromNewDevice: Boolean,
 ) {
-    override fun toString(): String = "RequestSender(level=$level, fromNewDevice=$fromNewDevice, <redacted>)"
+    override fun toString(): String = "RequestSender(level=$level, <redacted>)"
 }
 
 /** Where a received request stands. */
@@ -189,6 +226,15 @@ data class OutgoingOffer(
      * core has not settled at the relay yet (shown as "being withdrawn"): clearing it would be refused with [ContactFailure.NotFinished].
      */
     val dismissable: Boolean,
+    /**
+     * What was sent with the files. The device that sent the offer knows all of it; another device of the person knows only the title (the text
+     * and the link are null there).
+     */
+    val message: OfferMessage = OfferMessage.NONE,
+    /** The offer carried a title, a text or a link (known on the device that sent it). */
+    val hasMessage: Boolean = false,
+    /** The size of each file, in the order of [names]; empty when this device does not know them (another device sent it). */
+    val sizes: List<Long> = emptyList(),
 ) {
     override fun toString(): String = "OutgoingOffer(offerId=$offerId, state=$state, fileCount=$fileCount, <redacted>)"
 }
@@ -264,13 +310,13 @@ enum class ContactFailure {
     /** The link is suspended: a new exchange cures it. */
     Suspended,
 
-    /** No device of the contact is confirmed yet. */
+    /** The contact has no device that can receive yet (shown like [RecipientNotCapable]: the contact is not ready). */
     NoConfirmedRecipient,
 
     /** No device of the contact can receive files yet (an older app). */
     RecipientNotCapable,
 
-    /** More than 32 files, a file above 25 MiB, or an offer above 100 MiB. */
+    /** More than 32 files, a file above 25 MiB, an offer above 100 MiB, or a title, a text or a link over its limit ([OfferMessage]). */
     TooLarge,
 
     /** Too many offers already wait for this contact. */
@@ -282,7 +328,7 @@ enum class ContactFailure {
     /** A hidden item is never sent to a contact. */
     HiddenNotAllowed,
 
-    /** An offer carries files only: no title, text or link. */
+    /** This contact's Tomi (their devices or their relay) can only receive files for now (an older version): send the files without the message. */
     FilesOnly,
 
     /** The recipient is accepting this offer right now: it cannot be withdrawn. */

@@ -659,7 +659,6 @@
     <string name="contacts_empty_filtered">Подходящих контактов нет.</string>
     <string name="contacts_status_suspended">Связь приостановлена · нужна повторная проверка</string>
     <string name="contacts_status_needs_verification">Нужна повторная проверка</string>
-    <string name="contacts_status_new_device">Новое устройство нужно подтвердить</string>
     <string name="contacts_favourite_mark">Избранный</string>
     <!-- Contacts: verification levels (always spelled out) and the contact sheet -->
     <string name="contact_level_in_person">Проверено лично</string>
@@ -676,18 +675,9 @@
     <string name="contact_verify_again">Проверить заново</string>
     <string name="contact_safety_code">Код безопасности</string>
     <string name="contact_safety_code_hint">Сверьте эти 20 цифр с этим человеком — лично или во время звонка в реальном времени. Если хоть одна цифра отличается, не доверяйте связи.</string>
-    <string name="contact_devices_none">Устройства пока не известны.</string>
-    <string name="contact_device_confirmed">Подтверждено</string>
-    <string name="contact_device_unconfirmed">Новое устройство, ещё не подтверждено</string>
-    <string name="contact_device_not_capable">Пока не может получать файлы (старая версия приложения)</string>
-    <string name="contact_device_confirm">Подтвердить это устройство</string>
-    <string name="contact_device_confirm_help">Спросите этого человека, его ли это устройство, лично или во время звонка в реальном времени. Пока вы не подтвердите его, файлы для него не шифруются, и оно ничего не увидит.</string>
-    <string name="contact_confirm_device_title">Подтвердить это устройство?</string>
-    <string name="contact_confirm_device_body">Подтверждайте, только если %1$s сказал(а) вам, что это его (её) устройство. С этого момента отправляемые вами файлы будут шифроваться и для этого устройства.</string>
-    <string name="contact_action_confirm">Подтвердить</string>
     <!-- Contacts: the files sent to a contact -->
     <string name="contact_sent_title">Отправленное</string>
-    <string name="contact_sent_hint">Очистка карточки убирает её только с этого устройства. Другой человек сохраняет то, что принял.</string>
+    <string name="contact_sent_hint">Удаление карточки убирает её только с этого устройства. Другой человек сохраняет то, что принял.</string>
     <string name="contact_offer_title_more">%1$s + %2$s</string>
     <string name="contact_offer_state_detail">%1$s · %2$s</string>
     <string name="contact_offer_uploading">Отправляется</string>
@@ -700,15 +690,15 @@
     <string name="contact_offer_withdraw">Отозвать</string>
     <string name="contact_offer_dismiss">Очистить</string>
     <string name="contact_withdraw_title">Отозвать эту отправку?</string>
-    <string name="contact_withdraw_body">%1$s ещё не ответил(а). Файлы будут удалены с ретранслятора, а запрос исчезнет у получателя.</string>
+    <string name="contact_withdraw_body">%1$s ещё не ответил(а). Отправленное будет удалено с ретранслятора, а запрос исчезнет у получателя.</string>
     <!-- Contacts: ending a link -->
     <string name="contact_block">Заблокировать</string>
     <string name="contact_block_title">Заблокировать %1$s?</string>
-    <string name="contact_block_body">Связь закрывается, как при удалении, а Tomi дополнительно отклоняет на этом устройстве любой новый обмен с этим человеком. Он увидит только, что его файлы не приняты.</string>
+    <string name="contact_block_body">Связь закрывается, как при удалении, а Tomi дополнительно отклоняет на этом устройстве любой новый обмен с этим человеком. Он увидит только, что отправленное им не принято.</string>
     <string name="contact_blocked_pending">Заблокировано на этом устройстве, но ещё не закрыто на ретрансляторе. Заблокируйте снова, чтобы повторить попытку.</string>
     <string name="contact_remove">Удалить контакт</string>
     <string name="contact_remove_title">Удалить %1$s?</string>
-    <string name="contact_remove_body">Связь закрывается. Отправленные вами файлы, на которые ещё нет ответа, будут отозваны, а открытые запросы этого человека — закрыты. То, что он уже принял, остаётся у него. Нужно подключение.</string>
+    <string name="contact_remove_body">Связь закрывается. Отправленное вами, на что ещё нет ответа, будет отозвано, а открытые запросы этого человека — закрыты. То, что он уже принял, остаётся у него. Нужно подключение.</string>
     <!-- Contacts: what a failed call says (ContactMessages). One answer, "Not accepted" (contacts_not_accepted), for a refusal, a transfer that ended, a removed or a blocked contact. -->
     <string name="contacts_error_unavailable">Контакты недоступны на вашем ретрансляторе.</string>
     <string name="contacts_error_name_required">Сначала выберите имя, под которым вы представляетесь своим контактам.</string>
@@ -723,18 +713,18 @@
     <string name="contacts_error_blocked">Вы заблокировали этого человека на этом устройстве.</string>
     <string name="contacts_error_full_code">Сначала сверьте все 20 цифр кода безопасности.</string>
     <string name="contacts_error_suspended">Связь приостановлена. Сначала заново проверьте этот контакт.</string>
-    <string name="contacts_error_no_confirmed_device">Сначала подтвердите одно из устройств этого контакта.</string>
-    <string name="contacts_error_not_capable">Ни одно устройство этого контакта пока не может получать файлы. Этому человеку нужно обновить Tomi.</string>
-    <string name="contacts_error_too_large">Слишком много файлов или они слишком большие. Отправьте меньше файлов или файлы поменьше.</string>
+    <string name="contacts_error_not_capable">Ни одно устройство этого контакта пока не может получать. Возможно, этому человеку нужно обновить Tomi.</string>
+    <string name="contacts_error_too_large">Слишком большой объём для контакта. Отправьте меньше файлов, файлы поменьше или сообщение покороче.</string>
     <string name="contacts_error_offer_limit">Для этого контакта уже ждёт ответа слишком много отправок. Дождитесь ответа или отзовите одну из них.</string>
     <string name="contacts_error_inbox_full">Входящие этого контакта переполнены. Повторите попытку позже.</string>
-    <string name="contacts_error_files_only">Контакту можно отправлять только файлы, но не скрытые элементы.</string>
+    <string name="contacts_error_files_only">Tomi этого контакта пока может принимать только файлы. Отправьте файлы без текста или повторите попытку после обновления Tomi у этого контакта.</string>
+    <string name="contacts_error_hidden">Скрытое содержимое никогда не отправляется контакту.</string>
     <string name="contacts_error_claimed">Этот контакт сейчас принимает отправку, поэтому её нельзя отозвать.</string>
     <string name="contacts_error_offer_over">Эта отправка уже завершена.</string>
     <string name="contacts_error_not_finished">Эта отправка ещё не завершена. Если вы её отозвали, повторите попытку через минуту.</string>
     <string name="contacts_error_file_invalid">Один из файлов нельзя отправить: он не читается или не разрешён.</string>
     <string name="contacts_error_not_found">Этого контакта больше нет в вашем списке.</string>
-    <string name="contacts_error_interrupted">Загрузка прервана. Отправьте файлы заново.</string>
+    <string name="contacts_error_interrupted">Загрузка прервана. Отправьте заново.</string>
     <string name="contacts_error_device_blocked">Это устройство больше не может использовать ретранслятор.</string>
     <string name="contacts_error_invalid_code">Не удалось прочитать этот код или ссылку. Проверьте и повторите попытку.</string>
     <string name="contacts_error_unexpected">Что-то пошло не так. Повторите попытку.</string>
@@ -750,7 +740,7 @@
     <string name="contact_add_mode_remote">Во время звонка</string>
     <string name="contact_add_mode_remote_body">Позвоните человеку в реальном времени, голосом или по видео. Коды вы читаете вслух.</string>
     <string name="contact_add_mode_remote_level">Уровень «Проверено удалённо»</string>
-    <string name="contact_add_mode_note">В обоих случаях никто не сможет отправить вам файл, если вы его не добавили. Уровень остаётся виден на странице контакта.</string>
+    <string name="contact_add_mode_note">В обоих случаях никто не сможет вам ничего отправить, если вы его не добавили. Уровень остаётся виден на странице контакта.</string>
     <string name="contact_add_name_title">Выберите имя, под которым вы представляетесь</string>
     <string name="contact_add_name_body">Это имя увидит другой человек, когда вы добавите друг друга. Это не имя этого устройства.</string>
     <string name="contact_add_name_label">Ваше имя</string>
@@ -795,7 +785,7 @@
     <string name="contact_add_petname_label">Имя в вашем списке</string>
     <string name="contact_add_petname_help">Это имя остаётся на ваших устройствах. Человек представляется как «%1$s».</string>
     <string name="contact_add_same_relay">Тот же ретранслятор: %1$s</string>
-    <string name="contact_add_relay_note">Ретранслятор видит, что вы на связи и когда обмениваетесь файлами. Содержимое файлов он не видит никогда.</string>
+    <string name="contact_add_relay_note">Ретранслятор видит, что вы на связи и когда обмениваетесь. То, что вы отправляете, он не видит никогда.</string>
     <string name="contact_add_different">Разные</string>
     <string name="contact_add_identical">Одинаковые</string>
     <string name="contact_add_done_title">Контакт добавлен</string>
@@ -807,21 +797,21 @@
     <string name="contact_add_error_other_person">Этот код принадлежит другому человеку, а не контакту, которого вы проверяете. Ничего не изменено.</string>
     <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
     <string name="requests_title">Запросы</string>
-    <string name="requests_intro">Пока вы не согласитесь, на это устройство ничего не загружается, а предпросмотр не показывается. Принятие копирует файлы в ваше пространство, зашифрованными заново. Сначала новые.</string>
+    <string name="requests_intro">Пока вы не согласитесь, на это устройство ничего не загружается, а у файлов нет предпросмотра. Принятие копирует присланное в ваше пространство, зашифровав заново. Сначала новые.</string>
+    <string name="requests_wants_to_send_message">%1$s хочет отправить вам сообщение</string>
     <string name="requests_sender_unknown">Неизвестный отправитель</string>
     <string name="requests_keep_title">Хранить только %1$s</string>
     <string name="requests_keep_help">%1$s предлагает так сделать. По умолчанию ваши копии не истекают.</string>
     <string name="requests_accept">Принять</string>
     <string name="requests_refuse">Отклонить</string>
     <string name="requests_block">Заблокировать: %1$s</string>
-    <string name="requests_warn_new_device">Этот запрос пришёл с нового устройства контакта %1$s, которое вы не подтвердили. Прежде чем принять, убедитесь, что это действительно он.</string>
     <string name="requests_warn_executable">Как минимум один из этих файлов — программа или скрипт. Его открытие может навредить вашему устройству. Принимайте его, только если вы его ждали.</string>
     <string name="requests_warn_unknown_sender">Tomi не смог определить, кто отправил этот запрос. Не принимайте ничего, что вы не узнаёте.</string>
     <string name="requests_program_tag">Программа</string>
     <string name="requests_has_warning">Требует внимания</string>
     <string name="requests_suspended_note">Связь с контактом %1$s приостановлена, поэтому от него ничего нельзя принять. Проверьте его заново на его странице.</string>
     <string name="requests_handled_elsewhere">Другое ваше устройство уже принимает этот запрос.</string>
-    <string name="requests_accepting">Принимаем… Файлы копируются в ваше пространство.</string>
+    <string name="requests_accepting">Принимаем… Отправленное копируется в ваше пространство.</string>
     <string name="requests_status_accepted">Принят</string>
     <string name="requests_status_refused">Отклонён</string>
     <string name="requests_status_expired">Истёк без ответа</string>
@@ -829,10 +819,10 @@
     <string name="requests_rejected_hidden">Отклонён автоматически: скрытое содержимое никогда не принимается</string>
     <string name="requests_answered_title">Обработанные</string>
     <string name="requests_limits">У каждого контакта может быть не более %1$d ожидающих запросов. Запрос без ответа исчезает через %2$d дн.</string>
-    <string name="requests_empty">Запросов нет. Когда контакт предложит вам файлы, вас спросят здесь.</string>
+    <string name="requests_empty">Запросов нет. Когда контакт захочет вам что-то отправить, вас спросят здесь.</string>
     <string name="requests_error_claimed">Другое ваше устройство уже принимает этот запрос. Дождитесь, пока оно закончит.</string>
     <string name="channel_requests">Запросы</string>
-    <string name="channel_requests_desc">Оповещение, когда контакт хочет отправить вам файлы. Без имени, файла и размера: откройте Tomi, чтобы увидеть.</string>
+    <string name="channel_requests_desc">Оповещение, когда контакт хочет вам что-то отправить. Без имени, содержимого и размера: откройте Tomi, чтобы увидеть.</string>
     <string name="notif_request_title">Новый запрос</string>
     <string name="notif_request_text">Откройте Tomi, чтобы увидеть</string>
     <string name="source_from_contact">От %1$s</string>
@@ -855,13 +845,12 @@
     <string name="recipient_my_devices">Мои устройства</string>
     <string name="recipient_to_contact">Кому: %1$s, после одобрения</string>
     <string name="recipient_hint_approval">%1$s сначала должен(на) принять. Отправку можно отозвать, пока нет ответа.</string>
-    <string name="recipient_hint_files_only">Контакту можно отправлять только файлы. Уберите заголовок, текст или ссылку либо выберите «Мои устройства».</string>
-    <string name="recipient_hint_attach_files">Прикрепите файлы, которые хотите отправить этому контакту.</string>
     <string name="recipient_hint_hidden">Скрытое содержимое нельзя отправить контакту. Отключите «Скрыть содержимое», чтобы выбрать контакт.</string>
+    <string name="recipient_hint_too_long">Это сообщение слишком длинное для контакта. Сократите его или отправьте как файл.</string>
     <string name="label_secret_contact">С контактом это невозможно: скрытое содержимое остаётся на ваших устройствах.</string>
     <string name="expiry_hint_contact">Применять ли этот срок действия, решает %1$s.</string>
     <string name="recipient_contact_blocked">Заблокирован на этом устройстве</string>
-    <string name="recipient_contact_not_ready">Пока не может получать файлы</string>
+    <string name="recipient_contact_not_ready">Пока не может получать</string>
     <string name="recipient_picker_title">Кому отправить</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Поиск среди %1$d контакта</item>
@@ -881,17 +870,16 @@
     <string name="feed_sent_title">Отправлено контактам</string>
     <string name="sent_offer_to">кому: %1$s</string>
     <string name="sent_offer_unknown_contact">Этот контакт</string>
-    <string name="sent_offer_clear_title">Очистить эту карточку?</string>
-    <string name="sent_offer_clear_body">Карточка исчезнет только с этого устройства. Для другого человека ничего не изменится: у него останется то, что он принял.</string>
+    <string name="sent_offer_detail_title">Отправлено: %1$s</string>
+    <string name="sent_offer_other_device">Отправлено с другого вашего устройства: здесь известна только часть.</string>
     <string name="snackbar_offer_sent">Отправлено. Ждём ответа.</string>
     <string name="snackbar_offer_sending">Отправка…</string>
     <string name="snackbar_offer_withdrawn">Отправка отозвана.</string>
-    <string name="snackbar_offer_cleared">Карточка очищена.</string>
-    <string name="snackbar_offer_not_sent">Файлы не отправлены. %1$s</string>
+    <string name="snackbar_offer_cleared">Удалено с этого устройства.</string>
+    <string name="snackbar_offer_not_sent">Не отправлено. %1$s</string>
 
     <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
     <string name="recipient_hint_files_incomplete">Часть переданных файлов нельзя отправить контакту (их слишком много или они не читаются). Поделитесь меньшим числом файлов либо выберите «Мои устройства».</string>
-    <string name="recipient_hint_subject_dropped">Отправляются только файлы; тема остаётся здесь.</string>
     <string name="update_banner_title">Доступно обновление %1$s</string>
     <string name="update_banner_text">Tomi скачивает его с GitHub и проверяет, что оно подписано ключом Tomi. Установку подтверждаете вы.</string>
     <string name="update_action_install">Установить</string>

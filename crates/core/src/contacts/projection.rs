@@ -9,13 +9,15 @@
 //! | `id` | the new item id, chosen by the recipient: never the offer id |
 //! | `source_device` | the **accepting** device's own id |
 //! | `created_at` | the local time of the import |
-//! | `attachments[i]` | new `blob_id`, new `key` and `nonce_prefix`; `name` sanitised; `mime` from the fixed table by the sanitised extension; `size`; **no** `thumbnail` |
+//! | `attachments[i]` | new `blob_id`, new `key` and `nonce_prefix`; `name` sanitised; `mime` from the fixed table by the sanitised extension; `size`; `thumbnail` only the one this device made (`ImportedFile::thumbnail`), never the sender's |
 //! | `provenance` | `{"kind":"contact","space_id","offer_id","name":<petname>,"level","at"}` |
 //! | `expires_at` | absent, unless the user chose to keep for `keep_secs`: then `now + keep_secs`, computed here |
+//! | `title` | the message's title, sanitised (`sanitize_title`) |
+//! | `text` | the message's text, sanitised (`sanitize_text`): `plain`, and `markdown` with `source_format: "markdown"` when the sender said so; never `html` |
+//! | `url` | the message's link (`http` or `https`) |
 //!
 //! Dropped, never read as authority and never written: `secret`, `read_policy`, `expires_at`,
-//! `source_device`, `audience`, `thumbnail`, `text`, `html`, `title`, `url`, `mime` and every unknown
-//! field. The reader of the manifest (`read_manifest`) does not even keep them, so this function
+//! `source_device`, `audience`, `thumbnail`, `html`, `mime` and every unknown field. The reader of the manifest (`read_manifest`) does not even keep them, so this function
 //! could not copy one if it tried: the item is not secret and has the default read policy.
 //!
 //! The result goes through the ordinary parser ([`Item`]), which keeps the payload bytes in
@@ -35,6 +37,7 @@ use super::names::{mime_for, sanitize_name};
 use super::offer::OpenedOffer;
 use super::statements::VerificationLevel;
 use super::{JSON_INT_MAX, PETNAME_MAX_BYTES};
+use crate::item::Thumbnail;
 
 /// The new attachment of one file: what the recipient's device re-encrypted it under.
 #[derive(Clone)]
@@ -45,6 +48,9 @@ pub struct ImportedFile {
     pub key: Zeroizing<[u8; KEY_LEN]>,
     /// The new STREAM nonce prefix.
     pub nonce_prefix: [u8; NONCE_PREFIX_LEN],
+    /// A thumbnail the **recipient's** device made from the decrypted file (§7.4). Never the
+    /// sender's: a manifest carries none.
+    pub thumbnail: Option<Thumbnail>,
 }
 
 /// Everything the recipient chooses for the new item (§7.4).
@@ -108,6 +114,9 @@ pub fn project(opened: &OpenedOffer, local: &LocalImport) -> Result<Item> {
             "key": B64.encode(*imported.key),
             "nonce_prefix": B64.encode(imported.nonce_prefix),
         }));
+        if let (Some(t), Some(last)) = (&imported.thumbnail, attachments.last_mut()) {
+            last["thumbnail"] = json!({ "mime": t.mime, "data": B64.encode(&t.data) });
+        }
     }
     let mut item = json!({
         "id": local.new_item_id,
@@ -123,6 +132,20 @@ pub fn project(opened: &OpenedOffer, local: &LocalImport) -> Result<Item> {
             "at": local.now_ms,
         },
     });
+    let m = &opened.manifest.message;
+    if let Some(t) = &m.title {
+        item["title"] = json!(t);
+    }
+    if let Some(t) = &m.text {
+        item["text"] = if m.markdown {
+            json!({"plain": t, "markdown": t, "source_format": "markdown"})
+        } else {
+            json!({"plain": t, "source_format": "plain"})
+        };
+    }
+    if let Some(u) = &m.url {
+        item["url"] = json!(u);
+    }
     if let (true, Some(keep)) = (local.apply_keep, opened.manifest.keep_secs) {
         item["expires_at"] = json!(local.now_ms.saturating_add(keep.saturating_mul(1000)));
     }

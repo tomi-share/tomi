@@ -131,15 +131,10 @@ class ContactListLogicTest {
 
     @Test
     fun `the status line says the most urgent thing first`() {
-        val newDevice = listOf(
-            ContactDevice(ByteArray(32) { 1 }, "AAAA BBBB CCCC DDDD", capable = true, confirmed = true),
-            ContactDevice(ByteArray(32) { 2 }, "1111 2222 3333 4444", capable = true, confirmed = false),
-        )
-        val oldDevice = listOf(ContactDevice(ByteArray(32) { 3 }, "9999 8888 7777 6666", capable = false, confirmed = false))
-        assertEquals(ContactStatus.Suspended, ContactListLogic.statusOf(contact("A", state = ContactLinkState.Suspended, needsVerification = true, devices = newDevice)))
-        assertEquals(ContactStatus.NeedsVerification, ContactListLogic.statusOf(contact("A", needsVerification = true, devices = newDevice)))
-        assertEquals(ContactStatus.NewDevice, ContactListLogic.statusOf(contact("A", devices = newDevice)))
-        // A device that cannot receive files yet is nothing to confirm.
+        assertEquals(ContactStatus.Suspended, ContactListLogic.statusOf(contact("A", state = ContactLinkState.Suspended, needsVerification = true)))
+        assertEquals(ContactStatus.NeedsVerification, ContactListLogic.statusOf(contact("A", needsVerification = true)))
+        // A contact's devices are not this person's business: a device that cannot receive files yet says nothing in the list.
+        val oldDevice = listOf(ContactDevice(ByteArray(32) { 3 }, "9999 8888 7777 6666", capable = false, confirmed = true))
         assertEquals(ContactStatus.InPerson, ContactListLogic.statusOf(contact("A", devices = oldDevice)))
         assertEquals(ContactStatus.Remote, ContactListLogic.statusOf(contact("A", level = VerificationLevel.Remote)))
         assertEquals(ContactStatus.None, ContactListLogic.statusOf(contact("A", level = null)))

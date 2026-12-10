@@ -27,7 +27,7 @@ class ContactsRedactionTest {
         level = VerificationLevel.InPerson, favourite = true, blocked = false, lastUsed = Instant.EPOCH, safetyCode = safety,
         devices = listOf(device), needsVerification = false, canSend = true,
     )
-    private val sender = RequestSender(PEER, "Léa-PETNAME", VerificationLevel.Remote, fromNewDevice = true)
+    private val sender = RequestSender(PEER, "Léa-PETNAME", VerificationLevel.Remote)
     private val preview = RequestPreview(listOf(RequestFile("a-SECRET-FILE.pdf", 5)), 5, Duration.ofHours(1))
     private val request = ContactRequest("offer-1", sender, RequestStatus.Pending, Instant.EPOCH, Instant.EPOCH, false, null, null, preview)
     private val offer = OutgoingOffer("offer-2", PEER, OfferState.Pending, Instant.EPOCH, Instant.EPOCH, Instant.EPOCH, 1, 5, listOf("a-SECRET-FILE.pdf"), true, false)

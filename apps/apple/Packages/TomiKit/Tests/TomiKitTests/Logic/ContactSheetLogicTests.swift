@@ -74,6 +74,68 @@ final class ContactSheetLogicTests: XCTestCase {
         XCTAssertNil(OfferCards.firstName(offer(.pending, names: [])))
     }
 
+    private func sent(
+        names: [String] = [], message: OfferMessage = .empty, sizes: [Int64]? = nil, fileCount: Int? = nil
+    ) -> OutgoingOffer {
+        var o = offer(.pending, names: names)
+        o.fileCount = fileCount ?? names.count
+        o.message = message
+        o.hasMessage = !message.isEmpty
+        o.sizes = sizes ?? names.map { _ in 1 }
+        return o
+    }
+
+    func testACardIsNamedByItsTitleThenItsFilesThenItsLinkThenItsText() {
+        let all = OfferMessage(title: " Devis ", text: "Bonjour", url: "https://a.example")
+        XCTAssertEqual(OfferCards.heading(sent(names: ["a.pdf"], message: all)), .title("Devis"))
+        var noTitle = all
+        noTitle.title = nil
+        XCTAssertEqual(OfferCards.heading(sent(names: ["a.pdf", "b.pdf", "c.pdf"], message: noTitle)), .file(name: "a.pdf", more: 2))
+        var blankTitle = all
+        blankTitle.title = "  "
+        XCTAssertEqual(OfferCards.heading(sent(message: blankTitle)), .title("https://a.example"))
+        XCTAssertEqual(OfferCards.heading(sent(message: OfferMessage(text: "\n  \n Bonjour \nla suite"))), .title("Bonjour"))
+    }
+
+    func testAnOfferOfAnotherDeviceIsNamedByWhatIsKnownOfIt() {
+        // Names unknown: the count. A message with no title known here: "Text".
+        XCTAssertEqual(OfferCards.heading(sent(names: ["", "", ""], sizes: [])), .count(files: 3))
+        var elsewhere = offer(.pending, names: [])
+        elsewhere.hasMessage = true
+        XCTAssertEqual(OfferCards.heading(elsewhere), .message)
+    }
+
+    func testTheFirstLineOfATextIsItsFirstNonBlankLine() {
+        XCTAssertEqual(OfferCards.firstLine("  \n\tdeux \ntrois"), "deux")
+        XCTAssertNil(OfferCards.firstLine(" \n "))
+        XCTAssertNil(OfferCards.firstLine(nil))
+    }
+
+    func testTheDetailListsTheKnownFilesWithTheirSizesAndSaysWhenItKnowsOnlyPart() {
+        func pairs(_ o: OutgoingOffer) -> [String] {
+            OfferCards.files(o).map { file in
+                let size = file.size.map { String($0) } ?? "?"
+                return file.name + "=" + size
+            }
+        }
+        let mine = sent(names: ["a.pdf", "b.png"], sizes: [5, 6])
+        XCTAssertEqual(pairs(mine), ["a.pdf=5", "b.png=6"])
+        XCTAssertFalse(OfferCards.knownInPart(mine))
+        XCTAssertFalse(OfferCards.knownInPart(sent(message: OfferMessage(text: "x"))), "a message alone is known whole")
+        let elsewhere = sent(names: ["a.pdf", ""], sizes: [])
+        XCTAssertEqual(pairs(elsewhere), ["a.pdf=?"])
+        XCTAssertTrue(OfferCards.knownInPart(elsewhere))
+        // A message sent from another device: this one knows only that there is one.
+        var message = offer(.pending, names: [])
+        message.hasMessage = true
+        XCTAssertTrue(OfferCards.knownInPart(message))
+    }
+
+    func testAHeadingNeverPrintsWhatItNames() {
+        XCTAssertFalse(String(describing: OfferHeading.title("Devis-SECRET")).contains("SECRET"))
+        XCTAssertFalse(String(describing: OfferHeading.file(name: "a-SECRET.pdf", more: 1)).contains("SECRET"))
+    }
+
     // MARK: the name
 
     func testATypedNameLosesItsControlCharactersAndIsCutTo255Bytes() {
@@ -120,12 +182,13 @@ final class ContactSheetLogicTests: XCTestCase {
     func testFailuresThatMeanTheSameThingToThePersonShareAMessageTheOthersDoNot() {
         func key(_ failure: ContactFailure) -> String { ContactMessages.key(of: failure) }
         XCTAssertEqual(key(.exchangeBusy), key(.channelLimit))
-        XCTAssertEqual(key(.hiddenNotAllowed), key(.filesOnly))
+        XCTAssertNotEqual(key(.hiddenNotAllowed), key(.filesOnly))
         XCTAssertEqual(key(.closed), key(.offerNotFound))
         XCTAssertNotEqual(key(.claimed), key(.closed))
         XCTAssertNotEqual(key(.notFinished), key(.closed))
         XCTAssertNotEqual(key(.suspended), key(.noConfirmedRecipient))
-        XCTAssertNotEqual(key(.noConfirmedRecipient), key(.recipientNotCapable))
+        // Devices are no longer confirmed by the person: no device that can receive yet is "not ready", as an older app is.
+        XCTAssertEqual(key(.noConfirmedRecipient), key(.recipientNotCapable))
         XCTAssertNotEqual(key(.wrongCode), key(.invalidCode))
     }
 

@@ -742,7 +742,7 @@ fn a_fork_of_the_contacts_device_set_suspends_the_link_and_a_higher_statement_he
     assert_eq!(v.devices.len(), 2);
     assert!(
         v.devices.iter().all(|d| d.confirmed),
-        "both branches confirmed them"
+        "every device of the healed set is trusted"
     );
     assert!(!v.needs_verification);
 }
@@ -765,7 +765,7 @@ fn a_statement_signed_outside_the_set_is_ignored_and_does_not_suspend_the_link()
 }
 
 #[test]
-fn a_new_device_is_unconfirmed_until_the_user_confirms_it() {
+fn a_new_device_of_the_contact_is_trusted_at_once() {
     let (_clock, a, mut b) = world(1, 2);
     link_up(a.e(0), b.e(0));
     let third = b.add_device();
@@ -773,12 +773,16 @@ fn a_new_device_is_unconfirmed_until_the_user_confirms_it() {
     b.e(0).publish_device_set().unwrap();
     let v = a.e(0).refresh_contact_devices(&b.space_id).unwrap();
     assert_eq!(v.devices.len(), 3);
-    let new: Vec<_> = v.unconfirmed_devices().collect();
-    assert_eq!(new.len(), 1);
-    assert_eq!(new[0].ed25519, b.nodes[third].ed());
+    let new = v
+        .devices
+        .iter()
+        .find(|d| d.ed25519 == b.nodes[third].ed())
+        .unwrap();
+    assert!(new.confirmed, "nothing for the user to confirm");
+    assert!(v.devices.iter().all(|d| d.confirmed));
     assert!(!v.needs_verification);
-    assert!(v.can_send(), "the other devices stay confirmed");
-    // A device the set does not list cannot be confirmed.
+    assert!(v.can_send());
+    // The call of an older app only checks that the device is listed.
     assert_eq!(
         code_of(a.e(0).confirm_contact_device(&b.space_id, &[7; 32])),
         "invalid_input"
@@ -787,8 +791,6 @@ fn a_new_device_is_unconfirmed_until_the_user_confirms_it() {
         .e(0)
         .confirm_contact_device(&b.space_id, &b.nodes[third].ed())
         .unwrap();
-    assert_eq!(v.unconfirmed_devices().count(), 0);
-    // A new statement keeps a confirmation only for the same X25519 key.
     let persisted = a.e(0).contact(&b.space_id).unwrap();
     assert_eq!(persisted, v);
 }
@@ -832,6 +834,7 @@ fn a_contact_can_be_renamed_marked_and_used() {
 /// An offer this device is sending to `peer`, as the store of step 7 will hold it.
 fn offer_row(peer: &str, id: u8, state: OfferState, at: u64) -> OutgoingOfferRow {
     OutgoingOfferRow {
+        message: Default::default(),
         offer_id: [id; 16],
         peer_space: crate::crypto::parse_uuid(peer, "peer").unwrap(),
         state,
@@ -862,6 +865,7 @@ fn removing_a_contact_withdraws_the_pending_offers_and_closes_its_requests() {
             db.put_outgoing_offer(&lsk, &offer_row(&b.space_id, 2, OfferState::Uploading, 200))?;
             db.put_outgoing_offer(&lsk, &offer_row(&b.space_id, 3, OfferState::Accepted, 300))?;
             let preview = crate::contacts::OfferPreview {
+                message: Default::default(),
                 names: vec!["x.txt".into()],
                 sizes: vec![1],
                 count: 1,
@@ -1057,70 +1061,21 @@ fn merge(e: &Arc<Engine>, s: LinkStatement) {
 }
 
 #[test]
-fn the_confirmations_of_a_record_apply_only_to_the_set_they_describe() {
+fn a_sibling_trusts_a_new_device_of_the_contact_without_any_record() {
     let (_clock, a, mut b) = world(2, 2);
-    let (va, _) = link_up(a.e(0), b.e(0));
+    link_up(a.e(0), b.e(0));
     a.e(0).sync().unwrap();
     a.e(1).sync().unwrap();
-    let n = own_set(b.e(0)).n;
-    // The second device of Alex learnt the set of the exchange from its sync, with the
-    // confirmations the record carried (it is the very set the record describes).
     let v = a.e(1).contact(&b.space_id).unwrap();
     assert_eq!(v.devices.len(), 2);
-    assert_eq!(v.unconfirmed_devices().count(), 0);
     // Léa gains a device; her first device publishes the next statement, which Alex's second device
-    // reads: the new device is unconfirmed, the others keep their confirmation.
+    // reads: the new device is trusted at once, nobody had to confirm it anywhere.
     let third = b.add_device();
     b.e(0).publish_device_set().unwrap();
     let v = a.e(1).refresh_contact_devices(&b.space_id).unwrap();
     assert_eq!(v.devices.len(), 3);
-    let unconfirmed =
-        |v: &ContactView| -> Vec<[u8; 32]> { v.unconfirmed_devices().map(|d| d.ed25519).collect() };
-    assert_eq!(unconfirmed(&v), vec![b.nodes[third].ed()]);
-    let new_n = own_set(b.e(0)).n;
-    assert!(new_n > n);
-    let confirmed = |ids: &[usize]| -> Vec<LinkDevice> {
-        ids.iter()
-            .map(|i| LinkDevice {
-                ed25519: b.nodes[*i].ed(),
-                confirmed: true,
-            })
-            .collect()
-    };
-    // A record that describes the old set confirms nothing here.
-    merge(
-        a.e(1),
-        link_statement(
-            &a,
-            &va,
-            5_000_000_000_000,
-            1,
-            LinkState::Active,
-            n,
-            confirmed(&[0, 1, third]),
-        ),
-    );
-    let v = a.e(1).contact(&b.space_id).unwrap();
-    assert_eq!(
-        unconfirmed(&v),
-        vec![b.nodes[third].ed()],
-        "accepted_n does not match: ignored"
-    );
-    // One that describes this set does, for the devices it lists as confirmed.
-    merge(
-        a.e(1),
-        link_statement(
-            &a,
-            &va,
-            5_000_000_000_001,
-            1,
-            LinkState::Active,
-            new_n,
-            confirmed(&[0, 1, third]),
-        ),
-    );
-    let v = a.e(1).contact(&b.space_id).unwrap();
-    assert!(unconfirmed(&v).is_empty());
+    assert!(v.devices.iter().all(|d| d.confirmed));
+    assert!(v.devices.iter().any(|d| d.ed25519 == b.nodes[third].ed()));
 }
 
 #[test]
@@ -1352,6 +1307,7 @@ fn an_outcome_of_another_device_fills_the_ledger_and_closes_the_request() {
     let lsk = e.active().unwrap().lsk.clone();
     let peer = crate::crypto::parse_uuid(&b.space_id, "peer").unwrap();
     let preview = crate::contacts::OfferPreview {
+        message: Default::default(),
         names: vec!["x.txt".into()],
         sizes: vec![1],
         count: 1,
@@ -1601,7 +1557,7 @@ fn a_sibling_learns_the_contacts_devices_from_the_record_when_the_anchor_is_no_l
     assert!(!v.needs_verification, "continuity from the record");
     assert_eq!(v.devices.len(), 2);
     assert_eq!(
-        v.unconfirmed_devices().count(),
+        v.devices.iter().filter(|d| !d.confirmed).count(),
         0,
         "the record confirmed both"
     );
@@ -1642,7 +1598,7 @@ fn what_the_relay_serves_starts_a_sibling_only_if_the_record_vouches_for_it() {
     let v = apply_sets(a.e(1), &peer, &stored);
     assert!(!v.needs_verification);
     assert_eq!(v.devices.len(), 2);
-    assert_eq!(v.unconfirmed_devices().count(), 0);
+    assert_eq!(v.devices.iter().filter(|d| !d.confirmed).count(), 0);
 }
 
 #[test]
@@ -1684,16 +1640,12 @@ fn a_suspended_record_with_a_healthy_newer_set_resumes_the_link_here() {
         "a resumption raises the generation to win over the record"
     );
     assert!(v.can_send());
-    // It can confirm devices again.
-    let third = b.add_device();
+    // It trusts a new device of the contact again.
+    b.add_device();
     b.e(0).publish_device_set().unwrap();
     let v = a.e(1).refresh_contact_devices(&b.space_id).unwrap();
-    assert_eq!(v.unconfirmed_devices().count(), 1);
-    let v = a
-        .e(1)
-        .confirm_contact_device(&b.space_id, &b.nodes[third].ed())
-        .unwrap();
-    assert_eq!(v.unconfirmed_devices().count(), 0);
+    assert_eq!(v.devices.len(), 3);
+    assert_eq!(v.devices.iter().filter(|d| !d.confirmed).count(), 0);
     // The other device of Alex follows the record, and keeps what it trusts.
     a.e(1).sync().unwrap();
     a.e(0).sync().unwrap();
@@ -1848,4 +1800,71 @@ fn the_links_go_again_to_the_log_when_a_device_joins_and_nothing_is_signed_anew(
             .is_some_and(|aux| aux.windows(wire.len()).any(|w| w == wire.as_slice())),
         "the statement is the one already signed, not a new one"
     );
+}
+
+#[test]
+fn a_contact_that_missed_a_statement_follows_the_chain_to_a_new_device() {
+    let (_clock, a, mut b) = world(1, 1);
+    link_up(a.e(0), b.e(0));
+    let n = own_set(b.e(0)).n;
+    // Léa pairs a new device. Her first device lists it at its next look (the new one's flags are
+    // not known yet), then the new device, listed, publishes its own flags: two statements.
+    let third = b.add_device();
+    b.e(0).refresh_contacts().unwrap();
+    assert_eq!(own_set(b.e(0)).n, n + 1);
+    // The links reach the new device through the log, as after a pairing.
+    b.e(0)
+        .with_crypto(|c, db, act| crate::runtime::contacts::republish_links(c, db, act, T0))
+        .unwrap();
+    b.e(0).sync().unwrap();
+    b.e(third).sync().unwrap();
+    assert!(
+        !b.e(third).list_contacts().unwrap().is_empty(),
+        "the new device knows the link"
+    );
+    b.e(third).refresh_contacts().unwrap();
+    let top = own_set(b.e(0));
+    assert_eq!(top.n, n + 2);
+    assert_eq!(
+        DeviceSet::from_bytes(&top.statements[0]).unwrap().signer,
+        b.nodes[third].ed()
+    );
+    // Alex never saw n + 1: the relay serves the chain, so the new device's signature is followed.
+    let v = a.e(0).refresh_contact_devices(&b.space_id).unwrap();
+    assert_eq!(v.state, ContactState::Active);
+    assert!(!v.needs_verification);
+    assert_eq!(v.devices.len(), 2);
+    assert!(v.devices.iter().all(|d| d.contact_capable));
+    // Nothing is stale any more: nobody publishes again.
+    b.e(0).refresh_contacts().unwrap();
+    b.e(third).refresh_contacts().unwrap();
+    assert_eq!(own_set(b.e(0)).n, n + 2);
+}
+
+#[test]
+fn a_fork_of_the_own_device_set_is_healed_by_a_device_both_statements_list() {
+    let (_clock, a, b) = world(1, 2);
+    link_up(a.e(0), b.e(0));
+    let n = own_set(b.e(0)).n;
+    put_set(&b, 0, n + 1, 1_000, &[0, 1]);
+    put_set(&b, 1, n + 1, 2_000, &[0, 1]);
+    let v = a.e(0).refresh_contact_devices(&b.space_id).unwrap();
+    assert_eq!(v.state, ContactState::Suspended);
+    // The next look of a device both list publishes the next `n`; the contact resumes the link.
+    b.e(0).refresh_contacts().unwrap();
+    assert_eq!(own_set(b.e(0)).n, n + 2);
+    let v = a.e(0).refresh_contact_devices(&b.space_id).unwrap();
+    assert_eq!(v.state, ContactState::Active);
+    assert!(!v.needs_verification);
+}
+
+#[test]
+fn a_failure_of_the_own_device_set_does_not_fail_the_refresh_of_the_contacts() {
+    let (_clock, a, b) = world(1, 1);
+    link_up(a.e(0), b.e(0));
+    a.relay.fail_next(
+        "contact_own_device_set",
+        RelayError::api(503, "unavailable"),
+    );
+    a.e(0).refresh_contacts().unwrap();
 }

@@ -36,7 +36,7 @@ public final class ContactsState {
 ///
 /// - A contact is another person's space. The recipient accepts every transfer: nothing is imported before `accept`, and a sender only
 ///   ever reads "not accepted" (`OfferState.notAccepted`), never whether it was a refusal.
-/// - Offers carry files only, never a hidden item (`ContactFailure.hiddenNotAllowed`, `ContactFailure.filesOnly`).
+/// - An offer carries files, a message (title, text, link) or both, never a hidden item (`ContactFailure.hiddenNotAllowed`).
 /// - Every call throws `ContactFailure` and nothing else; any other error of this type is a bug. Cancelling the caller never cancels
 ///   what created something at the relay (an exchange, an offer): it runs to its end (`startInvite`, `join`, `sendOffer`, `accept`...).
 @MainActor
@@ -70,9 +70,6 @@ public protocol ContactsCore: AnyObject {
     /// Marks or unmarks a favourite. Local only.
     func setFavourite(peer: String, favourite: Bool) async throws -> Contact
 
-    /// The user confirms a new device of a contact (`ContactDevice.key`): files can be sent to it from then on.
-    func confirmDevice(peer: String, key: Data) async throws -> Contact
-
     /// Reads the device sets of the contacts that need it again (a "refresh" gesture).
     func refreshAll() async throws
 
@@ -92,8 +89,10 @@ public protocol ContactsCore: AnyObject {
     /// Sends `files` to a contact and returns the id of the offer. The files are read before this returns (the app may delete its staged
     /// copies after); the recipient is asked once the upload is done. `keep` is a suggestion the recipient may follow (1 second to 30
     /// days): it never expires or erases their copy. Runs to its end even if the caller goes away. After a network failure the offer
-    /// stays `OfferState.uploading` and goes on at the next sync.
-    func sendOffer(peer: String, files: [OfferFile], keep: Duration?) async throws -> String
+    /// stays `OfferState.uploading` and goes on at the next sync. `message` (title, text, link) goes with the files, or alone when there
+    /// are none; an offer with neither is `.fileInvalid`, a message over its limits `.tooLarge`, and a contact whose Tomi takes files
+    /// only `.filesOnly`.
+    func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage) async throws -> String
 
     /// Forwards the files of an item of the feed to a contact (same rules as `sendOffer`); a hidden item is `.hiddenNotAllowed`.
     func sendItem(peer: String, itemId: String) async throws -> String
@@ -191,13 +190,14 @@ public final class UnavailableContacts: ContactsCore {
     public func recent(limit: Int) async throws -> [Contact] { throw unavailable() }
     public func rename(peer: String, petname: String) async throws -> Contact { throw unavailable() }
     public func setFavourite(peer: String, favourite: Bool) async throws -> Contact { throw unavailable() }
-    public func confirmDevice(peer: String, key: Data) async throws -> Contact { throw unavailable() }
     public func refreshAll() async throws { throw unavailable() }
     public func refreshDevices(peer: String) async throws -> Contact { throw unavailable() }
     public func remove(peer: String) async throws { throw unavailable() }
     public func block(peer: String) async throws { throw unavailable() }
     public func unblock(peer: String) async throws { throw unavailable() }
-    public func sendOffer(peer: String, files: [OfferFile], keep: Duration?) async throws -> String { throw unavailable() }
+    public func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage) async throws -> String {
+        throw unavailable()
+    }
     public func sendItem(peer: String, itemId: String) async throws -> String { throw unavailable() }
     public func withdraw(offerId: String) async throws { throw unavailable() }
     public func dismissOffer(offerId: String) async throws { throw unavailable() }
