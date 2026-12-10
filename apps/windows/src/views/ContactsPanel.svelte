@@ -16,6 +16,9 @@
    */
   const FILTERS: ContactFilter[] = ["all", "favourites", "toVerify"];
 
+  /** "Send" on the page of a contact: the composer with this contact chosen. No button while it is undefined. */
+  let { onsend = undefined }: { onsend?: (peer: string) => void } = $props();
+
   let search: HTMLInputElement | undefined = $state();
   let list: HTMLElement | undefined = $state();
 
@@ -199,7 +202,7 @@
 
     <div class="detail">
       {#if contacts.selected}
-        <ContactSheetView />
+        <ContactSheetView {onsend} />
       {/if}
     </div>
   </div>

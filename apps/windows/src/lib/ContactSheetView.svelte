@@ -16,6 +16,12 @@
    */
   type Pending = { kind: "remove" } | { kind: "block" };
 
+  /**
+   * "Send": the composer with this contact chosen (a draft in progress is kept). Shown only when the
+   * composer's picker would let the contact be chosen (`canSend`, from Rust), and never while it is undefined.
+   */
+  let { onsend = undefined }: { onsend?: (peer: string) => void } = $props();
+
   const sheet = $derived(contacts.sheet);
   const c = $derived(sheet?.contact ?? null);
 
@@ -150,6 +156,15 @@
         </button>
       </div>
     </header>
+
+    {#if onsend && c.canSend}
+      <div class="row">
+        <button class="primary" disabled={contacts.busy} onclick={() => onsend?.(c.peerSpaceId)}>
+          <Icon name="send" size={20} />
+          {msg.composer.send}
+        </button>
+      </div>
+    {/if}
 
     {#if c.attention !== "none"}
       <section class="card attention" role="group" aria-labelledby="attention-title">

@@ -36,6 +36,7 @@ use crate::contacts::{
     Contact, ContactLinkState, ContactRequest, OfferMessage, OfferState, OutgoingOffer,
     RequestStatus, VerificationLevel,
 };
+use crate::recipient;
 
 /// How many contacts the "Recent" section shows.
 pub const RECENTS_MAX: usize = 3;
@@ -414,12 +415,16 @@ pub struct SheetContact {
     pub blocked: bool,
     pub suspended: bool,
     pub attention: Attention,
+    /// The "Send" button is shown: the picker of the composer would let this contact be chosen right
+    /// now (the relay offers contacts and the link works, [`recipient::can_choose`]).
+    pub can_send: bool,
 }
 
 impl std::fmt::Debug for SheetContact {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SheetContact")
             .field("attention", &self.attention)
+            .field("can_send", &self.can_send)
             .finish_non_exhaustive()
     }
 }
@@ -635,7 +640,8 @@ pub struct ContactSheet {
     pub offers: Vec<OfferCard>,
 }
 
-pub fn build_sheet(contact: &Contact, offers: &[OutgoingOffer]) -> ContactSheet {
+/// `offered`: the relay offers contacts, as the picker of the composer reads it.
+pub fn build_sheet(contact: &Contact, offers: &[OutgoingOffer], offered: bool) -> ContactSheet {
     let suspended = contact.state == ContactLinkState::Suspended;
     let presented = contact.presented_name.trim();
     let presents_as = (!presented.is_empty() && fold(presented) != fold(contact.petname.trim()))
@@ -657,6 +663,7 @@ pub fn build_sheet(contact: &Contact, offers: &[OutgoingOffer]) -> ContactSheet 
             } else {
                 Attention::None
             },
+            can_send: recipient::can_choose(contact, offered),
         },
         offers: offers
             .iter()
@@ -1279,22 +1286,25 @@ mod tests {
             peer_space_id: "someone else".into(),
             ..offer(OfferState::Pending, true, false)
         };
-        let sheet = build_sheet(&lea, &[mine, theirs]);
+        let sheet = build_sheet(&lea, &[mine, theirs], true);
         let c = &sheet.contact;
         assert_eq!(c.initial, "L");
         // A claim that adds something is shown; one that only repeats the name is not.
         assert_eq!(c.presents_as.as_deref(), Some("Léa Durand"));
-        assert_eq!(build_sheet(&contact("Léa"), &[]).contact.presents_as, None);
+        assert_eq!(
+            build_sheet(&contact("Léa"), &[], true).contact.presents_as,
+            None
+        );
         let accent = Contact {
             presented_name: " LEA ".into(),
             ..contact("Léa")
         };
-        assert_eq!(build_sheet(&accent, &[]).contact.presents_as, None);
+        assert_eq!(build_sheet(&accent, &[], true).contact.presents_as, None);
         let blank = Contact {
             presented_name: "  ".into(),
             ..contact("Léa")
         };
-        assert_eq!(build_sheet(&blank, &[]).contact.presents_as, None);
+        assert_eq!(build_sheet(&blank, &[], true).contact.presents_as, None);
         assert_eq!(c.attention, Attention::None);
         assert!(!c.suspended);
         // Only the offers sent to this contact.
@@ -1309,18 +1319,42 @@ mod tests {
             assert!(!json.contains(forbidden), "{forbidden} in {json}");
         }
 
-        let suspended = build_sheet(&suspended("S"), &[]).contact;
+        let suspended = build_sheet(&suspended("S"), &[], true).contact;
         assert_eq!(suspended.attention, Attention::Suspended);
         assert!(suspended.suspended);
         assert_eq!(
-            build_sheet(&to_verify("V"), &[]).contact.attention,
+            build_sheet(&to_verify("V"), &[], true).contact.attention,
             Attention::NeedsVerification
         );
         let blocked = Contact {
             blocked: true,
             ..contact("B")
         };
-        assert!(build_sheet(&blocked, &[]).contact.blocked);
+        assert!(build_sheet(&blocked, &[], true).contact.blocked);
+    }
+
+    #[test]
+    fn send_is_offered_for_a_contact_the_composer_lets_choose_and_follows_the_relay() {
+        let lea = contact("Léa");
+        assert!(build_sheet(&lea, &[], true).contact.can_send);
+        assert!(
+            !build_sheet(&lea, &[], false).contact.can_send,
+            "contacts not offered"
+        );
+        // A suspended link, a contact with no confirmed device and a half-done block: not offered.
+        for c in [
+            suspended("S"),
+            Contact {
+                can_send: false,
+                ..contact("N")
+            },
+            Contact {
+                blocked: true,
+                ..contact("B")
+            },
+        ] {
+            assert!(!build_sheet(&c, &[], true).contact.can_send);
+        }
     }
 
     #[test]
@@ -1331,7 +1365,7 @@ mod tests {
         for forbidden in ["4821", "7390", "0101", "safety", "devices", "ed25519"] {
             assert!(!json.contains(forbidden), "{forbidden} in {json}");
         }
-        let sheet = build_sheet(&all[0], &[offer(OfferState::Pending, true, false)]);
+        let sheet = build_sheet(&all[0], &[offer(OfferState::Pending, true, false)], true);
         for text in [
             format!("{view:?}"),
             format!("{sheet:?}"),

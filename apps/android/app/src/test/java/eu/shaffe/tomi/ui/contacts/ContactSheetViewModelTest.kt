@@ -121,6 +121,39 @@ class ContactSheetViewModelTest {
         assertTrue(viewModel.uiState.first { it.gone }.gone)
     }
 
+    // ---- "Send" ----
+
+    @Test
+    fun `Send is offered for a contact the send screen lets choose, and follows the relay`() = runTest {
+        val core = core()
+        val viewModel = viewModel(core)
+        assertTrue(viewModel.uiState.first { it.loaded }.canSend)
+
+        core.setAvailable(false)
+        assertFalse("contacts no longer offered", viewModel.uiState.first { it.loaded && !it.canSend }.canSend)
+        core.setAvailable(true)
+        assertTrue(viewModel.uiState.first { it.canSend }.canSend)
+    }
+
+    @Test
+    fun `Send is not offered for a suspended link, a contact with no confirmed device or a half-done block`() = runTest {
+        for (contact in listOf(
+            fakeContact(PEER_A, "Léa", state = ContactLinkState.Suspended),
+            fakeContact(PEER_A, "Léa").copy(canSend = false),
+            fakeContact(PEER_A, "Léa").copy(blocked = true),
+        )) {
+            val core = FakeContactsCore().also { it.contactsState.value = listOf(contact) }
+            val state = viewModel(core).uiState.first { it.loaded }
+            assertNotNull(state.contact)
+            assertFalse(state.canSend)
+        }
+    }
+
+    @Test
+    fun `Send is not offered for a contact that is not there`() = runTest {
+        assertFalse(viewModel(core(), peer = "unknown").uiState.first { it.loaded }.canSend)
+    }
+
     // ---- favourite and name ----
 
     @Test

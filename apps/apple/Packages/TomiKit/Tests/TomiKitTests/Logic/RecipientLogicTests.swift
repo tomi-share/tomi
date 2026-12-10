@@ -183,6 +183,18 @@ final class RecipientLogicTests: XCTestCase {
         XCTAssertEqual(RecipientLogic.unavailableKey(.notReady), "recipient_contact_not_ready")
     }
 
+    func testAContactCanBeChosenOnlyWhileTheRelayOffersContactsAndItsLinkWorks() {
+        XCTAssertTrue(RecipientLogic.canChoose(contact(1, "Léa"), offered: true))
+        XCTAssertFalse(RecipientLogic.canChoose(contact(1, "Léa"), offered: false), "contacts not offered")
+        XCTAssertFalse(RecipientLogic.canChoose(contact(1, "Léa", state: .suspended), offered: true))
+        var notReady = contact(1, "Léa")
+        notReady.canSend = false
+        XCTAssertFalse(RecipientLogic.canChoose(notReady, offered: true))
+        var blocked = contact(1, "Léa")
+        blocked.blocked = true
+        XCTAssertFalse(RecipientLogic.canChoose(blocked, offered: true))
+    }
+
     func testAChosenContactThatIsGoneOrCannotReceiveAnyMoreIsBackToMyDevices() {
         let contacts = [contact(1, "Léa"), contact(2, "Marc", state: .suspended)]
         XCTAssertEqual(RecipientLogic.resolve(.myDevices, contacts: contacts), .myDevices)

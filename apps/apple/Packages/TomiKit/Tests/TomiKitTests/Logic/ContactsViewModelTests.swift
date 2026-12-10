@@ -178,6 +178,37 @@ final class ContactSheetViewModelTests: XCTestCase {
         XCTAssertTrue(viewModel.ui.gone)
     }
 
+    // MARK: "Send"
+
+    func testSendIsOfferedForAContactTheSendScreenLetsChooseAndFollowsTheRelay() {
+        let fake = core()
+        let viewModel = model(fake)
+        XCTAssertTrue(viewModel.ui.canSend)
+
+        fake.setAvailable(false)
+        XCTAssertFalse(viewModel.ui.canSend, "contacts no longer offered")
+        fake.setAvailable(true)
+        XCTAssertTrue(viewModel.ui.canSend)
+    }
+
+    func testSendIsNotOfferedForASuspendedLinkAContactWithNoConfirmedDeviceOrAHalfDoneBlock() {
+        var notReady = FakeContactsCore.fakeContact(peer: peerA, petname: "Léa")
+        notReady.canSend = false
+        var blocked = FakeContactsCore.fakeContact(peer: peerA, petname: "Léa")
+        blocked.blocked = true
+        for contact in [FakeContactsCore.fakeContact(peer: peerA, petname: "Léa", state: .suspended), notReady, blocked] {
+            let fake = FakeContactsCore()
+            fake.state.contacts = [contact]
+            let ui = model(fake).ui
+            XCTAssertNotNil(ui.contact)
+            XCTAssertFalse(ui.canSend)
+        }
+    }
+
+    func testSendIsNotOfferedForAContactThatIsNotThere() {
+        XCTAssertFalse(model(core(), peer: "unknown").ui.canSend)
+    }
+
     // MARK: favourite and name
 
     func testFavouriteIsSetAndCleared() async {

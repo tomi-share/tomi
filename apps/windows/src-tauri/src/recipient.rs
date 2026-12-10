@@ -60,6 +60,15 @@ pub fn availability(contact: &Contact) -> ContactAvailability {
     }
 }
 
+/// Whether `contact` can be chosen as the recipient right now, by the rules of the picker: the relay
+/// offers contacts (`offered`, what the picker reads) and the link works ([`availability`] is
+/// [`ContactAvailability::Ready`]). The draft decides the rest: no contact while the content is hidden
+/// ([`RecipientRules::contacts_enabled`]). The "Send" button of a contact's page is shown only when this
+/// is true.
+pub fn can_choose(contact: &Contact, offered: bool) -> bool {
+    offered && availability(contact) == ContactAvailability::Ready
+}
+
 /// Who a send goes to. [`Recipient::Contact`] holds the space id of the contact (an identifier, never a
 /// name).
 #[derive(Clone, PartialEq, Eq)]
@@ -579,6 +588,30 @@ mod tests {
             }),
             ContactAvailability::Blocked
         );
+    }
+
+    #[test]
+    fn a_contact_can_be_chosen_only_while_the_relay_offers_contacts_and_its_link_works() {
+        assert!(can_choose(&plain(1, "Léa"), true));
+        assert!(!can_choose(&plain(1, "Léa"), false), "contacts not offered");
+        assert!(!can_choose(
+            &contact(1, "Léa", None, false, ContactLinkState::Suspended),
+            true
+        ));
+        assert!(!can_choose(
+            &Contact {
+                can_send: false,
+                ..plain(1, "Léa")
+            },
+            true
+        ));
+        assert!(!can_choose(
+            &Contact {
+                blocked: true,
+                ..plain(1, "Léa")
+            },
+            true
+        ));
     }
 
     #[test]

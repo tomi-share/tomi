@@ -210,6 +210,21 @@
     area?.focus();
   }
 
+  /**
+   * "Send" on a contact's page: the contact is chosen as if it had been picked in the control, and a draft in
+   * progress is kept as it is (only the recipient changes; Rust checks the contact again, `recipient.rs`). A
+   * hidden draft cannot go to a contact: the recipient stays as it was and the window says why, with the words
+   * of the control (Android and Apple `SendViewModel.chooseContact`).
+   */
+  export function chooseContact(peer: string): void {
+    if (secret || rrules?.contactsEnabled === false) {
+      feed.say(msg.contacts.recipientHintHidden, "info", 6000);
+    } else {
+      pickRecipient(peer);
+    }
+    focus();
+  }
+
   /** Content from a tomi-share:// link or "Envoyer vers": fills the form, sends nothing. */
   export function applyPrefill(p: PrefillPayload): void {
     if (p.error) {

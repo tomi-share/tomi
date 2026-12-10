@@ -167,6 +167,51 @@ class SendViewModelRecipientTest {
         assertEquals(R.string.notice_recipient_hidden, h.vm.notice)
     }
 
+    // --- "Send" on a contact's sheet ---
+
+    @Test
+    fun `Send on a contact's sheet chooses the contact and keeps the draft in progress`() = runTest {
+        val h = harness(fakeContact(PEER_A, "Léa"))
+        h.vm.onTitleChange("Devis")
+        h.vm.onTextChange("Voici le devis.")
+        h.vm.onAttach(listOf(stream()))
+        h.vm.onExpiryChange(ExpiryChoice.Day7)
+
+        h.vm.chooseContact(lea)
+
+        assertEquals(lea, h.vm.recipient)
+        assertEquals("Devis", h.vm.title)
+        assertEquals("Voici le devis.", h.vm.text)
+        assertEquals(1, h.vm.attachments.size)
+        assertEquals("a choice a contact can have is kept", ExpiryChoice.Day7, h.vm.expiry)
+        assertEquals(RecipientHint.Approval, h.vm.recipientRules.hint)
+        assertTrue(h.vm.canSend)
+        assertNull("nothing to tell", h.vm.notice)
+    }
+
+    @Test
+    fun `Send on a contact's sheet with an empty draft opens it for that contact, with nothing to send yet`() = runTest {
+        val h = harness(fakeContact(PEER_A, "Léa"))
+        h.vm.chooseContact(lea)
+        assertEquals(lea, h.vm.recipient)
+        assertFalse(h.vm.canSend)
+        assertFalse("the switch is off for a contact", h.vm.recipientRules.secretSwitchEnabled)
+    }
+
+    @Test
+    fun `Send on a contact's sheet leaves a hidden draft on my devices and says why with the words of the section`() = runTest {
+        val h = harness(fakeContact(PEER_A, "Léa"))
+        h.vm.onTextChange("mot de passe")
+        h.vm.onSecretChange(true)
+
+        h.vm.chooseContact(lea)
+
+        assertEquals(Recipient.MyDevices, h.vm.recipient)
+        assertTrue(h.vm.secret)
+        assertEquals("mot de passe", h.vm.text)
+        assertEquals(R.string.recipient_hint_hidden, h.vm.notice)
+    }
+
     @Test
     fun `a title, a text and a link go to a contact with the files`() = runTest {
         val h = harness(fakeContact(PEER_A, "Léa"))

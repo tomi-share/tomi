@@ -5,12 +5,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
@@ -57,6 +61,7 @@ import eu.shaffe.tomi.ui.common.TomiSnackbarHost
 import eu.shaffe.tomi.ui.common.screenContentPadding
 import eu.shaffe.tomi.ui.common.showFeedback
 import eu.shaffe.tomi.ui.common.tomiContentInsets
+import eu.shaffe.tomi.ui.send.Recipient
 
 /** What the person asked to confirm before it is done: both end the link. */
 private sealed interface Pending {
@@ -67,6 +72,8 @@ private sealed interface Pending {
 /**
  * The sheet of one contact: who they are and how the link was verified, the safety code behind "Show", favourite, rename, the files sent to them, and the two ways to end the link (remove, block). [onVerifyAgain] opens the exchange that verifies the
  * contact again; the "Verify again" button is shown only for a suspended contact or one that needs verifying, and not at all when it is null.
+ * [onSend] opens the send screen with this contact chosen; its "Send" button is shown only when the picker of the send screen would let the
+ * contact be chosen ([ContactSheetState.canSend]), and not at all when it is null.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +81,7 @@ fun ContactSheetScreen(
     viewModel: ContactSheetViewModel,
     onBack: () -> Unit,
     onVerifyAgain: (() -> Unit)? = null,
+    onSend: ((Recipient.Contact) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -140,6 +148,11 @@ fun ContactSheetScreen(
                     codeShown = codeShown,
                     onToggleCode = { codeShown = !codeShown },
                     onVerifyAgain = onVerifyAgain,
+                    onSend = if (onSend != null && state.canSend) {
+                        { onSend(Recipient.Contact(contact.peerSpaceId, contact.petname)) }
+                    } else {
+                        null
+                    },
                     onRemove = { pending = Pending.Remove },
                     onBlock = { pending = Pending.Block },
                     onWithdraw = viewModel::withdraw,
@@ -185,6 +198,7 @@ private fun SheetContent(
     codeShown: Boolean,
     onToggleCode: () -> Unit,
     onVerifyAgain: (() -> Unit)?,
+    onSend: (() -> Unit)?,
     onRemove: () -> Unit,
     onBlock: () -> Unit,
     onWithdraw: (String) -> Unit,
@@ -197,6 +211,9 @@ private fun SheetContent(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "identity") { Identity(contact) }
+        if (onSend != null) {
+            item(key = "send") { SendButton(busy, onSend) }
+        }
         if (suspended || contact.needsVerification) {
             item(key = "attention") { AttentionCard(suspended, onVerifyAgain) }
         }
@@ -229,6 +246,16 @@ private fun Identity(contact: Contact) {
             }
             contact.level?.let { LevelBadge(it) }
         }
+    }
+}
+
+/** "Send": the send screen, with this contact chosen as if it had been picked there (a draft in progress is kept). */
+@Composable
+private fun SendButton(busy: Boolean, onSend: () -> Unit) {
+    Button(enabled = !busy, onClick = onSend, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+        Text(stringResource(R.string.action_send))
     }
 }
 

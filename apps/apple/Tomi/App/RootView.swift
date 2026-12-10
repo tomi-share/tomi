@@ -249,7 +249,10 @@ private struct ReadyRoot: View {
         case .send:
             if let send = container.send, let picked = container.picked {
                 SendScreen(model: send, picked: picked, feedback: container.feedback) {
-                    if path.last == .send { path.removeLast() }
+                    // Sent from a contact's page: back to the feed, where the "Sent / Undo" banner is. Otherwise back where it
+                    // was opened.
+                    guard path.last == .send else { return }
+                    if case .contact = path.dropLast().last { path.removeAll() } else { path.removeLast() }
                 }
             }
         case .devices:
@@ -270,7 +273,13 @@ private struct ReadyRoot: View {
                 contacts: core.contacts, peer: peer, feedback: container.feedback,
                 onBack: { if path.last == .contact(peer) { path.removeLast() } },
                 // Only while the relay offers contacts; the page shows the button for a suspended contact or one to verify again.
-                onVerifyAgain: core.contacts.state.available ? { path.append(.verifyAgain(peer)) } : nil
+                onVerifyAgain: core.contacts.state.available ? { path.append(.verifyAgain(peer)) } : nil,
+                // The send screen with this contact chosen, the draft in progress kept; the page shows the button only when the contact
+                // can be chosen there. Back returns to the page.
+                onSend: container.send == nil ? nil : { (recipient: Recipient) in
+                    container.send?.chooseContact(recipient)
+                    if path.last != .send { path.append(.send) }
+                }
             )
         case .addContact:
             AddContactScreen(

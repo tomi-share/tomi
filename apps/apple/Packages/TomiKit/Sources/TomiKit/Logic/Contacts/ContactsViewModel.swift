@@ -68,13 +68,20 @@ public struct ContactSheetState: Sendable, Hashable {
     public var busy = false
     /// The contact was there and is not any more: the page has nothing left to show. A contact that never was there is not "gone".
     public var gone = false
+    /// The "Send" button is shown: the picker of the send screen would let this contact be chosen right now (the relay offers contacts
+    /// and the link works, `RecipientLogic.canChoose`).
+    public var canSend = false
 
-    public init(loaded: Bool = false, contact: Contact? = nil, offers: [OutgoingOffer] = [], busy: Bool = false, gone: Bool = false) {
+    public init(
+        loaded: Bool = false, contact: Contact? = nil, offers: [OutgoingOffer] = [], busy: Bool = false, gone: Bool = false,
+        canSend: Bool = false
+    ) {
         self.loaded = loaded
         self.contact = contact
         self.offers = offers
         self.busy = busy
         self.gone = gone
+        self.canSend = canSend
     }
 }
 
@@ -119,7 +126,8 @@ public final class ContactSheetViewModel {
             contact: contact,
             offers: state.outgoingOffers.filter { $0.peerSpaceId == peer },
             busy: busy,
-            gone: wasPresent && contact == nil
+            gone: wasPresent && contact == nil,
+            canSend: contact.map { RecipientLogic.canChoose($0, offered: state.available) } ?? false
         )
     }
 

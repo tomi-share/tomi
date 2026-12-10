@@ -132,6 +132,48 @@ final class SendRecipientTests: XCTestCase {
         XCTAssertEqual(h.model.notice, "notice_recipient_hidden")
     }
 
+    // MARK: "Send" on a contact's page
+
+    func testSendOnAContactsPageChoosesTheContactAndKeepsTheDraftInProgress() async throws {
+        let h = harness([contact()])
+        h.model.onTitleChange("Devis")
+        h.model.onTextChange("Voici le devis.")
+        h.model.onAttach([try await file(h)])
+        h.model.onExpiryChange(.day7)
+
+        h.model.chooseContact(lea)
+
+        XCTAssertEqual(h.model.recipient, lea)
+        XCTAssertEqual(h.model.title, "Devis")
+        XCTAssertEqual(h.model.text, "Voici le devis.")
+        XCTAssertEqual(h.model.attachments.count, 1)
+        XCTAssertEqual(h.model.expiry, .day7, "a choice a contact can have is kept")
+        XCTAssertEqual(h.model.recipientRules.hint, .approval)
+        XCTAssertTrue(h.model.canSend)
+        XCTAssertNil(h.model.notice, "nothing to tell")
+    }
+
+    func testSendOnAContactsPageWithAnEmptyDraftOpensItForThatContactWithNothingToSendYet() {
+        let h = harness([contact()])
+        h.model.chooseContact(lea)
+        XCTAssertEqual(h.model.recipient, lea)
+        XCTAssertFalse(h.model.canSend)
+        XCTAssertFalse(h.model.recipientRules.secretSwitchEnabled, "the switch is off for a contact")
+    }
+
+    func testSendOnAContactsPageLeavesAHiddenDraftOnMyDevicesAndSaysWhyWithTheWordsOfTheSection() {
+        let h = harness([contact()])
+        h.model.onTextChange("mot de passe")
+        h.model.onSecretChange(true)
+
+        h.model.chooseContact(lea)
+
+        XCTAssertEqual(h.model.recipient, .myDevices)
+        XCTAssertTrue(h.model.secret)
+        XCTAssertEqual(h.model.text, "mot de passe")
+        XCTAssertEqual(h.model.notice, "recipient_hint_hidden")
+    }
+
     func testATitleATextAndALinkGoToAContactWithTheFiles() async throws {
         let h = harness([contact()])
         h.model.onAttach([try await file(h)])

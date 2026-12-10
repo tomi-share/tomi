@@ -7,6 +7,7 @@ import eu.shaffe.tomi.core.Contact
 import eu.shaffe.tomi.core.ContactsCore
 import eu.shaffe.tomi.core.OutgoingOffer
 import eu.shaffe.tomi.core.safeCore
+import eu.shaffe.tomi.ui.send.RecipientLogic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,11 @@ data class ContactSheetState(
     val busy: Boolean = false,
     /** The contact was there and is not any more: the sheet has nothing left to show. A contact that never was there is not "gone". */
     val gone: Boolean = false,
+    /**
+     * The "Send" button is shown: the picker of the send screen would let this contact be chosen right now (the relay offers contacts and the
+     * link works, [RecipientLogic.canChoose]).
+     */
+    val canSend: Boolean = false,
 )
 
 /** What the sheet tells the person after an action that did not go through. */
@@ -44,7 +50,7 @@ class ContactSheetViewModel(private val core: ContactsCore, private val peer: St
     /** Whether the contact was listed at least once: only then does its absence mean that it was removed. */
     private var wasPresent = false
 
-    val uiState: StateFlow<ContactSheetState> = combine(core.contacts, core.outgoingOffers, busy) { contacts, offers, busy ->
+    val uiState: StateFlow<ContactSheetState> = combine(core.contacts, core.available, core.outgoingOffers, busy) { contacts, offered, offers, busy ->
         val contact = contacts.firstOrNull { it.peerSpaceId == peer }
         if (contact != null) wasPresent = true
         ContactSheetState(
@@ -53,6 +59,7 @@ class ContactSheetViewModel(private val core: ContactsCore, private val peer: St
             offers = offers.filter { it.peerSpaceId == peer },
             busy = busy,
             gone = wasPresent && contact == null,
+            canSend = contact != null && RecipientLogic.canChoose(contact, offered),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), ContactSheetState())
 

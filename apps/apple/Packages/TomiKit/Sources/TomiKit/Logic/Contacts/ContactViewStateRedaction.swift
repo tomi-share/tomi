@@ -49,7 +49,7 @@ extension ContactsUiState: CustomStringConvertible, CustomDebugStringConvertible
 
 extension ContactSheetState: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     public var description: String {
-        "ContactSheetState(loaded=\(loaded), hasContact=\(contact != nil), offers=\(offers.count), busy=\(busy), gone=\(gone), <redacted>)"
+        "ContactSheetState(loaded=\(loaded), hasContact=\(contact != nil), offers=\(offers.count), busy=\(busy), gone=\(gone), canSend=\(canSend), <redacted>)"
     }
 
     public var debugDescription: String { description }
