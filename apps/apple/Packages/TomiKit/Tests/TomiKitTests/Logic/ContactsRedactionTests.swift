@@ -7,7 +7,7 @@ import XCTest
 // report or a `"\(state)"`. Every type that holds a name, a path or a code is checked with distinctive values, through the three ways
 // Swift prints a value (`String(describing:)`, `String(reflecting:)`, `dump`).
 final class ContactsRedactionTests: XCTestCase {
-    private let needles = ["PETNAME", "PRESENTED", "DISPLAY", "SECRET-FILE", "SECRET-PATH", "9257", "6426", "482913", "482 913", "4821-crayon", "AAAA BBBB"]
+    private let needles = ["PETNAME", "PRESENTED", "DISPLAY", "SECRET-FILE", "SECRET-PATH", "SECRET-TITLE", "SECRET-TEXT", "SECRET-LINK", "9257", "6426", "482913", "482 913", "4821-crayon", "AAAA BBBB"]
     private let peer = "11111111-2222-4333-8444-555555555555"
     private let epoch = Date(timeIntervalSince1970: 0)
 
@@ -36,9 +36,15 @@ final class ContactsRedactionTests: XCTestCase {
         )
     }
 
-    private var sender: RequestSender { RequestSender(peerSpaceId: peer, petname: "Léa-PETNAME", level: .remote, fromNewDevice: true) }
+    private var sender: RequestSender { RequestSender(peerSpaceId: peer, petname: "Léa-PETNAME", level: .remote) }
     private var preview: RequestPreview {
-        RequestPreview(files: [RequestFile(name: "a-SECRET-FILE.pdf", size: 5)], totalBytes: 5, keepSuggestion: .seconds(3600))
+        RequestPreview(
+            files: [RequestFile(name: "a-SECRET-FILE.pdf", size: 5)], totalBytes: 5, keepSuggestion: .seconds(3600), message: message
+        )
+    }
+
+    private var message: OfferMessage {
+        OfferMessage(title: "a-SECRET-TITLE", text: "a-SECRET-TEXT", markdown: true, url: "https://SECRET-LINK.example")
     }
 
     private var request: ContactRequest {
@@ -51,7 +57,8 @@ final class ContactsRedactionTests: XCTestCase {
     private var offer: OutgoingOffer {
         OutgoingOffer(
             offerId: "offer-2", peerSpaceId: peer, state: .pending, createdAt: epoch, changedAt: epoch, expiresAt: epoch, fileCount: 1,
-            totalBytes: 5, names: ["a-SECRET-FILE.pdf"], withdrawable: true, dismissable: false
+            totalBytes: 5, names: ["a-SECRET-FILE.pdf"], withdrawable: true, dismissable: false, message: message, hasMessage: true,
+            sizes: [5]
         )
     }
 
@@ -66,7 +73,7 @@ final class ContactsRedactionTests: XCTestCase {
     func testTheRecordsOfTheModelNeverPrintANameOrACode() {
         assertClean(contact, device, sender, preview, request, offer, provenance, prompt, safety, VerificationCode("482 913"))
         assertClean(SensitiveText("4821-crayon-renard"), RequestFile(name: "a-SECRET-FILE.pdf", size: 5))
-        assertClean(OfferFile(path: "/SECRET-PATH/a-SECRET-FILE.pdf", name: "a-SECRET-FILE.pdf"))
+        assertClean(OfferFile(path: "/SECRET-PATH/a-SECRET-FILE.pdf", name: "a-SECRET-FILE.pdf"), message)
     }
 
     func testTheContainersOfThemDoNotEither() {
@@ -89,7 +96,7 @@ final class ContactsRedactionTests: XCTestCase {
         XCTAssertTrue(request.description.contains("offer-1"))
         XCTAssertTrue(offer.description.contains("fileCount=1"))
         XCTAssertTrue(provenance.description.contains("inPerson"))
-        XCTAssertTrue(sender.description.contains("fromNewDevice=true"))
+        XCTAssertTrue(sender.description.contains("level=remote"))
     }
 
     func testTheFailuresOfTheContactsCarryNoNameEither() {

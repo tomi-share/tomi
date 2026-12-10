@@ -168,30 +168,63 @@ class SendViewModelRecipientTest {
     }
 
     @Test
-    fun `text, a title or a link blocks the send to a contact`() = runTest {
+    fun `a title, a text and a link go to a contact with the files`() = runTest {
         val h = harness(fakeContact(PEER_A, "Léa"))
         h.vm.onAttach(listOf(stream()))
         h.vm.onRecipientChange(lea)
-        assertTrue(h.vm.canSend)
-
-        h.vm.onTextChange("https://a.example")
-        assertFalse(h.vm.canSend)
-        assertEquals(RecipientHint.FilesOnly, h.vm.recipientRules.hint)
-        h.vm.send()
-        assertTrue("nothing was staged", h.offerStaging.dirs.isEmpty())
-
-        h.vm.onTextChange("")
         h.vm.onTitleChange("Devis")
-        assertFalse(h.vm.canSend)
-        assertEquals(RecipientHint.FilesOnly, h.vm.recipientRules.hint)
+        h.vm.onTextChange("Voici le devis.\nÀ signer.")
+        assertTrue(h.vm.canSend)
+        assertEquals(RecipientHint.Approval, h.vm.recipientRules.hint)
+
+        h.vm.send()
+
+        val manifest = h.offerStaging.read("draft-1")!!
+        assertEquals("Devis", manifest.message.title)
+        assertEquals("Voici le devis.\nÀ signer.", manifest.message.text)
+        assertFalse(manifest.message.markdown)
+        assertEquals(listOf("devis.pdf"), manifest.files.map { it.name })
     }
 
     @Test
-    fun `a contact with no file asks for files`() = runTest {
+    fun `a message with no file goes to a contact, a link as a link and Markdown as Markdown`() = runTest {
         val h = harness(fakeContact(PEER_A, "Léa"))
         h.vm.onRecipientChange(lea)
+        assertFalse("nothing to send yet", h.vm.canSend)
+        h.vm.onTextChange("https://a.example/devis")
+        assertTrue(h.vm.canSend)
+
+        h.vm.send()
+
+        val link = h.offerStaging.read("draft-1")!!
+        assertEquals("https://a.example/devis", link.message.url)
+        assertTrue(link.files.isEmpty())
+
+        val md = harness(fakeContact(PEER_A, "Léa"))
+        md.vm.onRecipientChange(lea)
+        md.vm.onTextChange("# Courses\n- pain\n- lait")
+        md.vm.send()
+        val manifest = md.offerStaging.read("draft-1")!!
+        assertEquals("# Courses\n- pain\n- lait", manifest.message.text)
+        assertTrue(manifest.message.markdown)
+    }
+
+    @Test
+    fun `a text too long for a contact blocks the send and says so`() = runTest {
+        val h = harness(fakeContact(PEER_A, "Léa"))
+        h.vm.onRecipientChange(lea)
+        h.vm.onTextChange("é".repeat(5_121))
         assertFalse(h.vm.canSend)
-        assertEquals(RecipientHint.AttachFiles, h.vm.recipientRules.hint)
+        assertEquals(RecipientHint.TooLong, h.vm.recipientRules.hint)
+        h.vm.send()
+        assertTrue("nothing was staged", h.offerStaging.dirs.isEmpty())
+
+        h.vm.onTextChange("é".repeat(5_120))
+        assertTrue(h.vm.canSend)
+        // My devices take the long text.
+        h.vm.onTextChange("é".repeat(5_121))
+        h.vm.onRecipientChange(Recipient.MyDevices)
+        assertTrue(h.vm.canSend)
     }
 
     @Test

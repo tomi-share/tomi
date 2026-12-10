@@ -28,7 +28,6 @@ extension ContactStatus {
         switch self {
         case .suspended: "contacts_status_suspended"
         case .needsVerification: "contacts_status_needs_verification"
-        case .newDevice: "contacts_status_new_device"
         case .inPerson: "contact_level_in_person"
         case .remote: "contact_level_remote"
         case .none: nil
@@ -38,7 +37,7 @@ extension ContactStatus {
     var captionColor: Color {
         switch self {
         case .suspended: TomiColor.error
-        case .needsVerification, .newDevice: TomiColor.brand
+        case .needsVerification: TomiColor.brand
         case .inPerson, .remote, .none: TomiColor.textMuted
         }
     }

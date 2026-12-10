@@ -79,7 +79,7 @@ data class ContactListModel(
 }
 
 /** What the second line of a row (and the sheet) says about a contact, most urgent first. */
-enum class ContactStatus { Suspended, NeedsVerification, NewDevice, InPerson, Remote, None }
+enum class ContactStatus { Suspended, NeedsVerification, InPerson, Remote, None }
 
 /**
  * The rules of the contact list, with no Android in them: the search (accent and case insensitive), the three filters and their counts, the
@@ -130,13 +130,9 @@ object ContactListLogic {
     /** "To verify again": the link is suspended, or the core says it needs a new verification. */
     fun needsReverification(contact: Contact): Boolean = contact.state == ContactLinkState.Suspended || contact.needsVerification
 
-    /** A device that can receive files and that this person has not confirmed yet. */
-    fun hasDeviceToConfirm(contact: Contact): Boolean = contact.devices.any { it.capable && !it.confirmed }
-
     fun statusOf(contact: Contact): ContactStatus = when {
         contact.state == ContactLinkState.Suspended -> ContactStatus.Suspended
         contact.needsVerification -> ContactStatus.NeedsVerification
-        hasDeviceToConfirm(contact) -> ContactStatus.NewDevice
         contact.level == VerificationLevel.InPerson -> ContactStatus.InPerson
         contact.level == VerificationLevel.Remote -> ContactStatus.Remote
         else -> ContactStatus.None

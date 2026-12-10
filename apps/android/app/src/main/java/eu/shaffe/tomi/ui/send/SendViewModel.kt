@@ -44,7 +44,8 @@ enum class SecretHint { None, SourceSensitive, Heuristic }
  * click handler of the "Paste" button.
  *
  * The recipient is the person's own devices until they choose a contact, and it is never restored from anywhere: a new draft always starts on
- * [Recipient.MyDevices]. A contact gets files only, and never a hidden item ([RecipientLogic]); the core refuses both too.
+ * [Recipient.MyDevices]. A contact gets what the person's devices get (title, text, link, files), never a hidden item ([RecipientLogic]); the core
+ * refuses one too.
  */
 class SendViewModel(
     private val core: TomiCore,
@@ -92,6 +93,8 @@ class SendViewModel(
             hasText = title.isNotBlank() || text.isNotBlank(),
             hasFiles = attachments.isNotEmpty(),
             secret = secret,
+            // Counted only for a contact (a long text is fine for the person's own devices). The link written in the text is in the text here.
+            tooLong = recipient is Recipient.Contact && RecipientLogic.exceedsContactLimits(title.trim(), text.trim(), null),
         )
 
     /** The contacts the "Recipient" section offers: none (the section is hidden) while the relay does not offer contacts. */
@@ -265,7 +268,7 @@ class SendViewModel(
         leaveAfterSend = false
     }
 
-    /** Something to send, and the recipient can have it as it is (a contact: files only, see [RecipientRules.canSend]). */
+    /** Something to send, and the recipient can have it as it is (a contact: see [RecipientRules.canSend]). */
     val canSend: Boolean
         get() = (title.isNotBlank() || text.isNotBlank() || attachments.isNotEmpty()) && !sending && recipientRules.canSend
 
@@ -319,7 +322,9 @@ class SendViewModel(
     }
 
     /**
-     * Sends the files to [target]: staged now, handed to the core by a background job after the undo window ([ContactOfferCoordinator]). The
+     * Sends the draft to [target]: its title, text and link as the person's own devices would get them (the same parsing: a pasted HTML flavour
+     * goes as its plain text, a Markdown text as Markdown), and its files. Staged now, handed to the core by a background job after the undo
+     * window ([ContactOfferCoordinator]). The
      * contact is looked up again first: one that was removed, blocked or suspended meanwhile is never sent to, and nothing goes to the person's own
      * devices instead without them knowing (the recipient goes back to "My devices" and the draft stays as it is).
      */
@@ -332,6 +337,11 @@ class SendViewModel(
             notice = ContactMessages.of(ContactFailure.FileInvalid)
             return
         }
+        val parsed = SharePayloadParser.parse(
+            ShareInput(subject = title, text = text, htmlText = pastedHtml, streams = streams, markedSensitive = secretLocked),
+            ownAuthorities,
+        )
+        val message = parsed.contactMessage()
         val current = Snapshot(title, text, pastedHtml, attachments, secret, secretLocked, secretHint, expiry, target)
         val keepSecs = RecipientLogic.keepSecs(target, expiry)
         val chosen = expiry
@@ -343,10 +353,10 @@ class SendViewModel(
                     notice = R.string.notice_recipient_gone
                     return@launch
                 }
-                val sent = contactOffers.submit(fresh.peer, streams, keepSecs)
+                val sent = contactOffers.submit(fresh.peer, streams, keepSecs, message = message)
                 contactSubmission = sent
                 // `submission` first: a deadline already over expires on the spot and must be the last word on it.
-                submission = Submission(sent.id, ParsedShare(null, null, null, streams, false), false, chosen, 0, sent.deadline)
+                submission = Submission(sent.id, ParsedShare(parsed.title, parsed.text, parsed.url, streams, false), false, chosen, 0, sent.deadline)
                 undoCopy.keep(current, sent.deadline) {
                     submission = null
                     contactSubmission = null

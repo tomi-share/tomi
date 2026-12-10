@@ -41,7 +41,7 @@ use crate::stream::{ChunkDecryptor, ChunkEncryptor};
 
 use super::device_set::{AcceptedEntry, AcceptedSet};
 use super::ledger::Ledger;
-use super::manifest::{check_manifest_input, read_manifest, write_manifest};
+use super::manifest::{check_manifest_input, read_manifest, write_manifest, OfferMessage};
 use super::names::sanitize_name;
 use super::{
     Manifest, ManifestFile, JSON_INT_MAX, MANIFEST_PADDED_MAX, MAX_RECIPIENT_DEVICES,
@@ -205,9 +205,11 @@ pub struct OfferInput {
     pub recipient_anchor: [u8; 32],
     /// The sender's clock, in milliseconds (signed: it is the time the recipient checks).
     pub created_at_ms: u64,
-    /// 1 to 32 files, in the order of the blob list. Their blobs are already encrypted with
-    /// [`offer_chunk_encryptor`]; `size` is the plaintext size.
+    /// 0 to 32 files, in the order of the blob list. Their blobs are already encrypted with
+    /// [`offer_chunk_encryptor`]; `size` is the plaintext size. None only with a message.
     pub files: Vec<ManifestFile>,
+    /// The title, text and link sent with the files, or alone (§6.6).
+    pub message: OfferMessage,
     /// The sender's suggestion to keep the files (1 to 2 592 000 seconds).
     pub keep_secs: Option<u64>,
 }
@@ -386,8 +388,8 @@ fn build(
     let manifest = match manifest_override {
         Some(text) => Zeroizing::new(text.to_owned()),
         None => {
-            check_manifest_input(&input.files, input.keep_secs)?;
-            write_manifest(&input.files, input.keep_secs)?
+            check_manifest_input(&input.files, &input.message, input.keep_secs)?;
+            write_manifest(&input.files, &input.message, input.keep_secs)?
         }
     };
 
@@ -572,9 +574,11 @@ impl std::fmt::Debug for OpenedOffer {
 }
 
 /// What exists before the user consents (§7.1): sanitised names, sizes, count, total, the suggested
-/// `keep_secs`. No file byte, no declared type, no thumbnail.
+/// `keep_secs`, the sanitised message. No file byte, no declared type, no thumbnail, no HTML.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfferPreview {
+    /// The title, text and link, sanitised (`read_manifest`).
+    pub message: OfferMessage,
     /// Sanitised (`sanitize_name`).
     pub names: Vec<String>,
     pub sizes: Vec<u64>,
@@ -588,6 +592,7 @@ impl OpenedOffer {
     /// The preview of the request (§6.7 step 7, §7.1).
     pub fn preview(&self) -> OfferPreview {
         OfferPreview {
+            message: self.manifest.message.clone(),
             names: self
                 .manifest
                 .files

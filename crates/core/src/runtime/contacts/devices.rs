@@ -12,7 +12,7 @@
 //!   through [`LinkTrust::apply`], i.e. continuity of signatures from the pinned anchor, never a
 //!   clock (§3.3). A statement nobody the link trusts signed is ignored and does **not** suspend the
 //!   link (it shows "needs verification"); a fork suspends it; a higher `n` signed by a device of
-//!   both branches heals it. New devices start unconfirmed (§3.4).
+//!   both branches heals it. A new device of the contact is trusted at once (§3.4).
 //! * A link that came from another device of the person (a [`LinkStatement`](crate::contacts::LinkStatement)
 //!   merged here) has no accepted set yet. Its root of trust is **that record**, not the anchor
 //!   and not the relay: see `bootstrap` (the relay's statement must be the set the record
@@ -24,7 +24,7 @@ use std::sync::atomic::Ordering;
 use crate::contacts::{AcceptedSet, DeviceSet, DeviceSetEntry};
 use crate::contacts::{
     IgnoredReason, LinkRecord, LinkState, LinkStatement, LinkTrust, SetOutcome,
-    DEVICE_SET_MAX_ENTRIES, FLAG_CONTACT_CAPABLE, LINK_MAX_DEVICES,
+    DEVICE_SET_MAX_ENTRIES, FLAGS_KNOWN, LINK_MAX_DEVICES,
 };
 use crate::error::{ContactError, CoreError, Result};
 use crate::runtime::contact_transport::ContactFailure;
@@ -79,7 +79,7 @@ impl Engine {
                     for e in &set.entries {
                         let slot = known.entry(e.ed25519).or_insert((e.x25519, 0));
                         if slot.0 == e.x25519 {
-                            slot.1 |= e.flags & FLAG_CONTACT_CAPABLE;
+                            slot.1 |= e.flags & FLAGS_KNOWN;
                         }
                     }
                 }
@@ -91,12 +91,7 @@ impl Engine {
             for m in &members {
                 let (ed, x) = m.arrays()?;
                 let flags = if ed == own_ed {
-                    // Only a build that can receive offers announces it (`CAN_RECEIVE_OFFERS`).
-                    if self.can_receive_offers() {
-                        FLAG_CONTACT_CAPABLE
-                    } else {
-                        0
-                    }
+                    self.own_flags()
                 } else {
                     known
                         .get(&ed)
@@ -151,9 +146,76 @@ impl Engine {
         self.refresh_peer(&a, &peer)
     }
 
+    /// The flags this device announces for itself: a build that can receive offers reads their
+    /// message too (`CAN_RECEIVE_OFFERS`).
+    fn own_flags(&self) -> u8 {
+        if self.can_receive_offers() {
+            FLAGS_KNOWN
+        } else {
+            0
+        }
+    }
+
+    /// Keeps the device set this person published in step with the space, so that contacts seal
+    /// offers to every device of it and not only to the one that made the exchange: the statement
+    /// the relay holds is published again when this device is listed in it and it lacks a member of
+    /// the space, lists a device that left it, or does not carry this device's own flags; and when it
+    /// is forked (two statements for its `n`, both listing this device), which the next `n` signed
+    /// by a device both list heals at the contacts (§3.3 step 5).
+    ///
+    /// A device the statement does **not** list never publishes here: its signature would break the
+    /// continuity contacts check (`contacts-v1.md` §3.3 step 3). A listed sibling lists it at its next
+    /// look. Nothing published yet (no exchange made) is left alone. Called with `contacts_lock` held.
+    fn announce_own_devices(&self, a: &Active) -> Result<()> {
+        let space = crate::crypto::parse_uuid(&a.space_id, "space id")?;
+        let own_ed = a.keys.ed_public();
+        let stored = match self.authed(|| self.transport.contact_own_device_set()) {
+            Ok(s) => s,
+            Err(e) if e.is_not_accepted() => return Ok(()),
+            Err(e) => return Err(e.into()),
+        };
+        let tops: Vec<DeviceSet> = stored
+            .statements
+            .iter()
+            .filter_map(|w| DeviceSet::from_bytes(w).ok())
+            .filter(|s| s.n == stored.n && s.space_id == space && s.verify_signature().is_ok())
+            .collect();
+        if tops.is_empty()
+            || !tops
+                .iter()
+                .any(|s| s.entries.iter().any(|e| e.ed25519 == own_ed))
+        {
+            return Ok(());
+        }
+        let members: BTreeSet<([u8; 32], [u8; 32])> = self
+            .read_crypto(|c, _| Ok(c.trust.members()))?
+            .iter()
+            .map(|m| m.arrays())
+            .collect::<Result<_>>()?;
+        let own_x = a.keys.x_public();
+        let wanted = self.own_flags();
+        let lists_me = |s: &DeviceSet| s.entries.iter().any(|e| e.ed25519 == own_ed);
+        let forked = tops.len() > 1 && tops.iter().all(lists_me);
+        let stale = forked
+            || tops.iter().any(|s| {
+                let listed: BTreeSet<([u8; 32], [u8; 32])> =
+                    s.entries.iter().map(|e| (e.ed25519, e.x25519)).collect();
+                listed != members
+                    || !s.entries.iter().any(|e| {
+                        e.ed25519 == own_ed && e.x25519 == own_x && e.flags & FLAGS_KNOWN == wanted
+                    })
+            });
+        if stale {
+            self.publish_own_set(a)?;
+        }
+        Ok(())
+    }
+
     /// [`refresh_contact_devices`](Self::refresh_contact_devices) for every contact that is not
     /// removed. It goes through **all** of them (a failure of one, an unreachable relay included,
-    /// does not stop the others) and returns the first failure at the end.
+    /// does not stop the others) and returns the first failure at the end. Before that, the device
+    /// set this person published is brought in step with the space (`announce_own_devices`); a
+    /// failure there is only a diagnostic.
     pub fn refresh_contacts(&self) -> Result<()> {
         let a = self.require_contacts()?;
         let peers: Vec<[u8; 16]> = self.store.read(|db| {
@@ -165,6 +227,15 @@ impl Engine {
                 .collect())
         })?;
         let mut first = None;
+        if !peers.is_empty() {
+            let _g = self.serial(&self.contacts_lock);
+            // Not the contacts' failure: noted, and the contacts are refreshed all the same.
+            if let Err(e) = self.announce_own_devices(&a) {
+                let code = e.code();
+                self.store
+                    .tx(|db| self.diag(db, "own_device_set_not_published", code))?;
+            }
+        }
         for peer in peers {
             // One contact at a time: the lock is not held while the next one is waited for.
             let _g = self.serial(&self.contacts_lock);
@@ -359,25 +430,17 @@ fn record_of(row: &ContactLinkRow) -> Option<LinkRecord> {
 /// relay: a statement the relay serves starts the link only if
 ///
 /// * its `n` is the record's `accepted_n` and it lists exactly the record's devices: it is the set
-///   the record describes, and every device the record confirmed is confirmed here;
+///   the record describes;
 /// * its `n` is above `accepted_n` and its signer is **one of the record's devices** (continuity
-///   from the record): every entry is unconfirmed except those the record confirmed.
+///   from the record).
 ///
-/// A confirmation of the record is about an Ed25519 key **and** the X25519 key the user saw, but
-/// the record carries the Ed25519 key only: here the X25519 key of the statement is taken as it is
-/// (best effort, flagged in `contacts-v1.md` §5.1). Anything else (a lower `n`, the same `n` with
+/// Every entry of the set is trusted (§3.4). Anything else (a lower `n`, the same `n` with
 /// other devices, a signer the record does not list, a statement of another space or that does not
 /// verify) is no start: the link stays "needs verification" until a statement that qualifies is
 /// served or a new exchange pins it again.
 fn bootstrap(row: &ContactLinkRow, peer: &[u8; 16], wires: &[&Vec<u8>]) -> Option<AcceptedSet> {
     let record = record_of(row)?;
     let recorded: BTreeSet<[u8; 32]> = record.devices.iter().map(|d| d.ed25519).collect();
-    let confirmed: Vec<[u8; 32]> = record
-        .devices
-        .iter()
-        .filter(|d| d.confirmed)
-        .map(|d| d.ed25519)
-        .collect();
     let mut best: Option<(DeviceSet, &Vec<u8>)> = None;
     for wire in wires {
         let Ok(set) = DeviceSet::from_bytes(wire) else {
@@ -397,7 +460,5 @@ fn bootstrap(row: &ContactLinkRow, peer: &[u8; 16], wires: &[&Vec<u8>]) -> Optio
         }
     }
     let (set, wire) = best?;
-    AcceptedSet::from_wire(wire, &confirmed)
-        .ok()
-        .filter(|a| a.n == set.n)
+    AcceptedSet::from_wire(wire).ok().filter(|a| a.n == set.n)
 }

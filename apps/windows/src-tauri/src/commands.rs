@@ -104,6 +104,23 @@ pub async fn render_item(
     })
 }
 
+/// Longest text [`render_markdown`] lays out: the text of an offer is at most 10 240 bytes.
+const RENDER_TEXT_MAX_BYTES: usize = 64 * 1024;
+
+/// The Markdown text of a request or of a sent offer (`contacts-v1.md` §6.6), as the sanitised document of
+/// the sandboxed frame: the "Aperçu" of an item, from a text that is not an item. Whatever the window
+/// sends is sanitised in Rust and shown with no script and no network, like every rendered text.
+#[tauri::command]
+pub async fn render_markdown(markdown: String, dark: Option<bool>) -> AppResult<String> {
+    if markdown.len() > RENDER_TEXT_MAX_BYTES {
+        return Err(AppError::new("error.internal"));
+    }
+    Ok(render::wrap_document(
+        &render::sanitize_html(&render::markdown_to_html(&markdown)),
+        dark.unwrap_or(false),
+    ))
+}
+
 /// Largest file read into the code screen (same limit as Android, `CodeLimits.MAX_BYTES`).
 const CODE_MAX_BYTES: u64 = 2 * 1024 * 1024;
 /// Largest image sent to the image viewer as a `data:` URL; a bigger one is opened with the
@@ -1385,21 +1402,6 @@ pub async fn contacts_set_favourite(
         .without_code())
 }
 
-/// Confirms a new device of a contact, named by its fingerprint.
-#[tauri::command]
-pub async fn contacts_confirm_device(
-    state: State<'_, AppState>,
-    peer: String,
-    fingerprint: String,
-) -> AppResult<Contact> {
-    Ok(state
-        .core
-        .contacts()
-        .confirm_device(&peer, &fingerprint)
-        .await?
-        .without_code())
-}
-
 #[tauri::command]
 pub async fn contacts_refresh_all(state: State<'_, AppState>) -> AppResult<()> {
     Ok(state.core.contacts().refresh_all().await?)
@@ -1478,11 +1480,12 @@ pub async fn recipient_picker(
     ))
 }
 
-/// Offers the files of the composer to a contact, who has to accept: queued like an item (the same
-/// "Envoi dans 3 s · Annuler" window, then handed to the core). **Files only, never a hidden item**:
-/// the rules of the control are applied again here, because the window is not trusted, and the core
-/// refuses the same things on its own. The expiry becomes a SUGGESTED keep time. Every path must be one
-/// Rust vouches for; one that cannot be read refuses the whole offer.
+/// Offers what the composer holds to a contact, who has to accept: queued like an item (the same
+/// "Envoi dans 3 s · Annuler" window, then handed to the core). The title, the text (plain or
+/// Markdown, never HTML), the link and the files, **never a hidden item**: the rules of the control
+/// are applied again here (the limits of a contact included), because the window is not trusted, and
+/// the core refuses the same things on its own. The expiry becomes a SUGGESTED keep time. Every path
+/// must be one Rust vouches for; one that cannot be read refuses the whole offer.
 #[tauri::command]
 pub async fn send_to_contact(
     state: State<'_, AppState>,
@@ -1507,27 +1510,29 @@ pub async fn send_to_contact(
         );
         return Err(failure.into());
     }
-    let nonblank = |s: &Option<String>| s.as_deref().is_some_and(|v| !v.trim().is_empty());
-    let has_text = input
-        .text
-        .as_ref()
-        .is_some_and(|t| !t.plain.trim().is_empty())
-        || nonblank(&input.url);
+    if input.secret {
+        return Err(ContactFailure::HiddenNotAllowed.into());
+    }
+    let message = contacts::offer_message(&input)?;
+    let bytes = |s: &Option<String>| s.as_ref().map_or(0, String::len);
     let rules = recipient::rules(
         &recipient,
         FormShape {
-            has_text,
+            has_text: !message.is_empty(),
             has_files: !input.attachments.is_empty(),
             secret: input.secret,
-            // A subject that came alone with the files is left out, never sent.
-            subject_only: nonblank(&input.title) && !has_text,
+            title_bytes: bytes(&message.title),
+            text_bytes: bytes(&message.text),
+            url_bytes: bytes(&message.url),
         },
     );
     match rules.hint {
         RecipientHint::HiddenContent => return Err(ContactFailure::HiddenNotAllowed.into()),
-        RecipientHint::FilesOnly => return Err(ContactFailure::FilesOnly.into()),
-        RecipientHint::AttachFiles => return Err(AppError::new("error.empty_draft")),
+        RecipientHint::TooLong => return Err(ContactFailure::TooLarge.into()),
         RecipientHint::Approval | RecipientHint::None => {}
+    }
+    if !rules.can_send {
+        return Err(AppError::new("error.empty_draft"));
     }
     // The window is not trusted for the expiry either: one a contact is not offered is "Jamais".
     let expiry = if rules.expiry_options.contains(&input.expiry) {
@@ -1539,7 +1544,7 @@ pub async fn send_to_contact(
     let registry = state.paths.clone();
     let declared = input.attachments;
     let files = blocking(move || contacts::offer_files(&registry, &declared)).await??;
-    Ok(state.queue.enqueue_offer(peer, files, keep_secs))
+    Ok(state.queue.enqueue_offer(peer, files, message, keep_secs))
 }
 
 /// The "Sent to contacts" section of the feed for its filter and search: the offers sent, newest first,
@@ -1565,10 +1570,10 @@ pub async fn contacts_sent_view(
     ))
 }
 
-/// Queues the files of an item of the feed for a contact, who has to accept: the same 3 s undo window as every
-/// send (the job bar offers "Annuler", `cancel_job`), then the offer is handed to the core (and can be withdrawn
-/// from "Sent to contacts" until the contact answers). Rust refuses a hidden item and anything but files when the
-/// job runs. Safe against a double click: the same item to the same contact comes back as the job that is there.
+/// Queues an item of the feed for a contact (its title, text, link and files), who has to accept: the same 3 s
+/// undo window as every send (the job bar offers "Annuler", `cancel_job`), then the offer is handed to the core
+/// (and can be withdrawn from "Sent to contacts" until the contact answers). The core refuses a hidden item when
+/// the job runs. Safe against a double click: the same item to the same contact comes back as the job that is there.
 #[tauri::command]
 pub async fn contacts_send_item(
     state: State<'_, AppState>,

@@ -10,9 +10,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import uniffi.tomi_core.ContactThumbnailer
 import uniffi.tomi_core.FfiContactExchange
 import uniffi.tomi_core.FfiOfferDraft
 import uniffi.tomi_core.FfiOfferFile
+import uniffi.tomi_core.FfiThumbnail
 import uniffi.tomi_core.RustTomiCoreInterface
 import uniffi.tomi_core.TomiException
 import java.time.Duration
@@ -38,6 +40,8 @@ internal class RealContacts(
     changes: Flow<Unit>,
     private val notify: () -> Unit = {},
     private val retryDelaysMs: List<Long> = PairingErrors.DEFAULT_RETRY_DELAYS_MS,
+    /** The thumbnail of a received image, from its MIME type and its decrypted bytes (blocking, in memory); null for none. */
+    private val makeThumbnail: (mime: String, data: ByteArray) -> DraftThumbnail? = { _, _ -> null },
 ) : ContactsCore {
     private val availableState = MutableStateFlow(false)
     override val available: StateFlow<Boolean> = availableState.asStateFlow()
@@ -98,9 +102,6 @@ internal class RealContacts(
     override suspend fun setFavourite(peer: String, favourite: Boolean): Contact =
         quickWrite { native.setFavourite(peer, favourite).toDomain() }
 
-    override suspend fun confirmDevice(peer: String, key: ByteArray): Contact =
-        quickWrite { native.confirmContactDevice(peer, key.copyOf()).toDomain() }
-
     override suspend fun refreshAll() = quickWrite { native.refreshContacts() }
 
     override suspend fun refreshDevices(peer: String): Contact = quickWrite { native.refreshContactDevices(peer).toDomain() }
@@ -123,17 +124,35 @@ internal class RealContacts(
 
     override suspend fun unblock(peer: String) = quickWrite { native.unblockContact(peer) }
 
-    override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?): String = toTheEnd {
+    override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?, message: OfferMessage): String = toTheEnd {
         val draft = FfiOfferDraft(
             files = files.map { FfiOfferFile(path = it.path, name = it.name) },
             keepSecs = keep?.seconds?.coerceAtLeast(0L)?.toULong(),
+            // An empty field is no field: the core reads an empty title as one, and the recipient would be shown nothing.
+            title = message.title?.takeIf { it.isNotEmpty() },
+            text = message.text?.takeIf { it.isNotEmpty() },
+            markdown = message.markdown && !message.text.isNullOrEmpty(),
+            url = message.url?.takeIf { it.isNotEmpty() },
         )
         native.sendOffer(peer, draft)
     }
 
     override suspend fun sendItem(peer: String, itemId: String): String = toTheEnd { native.sendItemToContact(peer, itemId) }
 
-    override suspend fun accept(offerId: String, keep: Boolean): String = toTheEnd { native.acceptOffer(offerId, keep) }
+    override suspend fun accept(offerId: String, keep: Boolean): String =
+        toTheEnd { native.acceptOfferWithThumbnails(offerId, keep, thumbnailer) }
+
+    /**
+     * The thumbnails of the images of an accepted offer, made by [makeThumbnail] from the decrypted bytes the core hands over, in memory: nothing
+     * is written to disk here. Called on the thread of the acceptance. A failure of the maker is no thumbnail, never a failed acceptance.
+     */
+    private val thumbnailer = object : ContactThumbnailer {
+        override fun thumbnail(mime: String, data: ByteArray): FfiThumbnail? = try {
+            makeThumbnail(mime, data)?.let { FfiThumbnail(mime = it.mime, data = it.bytes) }
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
     // --- Exchanges -------------------------------------------------------------------------------------------------------------
 

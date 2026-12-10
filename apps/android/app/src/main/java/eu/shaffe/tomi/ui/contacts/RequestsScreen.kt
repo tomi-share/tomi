@@ -71,9 +71,10 @@ import java.time.Instant
 
 /**
  * The requests: what contacts offered to send, and nothing of it before the person agrees. Newest first, the first pending request expanded and
- * the others collapsed; every transfer is accepted or refused on its own card (there is no "accept all"). A card shows the sender, the names
- * and sizes of the files, the count and the total, how long the request lives and what the sender suggests about keeping the copies, with the
- * warnings that cannot be dismissed. No preview and no thumbnail: nothing was downloaded, and the core read only the capped envelope.
+ * the others collapsed; every transfer is accepted or refused on its own card (there is no "accept all"). A card shows the sender, the message
+ * (title, link, text: never HTML), the names and sizes of the files, the count and the total, how long the request lives and what the sender
+ * suggests about keeping the copies, with the warnings that cannot be dismissed. No preview of a file and no thumbnail: no file was downloaded,
+ * and the core read only the capped envelope.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -231,10 +232,11 @@ private fun RequestList(
 @Composable
 private fun senderName(request: ContactRequest): String = request.from?.petname ?: stringResource(R.string.requests_sender_unknown)
 
-/** "2 files · 4.1 MB". The names are never part of a line that is not the file list. */
+/** "2 files · 4.1 MB", or "Text" for a message without files. The names are never part of a line that is not the file list. */
 @Composable
 private fun countAndSize(request: ContactRequest): String {
     val count = request.preview?.files?.size ?: 0
+    if (count == 0) return stringResource(R.string.kind_text)
     val total = formatFileSize(LocalContext.current, request.preview?.totalBytes ?: 0L)
     return pluralStringResource(R.plurals.attachments_summary_files, count, count, total)
 }
@@ -299,7 +301,11 @@ private fun ExpandedRequest(
                 Avatar(request.from?.petname.orEmpty().ifEmpty { "?" })
                 Column(Modifier.weight(1f)) {
                     Text(
-                        pluralStringResource(R.plurals.requests_wants_to_send, files.size, files.size, name),
+                        if (files.isEmpty()) {
+                            stringResource(R.string.requests_wants_to_send_message, name)
+                        } else {
+                            pluralStringResource(R.plurals.requests_wants_to_send, files.size, files.size, name)
+                        },
                         style = MaterialTheme.typography.titleMedium,
                     )
                     Text(
@@ -313,9 +319,12 @@ private fun ExpandedRequest(
             request.from?.level?.let { LevelBadge(it) }
 
             // The warnings come with the buttons: there is no way to dismiss them, and no button that skips them.
-            card.warnings.forEach { WarningCard(it, name) }
+            card.warnings.forEach { WarningCard(it) }
 
-            FileList(files.map { it.name to it.size })
+            // What came with the files: the title, the link, then the text (Markdown only when the sender said so), as the feed shows them.
+            request.preview?.message?.let { OfferMessageView(it) }
+
+            if (files.isNotEmpty()) FileList(files.map { it.name to it.size })
 
             // Shown only when the sender suggested a keep time. The sender never imposes an expiry: unticked, the copies never expire.
             request.preview?.keepSuggestion?.let { suggestion ->
@@ -407,10 +416,9 @@ private fun FileList(files: List<Pair<String, Long>>) {
 }
 
 @Composable
-private fun WarningCard(warning: RequestWarning, name: String) {
+private fun WarningCard(warning: RequestWarning) {
     val text = when (warning) {
         RequestWarning.UnknownSender -> stringResource(R.string.requests_warn_unknown_sender)
-        RequestWarning.NewDevice -> stringResource(R.string.requests_warn_new_device, name)
         RequestWarning.Executable -> stringResource(R.string.requests_warn_executable)
     }
     Surface(

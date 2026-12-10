@@ -19,7 +19,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -51,7 +50,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.shaffe.tomi.R
 import eu.shaffe.tomi.core.Contact
-import eu.shaffe.tomi.core.ContactDevice
 import eu.shaffe.tomi.core.ContactLinkState
 import eu.shaffe.tomi.core.OutgoingOffer
 import eu.shaffe.tomi.ui.common.FlagSecureEffect
@@ -60,16 +58,14 @@ import eu.shaffe.tomi.ui.common.screenContentPadding
 import eu.shaffe.tomi.ui.common.showFeedback
 import eu.shaffe.tomi.ui.common.tomiContentInsets
 
-/** What the person asked to confirm before it is done. */
+/** What the person asked to confirm before it is done: both end the link. */
 private sealed interface Pending {
-    data class ConfirmDevice(val device: ContactDevice) : Pending
     data object Remove : Pending
     data object Block : Pending
 }
 
 /**
- * The sheet of one contact: who they are and how the link was verified, the safety code behind "Show", their devices (confirm a new one),
- * favourite, rename, the files sent to them, and the two ways to end the link (remove, block). [onVerifyAgain] opens the exchange that verifies the
+ * The sheet of one contact: who they are and how the link was verified, the safety code behind "Show", favourite, rename, the files sent to them, and the two ways to end the link (remove, block). [onVerifyAgain] opens the exchange that verifies the
  * contact again; the "Verify again" button is shown only for a suspended contact or one that needs verifying, and not at all when it is null.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -143,7 +139,6 @@ fun ContactSheetScreen(
                     busy = state.busy,
                     codeShown = codeShown,
                     onToggleCode = { codeShown = !codeShown },
-                    onConfirmDevice = { pending = Pending.ConfirmDevice(it) },
                     onVerifyAgain = onVerifyAgain,
                     onRemove = { pending = Pending.Remove },
                     onBlock = { pending = Pending.Block },
@@ -172,7 +167,6 @@ fun ContactSheetScreen(
                 onConfirm = {
                     pending = null
                     when (request) {
-                        is Pending.ConfirmDevice -> viewModel.confirmDevice(request.device)
                         Pending.Remove -> viewModel.remove()
                         Pending.Block -> viewModel.block()
                     }
@@ -190,7 +184,6 @@ private fun SheetContent(
     busy: Boolean,
     codeShown: Boolean,
     onToggleCode: () -> Unit,
-    onConfirmDevice: (ContactDevice) -> Unit,
     onVerifyAgain: (() -> Unit)?,
     onRemove: () -> Unit,
     onBlock: () -> Unit,
@@ -208,11 +201,10 @@ private fun SheetContent(
             item(key = "attention") { AttentionCard(suspended, onVerifyAgain) }
         }
         item(key = "safety") { SafetyCodeCard(contact, codeShown, onToggleCode) }
-        item(key = "devices") { DevicesCard(contact, busy, onConfirmDevice) }
         if (offers.isNotEmpty()) {
             item(key = "sent-title") { SentHeader() }
             items(offers.size, key = { offers[it].offerId }) { index ->
-                // Both actions ask first, in the card itself: "Withdraw" (the files leave the relay) and "Clear" (this device only).
+                // "Withdraw" asks first (the offer leaves the relay); a finished one is deleted from this device by a swipe (this device only).
                 SentOfferCard(offers[index], recipientName = contact.petname, showRecipient = false, busy = busy, onWithdraw = onWithdraw, onDismiss = onDismissOffer)
             }
         }
@@ -289,55 +281,6 @@ private fun SafetyCodeCard(contact: Contact, shown: Boolean, onToggle: () -> Uni
 }
 
 @Composable
-private fun DevicesCard(contact: Contact, busy: Boolean, onConfirm: (ContactDevice) -> Unit) {
-    val suspended = contact.state == ContactLinkState.Suspended
-    OutlinedCard(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.devices_title), style = MaterialTheme.typography.titleMedium)
-            if (contact.devices.isEmpty()) {
-                Text(
-                    stringResource(R.string.contact_devices_none),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            contact.devices.forEachIndexed { index, device ->
-                if (index > 0) HorizontalDivider()
-                DeviceRow(device, canConfirm = !suspended && !busy, onConfirm = { onConfirm(device) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun DeviceRow(device: ContactDevice, canConfirm: Boolean, onConfirm: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(device.fingerprint, style = MaterialTheme.typography.bodyLarge, fontFamily = FontFamily.Monospace)
-        val toConfirm = device.capable && !device.confirmed
-        Text(
-            stringResource(
-                when {
-                    !device.capable -> R.string.contact_device_not_capable
-                    device.confirmed -> R.string.contact_device_confirmed
-                    else -> R.string.contact_device_unconfirmed
-                },
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = if (toConfirm) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (toConfirm) {
-            Text(
-                stringResource(R.string.contact_device_confirm_help),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            // Disabled, not hidden, while an action runs or the link is suspended: the button does not jump in and out.
-            Button(enabled = canConfirm, onClick = onConfirm) { Text(stringResource(R.string.contact_device_confirm)) }
-        }
-    }
-}
-
-@Composable
 private fun SentHeader() {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(stringResource(R.string.contact_sent_title), style = MaterialTheme.typography.titleMedium)
@@ -395,11 +338,6 @@ private fun ConfirmDialog(request: Pending, name: String, onConfirm: () -> Unit,
     val body: String
     val action: String
     when (request) {
-        is Pending.ConfirmDevice -> {
-            title = stringResource(R.string.contact_confirm_device_title)
-            body = stringResource(R.string.contact_confirm_device_body, name)
-            action = stringResource(R.string.contact_action_confirm)
-        }
         Pending.Remove -> {
             title = stringResource(R.string.contact_remove_title, name)
             body = stringResource(R.string.contact_remove_body)
@@ -411,16 +349,13 @@ private fun ConfirmDialog(request: Pending, name: String, onConfirm: () -> Unit,
             action = stringResource(R.string.contact_block)
         }
     }
-    val destructive = request == Pending.Remove || request == Pending.Block
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(title) },
         text = { Text(body) },
         confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = if (destructive) ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error) else ButtonDefaults.textButtonColors(),
-            ) { Text(action) }
+            // Both end the link: the action is drawn as a destructive one.
+            TextButton(onClick = onConfirm, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(action) }
         },
         dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } },
     )

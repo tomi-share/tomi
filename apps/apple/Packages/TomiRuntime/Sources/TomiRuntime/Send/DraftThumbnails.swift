@@ -33,6 +33,17 @@ public enum DraftThumbnails {
         return await Task.detached(priority: .userInitiated) { frameAndEncode(image, transparent: false) }.value
     }
 
+    /// The thumbnail of an image a contact sent, from its decrypted bytes, in memory (blocking): the same framing and budget as
+    /// `make`, and nothing is written to disk. Images only (Quick Look needs a file); nil for anything else or anything that cannot be
+    /// drawn. The output is JPEG or PNG, at most `ThumbnailSize.maxBytes`.
+    public static func fromBytes(mime: String, data: Data) -> DraftThumbnail? {
+        guard mime.hasPrefix("image/"),
+              let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let decoded = decodeImage(source)
+        else { return nil }
+        return frameAndEncode(decoded.image, transparent: decoded.transparent)
+    }
+
     /// The files whose Quick Look picture says something: a page of a PDF or a document, a frame of a video. Not text,
     /// code or audio (an image of their text, or a cover, would take the budget of the item from its real images).
     static func drawnByQuickLook(name: String, mime: String) -> Bool {
@@ -54,6 +65,10 @@ public enum DraftThumbnails {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
             return nil
         }
+        return decodeImage(source)
+    }
+
+    private static func decodeImage(_ source: CGImageSource) -> (image: CGImage, transparent: Bool)? {
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         let transparent = (properties?[kCGImagePropertyHasAlpha] as? Bool) ?? false
         let options: [CFString: Any] = [

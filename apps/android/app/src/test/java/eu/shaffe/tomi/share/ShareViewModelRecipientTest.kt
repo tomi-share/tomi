@@ -174,48 +174,80 @@ class ShareViewModelRecipientTest {
     }
 
     @Test
-    fun `a shared text or link blocks a contact in the options sheet`() = runTest {
+    fun `a shared text or link goes to a contact with the files`() = runTest {
         for (text in listOf("a caption", "https://a.example/devis")) {
             val h = harness()
             h.share(ShareInput(text = text, streams = files("devis.pdf").streams))
             h.options()
             h.vm.onRecipientChange(lea)
-            val options = h.vm.state.value as ShareUiState.Options
-            assertEquals(text, RecipientHint.FilesOnly, h.vm.rulesOf(options)!!.hint)
+            val rules = h.vm.rulesOf(h.vm.state.value)!!
+            assertEquals(text, RecipientHint.Approval, rules.hint)
+            assertTrue(text, rules.canSend)
 
             h.vm.confirm()
 
-            assertEquals("nothing was sent", options, h.vm.state.value)
-            assertTrue(h.offerStaging.dirs.isEmpty())
+            assertTrue(text, h.vm.state.value is ShareUiState.SentToContact)
+            val staged = h.offerStaging.read("draft-1")!!
+            assertEquals(listOf("devis.pdf"), staged.files.map { it.name })
+            if (text.startsWith("https://")) {
+                assertEquals(text, staged.message.url)
+                assertNull(staged.message.text)
+            } else {
+                assertEquals(text, staged.message.text)
+                assertFalse(staged.message.markdown)
+            }
         }
     }
 
     @Test
-    fun `files with only a subject go to a contact without it, and the sheet says so`() = runTest {
+    fun `a shared text with no file goes to a contact too`() = runTest {
+        val h = harness()
+        h.share(ShareInput(text = "# Courses\n- pain\n- lait"))
+        h.options()
+        h.vm.onRecipientChange(lea)
+        assertTrue(h.vm.rulesOf(h.vm.state.value)!!.canSend)
+
+        h.vm.confirm()
+
+        val staged = h.offerStaging.read("draft-1")!!
+        assertTrue(staged.files.isEmpty())
+        assertEquals("# Courses\n- pain\n- lait", staged.message.text)
+        assertTrue("Markdown goes as Markdown", staged.message.markdown)
+    }
+
+    @Test
+    fun `the subject of shared files goes to a contact as their title`() = runTest {
         val h = harness()
         h.share(ShareInput(subject = "Devis", streams = files("devis.pdf").streams))
         h.options()
         h.vm.onRecipientChange(lea)
-        val options = h.vm.state.value as ShareUiState.Options
-        val rules = h.vm.rulesOf(options)!!
-        assertTrue("the subject is not text for a contact", rules.canSend)
-        assertTrue(rules.subjectDropped)
+        val rules = h.vm.rulesOf(h.vm.state.value)!!
+        assertTrue(rules.canSend)
         assertEquals(RecipientHint.Approval, rules.hint)
 
         h.vm.confirm()
 
         assertTrue(h.vm.state.value is ShareUiState.SentToContact)
-        assertEquals(listOf("devis.pdf"), h.offerStaging.read("draft-1")!!.files.map { it.name })
-        // The subject is nowhere in what was staged.
-        assertFalse(h.offerStaging.dirs.values.flatMap { it.values }.any { it.contains("Devis") })
+        val staged = h.offerStaging.read("draft-1")!!
+        assertEquals(listOf("devis.pdf"), staged.files.map { it.name })
+        assertEquals("Devis", staged.message.title)
     }
 
     @Test
-    fun `the subject line is only for a contact`() = runTest {
+    fun `a text too long for a contact is not sent to one`() = runTest {
         val h = harness()
-        h.share(ShareInput(subject = "Devis", streams = files("devis.pdf").streams))
+        h.share(ShareInput(text = "mot ".repeat(2_600), streams = files("devis.pdf").streams))
         h.options()
-        assertFalse("my devices keep the subject", h.vm.rulesOf(h.vm.state.value)!!.subjectDropped)
+        h.vm.onRecipientChange(lea)
+        val options = h.vm.state.value as ShareUiState.Options
+        val rules = h.vm.rulesOf(options)!!
+        assertEquals(RecipientHint.TooLong, rules.hint)
+        assertFalse(rules.canSend)
+
+        h.vm.confirm()
+
+        assertEquals("nothing was sent", options, h.vm.state.value)
+        assertTrue(h.offerStaging.dirs.isEmpty())
     }
 
     @Test

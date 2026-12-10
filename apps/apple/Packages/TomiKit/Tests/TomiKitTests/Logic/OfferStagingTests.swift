@@ -46,6 +46,17 @@ final class OfferStagingTests: XCTestCase {
         XCTAssertNil(OfferManifest.decode(noKeep.encode())?.keepSecs)
     }
 
+    func testTheMessageOfAnOfferComesBackAsItWasWrittenAndAManifestWithoutOneHasNone() {
+        let message = OfferMessage(title: "Devis \"final\"", text: "# Titre\nÀ signer\t\\ merci", markdown: true, url: "https://a.example/?q=1&r=2")
+        let manifest = OfferManifest(peer: "p", keepSecs: nil, files: [], message: message)
+        XCTAssertEqual(OfferManifest.decode(manifest.encode()), manifest)
+        // Written before messages existed: files only.
+        XCTAssertEqual(OfferManifest.decode(Data("{\"peer\":\"p\",\"started\":false,\"files\":[]}".utf8))?.message, .empty)
+        XCTAssertNil(OfferManifest.decode(Data("{\"peer\":\"p\",\"title\":1,\"files\":[]}".utf8)), "a title that is not a text is no manifest")
+        XCTAssertFalse(String(describing: manifest).contains("Devis"))
+        XCTAssertFalse(String(describing: message).contains("Titre"))
+    }
+
     func testATextThatIsNotAManifestIsNotAnOffer() {
         for bad in ["", "{", "[]", "{\"peer\":1}", "{\"peer\":\"p\",\"keepSecs\":\"x\",\"files\":[]}", "{\"peer\":\"p\",\"files\":[{}]}", "{}garbage"] {
             XCTAssertNil(OfferManifest.decode(Data(bad.utf8)), "accepted: \(bad)")

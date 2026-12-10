@@ -399,11 +399,24 @@ author, or for a device that is not contact-capable.
   never sent (nothing tells the person, which is a known gap).
 - **Sending an item of the feed** (the card menu) stages nothing: the core reads the item's own files. It has the same 3 s undo
   window as every send.
-- **The recipient decides every time.** A request shows the names and sizes of the files, never their content, and nothing is
+- **The recipient decides every time.** A request shows its message (title, text, link) and the names and sizes of the files, never a file, and nothing is
   downloaded before the answer. Its notification is generic (no name, size or count, never an "Accept" action). The sender never
   deletes the recipient's copy.
 - **A new device** of a person receives the signed link statements of the contacts when it is paired, whatever it answered about the
   history (it would otherwise start with no contact). They are the statements already signed, never re-signed.
+- **A contact's devices are trusted without a confirmation** (owner decision of 2026-12-09, `spec/contacts-v1.md` §3.4). How
+  another person manages their devices is not their contacts' business, and no app shows them. What protects the link is the
+  signature continuity from the device met at the exchange (§3.3): a device set is accepted only when a device already trusted
+  signs it, and a set that breaks the chain suspends the link. Trade-off: whoever controls one of the contact's devices (or pairs
+  one into their space) receives what is sent to that contact from then on, with nothing shown to the sender; before, an
+  unconfirmed device was left out until the sender confirmed it. Removing the contact, or exchanging again, is the answer.
+- **An offer may carry a message** (a title, a text and a link) besides or instead of files. It is sealed in the manifest like the
+  names: the relay sees an offer with no blob, never its text. The recipient sees the message on the request before answering;
+  the text is plain or Markdown and is rendered like any received text (never HTML). The sender's devices keep it sealed in the
+  store (the detail of a sent offer); the record that tells the sender's other devices carries the title only when there is no file.
+- **Thumbnails of received images are made by the recipient's device** when it accepts (the sender's never travels): the app
+  decodes the decrypted image in memory, never on disk. Decoding an image a contact chose is a new surface at that moment; the
+  same decoder would read it when the person opens the file.
 
 ## Malicious content
 

@@ -1,8 +1,10 @@
 package eu.shaffe.tomi.share
 
 import eu.shaffe.tomi.core.DraftAttachment
+import eu.shaffe.tomi.core.OfferMessage
 import eu.shaffe.tomi.core.OutgoingDraft
 import eu.shaffe.tomi.core.RichText
+import eu.shaffe.tomi.core.SourceFormat
 import java.time.Instant
 
 /** A `content://` stream received through EXTRA_STREAM / ClipData, with the metadata the provider gave us. */
@@ -47,6 +49,17 @@ data class ParsedShare(
     val droppedStreams: Int = 0,
 ) {
     val isEmpty: Boolean get() = title == null && text == null && url == null && streams.isEmpty()
+
+    /**
+     * The message a contact gets from this share: its title, its text as plain text or Markdown (an HTML flavour goes as its plain text: an offer
+     * never carries HTML), and its link. The files go beside it.
+     */
+    fun contactMessage(): OfferMessage = OfferMessage(
+        title = title,
+        text = text?.plain,
+        markdown = text?.sourceFormat == SourceFormat.Markdown,
+        url = url,
+    )
 
     override fun toString(): String = "ParsedShare(looksSecret=$looksSecret, <redacted>)"
 }

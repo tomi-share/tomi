@@ -110,17 +110,10 @@ final class ContactListLogicTests: XCTestCase {
     // MARK: the status line
 
     func testTheStatusLineSaysTheMostUrgentThingFirst() {
-        let newDevice = [
-            ContactDevice(key: Data(repeating: 1, count: 32), fingerprint: "AAAA BBBB CCCC DDDD", capable: true, confirmed: true),
-            ContactDevice(key: Data(repeating: 2, count: 32), fingerprint: "1111 2222 3333 4444", capable: true, confirmed: false),
-        ]
-        let oldDevice = [ContactDevice(key: Data(repeating: 3, count: 32), fingerprint: "9999 8888 7777 6666", capable: false, confirmed: false)]
-        XCTAssertEqual(
-            ContactListLogic.statusOf(contact("A", state: .suspended, needsVerification: true, devices: newDevice)), .suspended
-        )
-        XCTAssertEqual(ContactListLogic.statusOf(contact("A", needsVerification: true, devices: newDevice)), .needsVerification)
-        XCTAssertEqual(ContactListLogic.statusOf(contact("A", devices: newDevice)), .newDevice)
-        // A device that cannot receive files yet is nothing to confirm.
+        XCTAssertEqual(ContactListLogic.statusOf(contact("A", state: .suspended, needsVerification: true)), .suspended)
+        XCTAssertEqual(ContactListLogic.statusOf(contact("A", needsVerification: true)), .needsVerification)
+        // A contact's devices are not this person's business: a device that cannot receive files yet says nothing in the list.
+        let oldDevice = [ContactDevice(key: Data(repeating: 3, count: 32), fingerprint: "9999 8888 7777 6666", capable: false, confirmed: true)]
         XCTAssertEqual(ContactListLogic.statusOf(contact("A", devices: oldDevice)), .inPerson)
         XCTAssertEqual(ContactListLogic.statusOf(contact("A", level: .remote)), .remote)
         XCTAssertEqual(ContactListLogic.statusOf(contact("A", level: nil)), ContactStatus.none)

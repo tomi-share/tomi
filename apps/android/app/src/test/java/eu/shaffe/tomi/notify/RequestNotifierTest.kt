@@ -40,7 +40,7 @@ class RequestNotifierTest {
 
     private fun request(id: String, status: RequestStatus = RequestStatus.Pending) = ContactRequest(
         offerId = id,
-        from = RequestSender("peer", "Léa-PETNAME", VerificationLevel.InPerson, fromNewDevice = false),
+        from = RequestSender("peer", "Léa-PETNAME", VerificationLevel.InPerson),
         status = status,
         receivedAt = t0,
         expiresAt = t0.plusSeconds(3600),

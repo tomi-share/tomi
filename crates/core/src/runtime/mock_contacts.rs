@@ -30,6 +30,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use base64::Engine as _;
 
 use crate::contacts::{DeviceSet, MAX_RECIPIENT_DEVICES};
+
+/// How many values of `n` of a space's device sets are kept and served to its contacts.
+const DEVICE_SET_CHAIN: usize = 16;
 use crate::runtime::mock::State;
 use crate::runtime::transport::*;
 
@@ -250,6 +253,9 @@ struct Hub {
     links: BTreeMap<String, BTreeMap<String, Half>>,
     /// The statements of the highest `n` of each space (one, or two for a fork).
     sets: BTreeMap<String, Vec<(u64, Vec<u8>)>>,
+    /// The statements below the highest `n` that are kept for contacts (ascending `n`), so that one
+    /// that missed a statement still follows the chain: with `sets`, the last 16 values of `n`.
+    history: BTreeMap<String, Vec<(u64, Vec<u8>)>>,
     inboxes: BTreeMap<String, Inbox>,
     channels: BTreeMap<String, HubChannel>,
 }
@@ -315,6 +321,7 @@ impl ContactHub {
                 spaces: BTreeMap::new(),
                 links: BTreeMap::new(),
                 sets: BTreeMap::new(),
+                history: BTreeMap::new(),
                 inboxes: BTreeMap::new(),
                 channels: BTreeMap::new(),
             }),
@@ -506,7 +513,14 @@ impl ContactHub {
                 Ok(DeviceSetPut { created: true })
             }
             _ => {
-                *stored = vec![(set.n, statement.to_vec())];
+                let older = std::mem::replace(stored, vec![(set.n, statement.to_vec())]);
+                let kept = h.history.entry(who.space.clone()).or_default();
+                kept.extend(older);
+                let mut ns: Vec<u64> = kept.iter().map(|s| s.0).collect();
+                ns.dedup();
+                if let Some(&floor) = ns.iter().rev().nth(DEVICE_SET_CHAIN - 2) {
+                    kept.retain(|s| s.0 >= floor);
+                }
                 Ok(DeviceSetPut { created: true })
             }
         }
@@ -522,7 +536,15 @@ impl ContactHub {
         let mut h = lock(&self.st);
         h.sweep(who.now);
         h.active_peer(&who.space, peer)?;
-        h.stored_sets(peer)
+        let mut top = h.stored_sets(peer)?;
+        let mut chain: Vec<Vec<u8>> = h
+            .history
+            .get(peer)
+            .map(|v| v.iter().map(|s| s.1.clone()).collect())
+            .unwrap_or_default();
+        chain.append(&mut top.statements);
+        top.statements = chain;
+        Ok(top)
     }
 
     // --- deposit (§4.15.3) ---
@@ -643,7 +665,8 @@ impl ContactHub {
         let mut sorted = req.blob_ids.clone();
         sorted.sort();
         let distinct: BTreeSet<&String> = sorted.iter().collect();
-        if distinct.len() != sorted.len() || sorted.is_empty() {
+        // An empty list is a message alone (`contact_messages`).
+        if distinct.len() != sorted.len() {
             return api(422, "validation_failed");
         }
         if sorted.len() > h.limits.max_blobs_per_item {

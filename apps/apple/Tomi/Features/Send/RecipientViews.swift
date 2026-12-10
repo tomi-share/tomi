@@ -48,12 +48,9 @@ struct RecipientSection: View {
                     let name = model.recipient.contactName
                     Text(verbatim: key == "recipient_hint_approval" ? L10n.text(key, name) : L10n.text(key))
                         .tomiText(.caption)
-                        .foregroundStyle(TomiColor.textMuted)
+                        // "Too long" blocks the send: said in the colour of an error (Android `HintLine(error = true)`).
+                        .foregroundStyle(rules.hint == .tooLong ? TomiColor.error : TomiColor.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                // The subject that came with the files stays on this device: said, not silent.
-                if rules.subjectDropped {
-                    Text("recipient_hint_subject_dropped").tomiText(.caption).foregroundStyle(TomiColor.textMuted)
                 }
             }
             .sheet(isPresented: $picking) {

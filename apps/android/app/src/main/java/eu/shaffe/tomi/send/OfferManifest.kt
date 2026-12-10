@@ -1,11 +1,13 @@
 package eu.shaffe.tomi.send
 
 import eu.shaffe.tomi.core.OfferFile
+import eu.shaffe.tomi.core.OfferMessage
 
 /**
- * What a staged offer needs to be sent later by a background job: who it goes to, the suggested keep time, and the staged files. It sits in
+ * What a staged offer needs to be sent later by a background job: who it goes to, the suggested keep time, the message (title, text, link) and
+ * the staged files. It sits in
  * `manifest.sealed` (the manifest, sealed) next to the sealed files (`cache/offer-staging/<draftId>/`) and nowhere else: NOTHING of it goes into the data of a WorkManager job,
- * which is a plain SQLite database. The file names are content (AGENTS.md, golden rule 3), so [toString] prints only the shape.
+ * which is a plain SQLite database. The file names and the message are content (AGENTS.md, golden rule 3), so [toString] prints only the shape.
  *
  * [started]: the job handed the offer to the core. It is never handed over twice (the core runs a send to its end even when the job is
  * stopped, so a second call would make a second offer).
@@ -17,6 +19,8 @@ data class OfferManifest(
     val keepSecs: Long?,
     val files: List<OfferFile>,
     val started: Boolean = false,
+    /** The title, the text and the link sent with the files (a manifest written before they existed has none). */
+    val message: OfferMessage = OfferMessage.NONE,
 ) {
     override fun toString(): String = "OfferManifest(files=${files.size}, started=$started, <redacted>)"
 
@@ -25,6 +29,10 @@ data class OfferManifest(
         append("{\"peer\":").append(quote(peer))
         append(",\"keepSecs\":").append(keepSecs?.toString() ?: "null")
         append(",\"started\":").append(started)
+        message.title?.let { append(",\"title\":").append(quote(it)) }
+        message.text?.let { append(",\"text\":").append(quote(it)) }
+        if (message.markdown) append(",\"markdown\":true")
+        message.url?.let { append(",\"url\":").append(quote(it)) }
         append(",\"files\":[")
         files.forEachIndexed { index, file ->
             if (index > 0) append(',')
@@ -42,7 +50,11 @@ data class OfferManifest(
                 OfferFile(path = file["path"] as? String ?: return null, name = file["name"] as? String ?: return null)
             }
             val keep = root?.get("keepSecs")
-            if (root == null || files == null || (keep != null && keep !is Long)) {
+            val title = root?.get("title")
+            val text = root?.get("text")
+            val url = root?.get("url")
+            val badMessage = (title != null && title !is String) || (text != null && text !is String) || (url != null && url !is String)
+            if (root == null || files == null || (keep != null && keep !is Long) || badMessage) {
                 null
             } else {
                 OfferManifest(
@@ -50,6 +62,7 @@ data class OfferManifest(
                     keepSecs = keep as Long?,
                     files = files,
                     started = root["started"] == true,
+                    message = OfferMessage(title = title, text = text, markdown = root["markdown"] == true, url = url),
                 )
             }
         } catch (_: IllegalArgumentException) {

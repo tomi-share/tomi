@@ -7,8 +7,10 @@ import android.graphics.Matrix
 import eu.shaffe.tomi.core.DraftAttachment
 import eu.shaffe.tomi.core.DraftThumbnail
 import eu.shaffe.tomi.ui.viewer.ImageBitmapLoader
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
@@ -35,11 +37,24 @@ object DraftThumbnails {
     fun make(attachment: DraftAttachment): DraftThumbnail? {
         if (!attachment.mime.startsWith("image/")) return null
         val file = File(attachment.path)
+        return make { if (file.isFile) file.inputStream() else null }
+    }
+
+    /**
+     * The thumbnail of an image a contact sent, made when the offer is accepted from its decrypted bytes ([data]), the same way as the one of a
+     * file this person sends. In memory only: the decrypted bytes are never written anywhere. Blocking, called by the core on the thread of the
+     * acceptance. Never throws; null for anything that is not an image or cannot be decoded.
+     */
+    fun fromBytes(mime: String, data: ByteArray): DraftThumbnail? {
+        if (!mime.startsWith("image/")) return null
+        return make { ByteArrayInputStream(data) }
+    }
+
+    private fun make(open: () -> InputStream?): DraftThumbnail? {
         var decoded: Bitmap? = null
         var scaled: Bitmap? = null
         return try {
-            val source = ImageBitmapLoader.decode(open = { if (file.isFile) file.inputStream() else null }, maxEdge = DECODE_MAX_EDGE)
-                ?: return null
+            val source = ImageBitmapLoader.decode(open = open, maxEdge = DECODE_MAX_EDGE) ?: return null
             decoded = source
             val plan = ThumbnailSize.plan(source.width, source.height)
             val small = if (plan.isIdentity(source.width, source.height)) {

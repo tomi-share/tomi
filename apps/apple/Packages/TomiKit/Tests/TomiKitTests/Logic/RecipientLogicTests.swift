@@ -29,24 +29,48 @@ final class RecipientLogicTests: XCTestCase {
         XCTAssertFalse(rules.expiryIsSuggestion)
     }
 
-    func testAContactGetsFilesAndNothingElse() {
-        let files = RecipientLogic.rules(lea, hasText: false, hasFiles: true, secret: false)
-        XCTAssertTrue(files.canSend)
-        XCTAssertEqual(files.hint, .approval)
-
-        // A title, a text or a link blocks the send, even with files.
-        let withText = RecipientLogic.rules(lea, hasText: true, hasFiles: true, secret: false)
-        XCTAssertFalse(withText.canSend)
-        XCTAssertEqual(withText.hint, .filesOnly)
-        let textOnly = RecipientLogic.rules(lea, hasText: true, hasFiles: false, secret: false)
-        XCTAssertFalse(textOnly.canSend)
-        XCTAssertEqual(textOnly.hint, .filesOnly)
+    func testAContactGetsAMessageFilesOrBoth() {
+        for (hasText, hasFiles) in [(false, true), (true, false), (true, true)] {
+            let rules = RecipientLogic.rules(lea, hasText: hasText, hasFiles: hasFiles, secret: false)
+            XCTAssertTrue(rules.canSend, "text=\(hasText) files=\(hasFiles)")
+            XCTAssertEqual(rules.hint, .approval)
+        }
     }
 
-    func testAContactWithNothingAttachedAsksForFiles() {
+    func testAnEmptyDraftGoesToNobody() {
         let rules = RecipientLogic.rules(lea, hasText: false, hasFiles: false, secret: false)
         XCTAssertFalse(rules.canSend)
-        XCTAssertEqual(rules.hint, .attachFiles)
+        XCTAssertEqual(rules.hint, .approval, "the line still says that the contact accepts first")
+    }
+
+    func testAMessageOverTheLimitsOfAContactIsNotSentToOne() {
+        let rules = RecipientLogic.rules(lea, hasText: true, hasFiles: true, secret: false, tooLong: true)
+        XCTAssertFalse(rules.canSend)
+        XCTAssertEqual(rules.hint, .tooLong)
+        // The person's own devices take it as it is.
+        let mine = RecipientLogic.rules(.myDevices, hasText: true, hasFiles: false, secret: false, tooLong: true)
+        XCTAssertTrue(mine.canSend)
+        XCTAssertEqual(mine.hint, .none)
+        // Hidden content and an incomplete share say so first.
+        XCTAssertEqual(RecipientLogic.rules(lea, hasText: true, hasFiles: false, secret: true, tooLong: true).hint, .hiddenContent)
+        XCTAssertEqual(
+            RecipientLogic.rules(lea, hasText: true, hasFiles: true, secret: false, filesIncomplete: true, tooLong: true).hint,
+            .filesIncomplete
+        )
+    }
+
+    func testTheLimitsOfAContactAreCountedInUTF8BytesAsTheCoreCountsThem() {
+        func repeated(_ s: String, _ n: Int) -> String { String(repeating: s, count: n) }
+        XCTAssertFalse(RecipientLogic.exceedsContactLimits(title: nil, text: nil, url: nil))
+        XCTAssertFalse(RecipientLogic.exceedsContactLimits(
+            title: repeated("a", 512), text: repeated("b", 10_240), url: "https://" + repeated("c", 2_040)
+        ))
+        XCTAssertTrue(RecipientLogic.exceedsContactLimits(title: repeated("a", 513), text: nil, url: nil))
+        XCTAssertTrue(RecipientLogic.exceedsContactLimits(title: nil, text: repeated("b", 10_241), url: nil))
+        XCTAssertTrue(RecipientLogic.exceedsContactLimits(title: nil, text: nil, url: "https://" + repeated("c", 2_041)))
+        // "é" is two bytes: 256 of them fill a title, 257 overflow it.
+        XCTAssertFalse(RecipientLogic.exceedsContactLimits(title: repeated("é", 256), text: nil, url: nil))
+        XCTAssertTrue(RecipientLogic.exceedsContactLimits(title: repeated("é", 257), text: nil, url: nil))
     }
 
     func testHiddenContentNeverGoesToAContactWhateverElseIsTrue() {
@@ -76,14 +100,6 @@ final class RecipientLogicTests: XCTestCase {
         let rules = RecipientLogic.rules(lea, hasText: false, hasFiles: true, secret: false, filesIncomplete: true)
         XCTAssertFalse(rules.canSend)
         XCTAssertEqual(rules.hint, .filesIncomplete)
-    }
-
-    func testASubjectAloneIsLeftOutForAContactAndTheScreenSaysSo() {
-        let rules = RecipientLogic.rules(lea, hasText: false, hasFiles: true, secret: false, subjectOnly: true)
-        XCTAssertTrue(rules.canSend)
-        XCTAssertTrue(rules.subjectDropped)
-        XCTAssertFalse(RecipientLogic.rules(lea, hasText: false, hasFiles: true, secret: false).subjectDropped)
-        XCTAssertFalse(RecipientLogic.rules(.myDevices, hasText: false, hasFiles: true, secret: false, subjectOnly: true).subjectDropped)
     }
 
     func testTheExpiryChipsOfAContactDropAfterReadingAndMeanASuggestion() {

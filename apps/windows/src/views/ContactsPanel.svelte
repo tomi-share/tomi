@@ -35,8 +35,6 @@
         return msg.contacts.statusSuspended;
       case "needsVerification":
         return msg.contacts.statusNeedsVerification;
-      case "newDevice":
-        return msg.contacts.statusNewDevice;
       case "inPerson":
         return msg.contacts.levelInPerson;
       case "remote":
@@ -45,7 +43,7 @@
         return "";
     }
   }
-  const needsAttention = (s: ContactStatus) => s === "suspended" || s === "needsVerification" || s === "newDevice";
+  const needsAttention = (s: ContactStatus) => s === "suspended" || s === "needsVerification";
 
   const rows = () => Array.from(list?.querySelectorAll<HTMLButtonElement>("button.entry") ?? []);
 

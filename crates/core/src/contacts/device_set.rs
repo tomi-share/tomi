@@ -20,13 +20,19 @@ pub const DEVICE_SET_MAX_ENTRIES: u32 = 64;
 
 /// The entry flag of a device that can receive offers (`contacts-v1.md` §3.2, bit 0).
 pub const FLAG_CONTACT_CAPABLE: u8 = 1;
+/// The entry flag of a device that can also receive a message with an offer: a title, a text or a
+/// link, with files or without any (`contacts-v1.md` §3.2, bit 1). A reader that does not know it
+/// ignores it.
+pub const FLAG_OFFER_MESSAGE: u8 = 2;
+/// The flags a statement may carry; the other bits are written as `0`.
+pub const FLAGS_KNOWN: u8 = FLAG_CONTACT_CAPABLE | FLAG_OFFER_MESSAGE;
 
 /// One device of a [`DeviceSet`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceSetEntry {
     pub ed25519: [u8; 32],
     pub x25519: [u8; 32],
-    /// Bit 0: contact-capable. Other bits are ignored by a reader.
+    /// Bit 0: contact-capable. Bit 1: receives messages. Other bits are ignored by a reader.
     pub flags: u8,
 }
 
@@ -124,7 +130,7 @@ impl DeviceSet {
     /// `entries` must list `keys` itself (and every other non-revoked member the signer knows).
     /// They are sorted by Ed25519 key here; a duplicate, an empty or too long list, `n` outside
     /// `1 ..= 2^53 - 1` or `issued_at_ms` above `2^53 - 1` is refused. Flag bits other than
-    /// [`FLAG_CONTACT_CAPABLE`] are written as `0`, as the specification asks.
+    /// [`FLAGS_KNOWN`] are written as `0`, as the specification asks.
     pub fn sign(
         keys: &DeviceKeys,
         space_id: &[u8; 16],
@@ -141,7 +147,7 @@ impl DeviceSet {
         let mut sorted: Vec<DeviceSetEntry> = entries
             .iter()
             .map(|e| DeviceSetEntry {
-                flags: e.flags & FLAG_CONTACT_CAPABLE,
+                flags: e.flags & FLAGS_KNOWN,
                 ..e.clone()
             })
             .collect();
@@ -198,10 +204,11 @@ pub fn device_set_tbs(
 pub struct AcceptedEntry {
     pub ed25519: [u8; 32],
     pub x25519: [u8; 32],
-    /// Bit 0: contact-capable.
+    /// Bit 0: contact-capable. Bit 1: receives messages.
     pub flags: u8,
-    /// The user (or the exchange) vouched for this device (`contacts-v1.md` §3.4). An offer is
-    /// sealed only to confirmed, contact-capable entries.
+    /// Always `true`: every device a link accepts is trusted (`contacts-v1.md` §3.4). How a
+    /// contact manages their own devices is theirs; continuity of signatures from the pinned anchor
+    /// is what vouches for a device. Kept because the records and the views carry the flag.
     pub confirmed: bool,
 }
 
@@ -213,6 +220,13 @@ impl AcceptedEntry {
     /// Whether an offer may be sealed to this device (§3.4).
     pub fn can_receive_offers(&self) -> bool {
         self.confirmed && self.contact_capable()
+    }
+
+    /// Whether an offer with a message (a title, a text or a link, or no file) may be sealed to
+    /// this device: a build that reads the message. An older one would drop it, or refuse an offer
+    /// without files.
+    pub fn receives_messages(&self) -> bool {
+        self.can_receive_offers() && self.flags & FLAG_OFFER_MESSAGE != 0
     }
 }
 
@@ -228,7 +242,7 @@ pub struct AcceptedSet {
 }
 
 impl AcceptedSet {
-    fn build(s: &DeviceSet, confirmed: impl Fn(&DeviceSetEntry) -> bool) -> Self {
+    fn build(s: &DeviceSet) -> Self {
         Self {
             n: s.n,
             entries: s
@@ -238,19 +252,19 @@ impl AcceptedSet {
                     ed25519: e.ed25519,
                     x25519: e.x25519,
                     flags: e.flags,
-                    confirmed: confirmed(e),
+                    confirmed: true,
                 })
                 .collect(),
             wire: s.wire.clone(),
         }
     }
 
-    /// Rebuilds a set from a stored statement. The statement is read and verified again; the
-    /// entries listed in `confirmed` are the ones the user confirmed. Anything else is unconfirmed.
-    pub fn from_wire(wire: &[u8], confirmed: &[[u8; 32]]) -> Result<Self> {
+    /// Rebuilds a set from a stored statement. The statement is read and verified again; every
+    /// entry is trusted (§3.4), including the ones an older version kept as "new device".
+    pub fn from_wire(wire: &[u8]) -> Result<Self> {
         let s = DeviceSet::from_bytes(wire)?;
         s.verify_signature()?;
-        Ok(Self::build(&s, |e| confirmed.contains(&e.ed25519)))
+        Ok(Self::build(&s))
     }
 
     /// The statement as it was accepted.
@@ -268,33 +282,9 @@ impl AcceptedSet {
         self.entries.iter().find(|e| &e.ed25519 == ed25519)
     }
 
-    /// The entries an offer may be sealed to: confirmed and contact-capable (§3.4).
+    /// The entries an offer may be sealed to: the contact-capable ones (§3.4).
     pub fn recipients(&self) -> impl Iterator<Item = &AcceptedEntry> {
         self.entries.iter().filter(|e| e.can_receive_offers())
-    }
-
-    /// Entries the user has not confirmed yet ("Léa has a new device").
-    pub fn unconfirmed(&self) -> impl Iterator<Item = &AcceptedEntry> {
-        self.entries.iter().filter(|e| !e.confirmed)
-    }
-
-    /// Records that the user confirmed a new device. `false` if it is not listed.
-    pub fn confirm(&mut self, ed25519: &[u8; 32]) -> bool {
-        match self.entries.iter_mut().find(|e| &e.ed25519 == ed25519) {
-            Some(e) => {
-                e.confirmed = true;
-                true
-            }
-            None => false,
-        }
-    }
-
-    /// Whether the entry is present **with the same X25519 key** and confirmed. A device that keeps
-    /// its Ed25519 key but changes its X25519 key is a new device: the confirmation was about the
-    /// keys the user saw, and an offer is sealed to the X25519 key.
-    fn vouches_for(&self, e: &DeviceSetEntry) -> bool {
-        self.entry(&e.ed25519)
-            .is_some_and(|k| k.confirmed && k.x25519 == e.x25519)
     }
 }
 
@@ -332,7 +322,7 @@ impl SuspendedReason {
 /// What a statement did to a link (`contacts-v1.md` §3.3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SetOutcome {
-    /// The statement replaces the accepted set (or is the first one). New devices are unconfirmed.
+    /// The statement replaces the accepted set (or is the first one). New devices are trusted.
     Accepted(AcceptedSet),
     /// The same statement again: no change.
     Noop,
@@ -342,7 +332,7 @@ pub enum SetOutcome {
     Ignored(IgnoredReason),
     /// A fork: the link is suspended (fail closed) until [`heal`] or a new exchange. `other` is
     /// the second branch (the statement that was just received), to be kept next to the accepted
-    /// set; its confirmation flags come from the accepted set.
+    /// set.
     Suspended {
         reason: SuspendedReason,
         other: AcceptedSet,
@@ -386,8 +376,10 @@ fn read_for_space(space_id: &[u8; 16], wire: &[u8]) -> Result<DeviceSet> {
 ///
 /// * `space_id`, `anchor`: the pins of the link;
 /// * `prev`: the accepted set, or `None` when the statement comes from the contact exchange (§4.4):
-///   its signer must then be the anchor (`untrusted_signer`), and every entry is confirmed by the
-///   exchange itself (§3.4).
+///   its signer must then be the anchor (`untrusted_signer`).
+///
+/// Every entry of an accepted statement is trusted (§3.4): a new device of the contact needs no
+/// action of the user, continuity from the anchor vouches for it.
 ///
 /// Order, once the statement is read and verified (`malformed_statement`, `invalid_signature`,
 /// `space_mismatch`): replays are judged first, whoever signed them; then continuity; then a fork;
@@ -403,7 +395,7 @@ pub fn accept(
         if s.signer != *anchor {
             return Err(CoreError::UntrustedSigner);
         }
-        return Ok(SetOutcome::Accepted(AcceptedSet::build(&s, |_| true)));
+        return Ok(SetOutcome::Accepted(AcceptedSet::build(&s)));
     };
     // Step 2: replays first, whoever signed them.
     if s.n < a.n {
@@ -416,7 +408,7 @@ pub fn accept(
     if !a.lists(&s.signer) {
         return Ok(SetOutcome::Ignored(IgnoredReason::NoContinuity));
     }
-    let next = AcceptedSet::build(&s, |e| a.vouches_for(e));
+    let next = AcceptedSet::build(&s);
     // Step 4: same `n`, different bytes, signed by an accepted device.
     if s.n == a.n {
         return Ok(SetOutcome::Suspended {
@@ -487,8 +479,7 @@ impl LinkTrust {
 
 /// Heals a fork between the branches `a` and `b` (`contacts-v1.md` §3.3 step 5): a valid statement
 /// with `n` above both, signed by a device that **both** branches list, resumes the link with that
-/// statement as the accepted set. Entries that are new to the device are unconfirmed; the others
-/// keep a confirmation given in either branch **for the same X25519 key**.
+/// statement as the accepted set; every entry is trusted (§3.4).
 ///
 /// Anything else does not heal: `n` not above both is [`SetOutcome::Stale`], a signer missing from
 /// one branch is [`SetOutcome::Ignored`] (`no_continuity`). The vectors call these two
@@ -506,9 +497,7 @@ pub fn heal(
     if !(a.lists(&s.signer) && b.lists(&s.signer)) {
         return Ok(SetOutcome::Ignored(IgnoredReason::NoContinuity));
     }
-    Ok(SetOutcome::Accepted(AcceptedSet::build(&s, |e| {
-        a.vouches_for(e) || b.vouches_for(e)
-    })))
+    Ok(SetOutcome::Accepted(AcceptedSet::build(&s)))
 }
 
 #[cfg(test)]

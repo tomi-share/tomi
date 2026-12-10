@@ -4,6 +4,7 @@ import android.os.SystemClock
 import eu.shaffe.tomi.core.ContactException
 import eu.shaffe.tomi.core.ContactFailure
 import eu.shaffe.tomi.core.ContactsCore
+import eu.shaffe.tomi.core.OfferMessage
 import eu.shaffe.tomi.share.SharedStream
 import eu.shaffe.tomi.share.StreamPolicy
 import kotlinx.coroutines.CoroutineDispatcher
@@ -52,11 +53,12 @@ enum class OfferDispatch {
 }
 
 /**
- * Sending files to a contact from the send screens: stage the files, then let a background job hand them to the core after the undo window.
+ * Sending to a contact from the send screens (a message, files, or both): stage the files and the message, then let a background job hand them to
+ * the core after the undo window.
  * The core does the work (consent, limits, encryption, upload, resume); this keeps the files until it has read them.
  *
  * - The checks here ([precheck]) are HINTS to say "too large" before copying anything. The core enforces the same limits, and refuses a hidden
- *   item and anything but files by itself.
+ *   item by itself.
  * - The staging is `cache/offer-staging/<draftId>/` with a manifest ([OfferManifest]); nothing goes into the data of the job (WorkManager keeps
  *   it in a plain SQLite database), which only has the draft id and the deadline.
  * - Undo before the deadline stops the job and deletes the staging. After it the offer is the core's: the person withdraws it from its card.
@@ -77,17 +79,18 @@ class ContactOfferCoordinator(
     private val lock = Mutex()
 
     /**
-     * Stages [streams] for [peer] and schedules the job. [keepSecs] is the suggested keep time (see [eu.shaffe.tomi.share.ExpiryPolicy.keepSecs]).
-     * A [ContactException] ([ContactFailure.TooLarge], [ContactFailure.FileInvalid]) says why nothing was staged; anything else is an I/O failure.
-     * Nothing stays behind when it throws.
+     * Stages [streams] and [message] for [peer] and schedules the job. [keepSecs] is the suggested keep time (see
+     * [eu.shaffe.tomi.share.ExpiryPolicy.keepSecs]). A [ContactException] ([ContactFailure.TooLarge], [ContactFailure.FileInvalid]) says why nothing
+     * was staged; anything else is an I/O failure. Nothing stays behind when it throws.
      */
     suspend fun submit(
         peer: String,
         streams: List<SharedStream>,
         keepSecs: Long?,
         undoWindowMs: Long = SendCoordinator.UNDO_WINDOW_MS,
+        message: OfferMessage = OfferMessage.NONE,
     ): ContactSubmission {
-        precheck(streams)?.let { throw ContactException(it) }
+        precheck(streams, message)?.let { throw ContactException(it) }
         val id = newId()
         try {
             val staged = staging.stage(id, streams)
@@ -96,8 +99,8 @@ class ContactOfferCoordinator(
             if (staged.skipped > 0) {
                 throw ContactException(if (staged.skipped > staged.unreadable) ContactFailure.TooLarge else ContactFailure.FileInvalid)
             }
-            if (staged.files.isEmpty()) throw ContactException(ContactFailure.FileInvalid)
-            io { staging.write(id, OfferManifest(peer = peer, keepSecs = keepSecs, files = staged.files)) }
+            if (staged.files.isEmpty() && message.isEmpty) throw ContactException(ContactFailure.FileInvalid)
+            io { staging.write(id, OfferManifest(peer = peer, keepSecs = keepSecs, files = staged.files, message = message)) }
             val deadline = UndoDeadline.startingAt(elapsedRealtimeMs(), undoWindowMs)
             scheduler.schedule(id, deadline)
             return ContactSubmission(id, staged.files.size, deadline)
@@ -157,7 +160,7 @@ class ContactOfferCoordinator(
         try {
             // The files wait sealed: they are opened for the core only now, and go with the staging right after (the `delete` below).
             val clear = io { staging.open(draftId, manifest.files) }
-            contacts.sendOffer(manifest.peer, clear, manifest.keepSecs?.let(Duration::ofSeconds))
+            contacts.sendOffer(manifest.peer, clear, manifest.keepSecs?.let(Duration::ofSeconds), manifest.message)
         } catch (e: ContactException) {
             outcomes.publish(e.reason)
             outcome = OfferDispatch.Failed
@@ -182,11 +185,13 @@ class ContactOfferCoordinator(
         const val MAX_FILES = 32
 
         /**
-         * A hint: [ContactFailure.TooLarge] when [streams] are more than 32, one of them is declared above 25 MiB or together above 100 MiB.
-         * A size the provider did not declare is not guessed; the staging and the core check the real bytes.
+         * A hint: [ContactFailure.TooLarge] when [streams] are more than 32, one of them is declared above 25 MiB or together above 100 MiB, or
+         * when [message] is over the limits of a contact ([OfferMessage.exceedsLimits]). A size the provider
+         * did not declare is not guessed; the staging and the core check the real bytes.
          */
-        fun precheck(streams: List<SharedStream>): ContactFailure? {
+        fun precheck(streams: List<SharedStream>, message: OfferMessage = OfferMessage.NONE): ContactFailure? {
             if (streams.size > MAX_FILES) return ContactFailure.TooLarge
+            if (message.exceedsLimits) return ContactFailure.TooLarge
             var total = 0L
             for (stream in streams) {
                 val size = stream.size ?: continue

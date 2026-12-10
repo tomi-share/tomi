@@ -75,6 +75,12 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   FCM and APNs stay in the configuration (they need a key file). `GET`/`POST api/push`, `apps/relay/README.md`.
 
 ### Changed
+- Contacts (all apps, core, relay): a transfer to a contact can carry a title, a text and a link, with or without files, like an
+  item sent to one's own devices; the recipient reads them on the request and gets an ordinary item. Devices and relays of an
+  older version keep receiving files (`FLAG_OFFER_MESSAGE`, relay feature `contact_messages`; `spec/contacts-v1.md` §3.1, §6).
+- Contacts: a contact's devices are trusted without a confirmation, and the apps no longer show them (owner decision of
+  2026-12-09, `spec/contacts-v1.md` §3.4); a device keeps its own entry in its contacts' lists current by itself.
+- Contacts: an image accepted from a contact gets a thumbnail made by the accepting device; a sent transfer opens a detail.
 - CI: each Android run builds two APKs, `foss` (published, as before) and `play` (workflow artifact `tomi-android-play-release.apk`, never
   published).
 - Android: `testDebugUnitTest` and `lintDebug` now cover both flavors (aggregate tasks); `installDebug` is `installFossDebug`.

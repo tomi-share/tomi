@@ -452,7 +452,6 @@ export const hi: Dictionary = {
     emptyFiltered: "कोई संपर्क मेल नहीं खाता।",
     statusSuspended: "कनेक्शन निलंबित · दोबारा सत्यापित करें",
     statusNeedsVerification: "दोबारा सत्यापन ज़रूरी है",
-    statusNewDevice: "पुष्टि के लिए नया डिवाइस",
     favouriteMark: "पसंदीदा",
     levelInPerson: "आमने-सामने सत्यापित",
     levelRemote: "दूर से सत्यापित",
@@ -469,20 +468,8 @@ export const hi: Dictionary = {
     safetyCode: "सुरक्षा कोड",
     safetyCodeHint:
       "इन 20 अंकों को इस व्यक्ति से आमने-सामने या लाइव कॉल पर मिलाएँ। एक भी अंक अलग हो तो कनेक्शन पर भरोसा न करें।",
-    devicesNone: "अभी कोई डिवाइस ज्ञात नहीं है।",
-    deviceConfirmed: "पुष्टि हो चुकी",
-    deviceUnconfirmed: "नया डिवाइस, अभी पुष्टि नहीं हुई",
-    deviceNotCapable: "अभी फ़ाइलें नहीं पा सकता (पुराना ऐप)",
-    deviceConfirm: "इस डिवाइस की पुष्टि करें",
-    deviceConfirmHelp:
-      "इस व्यक्ति से आमने-सामने या लाइव कॉल पर पूछें कि क्या यह डिवाइस उनका है। जब तक आप पुष्टि नहीं करते, फ़ाइलें इसके लिए एन्क्रिप्ट नहीं होतीं और यह कुछ नहीं देख पाता।",
-    confirmDeviceTitle: "इस डिवाइस की पुष्टि करें?",
-    confirmDeviceBody:
-      "केवल तभी पुष्टि करें जब {name} ने बताया हो कि यह उनका डिवाइस है। इसके बाद आपकी भेजी फ़ाइलें इस डिवाइस के लिए भी एन्क्रिप्ट होंगी।",
-    actionConfirm: "पुष्टि करें",
     sentTitle: "भेजा गया",
-    sentHint:
-      "कार्ड साफ़ करने पर वह केवल इस डिवाइस से हटता है। दूसरे व्यक्ति के पास वही रहता है जो उसने स्वीकार किया था।",
+    sentHint: "कार्ड डिलीट करने पर वह केवल इस डिवाइस से हटता है। दूसरे व्यक्ति के पास वही रहता है जो उसने स्वीकार किया था।",
     offerTitleMore: "{first} + {more}",
     offerStateDetail: "{state} · {detail}",
     offerUploading: "भेजा जा रहा है",
@@ -494,12 +481,11 @@ export const hi: Dictionary = {
     offerFailed: "भेजा नहीं जा सका",
     offerWithdraw: "वापस लें",
     offerDismiss: "साफ़ करें",
+    offerMessageFallback: "संदेश",
+    offerDetailTitle: "संपर्क को भेजा गया",
+    offerDetailPartial: "आपके किसी दूसरे डिवाइस से भेजा गया: यहाँ उसका केवल एक हिस्सा पता है।",
     withdrawTitle: "इस भेजने को वापस लें?",
-    withdrawBody:
-      "{name} ने अभी जवाब नहीं दिया है। फ़ाइलें रिले से हटा दी जाती हैं और अनुरोध उनकी ओर से गायब हो जाता है।",
-    clearTitle: "इस कार्ड को साफ़ करें?",
-    clearBody:
-      "कार्ड केवल इस डिवाइस से हटेगा। दूसरे व्यक्ति के लिए कुछ नहीं बदलता: उसने जो स्वीकार किया था वह उसके पास रहेगा।",
+    withdrawBody: "{name} ने अभी जवाब नहीं दिया है। भेजा गया आइटम रिले से हटा दिया जाता है और अनुरोध उनकी ओर से गायब हो जाता है।",
     unknownContact: "यह संपर्क",
     block: "ब्लॉक करें",
     blockTitle: "{name} को ब्लॉक करें?",
@@ -591,8 +577,6 @@ export const hi: Dictionary = {
     requestsAccept: "स्वीकार करें",
     requestsRefuse: "अस्वीकार करें",
     requestsBlock: "{name} को ब्लॉक करें",
-    requestsWarnNewDevice:
-      "यह अनुरोध {name} के एक नए डिवाइस से आया है, जिसकी आपने अभी पुष्टि नहीं की है। स्वीकार करने से पहले पक्का कर लें कि वह सचमुच वही व्यक्ति है।",
     requestsWarnExecutable:
       "इनमें से कम से कम एक फ़ाइल प्रोग्राम या स्क्रिप्ट है। इसे खोलने से आपके डिवाइस को नुकसान हो सकता है। इसे तभी स्वीकार करें जब आप इसकी उम्मीद कर रहे थे।",
     requestsWarnUnknownSender:
@@ -602,7 +586,7 @@ export const hi: Dictionary = {
     requestsSuspendedNote:
       "{name} के साथ कनेक्शन निलंबित है, इसलिए उनसे कुछ भी स्वीकार नहीं किया जा सकता। उनके पेज से उन्हें दोबारा सत्यापित करें।",
     requestsHandledElsewhere: "आपका कोई दूसरा डिवाइस यह अनुरोध स्वीकार कर रहा है।",
-    requestsAccepting: "स्वीकार किया जा रहा है… फ़ाइलें आपके स्पेस में कॉपी हो रही हैं।",
+    requestsAccepting: "स्वीकार किया जा रहा है… सामग्री आपके स्पेस में कॉपी हो रही है।",
     requestsStatusAccepted: "स्वीकार किया गया",
     requestsStatusRefused: "अस्वीकार किया गया",
     requestsStatusExpired: "बिना जवाब के समाप्त",
@@ -611,11 +595,12 @@ export const hi: Dictionary = {
     requestsAnsweredTitle: "जवाब दिए गए",
     requestsLimits:
       "हर संपर्क के अधिकतम {max} अनुरोध लंबित हो सकते हैं। बिना जवाब वाला अनुरोध {days} दिन बाद गायब हो जाता है।",
-    requestsEmpty: "कोई अनुरोध नहीं। जब कोई संपर्क आपको फ़ाइलें देना चाहेगा, तो यहीं पूछा जाएगा।",
+    requestsEmpty: "कोई अनुरोध नहीं। जब कोई संपर्क आपको कुछ भेजना चाहेगा, तो यहीं पूछा जाएगा।",
     requestsWantsToSend: {
       one: "{name} आपको {n} फ़ाइल भेजना चाहता है",
       other: "{name} आपको {n} फ़ाइलें भेजना चाहता है",
     },
+    requestsWantsToSendMessage: "{name} आपको एक संदेश भेजना चाहता है",
     requestsBannerText: {
       one: "{n} अनुरोध आपके जवाब का इंतज़ार कर रहा है",
       other: "{n} अनुरोध आपके जवाब का इंतज़ार कर रहे हैं",
@@ -625,17 +610,14 @@ export const hi: Dictionary = {
     recipientLabel: "प्राप्तकर्ता",
     recipientMyDevices: "मेरे डिवाइस",
     recipientToContact: "{name} को, उनकी स्वीकृति के बाद",
-    recipientHintApproval: "{name} के स्वीकार करने के बाद ही फ़ाइलें पहुँचेंगी। जवाब आने तक आप भेजना वापस ले सकते हैं।",
-    recipientHintFilesOnly:
-      "संपर्क को सिर्फ़ फ़ाइलें भेजी जा सकती हैं। शीर्षक, टेक्स्ट या लिंक हटाएँ, या “मेरे डिवाइस” चुनें।",
-    recipientHintAttachFiles: "इस संपर्क को भेजने के लिए फ़ाइलें जोड़ें।",
+    recipientHintApproval: "{name} के स्वीकार करने के बाद ही यह पहुँचेगा। जवाब आने तक आप भेजना वापस ले सकते हैं।",
+    recipientHintTooLong: "यह संदेश किसी संपर्क के लिए बहुत लंबा है। इसे छोटा करें, या फ़ाइल के रूप में भेजें।",
     recipientHintHidden:
       "छिपाया गया कॉन्टेंट संपर्क को नहीं भेजा जा सकता। संपर्क चुनने के लिए “कॉन्टेंट छिपाएँ” बंद करें।",
-    recipientHintSubjectDropped: "सिर्फ़ फ़ाइलें भेजी जाती हैं; विषय यहीं रहता है।",
     recipientSecretOff: "संपर्क के साथ संभव नहीं: छिपाया गया कॉन्टेंट आपके डिवाइस पर ही रहता है।",
     recipientExpiryHint: "यह {name} पर निर्भर है कि इस समाप्ति को लागू किया जाए या नहीं।",
     recipientBlocked: "इस डिवाइस पर ब्लॉक किया गया",
-    recipientNotReady: "अभी फ़ाइलें प्राप्त नहीं कर सकते",
+    recipientNotReady: "अभी प्राप्त नहीं कर सकते",
     recipientPickerTitle: "इन्हें भेजें",
     recipientSearch: { one: "{n} संपर्क में खोजें", other: "{n} संपर्कों में खोजें" },
     recipientAll: "सभी संपर्क · {n}",
@@ -650,8 +632,8 @@ export const hi: Dictionary = {
     sentOfferTo: "{name} को",
     offerSentToast: "भेज दिया गया। जवाब की प्रतीक्षा है।",
     offerWithdrawnToast: "भेजना वापस ले लिया गया।",
-    offerClearedToast: "कार्ड साफ़ कर दिया गया।",
-    offerNotSent: "फ़ाइलें नहीं भेजी जा सकीं। {reason}",
+    offerClearedToast: "इस डिवाइस से डिलीट कर दिया गया।",
+    offerNotSent: "कुछ भी नहीं भेजा गया। {reason}",
   },
   // Pairing (spec/pairing-v1.md). The code, its link and the verification code are shown
   // and never typed back, copied or logged.
@@ -831,13 +813,14 @@ export const hi: Dictionary = {
     "error.contact_exchange_busy": "एक और आदान-प्रदान पहले से खुला है। पहले उसे पूरा करें या रद्द करें।",
     "error.contact_expired": "कोड की अवधि समाप्त हो गई। फिर से शुरू करें।",
     "error.contact_file_invalid": "एक फ़ाइल भेजी नहीं जा सकती: वह पढ़ी नहीं जा सकती या अनुमत नहीं है।",
-    "error.contact_files_only": "संपर्क को केवल फ़ाइलें भेजी जा सकती हैं, छिपा हुआ आइटम कभी नहीं।",
+    "error.contact_files_only": "इस संपर्क का Tomi अभी केवल फ़ाइलें प्राप्त कर सकता है। टेक्स्ट के बिना फ़ाइलें भेजें, या उनके Tomi अपडेट करने के बाद फिर कोशिश करें।",
     "error.contact_full_code": "पहले सुरक्षा कोड के सभी 20 अंक मिलाएँ।",
+    "error.contact_hidden": "छिपी हुई सामग्री किसी संपर्क को कभी नहीं भेजी जाती।",
     "error.contact_inbox_full": "इस संपर्क का इनबॉक्स भरा हुआ है। बाद में फिर कोशिश करें।",
     "error.contact_interrupted": "अपलोड बीच में रुक गया। फ़ाइलें फिर से भेजें।",
     "error.contact_invalid_code": "वह कोड या लिंक पढ़ा नहीं जा सका। जाँचकर फिर कोशिश करें।",
     "error.contact_name_required": "पहले वह नाम चुनें जो आप अपने संपर्कों को दिखाते हैं।",
-    "error.contact_no_confirmed_device": "पहले इस संपर्क का कोई एक डिवाइस पुष्ट करें।",
+    "error.contact_no_confirmed_device": "यह संपर्क अभी कुछ भी प्राप्त नहीं कर सकता।",
     "error.contact_not_accepted": "स्वीकार नहीं किया गया",
     "error.contact_not_capable": "इस संपर्क का कोई भी डिवाइस अभी फ़ाइलें नहीं पा सकता। उन्हें Tomi अपडेट करना होगा।",
     "error.contact_not_finished":
@@ -849,7 +832,7 @@ export const hi: Dictionary = {
     "error.contact_self_link": "वह कोड आपके अपने ही किसी स्पेस का है।",
     "error.contact_suspended": "कनेक्शन निलंबित है। पहले इस संपर्क को दोबारा सत्यापित करें।",
     "error.contact_taken": "वह कोड पहले ही इस्तेमाल हो चुका है।",
-    "error.contact_too_large": "फ़ाइलें बहुत ज़्यादा हैं या बहुत बड़ी हैं। कम या छोटी फ़ाइलें भेजें।",
+    "error.contact_too_large": "फ़ाइलें बहुत ज़्यादा या बहुत बड़ी हैं, या संदेश बहुत लंबा है। कम या छोटी फ़ाइलें, या छोटा संदेश भेजें।",
     "error.contact_too_many_devices": "आप दोनों में से किसी के पास एक कनेक्शन की सीमा से ज़्यादा डिवाइस हैं।",
     "error.contact_unavailable": "आपके रिले पर संपर्क उपलब्ध नहीं हैं।",
     "error.contact_unexpected": "कुछ गड़बड़ हो गई। फिर कोशिश करें।",

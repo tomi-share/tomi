@@ -7,6 +7,8 @@
     onselect: () => void;
     /** Red entry (deletion). */
     danger?: boolean;
+    /** Entry in the brand colour: a deletion that is local and touches nobody else (a sent card). */
+    accent?: boolean;
     /** A separator is drawn above this entry. */
     separator?: boolean;
   }
@@ -157,6 +159,7 @@
       <button
         class="ghost item"
         class:danger={entry.danger}
+        class:accent={entry.accent}
         role="menuitem"
         type="button"
         tabindex="-1"
@@ -193,6 +196,9 @@
   .item:focus-visible {
     outline-offset: -2px;
     background: var(--hover);
+  }
+  .item.accent {
+    color: var(--brand);
   }
   .blank {
     width: 20px;

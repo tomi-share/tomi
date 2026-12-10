@@ -106,7 +106,7 @@ public struct ContactListModel: Sendable, Hashable {
 
 /// What the second line of a row (and the sheet) says about a contact, most urgent first.
 public enum ContactStatus: Sendable, Hashable {
-    case suspended, needsVerification, newDevice, inPerson, remote, none
+    case suspended, needsVerification, inPerson, remote, none
 }
 
 public enum ContactListLogic {
@@ -158,15 +158,9 @@ public enum ContactListLogic {
         contact.state == .suspended || contact.needsVerification
     }
 
-    /// A device that can receive files and that this person has not confirmed yet.
-    public static func hasDeviceToConfirm(_ contact: Contact) -> Bool {
-        contact.devices.contains { $0.capable && !$0.confirmed }
-    }
-
     public static func statusOf(_ contact: Contact) -> ContactStatus {
         if contact.state == .suspended { return .suspended }
         if contact.needsVerification { return .needsVerification }
-        if hasDeviceToConfirm(contact) { return .newDevice }
         switch contact.level {
         case .inPerson?: return .inPerson
         case .remote?: return .remote

@@ -467,13 +467,13 @@ fn device_sets_are_the_callers_own_current_members_and_stale_carries_n() {
     let s1 = statement(&n.b, d0, 1, &two);
     assert!(put(d0, &s1).unwrap().created);
     assert!(!put(d0, &s1).unwrap().created);
-    // A fork: two statements for n = 2 are both kept and both served.
+    // A fork: two statements for n = 2 are both kept and both served, after the chain before them.
     let s2a = statement(&n.b, d0, 2, &two);
     let s2b = statement(&n.b, d1, 2, &two);
     assert!(put(d0, &s2a).unwrap().created);
     assert!(put(d1, &s2b).unwrap().created);
     let got = n.a0().contact_device_set(&n.b.id).unwrap();
-    assert_eq!((got.n, got.statements.len()), (2, 2));
+    assert_eq!((got.n, got.statements.len()), (2, 3));
     // A third distinct one is refused, an older one is stale and says the stored n.
     let s2c = statement(&n.b, d0, 2, &[(d0, 1), (d1, 0)]);
     assert_eq!(

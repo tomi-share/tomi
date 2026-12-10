@@ -120,19 +120,15 @@ class ItemMenuLogicTest {
     }
 
     @Test
-    fun noEntryForAnItemWithATitleATextOrALink() {
-        assertFalse(SendToContact in withContacts(item(text = RichText("court"))))
-        assertFalse(SendToContact in withContacts(item(attachments = pdf, text = RichText("a caption"))))
-        assertFalse(SendToContact in withContacts(item(attachments = pdf, url = "https://a.example")))
-        assertFalse(SendToContact in withContacts(readableItem(id = "1", sourceDevice = source, createdAt = now, title = "Devis", attachments = pdf)))
-        // An item with no file at all has nothing to send.
-        assertFalse(SendToContact in withContacts(item()))
-    }
-
-    @Test
-    fun aTextFlavourThatIsEmptyIsNoText() {
-        // The core counts an empty flavour as none: the entry stays for an item whose text is only empty strings.
-        assertTrue(SendToContact in withContacts(item(attachments = pdf, text = RichText(plain = "", html = "", markdown = ""))))
+    fun anItemWithATitleATextOrALinkGoesToAContactToo() {
+        // A contact receives a message (title, text, link) with or without files.
+        assertTrue(SendToContact in withContacts(item(text = RichText("court"))))
+        assertTrue(SendToContact in withContacts(item(url = "https://a.example")))
+        assertTrue(SendToContact in withContacts(item(attachments = pdf, text = RichText("a caption"))))
+        assertTrue(SendToContact in withContacts(item(attachments = pdf, url = "https://a.example")))
+        assertTrue(SendToContact in withContacts(readableItem(id = "1", sourceDevice = source, createdAt = now, title = "Devis", attachments = pdf)))
+        // Hidden stays hidden, whatever it holds.
+        assertFalse(SendToContact in withContacts(item(text = RichText("court"), secret = true)))
     }
 
     @Test

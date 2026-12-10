@@ -2,16 +2,15 @@ import SwiftUI
 import TomiDesign
 import TomiKit
 
-/// What the person asked to confirm before it is done.
+/// What the person asked to confirm before it is done: both end the link.
 private enum PendingConfirmation: Hashable {
-    case confirmDevice(ContactDevice)
     case remove
     case block
 }
 
-/// The page of one contact (Android `ContactSheetScreen`): who they are and how the link was verified, the safety code behind "Show", their
-/// devices (confirm a new one), favourite, rename, the files sent to them, and the two ways to end the link (remove, block). The same
-/// screen on iPhone, iPad and the Mac.
+/// The page of one contact (Android `ContactSheetScreen`): who they are and how the link was verified, the safety code behind "Show",
+/// favourite, rename, the files sent to them, and the two ways to end the link (remove, block). The contact's devices are not listed: they
+/// are not this person's business. The same screen on iPhone, iPad and the Mac.
 ///
 /// `onBack` leaves the page once the core no longer lists the contact (removed or blocked here, or removed on another device of this
 /// person). `onVerifyAgain` opens the exchange that verifies the contact again; the "Verify again" button is shown only for a suspended
@@ -79,7 +78,7 @@ struct ContactSheetScreen: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { codeShown = false }
         }
-        // The device set of this contact may have changed (a new device to confirm): read it again, silently.
+        // The device set of this contact may have changed (it decides who can receive files): read it again, silently.
         .task { await model.refresh() }
         .onChange(of: model.failure) { _, failure in
             if let failure { feedback.show(L10n.text(failure.messageKey)) }
@@ -103,7 +102,7 @@ struct ContactSheetScreen: View {
         ) {
             Button(L10n.text("action_cancel"), role: .cancel) { pending = nil }
             if let request = pending {
-                Button(confirmationAction(request), role: request.isDestructive ? .destructive : nil) {
+                Button(confirmationAction(request), role: .destructive) {
                     pending = nil
                     run(request)
                 }
@@ -122,11 +121,11 @@ struct ContactSheetScreen: View {
                 identity(contact)
                 if suspended || contact.needsVerification { attention(suspended: suspended) }
                 safetyCode(contact)
-                devices(contact, busy: ui.busy)
                 if !ui.offers.isEmpty {
                     sentHeader
                     ForEach(ui.offers) { offer in
-                        // Both actions ask first, in the card itself: "Withdraw" (the files leave the relay) and "Clear" (this device only).
+                        // "Withdraw" asks first, in the card itself (the offer leaves the relay); a finished card is deleted from this device by
+                        // its swipe, its context menu or its accessibility action.
                         SentOfferCard(
                             offer: offer, recipientName: contact.petname, showRecipient: false, busy: ui.busy,
                             onWithdraw: { id in Task { await model.withdraw(id) } },
@@ -201,39 +200,6 @@ struct ContactSheetScreen: View {
         }
     }
 
-    private func devices(_ contact: Contact, busy: Bool) -> some View {
-        let suspended = contact.state == .suspended
-        return card {
-            Text("devices_title").tomiText(.subtitle).foregroundStyle(TomiColor.text)
-            if contact.devices.isEmpty {
-                Text("contact_devices_none").tomiText(.body).foregroundStyle(TomiColor.textMuted)
-            }
-            ForEach(Array(contact.devices.enumerated()), id: \.offset) { index, device in
-                if index > 0 { Divider() }
-                deviceRow(device, canConfirm: !suspended && !busy)
-            }
-        }
-    }
-
-    private func deviceRow(_ device: ContactDevice, canConfirm: Bool) -> some View {
-        let toConfirm = device.capable && !device.confirmed
-        let stateKey = !device.capable ? "contact_device_not_capable" : (device.confirmed ? "contact_device_confirmed" : "contact_device_unconfirmed")
-        return VStack(alignment: .leading, spacing: TomiSpace.s1) {
-            Text(verbatim: device.fingerprint).tomiText(.mono).foregroundStyle(TomiColor.text)
-            Text(L10n.text(stateKey)).tomiText(.caption).foregroundStyle(toConfirm ? TomiColor.brand : TomiColor.textMuted)
-            if toConfirm {
-                Text("contact_device_confirm_help").tomiText(.caption).foregroundStyle(TomiColor.textMuted)
-                // Disabled, not hidden, while an action runs or the link is suspended: the button does not jump in and out.
-                Button(L10n.text("contact_device_confirm")) { pending = .confirmDevice(device) }
-                    .buttonStyle(.tomiPrimary)
-                    .disabled(!canConfirm)
-                    .padding(.top, TomiSpace.s2)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-    }
-
     private var sentHeader: some View {
         VStack(alignment: .leading, spacing: TomiSpace.s1) {
             Text("contact_sent_title").tomiText(.subtitle).foregroundStyle(TomiColor.text)
@@ -274,7 +240,6 @@ struct ContactSheetScreen: View {
 
     private func confirmationTitle(_ name: String) -> String {
         switch pending {
-        case .confirmDevice?: L10n.text("contact_confirm_device_title")
         case .remove?: L10n.text("contact_remove_title", name)
         case .block?: L10n.text("contact_block_title", name)
         case nil: ""
@@ -283,7 +248,6 @@ struct ContactSheetScreen: View {
 
     private func confirmationBody(_ name: String) -> String {
         switch pending {
-        case .confirmDevice?: L10n.text("contact_confirm_device_body", name)
         case .remove?: L10n.text("contact_remove_body")
         case .block?: L10n.text("contact_block_body")
         case nil: ""
@@ -292,7 +256,6 @@ struct ContactSheetScreen: View {
 
     private func confirmationAction(_ request: PendingConfirmation) -> String {
         switch request {
-        case .confirmDevice: L10n.text("contact_action_confirm")
         case .remove: L10n.text("contact_remove")
         case .block: L10n.text("contact_block")
         }
@@ -301,19 +264,9 @@ struct ContactSheetScreen: View {
     private func run(_ request: PendingConfirmation) {
         Task {
             switch request {
-            case let .confirmDevice(device): await model.confirmDevice(device)
             case .remove: await model.remove()
             case .block: await model.block()
             }
-        }
-    }
-}
-
-private extension PendingConfirmation {
-    var isDestructive: Bool {
-        switch self {
-        case .confirmDevice: false
-        case .remove, .block: true
         }
     }
 }

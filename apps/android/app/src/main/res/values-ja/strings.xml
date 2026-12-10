@@ -608,7 +608,6 @@
     <string name="contacts_empty_filtered">一致する連絡先がありません。</string>
     <string name="contacts_status_suspended">接続を一時停止中 · 再確認が必要</string>
     <string name="contacts_status_needs_verification">再確認が必要です</string>
-    <string name="contacts_status_new_device">確認待ちの新しいデバイス</string>
     <string name="contacts_favourite_mark">お気に入り</string>
     <!-- Contacts: verification levels (always spelled out) and the contact sheet -->
     <string name="contact_level_in_person">対面で確認済み</string>
@@ -625,18 +624,9 @@
     <string name="contact_verify_again">再確認する</string>
     <string name="contact_safety_code">セキュリティコード</string>
     <string name="contact_safety_code_hint">この20桁の数字を、対面またはライブ通話で相手と照合してください。1桁でも違う場合は、この接続を信用しないでください。</string>
-    <string name="contact_devices_none">既知のデバイスはまだありません。</string>
-    <string name="contact_device_confirmed">確認済み</string>
-    <string name="contact_device_unconfirmed">新しいデバイス（未確認）</string>
-    <string name="contact_device_not_capable">まだファイルを受信できません（古いアプリ）</string>
-    <string name="contact_device_confirm">このデバイスを確認</string>
-    <string name="contact_device_confirm_help">このデバイスが相手のものか、対面またはライブ通話で本人に確認してください。確認するまで、ファイルはこのデバイス向けに暗号化されず、何も見えません。</string>
-    <string name="contact_confirm_device_title">このデバイスを確認しますか？</string>
-    <string name="contact_confirm_device_body">「%1$s」本人のデバイスだと伝えられた場合のみ確認してください。以降、送信するファイルはこのデバイス向けにも暗号化されます。</string>
-    <string name="contact_action_confirm">確認</string>
     <!-- Contacts: the files sent to a contact -->
     <string name="contact_sent_title">送信済み</string>
-    <string name="contact_sent_hint">カードを消去しても、このデバイスから消えるだけです。相手は受け入れたものをそのまま保持します。</string>
+    <string name="contact_sent_hint">カードを削除しても、このデバイスから消えるだけです。相手は受け入れたものをそのまま保持します。</string>
     <string name="contact_offer_title_more">%1$s + %2$s</string>
     <string name="contact_offer_state_detail">%1$s · %2$s</string>
     <string name="contact_offer_uploading">送信中</string>
@@ -649,15 +639,15 @@
     <string name="contact_offer_withdraw">取り下げる</string>
     <string name="contact_offer_dismiss">消去</string>
     <string name="contact_withdraw_title">この送信を取り下げますか？</string>
-    <string name="contact_withdraw_body">%1$sからはまだ返答がありません。ファイルはリレーから削除され、相手側のリクエストも消えます。</string>
+    <string name="contact_withdraw_body">%1$sからはまだ返答がありません。送った内容はリレーから削除され、相手側のリクエストも消えます。</string>
     <!-- Contacts: ending a link -->
     <string name="contact_block">ブロック</string>
     <string name="contact_block_title">%1$sをブロックしますか？</string>
-    <string name="contact_block_body">削除と同様に接続が閉じられ、さらにTomiはこのデバイスでこの相手との新しいやり取りを一切拒否します。相手には、ファイルが受け入れられなかったとだけ表示されます。</string>
+    <string name="contact_block_body">削除と同様に接続が閉じられ、さらにTomiはこのデバイスでこの相手との新しいやり取りを一切拒否します。相手には、送ったものが受け入れられなかったとだけ表示されます。</string>
     <string name="contact_blocked_pending">このデバイスではブロック済みですが、リレー上ではまだ接続が閉じられていません。もう一度ブロックすると再試行できます。</string>
     <string name="contact_remove">連絡先を削除</string>
     <string name="contact_remove_title">%1$sを削除しますか？</string>
-    <string name="contact_remove_body">接続が閉じられます。まだ返答のない送信済みファイルは取り下げられ、相手からの未対応のリクエストは閉じられます。相手がすでに受け入れたものは相手の手元に残ります。この操作にはネットワーク接続が必要です。</string>
+    <string name="contact_remove_body">接続が閉じられます。まだ返答のない送信済みのものは取り下げられ、相手からの未対応のリクエストは閉じられます。相手がすでに受け入れたものは相手の手元に残ります。この操作にはネットワーク接続が必要です。</string>
     <!-- Contacts: what a failed call says (ContactMessages). One answer, "Not accepted" (contacts_not_accepted), for a refusal, a transfer that ended, a removed or a blocked contact. -->
     <string name="contacts_error_unavailable">お使いのリレーでは連絡先を利用できません。</string>
     <string name="contacts_error_name_required">まず、連絡先に表示する自分の名前を決めてください。</string>
@@ -672,18 +662,18 @@
     <string name="contacts_error_blocked">このデバイスでこの相手をブロックしています。</string>
     <string name="contacts_error_full_code">先にセキュリティコードの20桁すべてを照合してください。</string>
     <string name="contacts_error_suspended">接続が一時停止中です。先にこの連絡先を再確認してください。</string>
-    <string name="contacts_error_no_confirmed_device">先にこの連絡先のデバイスを1台確認してください。</string>
-    <string name="contacts_error_not_capable">この連絡先のデバイスはどれもまだファイルを受信できません。相手がTomiを更新する必要があります。</string>
-    <string name="contacts_error_too_large">ファイルが多すぎるか、大きすぎます。ファイルの数を減らすか、小さいものを送ってください。</string>
+    <string name="contacts_error_not_capable">この連絡先のデバイスはどれもまだ受信できません。相手がTomiを更新する必要があるかもしれません。</string>
+    <string name="contacts_error_too_large">連絡先に送るには大きすぎます。ファイルの数を減らすか、小さいファイルや短いメッセージを送ってください。</string>
     <string name="contacts_error_offer_limit">この連絡先宛てに、返答待ちの送信がすでに多すぎます。返答を待つか、どれかを取り下げてください。</string>
     <string name="contacts_error_inbox_full">この連絡先の受信ボックスがいっぱいです。後でもう一度お試しください。</string>
-    <string name="contacts_error_files_only">連絡先に送れるのはファイルだけで、非表示の項目は送れません。</string>
+    <string name="contacts_error_files_only">この連絡先の Tomi は、今のところファイルしか受け取れません。テキストなしでファイルを送るか、Tomi が更新されてからもう一度お試しください。</string>
+    <string name="contacts_error_hidden">非表示にした内容が連絡先に送られることはありません。</string>
     <string name="contacts_error_claimed">この連絡先がちょうど受け入れている最中のため、取り下げられません。</string>
     <string name="contacts_error_offer_over">この送信はすでに終了しています。</string>
     <string name="contacts_error_not_finished">この送信はまだ完了していません。取り下げた場合は、しばらくしてからもう一度お試しください。</string>
     <string name="contacts_error_file_invalid">ファイルを送信できません。読み取れないか、許可されていません。</string>
     <string name="contacts_error_not_found">この連絡先はもう一覧にありません。</string>
-    <string name="contacts_error_interrupted">アップロードが中断されました。ファイルをもう一度送信してください。</string>
+    <string name="contacts_error_interrupted">アップロードが中断されました。もう一度送信してください。</string>
     <string name="contacts_error_device_blocked">このデバイスはもうリレーを使用できません。</string>
     <string name="contacts_error_invalid_code">そのコードまたはリンクを読み取れません。確認してもう一度お試しください。</string>
     <string name="contacts_error_unexpected">問題が発生しました。もう一度お試しください。</string>
@@ -699,7 +689,7 @@
     <string name="contact_add_mode_remote">ライブ通話</string>
     <string name="contact_add_mode_remote_body">相手とライブで通話します（音声または動画）。コードは声に出して読み上げます。</string>
     <string name="contact_add_mode_remote_level">レベル「遠隔で確認済み」</string>
-    <string name="contact_add_mode_note">どちらの場合も、あなたが追加していない相手はファイルを送れません。レベルは連絡先のページに表示され続けます。</string>
+    <string name="contact_add_mode_note">どちらの場合も、あなたが追加していない相手は何も送れません。レベルは連絡先のページに表示され続けます。</string>
     <string name="contact_add_name_title">名乗る名前を選んでください</string>
     <string name="contact_add_name_body">お互いを追加するときに、相手に表示される名前です。このデバイスの名前ではありません。</string>
     <string name="contact_add_name_label">あなたの名前</string>
@@ -744,7 +734,7 @@
     <string name="contact_add_petname_label">リストでの名前</string>
     <string name="contact_add_petname_help">この名前はあなたのデバイスにだけ残ります。相手は「%1$s」と名乗っています。</string>
     <string name="contact_add_same_relay">同じリレー：%1$s</string>
-    <string name="contact_add_relay_note">リレーには、連絡を取り合っていることと交換した時刻が見えます。ファイルの内容は決して見えません。</string>
+    <string name="contact_add_relay_note">リレーには、連絡を取り合っていることと交換した時刻が見えます。送った内容は決して見えません。</string>
     <string name="contact_add_different">違う</string>
     <string name="contact_add_identical">同じ</string>
     <string name="contact_add_done_title">連絡先を追加しました</string>
@@ -756,21 +746,21 @@
     <string name="contact_add_error_other_person">このコードは再確認中の連絡先ではなく、別の人のものです。何も変更されていません。</string>
     <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
     <string name="requests_title">リクエスト</string>
-    <string name="requests_intro">同意するまで、このデバイスには何もダウンロードされず、プレビューも表示されません。受け入れると、ファイルは再び暗号化されてあなたのスペースにコピーされます。新しいものが先に表示されます。</string>
+    <string name="requests_intro">同意するまで、このデバイスには何もダウンロードされず、ファイルのプレビューも表示されません。受け入れると、送られてきたものが再び暗号化されてあなたのスペースにコピーされます。新しいものが先に表示されます。</string>
+    <string name="requests_wants_to_send_message">%1$sがメッセージを送ろうとしています</string>
     <string name="requests_sender_unknown">不明な送信者</string>
     <string name="requests_keep_title">%1$sだけ保存する</string>
     <string name="requests_keep_help">%1$sが提案しています。デフォルトでは、コピーの期限はありません。</string>
     <string name="requests_accept">受け入れる</string>
     <string name="requests_refuse">拒否</string>
     <string name="requests_block">%1$sをブロック</string>
-    <string name="requests_warn_new_device">このリクエストは、まだ確認していない%1$sの新しいデバイスから届いています。受け入れる前に、本人であることを確かめてください。</string>
     <string name="requests_warn_executable">これらのファイルのうち少なくとも1つはプログラムまたはスクリプトです。開くとデバイスに害が及ぶおそれがあります。届くと分かっていた場合だけ受け入れてください。</string>
     <string name="requests_warn_unknown_sender">Tomiはこのリクエストの送信者を特定できませんでした。心当たりのないものは受け入れないでください。</string>
     <string name="requests_program_tag">プログラム</string>
     <string name="requests_has_warning">要確認</string>
     <string name="requests_suspended_note">%1$sとの接続は一時停止中のため、相手からは何も受け入れられません。相手のページで再確認してください。</string>
     <string name="requests_handled_elsewhere">別のデバイスがこのリクエストを受け入れている最中です。</string>
-    <string name="requests_accepting">受け入れ中… ファイルをあなたのスペースにコピーしています。</string>
+    <string name="requests_accepting">受け入れ中… 送られた内容をあなたのスペースにコピーしています。</string>
     <string name="requests_status_accepted">受け入れ済み</string>
     <string name="requests_status_refused">拒否済み</string>
     <string name="requests_status_expired">返答なしで期限切れ</string>
@@ -778,10 +768,10 @@
     <string name="requests_rejected_hidden">自動的に拒否しました：非表示の内容は受け入れません</string>
     <string name="requests_answered_title">回答済み</string>
     <string name="requests_limits">1人の連絡先につき、保留中のリクエストは最大%1$d件です。返答のないリクエストは%2$d日後に消えます。</string>
-    <string name="requests_empty">リクエストはありません。連絡先からファイルが届くと、ここで確認します。</string>
+    <string name="requests_empty">リクエストはありません。連絡先から何か届くと、ここで確認します。</string>
     <string name="requests_error_claimed">別のデバイスがこのリクエストを受け入れている最中です。完了するまでお待ちください。</string>
     <string name="channel_requests">リクエスト</string>
-    <string name="channel_requests_desc">連絡先があなたにファイルを送りたいときに通知します。名前、ファイル、サイズは含まれません。Tomiを開いて確認してください。</string>
+    <string name="channel_requests_desc">連絡先があなたに何かを送りたいときに通知します。名前、内容、サイズは含まれません。Tomiを開いて確認してください。</string>
     <string name="notif_request_title">新しいリクエスト</string>
     <string name="notif_request_text">Tomiを開いて確認</string>
     <string name="source_from_contact">%1$sから</string>
@@ -798,13 +788,12 @@
     <string name="recipient_my_devices">自分のデバイス</string>
     <string name="recipient_to_contact">送信先：%1$s（承認後）</string>
     <string name="recipient_hint_approval">%1$sが受け入れるまで、ファイルは届きません。返答があるまでは送信を取り下げられます。</string>
-    <string name="recipient_hint_files_only">連絡先に送れるのはファイルだけです。タイトル、テキスト、リンクを取り除くか、「自分のデバイス」を選んでください。</string>
-    <string name="recipient_hint_attach_files">この連絡先に送るファイルを添付してください。</string>
     <string name="recipient_hint_hidden">非表示にした内容は連絡先に送れません。連絡先を選ぶには「内容を非表示にする」をオフにしてください。</string>
+    <string name="recipient_hint_too_long">このメッセージは連絡先に送るには長すぎます。短くするか、ファイルとして送ってください。</string>
     <string name="label_secret_contact">連絡先宛てでは使えません。非表示の内容は自分のデバイスにとどまります。</string>
     <string name="expiry_hint_contact">この有効期限を適用するかどうかは、%1$sが決めます。</string>
     <string name="recipient_contact_blocked">このデバイスでブロック中</string>
-    <string name="recipient_contact_not_ready">まだファイルを受け取れません</string>
+    <string name="recipient_contact_not_ready">まだ受け取れません</string>
     <string name="recipient_picker_title">送信先を選ぶ</string>
     <plurals name="recipient_picker_search">
         <item quantity="other">%1$d件の連絡先を検索</item>
@@ -821,17 +810,16 @@
     <string name="feed_sent_title">連絡先に送信済み</string>
     <string name="sent_offer_to">送信先：%1$s</string>
     <string name="sent_offer_unknown_contact">この連絡先</string>
-    <string name="sent_offer_clear_title">このカードを消去しますか？</string>
-    <string name="sent_offer_clear_body">カードはこのデバイスから消えるだけです。相手には何も変わりません。受け入れたものはそのまま残ります。</string>
+    <string name="sent_offer_detail_title">%1$sに送信済み</string>
+    <string name="sent_offer_other_device">別のデバイスから送信されました。ここでは一部の情報しかわかりません。</string>
     <string name="snackbar_offer_sent">送信しました。返答をお待ちください。</string>
     <string name="snackbar_offer_sending">送信中…</string>
     <string name="snackbar_offer_withdrawn">送信を取り下げました。</string>
-    <string name="snackbar_offer_cleared">カードを消去しました。</string>
-    <string name="snackbar_offer_not_sent">ファイルを送信できませんでした。%1$s</string>
+    <string name="snackbar_offer_cleared">このデバイスから削除しました。</string>
+    <string name="snackbar_offer_not_sent">送信できませんでした。%1$s</string>
 
     <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
     <string name="recipient_hint_files_incomplete">共有されたファイルの一部は連絡先に送れません（数が多すぎるか、読み取れません）。共有するファイルを減らすか、「自分のデバイス」を選んでください。</string>
-    <string name="recipient_hint_subject_dropped">送られるのはファイルだけです。件名はここに残ります。</string>
     <string name="update_banner_title">アップデート %1$s を利用できます</string>
     <string name="update_banner_text">TomiがGitHubからダウンロードし、Tomiの鍵で署名されているかを確認します。インストールはあなたが確定します。</string>
     <string name="update_action_install">インストール</string>

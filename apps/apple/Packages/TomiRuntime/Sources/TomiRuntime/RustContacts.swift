@@ -35,10 +35,19 @@ final class RustContacts: ContactsCore {
     private let relay = CoreQueue(label: "eu.shaffe.tomi.core.contacts.relay", qos: .utility)
     /// Asks the adapter to read again (set by the adapter, which owns the read).
     var onChange: (@MainActor () -> Void)?
+    /// The thumbnail of a received image, from its MIME type and its decrypted bytes (blocking, in memory); nil for none.
+    private let makeThumbnail: @Sendable (_ mime: String, _ data: Data) -> DraftThumbnail?
 
-    init(core: RustTomiCore, local: CoreQueue) {
+    init(
+        core: RustTomiCore,
+        local: CoreQueue,
+        makeThumbnail: @escaping @Sendable (_ mime: String, _ data: Data) -> DraftThumbnail? = {
+            DraftThumbnails.fromBytes(mime: $0, data: $1)
+        }
+    ) {
         self.core = core
         self.local = local
+        self.makeThumbnail = makeThumbnail
     }
 
     // MARK: The read (the adapter's `refresh`)
@@ -143,10 +152,6 @@ final class RustContacts: ContactsCore {
         try await call(local, write: true) { CoreMapping.contact(try $0.setFavourite(peer: peer, favourite: favourite)) }
     }
 
-    func confirmDevice(peer: String, key: Data) async throws -> Contact {
-        try await call(local, write: true) { CoreMapping.contact(try $0.confirmContactDevice(peer: peer, ed25519: key)) }
-    }
-
     func refreshAll() async throws {
         try await call(relay, write: true) { try $0.refreshContacts() }
     }
@@ -167,10 +172,17 @@ final class RustContacts: ContactsCore {
         try await call(local, write: true) { try $0.unblockContact(peer: peer) }
     }
 
-    func sendOffer(peer: String, files: [OfferFile], keep: Duration?) async throws -> String {
+    func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage) async throws -> String {
+        // An empty field is none; Markdown without a text is no Markdown.
+        func field(_ value: String?) -> String? { value.flatMap { $0.isEmpty ? nil : $0 } }
+        let text = field(message.text)
         let draft = FfiOfferDraft(
             files: files.map { FfiOfferFile(path: $0.path, name: $0.name) },
-            keepSecs: keep.map { UInt64(max($0.components.seconds, 0)) }
+            keepSecs: keep.map { UInt64(max($0.components.seconds, 0)) },
+            title: field(message.title),
+            text: text,
+            markdown: message.markdown && text != nil,
+            url: field(message.url)
         )
         return try await call(relay, write: true) { try $0.sendOffer(peer: peer, draft: draft) }
     }
@@ -192,7 +204,10 @@ final class RustContacts: ContactsCore {
     }
 
     func accept(offerId: String, keep: Bool) async throws -> String {
-        try await call(relay, write: true) { try $0.acceptOffer(offerId: offerId, keep: keep) }
+        let thumbnailer = OfferThumbnailer(make: makeThumbnail)
+        return try await call(relay, write: true) {
+            try $0.acceptOfferWithThumbnails(offerId: offerId, keep: keep, thumbnailer: thumbnailer)
+        }
     }
 
     func refuse(offerId: String) async throws {
@@ -201,5 +216,20 @@ final class RustContacts: ContactsCore {
 
     func dismiss(offerId: String) async throws {
         try await call(local, write: true) { try $0.dismissRequest(offerId: offerId) }
+    }
+}
+
+/// The thumbnails of the images of an accepted offer (`ContactThumbnailer` of the core), made from the decrypted bytes the core hands
+/// over, in memory: nothing is written to disk here. Called on the thread of the acceptance. Anything that cannot be drawn has none: an
+/// acceptance never fails for a thumbnail (Android `RealContacts.thumbnailer`).
+private final class OfferThumbnailer: ContactThumbnailer, @unchecked Sendable {
+    private let make: @Sendable (_ mime: String, _ data: Data) -> DraftThumbnail?
+
+    init(make: @escaping @Sendable (_ mime: String, _ data: Data) -> DraftThumbnail?) {
+        self.make = make
+    }
+
+    func thumbnail(mime: String, data: Data) -> FfiThumbnail? {
+        make(mime, data).map { FfiThumbnail(mime: $0.mime, data: $0.data) }
     }
 }

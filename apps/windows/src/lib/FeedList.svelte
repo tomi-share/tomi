@@ -53,7 +53,7 @@
   {/if}
 
   {#if feed.sent.length > 0}
-    <!-- Not items: the files this person offered to contacts, with where each one stands. Never while filtering or searching. -->
+    <!-- Not items: what this person offered to contacts, with where each one stands. Never while filtering or searching. -->
     <section class="group" aria-label={msg.contacts.feedSentTitle}>
       <h3 class="title">{msg.contacts.feedSentTitle}</h3>
       <ul class="sent">

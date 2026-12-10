@@ -88,9 +88,7 @@ extension CoreMapping {
     }
 
     static func requestSender(_ c: FfiRequestContact) -> RequestSender {
-        RequestSender(
-            peerSpaceId: c.peerSpaceId, petname: c.petname, level: c.level.map(verificationLevel), fromNewDevice: c.fromNewDevice
-        )
+        RequestSender(peerSpaceId: c.peerSpaceId, petname: c.petname, level: c.level.map(verificationLevel))
     }
 
     static func requestPreview(_ p: FfiRequestPreview) -> RequestPreview {
@@ -100,8 +98,19 @@ extension CoreMapping {
                 RequestFile(name: name, size: index < p.sizes.count ? Int64(clamping: p.sizes[index]) : 0)
             },
             totalBytes: Int64(clamping: p.totalBytes),
-            keepSuggestion: p.keepSecs.map { Duration.seconds(Int64(clamping: $0)) }
+            keepSuggestion: p.keepSecs.map { Duration.seconds(Int64(clamping: $0)) },
+            message: offerMessage(title: p.title, text: p.text, markdown: p.markdown, url: p.url)
         )
+    }
+
+    /// The message of an offer; an empty field is none.
+    static func offerMessage(title: String?, text: String?, markdown: Bool, url: String?) -> OfferMessage {
+        OfferMessage(title: nonEmpty(title), text: nonEmpty(text), markdown: markdown, url: nonEmpty(url))
+    }
+
+    private static func nonEmpty(_ value: String?) -> String? {
+        guard let value, !value.isEmpty else { return nil }
+        return value
     }
 
     static func request(_ r: FfiRequest) -> ContactRequest {
@@ -130,7 +139,10 @@ extension CoreMapping {
             totalBytes: Int64(clamping: o.totalBytes),
             names: o.names,
             withdrawable: o.withdrawable,
-            dismissable: o.dismissable
+            dismissable: o.dismissable,
+            message: offerMessage(title: o.title, text: o.text, markdown: o.markdown, url: o.url),
+            hasMessage: o.hasMessage,
+            sizes: o.sizes.map { Int64(clamping: $0) }
         )
     }
 

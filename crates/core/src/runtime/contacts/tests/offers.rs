@@ -37,6 +37,7 @@ pub(super) fn file(dir: &Path, name: &str, content: &[u8]) -> DraftAttachment {
 
 pub(super) fn draft(files: Vec<DraftAttachment>) -> OfferDraft {
     OfferDraft {
+        message: Default::default(),
         files,
         keep_secs: None,
         secret: false,
@@ -174,8 +175,8 @@ pub(super) fn link_with_fresh_state() -> (Arc<TestClock>, Person, Person) {
 // ---------------------------------------------------------------------------------------------
 
 #[test]
-fn files_are_uploaded_then_posted_sealed_to_the_confirmed_devices_only() {
-    // Léa has three devices. Her third joins after the link: unconfirmed, then confirmed.
+fn files_are_uploaded_then_posted_sealed_to_the_capable_devices_only() {
+    // Léa has three devices. Her third joins after the link: trusted at once, nothing to confirm.
     let (clock, a, mut b) = world(1, 2);
     link_up(a.e(0), b.e(0));
     let third = b.add_device();
@@ -183,7 +184,8 @@ fn files_are_uploaded_then_posted_sealed_to_the_confirmed_devices_only() {
     a.e(0).refresh_contact_devices(&b.space_id).unwrap();
     b.e(third).publish_device_set().unwrap();
     let v = a.e(0).refresh_contact_devices(&b.space_id).unwrap();
-    assert_eq!(v.unconfirmed_devices().count(), 1, "the third is new");
+    assert_eq!(v.devices.len(), 3, "the third is listed");
+    assert!(v.devices.iter().all(|d| d.confirmed), "and trusted at once");
     let capable = |v: &ContactView| v.devices.iter().filter(|d| d.contact_capable).count();
     assert_eq!(
         capable(&v),
@@ -199,6 +201,7 @@ fn files_are_uploaded_then_posted_sealed_to_the_confirmed_devices_only() {
         .send_offer(
             &b.space_id,
             OfferDraft {
+                message: Default::default(),
                 files: vec![
                     file(dir.path(), "report.pdf", &report),
                     file(dir.path(), "note.txt", &note),
@@ -214,6 +217,7 @@ fn files_are_uploaded_then_posted_sealed_to_the_confirmed_devices_only() {
     assert_eq!(view.n_files, 2);
     assert_eq!(view.total_bytes, (report.len() + note.len()) as u64);
     assert_eq!(view.names, vec!["report.pdf", "note.txt"]);
+    assert_eq!(view.sizes, vec![report.len() as u64, note.len() as u64]);
     assert_eq!(view.peer_space_id, b.space_id);
     assert!(view.withdrawable);
     assert!(
@@ -241,12 +245,14 @@ fn files_are_uploaded_then_posted_sealed_to_the_confirmed_devices_only() {
     assert_eq!(hub.offer_state(&b.space_id, &id), Some("pending"));
     assert_eq!(hub.blob_count(&b.space_id), 2);
     let envelope = hub.envelope_of(&b.space_id, &id).unwrap();
-    // The header: sealed to the one confirmed, capable device (not to the unconfirmed third, not to
-    // the device that is not capable).
+    // The header: sealed to the capable devices, the new third included (not to the device that is
+    // not capable).
     assert_eq!(&envelope[..4], b"TOFR");
-    assert_eq!(recipients_in(&envelope), vec![b.nodes[0].ed()]);
-    // n_rec = 1; the payload is padded to a multiple of 256.
-    assert_eq!((envelope.len() - 57 - 136 - 24 - 16) % 256, 0);
+    let mut want = vec![b.nodes[0].ed(), b.nodes[third].ed()];
+    want.sort_unstable();
+    assert_eq!(recipients_in(&envelope), want);
+    // The payload is padded to a multiple of 256.
+    assert_eq!((envelope.len() - 57 - 2 * 136 - 24 - 16) % 256, 0);
     assert!(envelope.len() <= crate::contacts::OFFER_ENVELOPE_MAX);
 
     // Léa's device opens it and gets exactly the files and the suggestion.
@@ -262,11 +268,8 @@ fn files_are_uploaded_then_posted_sealed_to_the_confirmed_devices_only() {
     );
     assert!(opened.sender_confirmed);
 
-    // Once Alex confirms the third device the next offer is sealed to it too.
+    // The next offer goes to the same devices, and the third opens it.
     clock.advance(1_000);
-    a.e(0)
-        .confirm_contact_device(&b.space_id, &b.nodes[third].ed())
-        .unwrap();
     let id2 = e
         .send_offer(
             &b.space_id,
@@ -274,8 +277,6 @@ fn files_are_uploaded_then_posted_sealed_to_the_confirmed_devices_only() {
         )
         .unwrap();
     let env2 = hub.envelope_of(&b.space_id, &id2).unwrap();
-    let mut want = vec![b.nodes[0].ed(), b.nodes[third].ed()];
-    want.sort_unstable();
     assert_eq!(recipients_in(&env2), want);
     let (_, plain) = receive(&a, &b, third, &id2);
     assert_eq!(plain, vec![b"again".to_vec()]);
@@ -429,7 +430,41 @@ fn a_hidden_item_is_never_forwarded_whatever_its_title() {
 }
 
 #[test]
-fn only_files_go_to_a_contact() {
+fn a_sibling_shows_the_title_of_a_message_sent_alone() {
+    let (_clock, a, b) = world(2, 1);
+    link_up(a.e(0), b.e(0));
+    let message = crate::contacts::OfferMessage {
+        title: Some("Pour toi".into()),
+        text: Some("à demain".into()),
+        markdown: false,
+        url: None,
+    };
+    let mut d = draft(Vec::new());
+    d.message = message;
+    let id = a.e(0).send_offer(&b.space_id, d).unwrap();
+    let mine = a.e(0).outgoing_offer(&id).unwrap();
+    assert_eq!((mine.n_files, mine.title.as_deref()), (0, Some("Pour toi")));
+    assert!(mine.has_message);
+    // The detail, on the device that sent it.
+    assert_eq!(mine.text.as_deref(), Some("à demain"));
+    assert!(!mine.markdown && mine.url.is_none() && mine.sizes.is_empty());
+    a.e(0).drain_outbox().unwrap();
+    a.e(1).sync().unwrap();
+    // The record carries no text: the other device knows the title (in place of a first file name).
+    let theirs = a.e(1).outgoing_offer(&id).unwrap();
+    assert_eq!(theirs.n_files, 0);
+    assert!(theirs.names.is_empty());
+    assert_eq!(theirs.title.as_deref(), Some("Pour toi"));
+    assert!(theirs.text.is_none());
+    assert!(
+        theirs.has_message,
+        "a file-less offer is a message, even known in part"
+    );
+    assert_eq!(theirs.state, OfferState::Pending);
+}
+
+#[test]
+fn an_item_goes_to_a_contact_with_its_title_text_and_link() {
     let (_clock, a, b) = link_with_fresh_state();
     let dir = tempfile::tempdir().unwrap();
     let e = a.e(0);
@@ -438,9 +473,9 @@ fn only_files_go_to_a_contact() {
         title: Some("Note".into()),
         text: Some(DraftText {
             plain: "a note".into(),
-            html: None,
+            html: Some("<b>a note</b>".into()),
             markdown: None,
-            source_format: SourceFormat::Plain,
+            source_format: SourceFormat::Html,
         }),
         url: None,
         attachments: Vec::new(),
@@ -448,32 +483,39 @@ fn only_files_go_to_a_contact() {
         expires_at_ms: None,
         read_policy: ReadPolicy::UntilExpiry,
     };
-    let text_only = e.enqueue(item.clone()).unwrap();
-    assert_eq!(
-        code_of(e.send_item_to_contact(&b.space_id, &text_only)),
-        "offer_files_only"
-    );
+    // A note alone: no file, the plain text (never the HTML flavour).
+    let note = e.enqueue(item.clone()).unwrap();
+    let id = e.send_item_to_contact(&b.space_id, &note).unwrap();
+    let (opened, _) = receive(&a, &b, 0, &id);
+    assert!(opened.manifest.files.is_empty());
+    assert_eq!(opened.manifest.message.title.as_deref(), Some("Note"));
+    assert_eq!(opened.manifest.message.text.as_deref(), Some("a note"));
+    assert!(!opened.manifest.message.markdown);
+    // A link.
     item.text = None;
     item.url = Some("https://example.org/".into());
     let link = e.enqueue(item.clone()).unwrap();
+    let id = e.send_item_to_contact(&b.space_id, &link).unwrap();
+    let (opened, _) = receive(&a, &b, 0, &id);
     assert_eq!(
-        code_of(e.send_item_to_contact(&b.space_id, &link)),
-        "offer_files_only"
+        opened.manifest.message.url.as_deref(),
+        Some("https://example.org/")
     );
-    // A text with files: its files alone would silently drop the text.
+    // A Markdown text with a file: both go.
     item.url = None;
     item.text = Some(DraftText {
-        plain: "caption".into(),
+        plain: "# caption".into(),
         html: None,
-        markdown: None,
-        source_format: SourceFormat::Plain,
+        markdown: Some("# caption".into()),
+        source_format: SourceFormat::Markdown,
     });
     item.attachments = vec![file(dir.path(), "photo.jpg", b"jpg")];
     let both = e.enqueue(item).unwrap();
-    assert_eq!(
-        code_of(e.send_item_to_contact(&b.space_id, &both)),
-        "offer_files_only"
-    );
+    let id = e.send_item_to_contact(&b.space_id, &both).unwrap();
+    let (opened, plain) = receive(&a, &b, 0, &id);
+    assert_eq!(opened.manifest.message.text.as_deref(), Some("# caption"));
+    assert!(opened.manifest.message.markdown);
+    assert_eq!(plain, vec![b"jpg".to_vec()]);
     assert_eq!(
         code_of(e.send_item_to_contact(&b.space_id, &new_space_id().unwrap())),
         "invalid_input",
@@ -481,9 +523,9 @@ fn only_files_go_to_a_contact() {
     );
     assert_eq!(
         code_of(e.send_offer(&b.space_id, draft(Vec::new()))),
-        "invalid_input"
+        "invalid_input",
+        "nothing to send"
     );
-    no_relay_trace(&a);
 }
 
 #[test]
@@ -541,7 +583,7 @@ fn limits_refuse_before_a_byte_is_encrypted_and_leave_nothing() {
 }
 
 #[test]
-fn nobody_confirmed_means_no_recipient_and_more_than_twenty_is_refused() {
+fn no_capable_device_means_no_recipient_and_more_than_twenty_is_refused() {
     let (_clock, a, b) = link_with_fresh_state();
     let dir = tempfile::tempdir().unwrap();
     let e = a.e(0);
@@ -550,23 +592,33 @@ fn nobody_confirmed_means_no_recipient_and_more_than_twenty_is_refused() {
         LinkTrust::Active(s) => s,
         LinkTrust::Suspended { .. } => panic!(),
     };
-    // Only unconfirmed devices.
-    let unconfirmed = AcceptedSet::from_wire(set.to_bytes(), &[]).unwrap();
+    // No device that can receive offers (an older build on each of them).
+    let entries: Vec<DeviceSetEntry> = set
+        .entries
+        .iter()
+        .map(|e| DeviceSetEntry {
+            ed25519: e.ed25519,
+            x25519: e.x25519,
+            flags: 0,
+        })
+        .collect();
+    let space = parse_uuid(&b.space_id, "space").unwrap();
+    let wire = DeviceSet::sign(&b.nodes[0].keys(), &space, set.n + 1, 1_000, &entries).unwrap();
+    let none = AcceptedSet::from_wire(wire.to_bytes()).unwrap();
+    assert_eq!(none.recipients().count(), 0);
     e.store
-        .tx(|db| db.put_link_trust(&peer, &LinkTrust::Active(unconfirmed)))
+        .tx(|db| db.put_link_trust(&peer, &LinkTrust::Active(none)))
         .unwrap();
     assert_eq!(
         code_of(e.send_offer(&b.space_id, draft(vec![file(dir.path(), "a.txt", b"a")]))),
         "no_confirmed_recipient"
     );
-    // 21 confirmed, capable devices.
+    // 21 capable devices.
     let extra: Vec<[u8; 32]> = (0..20)
         .map(|_| DeviceKeys::generate().unwrap().ed_public())
         .collect();
     let wire = crafted_set(&b, 0, 99, &[0], &extra);
-    let mut all = vec![b.nodes[0].ed()];
-    all.extend(extra);
-    let big = AcceptedSet::from_wire(&wire, &all).unwrap();
+    let big = AcceptedSet::from_wire(&wire).unwrap();
     assert_eq!(big.recipients().count(), 21);
     e.store
         .tx(|db| db.put_link_trust(&peer, &LinkTrust::Active(big)))
@@ -1444,44 +1496,6 @@ fn an_upload_that_keeps_being_resynchronised_resets_its_counter_and_never_fails(
     assert_eq!(staged_files(e).len(), 1);
     e.resume_outgoing_offers().unwrap();
     assert_eq!(state_of(e, &id2), OfferState::Pending);
-}
-
-#[test]
-fn a_title_or_any_flavour_of_text_keeps_an_item_from_a_contact() {
-    let (_clock, a, b) = link_with_fresh_state();
-    let dir = tempfile::tempdir().unwrap();
-    let e = a.e(0);
-    let base = |title: Option<&str>, text: Option<DraftText>| OutgoingDraft {
-        id: None,
-        title: title.map(str::to_owned),
-        text,
-        url: None,
-        attachments: vec![file(dir.path(), "photo.jpg", b"jpg")],
-        secret: false,
-        expires_at_ms: None,
-        read_policy: ReadPolicy::UntilExpiry,
-    };
-    let flavour = |plain: &str, html: Option<&str>, markdown: Option<&str>| DraftText {
-        plain: plain.into(),
-        html: html.map(str::to_owned),
-        markdown: markdown.map(str::to_owned),
-        source_format: SourceFormat::Plain,
-    };
-    for (title, text) in [
-        (Some("A title"), None),
-        (None, Some(flavour("", Some("<b>x</b>"), None))),
-        (None, Some(flavour("", None, Some("# x")))),
-        (None, Some(flavour("plain", None, None))),
-    ] {
-        let item = e.enqueue(base(title, text)).unwrap();
-        assert_eq!(
-            code_of(e.send_item_to_contact(&b.space_id, &item)),
-            "offer_files_only"
-        );
-    }
-    // Only files: it goes.
-    let item = e.enqueue(base(None, None)).unwrap();
-    e.send_item_to_contact(&b.space_id, &item).unwrap();
 }
 
 #[test]

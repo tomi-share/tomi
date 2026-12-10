@@ -108,21 +108,10 @@ final class ContactsViewModelTests: XCTestCase {
 final class ContactSheetViewModelTests: XCTestCase {
     private let peerA = FakeContactsCore.peerA
     private let peerB = "99999999-2222-4333-8444-555555555555"
-    private let confirmedKey = Data(repeating: 7, count: 32)
-    private let newKey = Data(repeating: 9, count: 32)
-
-    private var confirmed: ContactDevice {
-        ContactDevice(key: confirmedKey, fingerprint: "AAAA BBBB CCCC DDDD", capable: true, confirmed: true)
-    }
-
-    private var unconfirmed: ContactDevice {
-        ContactDevice(key: newKey, fingerprint: "1111 2222 3333 4444", capable: true, confirmed: false)
-    }
-
-    private func core(_ devices: [ContactDevice]? = nil) -> FakeContactsCore {
+    private func core() -> FakeContactsCore {
         let fake = FakeContactsCore()
         fake.state.contacts = [
-            FakeContactsCore.fakeContact(peer: peerA, petname: "Léa", devices: devices ?? [confirmed]),
+            FakeContactsCore.fakeContact(peer: peerA, petname: "Léa"),
             FakeContactsCore.fakeContact(peer: peerB, petname: "Marc"),
         ]
         return fake
@@ -187,33 +176,6 @@ final class ContactSheetViewModelTests: XCTestCase {
         fake.state.contacts.removeAll { $0.peerSpaceId == peerA }
 
         XCTAssertTrue(viewModel.ui.gone)
-    }
-
-    // MARK: devices
-
-    func testConfirmingADeviceHandsTheCoreTheKeyOfThatDeviceAndNoOther() async {
-        let other = ContactDevice(key: Data(repeating: 5, count: 32), fingerprint: "5555 6666 7777 8888", capable: true, confirmed: false)
-        let fake = core([confirmed, unconfirmed, other])
-        let viewModel = model(fake)
-
-        await viewModel.confirmDevice(unconfirmed)
-
-        XCTAssertTrue(fake.calls.contains("confirmDevice:\(peerA)"))
-        let devices = viewModel.ui.contact?.devices ?? []
-        XCTAssertEqual(devices.count, 3)
-        XCTAssertTrue(devices.first { $0.key == newKey }?.confirmed == true)
-        XCTAssertTrue(devices.first { $0.key == other.key }?.confirmed == false)
-    }
-
-    func testADeviceThatCouldNotBeConfirmedIsAMessage() async {
-        let fake = core([confirmed, unconfirmed])
-        let viewModel = model(fake)
-        fake.nextFailure = .suspended
-
-        await viewModel.confirmDevice(unconfirmed)
-
-        XCTAssertEqual(viewModel.failure?.messageKey, message(.suspended))
-        XCTAssertFalse(viewModel.ui.contact?.devices.allSatisfy(\.confirmed) ?? true)
     }
 
     // MARK: favourite and name

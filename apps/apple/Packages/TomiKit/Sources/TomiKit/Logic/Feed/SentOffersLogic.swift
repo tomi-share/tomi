@@ -42,15 +42,11 @@ public enum SentOffersLogic {
 }
 
 public enum ContactSending {
-    /// Whether "Send to a contact" is offered on an item: the relay offers contacts (`contactsAvailable`), the item can be read, is not
-    /// hidden (neither a secret nor "After reading", which is hidden content too) and is FILES and nothing else: no title, no text, no link.
-    /// The same rules as the core (`send_item_to_contact`: `secret_not_allowed`, `offer_files_only`), which refuses the others on its own;
-    /// this only keeps a menu from offering what would fail.
+    /// Whether "Send to a contact" is offered on an item: the relay offers contacts (`contactsAvailable`), the item can be read and is not
+    /// hidden (neither a secret nor "After reading", which is hidden content too). A contact receives a title, a text, a link, files, or any
+    /// of them. The same rule as the core (`send_item_to_contact`: `secret_not_allowed`), which refuses a hidden item on its own; this only
+    /// keeps a menu from offering what would fail.
     public static func canSendItem(_ item: TomiItem, contactsAvailable: Bool) -> Bool {
-        guard contactsAvailable, item.isReadable, !item.secret, item.readPolicy == .normal, !item.attachments.isEmpty else { return false }
-        guard (item.title ?? "").isEmpty, (item.url ?? "").isEmpty else { return false }
-        guard let text = item.text else { return true }
-        // No text in any of its flavours (the core counts a flavour that is empty as none).
-        return text.plain.isEmpty && (text.html ?? "").isEmpty && (text.markdown ?? "").isEmpty
+        contactsAvailable && item.isReadable && !item.secret && item.readPolicy == .normal
     }
 }

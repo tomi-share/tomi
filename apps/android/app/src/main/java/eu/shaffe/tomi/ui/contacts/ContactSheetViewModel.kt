@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import eu.shaffe.tomi.core.Contact
-import eu.shaffe.tomi.core.ContactDevice
 import eu.shaffe.tomi.core.ContactsCore
 import eu.shaffe.tomi.core.OutgoingOffer
 import eu.shaffe.tomi.core.safeCore
@@ -61,7 +60,7 @@ class ContactSheetViewModel(private val core: ContactsCore, private val peer: St
     val failures = failureChannel.receiveAsFlow()
 
     init {
-        // The device set of this contact may have changed (a new device to confirm): read it again. Silent, like the list.
+        // The device set of this contact may have changed (it decides who can receive files): read it again. Silent, like the list.
         viewModelScope.launch { safeCore { core.refreshDevices(peer) } }
     }
 
@@ -71,9 +70,6 @@ class ContactSheetViewModel(private val core: ContactsCore, private val peer: St
     }
 
     fun setFavourite(favourite: Boolean) = act { core.setFavourite(peer, favourite) }
-
-    /** The person confirmed that [device] is the contact's: files can be sent to it from now on. The core is handed the key, nothing else. */
-    fun confirmDevice(device: ContactDevice) = act { core.confirmDevice(peer, device.key) }
 
     /** Closes the link at the relay (needs the network). The sheet goes away by itself when the core no longer lists the contact. */
     fun remove() = act { core.remove(peer) }

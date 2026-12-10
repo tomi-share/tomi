@@ -32,8 +32,9 @@ class ContactSendFailuresTest {
     }
 
     @Test
-    fun `a hidden item and anything but files read the same sentence`() {
-        assertEquals(R.string.contacts_error_files_only, ContactMessages.of(ContactFailure.HiddenNotAllowed))
+    fun `a hidden item and a contact that takes files only have their own sentence`() {
+        assertEquals(R.string.contacts_error_hidden, ContactMessages.of(ContactFailure.HiddenNotAllowed))
+        // offer_files_only: the contact's Tomi is older and takes files only for now (never "only files can go to a contact").
         assertEquals(R.string.contacts_error_files_only, ContactMessages.of(ContactFailure.FilesOnly))
     }
 
@@ -48,7 +49,9 @@ class ContactSendFailuresTest {
     fun `a contact with no usable device is told by the reason, not as not accepted`() {
         assertNotEquals(ContactMessages.of(ContactFailure.NoConfirmedRecipient), ContactMessages.of(ContactFailure.NotAccepted))
         assertNotEquals(ContactMessages.of(ContactFailure.RecipientNotCapable), ContactMessages.of(ContactFailure.NotAccepted))
-        assertNotEquals(ContactMessages.of(ContactFailure.RecipientNotCapable), ContactMessages.of(ContactFailure.NoConfirmedRecipient))
+        // Never "confirm one of this contact's devices": the contact is simply not ready, whichever of the two the core says.
+        assertEquals(R.string.contacts_error_not_capable, ContactMessages.of(ContactFailure.NoConfirmedRecipient))
+        assertEquals(R.string.contacts_error_not_capable, ContactMessages.of(ContactFailure.RecipientNotCapable))
     }
 
     @Test

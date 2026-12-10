@@ -8,10 +8,37 @@ import Foundation
 public enum OfferAction: Sendable, Hashable {
     /// Takes the offer back: the recipient has not answered yet.
     case withdraw
-    /// Clears the card from this device once the offer is finished; the recipient's copy is never touched.
+    /// Deletes the card from this device once the offer is finished (the swipe of the card, its context menu and its accessibility
+    /// action; no button); the recipient's copy is never touched.
     case dismiss
     /// Nothing to do: the offer is still going.
     case none
+}
+
+/// What names a card of a sent offer (`OfferCards.heading`).
+public enum OfferHeading: Sendable, Hashable {
+    /// The title sent with it, or, for a message without one, its link or the first line of its text.
+    case title(String)
+    /// The first file name, and how many more files there are.
+    case file(name: String, more: Int)
+    /// Files whose names this device does not know (an offer another device of the person made): "3 files · 4.2 MB".
+    case count(files: Int)
+    /// A message this device knows nothing of (another device sent it, with no title): "Text".
+    case message
+}
+
+extension OfferHeading: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        switch self {
+        case .title: "OfferHeading.title(<redacted>)"
+        case let .file(_, more): "OfferHeading.file(more=\(more), <redacted>)"
+        case let .count(files): "OfferHeading.count(\(files))"
+        case .message: "OfferHeading.message"
+        }
+    }
+
+    public var debugDescription: String { description }
+    public var customMirror: Mirror { Mirror(self, children: [], displayStyle: .enum) }
 }
 
 /// What follows the state on a card of a sent offer.
@@ -73,6 +100,44 @@ public enum OfferCards {
     /// The first file name the card shows, or nil when this device does not know any (an offer another device of the person made).
     public static func firstName(_ offer: OutgoingOffer) -> String? {
         offer.names.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    /// What names the offer on its compact card: its title, else its first file name (and the number of the others), else, for a message
+    /// with no title, its link or the first line of its text. An offer another device made may only be known by its number of files.
+    public static func heading(_ offer: OutgoingOffer) -> OfferHeading {
+        if let title = trimmed(offer.message.title) { return .title(title) }
+        if let name = firstName(offer) { return .file(name: name, more: max(offer.fileCount - 1, 0)) }
+        if offer.fileCount > 0 { return .count(files: offer.fileCount) }
+        if let url = trimmed(offer.message.url) { return .title(url) }
+        if let line = firstLine(offer.message.text) { return .title(line) }
+        return .message
+    }
+
+    /// The first line of `text` that is not blank, trimmed; nil when there is none.
+    public static func firstLine(_ text: String?) -> String? {
+        guard let text else { return nil }
+        return text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            .lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty }
+    }
+
+    /// The files of the detail, names and sizes. A size is nil when this device does not know it (another device sent the offer, which
+    /// also leaves all names but the first empty).
+    public static func files(_ offer: OutgoingOffer) -> [(name: String, size: Int64?)] {
+        offer.names.enumerated()
+            .map { index, name in (name: name, size: index < offer.sizes.count ? offer.sizes[index] : nil) }
+            .filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    /// The detail says that this device knows only part of the offer (its files or its message): another device of the person sent it.
+    public static func knownInPart(_ offer: OutgoingOffer) -> Bool {
+        (offer.fileCount > 0 && offer.sizes.count < offer.fileCount)
+            || offer.names.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            || (offer.hasMessage && offer.message.isEmpty)
+    }
+
+    private static func trimmed(_ value: String?) -> String? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        return value
     }
 }
 

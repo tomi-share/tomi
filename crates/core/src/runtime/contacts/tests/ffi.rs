@@ -59,6 +59,10 @@ fn exchange(
 
 fn one_file(path: &std::path::Path, name: &str, keep_secs: Option<u64>) -> FfiOfferDraft {
     FfiOfferDraft {
+        title: None,
+        text: None,
+        markdown: false,
+        url: None,
         files: vec![FfiOfferFile {
             path: path.to_string_lossy().into_owned(),
             name: name.into(),
@@ -137,6 +141,10 @@ fn two_people_exchange_and_send_files_through_the_bindings_only() {
         alex.send_offer(
             b.space_id.clone(),
             FfiOfferDraft {
+                title: None,
+                text: None,
+                markdown: false,
+                url: None,
                 files: vec![],
                 keep_secs: None
             }

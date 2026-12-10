@@ -4,9 +4,9 @@ import TomiKit
 
 /// The requests (Android `RequestsScreen`, mock-up IPhoneDemande): what contacts offered to send, and nothing of it before the person
 /// agrees. Newest first, the first pending request expanded and the others collapsed; **every transfer is accepted or refused on its own
-/// card** (there is no "accept all"). A card shows the sender, the names and sizes of the files, the count and the total, how long the
-/// request lives and what the sender suggests about keeping the copies, with the warnings that cannot be dismissed. No preview and no picture:
-/// nothing was downloaded, and the core read only the capped envelope. The same screen on iPhone, iPad and the Mac.
+/// card** (there is no "accept all"). A card shows the sender, the message (title, link, text: `OfferMessageView`), the names and sizes of
+/// the files, the count and the total, how long the request lives and what the sender suggests about keeping the copies, with the warnings
+/// that cannot be dismissed. No preview of the files and no picture: nothing was downloaded, and the core read only the capped envelope. The same screen on iPhone, iPad and the Mac.
 @MainActor
 struct RequestsScreen: View {
     @State private var model: RequestsViewModel
@@ -121,9 +121,11 @@ private func senderName(_ request: ContactRequest) -> String {
     request.from?.petname ?? L10n.text("requests_sender_unknown")
 }
 
-/// "2 files · 4.1 MB". The names are never part of a line that is not the file list.
+/// "2 files · 4.1 MB", or "Text" for a message with no file. The names are never part of a line that is not the file list.
 private func countAndSize(_ request: ContactRequest) -> String {
-    L10n.plural("attachments_summary_files", request.preview?.files.count ?? 0, formatFileSize(request.preview?.totalBytes ?? 0))
+    let count = request.preview?.files.count ?? 0
+    if count == 0 { return L10n.text("kind_text") }
+    return L10n.plural("attachments_summary_files", count, formatFileSize(request.preview?.totalBytes ?? 0))
 }
 
 /// "when it came · expires in 7 days": the expiry only while there is time left.
@@ -192,7 +194,11 @@ private struct ExpandedRequest: View {
                 ContactAvatar(name: request.from?.petname ?? "?")
                 VStack(alignment: .leading, spacing: 2) {
                     // The name first, then the count: the plural of the files, whichever the position of the name in a language.
-                    Text(verbatim: L10n.plural("requests_wants_to_send", files.count, name)).tomiText(.subtitle).foregroundStyle(TomiColor.text)
+                    Text(verbatim: files.isEmpty
+                        ? L10n.text("requests_wants_to_send_message", name)
+                        : L10n.plural("requests_wants_to_send", files.count, name))
+                        .tomiText(.subtitle)
+                        .foregroundStyle(TomiColor.text)
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         Text(verbatim: [countAndSize(request), whenAndExpiry(request, now: context.date)].joined(separator: " · "))
                             .tomiText(.caption)
@@ -205,9 +211,11 @@ private struct ExpandedRequest: View {
             if let level = request.from?.level { LevelBadge(level: level) }
 
             // The warnings come with the buttons: there is no way to dismiss them, and no button that skips them.
-            ForEach(card.warnings, id: \.self) { WarningCard(warning: $0, name: name) }
+            ForEach(card.warnings, id: \.self) { WarningCard(warning: $0) }
 
-            FileList(files: files)
+            if let message = request.preview?.message { OfferMessageView(message: message) }
+
+            if !files.isEmpty { FileList(files: files) }
 
             // Shown only when the sender suggested a keep time. The sender never imposes an expiry: unticked, the copies never expire.
             if let suggestion = request.preview?.keepSuggestion {
@@ -290,7 +298,6 @@ private struct FileList: View {
 /// A warning of a request. No button, no way to dismiss it, nothing that skips it.
 private struct WarningCard: View {
     let warning: RequestWarning
-    let name: String
 
     var body: some View {
         HStack(alignment: .top, spacing: TomiSpace.s3) {
@@ -307,7 +314,6 @@ private struct WarningCard: View {
     private var text: String {
         switch warning {
         case .unknownSender: L10n.text("requests_warn_unknown_sender")
-        case .newDevice: L10n.text("requests_warn_new_device", name)
         case .executable: L10n.text("requests_warn_executable")
         }
     }

@@ -659,7 +659,6 @@
     <string name="contacts_empty_filtered">Żaden kontakt nie pasuje.</string>
     <string name="contacts_status_suspended">Połączenie zawieszone · zweryfikuj ponownie</string>
     <string name="contacts_status_needs_verification">Wymaga ponownej weryfikacji</string>
-    <string name="contacts_status_new_device">Nowe urządzenie do potwierdzenia</string>
     <string name="contacts_favourite_mark">Ulubiony</string>
     <!-- Contacts: verification levels (always spelled out) and the contact sheet -->
     <string name="contact_level_in_person">Zweryfikowano osobiście</string>
@@ -676,18 +675,9 @@
     <string name="contact_verify_again">Zweryfikuj ponownie</string>
     <string name="contact_safety_code">Kod bezpieczeństwa</string>
     <string name="contact_safety_code_hint">Porównaj te 20 cyfr z tą osobą, osobiście lub podczas rozmowy na żywo. Jeśli choć jedna cyfra się różni, nie ufaj połączeniu.</string>
-    <string name="contact_devices_none">Nie znamy jeszcze żadnego urządzenia.</string>
-    <string name="contact_device_confirmed">Potwierdzone</string>
-    <string name="contact_device_unconfirmed">Nowe urządzenie, jeszcze niepotwierdzone</string>
-    <string name="contact_device_not_capable">Nie może jeszcze odbierać plików (starsza aplikacja)</string>
-    <string name="contact_device_confirm">Potwierdź to urządzenie</string>
-    <string name="contact_device_confirm_help">Zapytaj tę osobę, czy to jej urządzenie, osobiście lub podczas rozmowy na żywo. Dopóki go nie potwierdzisz, pliki nie są dla niego szyfrowane i nic nie zobaczy.</string>
-    <string name="contact_confirm_device_title">Potwierdzić to urządzenie?</string>
-    <string name="contact_confirm_device_body">Potwierdź je tylko wtedy, gdy %1$s powiedział(a) ci, że jest jego (jej). Odtąd pliki, które wysyłasz, będą szyfrowane także dla tego urządzenia.</string>
-    <string name="contact_action_confirm">Potwierdź</string>
     <!-- Contacts: the files sent to a contact -->
     <string name="contact_sent_title">Wysłane</string>
-    <string name="contact_sent_hint">Wyczyszczenie karty usuwa ją tylko z tego urządzenia. Druga osoba zachowuje to, co przyjęła.</string>
+    <string name="contact_sent_hint">Usunięcie karty usuwa ją tylko z tego urządzenia. Druga osoba zachowuje to, co przyjęła.</string>
     <string name="contact_offer_title_more">%1$s + %2$s</string>
     <string name="contact_offer_state_detail">%1$s · %2$s</string>
     <string name="contact_offer_uploading">Wysyłanie</string>
@@ -700,15 +690,15 @@
     <string name="contact_offer_withdraw">Wycofaj</string>
     <string name="contact_offer_dismiss">Wyczyść</string>
     <string name="contact_withdraw_title">Wycofać tę wysyłkę?</string>
-    <string name="contact_withdraw_body">%1$s jeszcze nie odpowiedział(a). Pliki zostaną usunięte z przekaźnika, a prośba zniknie po drugiej stronie.</string>
+    <string name="contact_withdraw_body">%1$s jeszcze nie odpowiedział(a). To, co wysłano, zostanie usunięte z przekaźnika, a prośba zniknie po drugiej stronie.</string>
     <!-- Contacts: ending a link -->
     <string name="contact_block">Zablokuj</string>
     <string name="contact_block_title">Zablokować %1$s?</string>
-    <string name="contact_block_body">Połączenie zostaje zamknięte, tak jak przy usunięciu, a Tomi dodatkowo odrzuca na tym urządzeniu każdą nową wymianę z tą osobą. Zobaczy ona tylko, że jej pliki nie są przyjmowane.</string>
+    <string name="contact_block_body">Połączenie zostaje zamknięte, tak jak przy usunięciu, a Tomi dodatkowo odrzuca na tym urządzeniu każdą nową wymianę z tą osobą. Zobaczy ona tylko, że to, co wysyła, nie jest przyjmowane.</string>
     <string name="contact_blocked_pending">Zablokowano na tym urządzeniu, ale jeszcze nie zamknięto na przekaźniku. Zablokuj ponownie, aby spróbować jeszcze raz.</string>
     <string name="contact_remove">Usuń kontakt</string>
     <string name="contact_remove_title">Usunąć %1$s?</string>
-    <string name="contact_remove_body">Połączenie zostaje zamknięte. Pliki wysłane przez ciebie, na które nie ma jeszcze odpowiedzi, zostaną wycofane, a otwarte prośby tej osoby zamknięte. To, co już przyjęła, zostaje u niej. Potrzebne jest połączenie z internetem.</string>
+    <string name="contact_remove_body">Połączenie zostaje zamknięte. To, co wysłano i na co nie ma jeszcze odpowiedzi, zostanie wycofane, a otwarte prośby tej osoby zamknięte. To, co już przyjęła, zostaje u niej. Potrzebne jest połączenie z internetem.</string>
     <!-- Contacts: what a failed call says (ContactMessages). One answer, "Not accepted" (contacts_not_accepted), for a refusal, a transfer that ended, a removed or a blocked contact. -->
     <string name="contacts_error_unavailable">Kontakty nie są dostępne na twoim przekaźniku.</string>
     <string name="contacts_error_name_required">Najpierw wybierz nazwę, pod którą przedstawiasz się swoim kontaktom.</string>
@@ -723,18 +713,18 @@
     <string name="contacts_error_blocked">Ta osoba jest zablokowana na tym urządzeniu.</string>
     <string name="contacts_error_full_code">Najpierw porównaj wszystkie 20 cyfr kodu bezpieczeństwa.</string>
     <string name="contacts_error_suspended">Połączenie jest zawieszone. Najpierw zweryfikuj ten kontakt ponownie.</string>
-    <string name="contacts_error_no_confirmed_device">Najpierw potwierdź jedno z urządzeń tego kontaktu.</string>
-    <string name="contacts_error_not_capable">Żadne urządzenie tego kontaktu nie może jeszcze odbierać plików. Ta osoba musi zaktualizować Tomi.</string>
-    <string name="contacts_error_too_large">Zbyt wiele plików lub są zbyt duże. Wyślij mniej plików albo mniejsze.</string>
+    <string name="contacts_error_not_capable">Żadne urządzenie tego kontaktu nie może jeszcze odbierać. Ta osoba może musieć zaktualizować Tomi.</string>
+    <string name="contacts_error_too_large">Za duże dla kontaktu. Wyślij mniej plików, mniejsze pliki albo krótszą wiadomość.</string>
     <string name="contacts_error_offer_limit">Zbyt wiele wysyłek już czeka na ten kontakt. Poczekaj na odpowiedź lub wycofaj którąś.</string>
     <string name="contacts_error_inbox_full">Skrzynka odbiorcza tego kontaktu jest pełna. Spróbuj ponownie później.</string>
-    <string name="contacts_error_files_only">Do kontaktu można wysyłać tylko pliki, nigdy ukrytych elementów.</string>
+    <string name="contacts_error_files_only">Tomi tego kontaktu może na razie odbierać tylko pliki. Wyślij pliki bez tekstu albo spróbuj ponownie po aktualizacji Tomi u tego kontaktu.</string>
+    <string name="contacts_error_hidden">Ukryta treść nigdy nie jest wysyłana do kontaktu.</string>
     <string name="contacts_error_claimed">Ten kontakt właśnie to przyjmuje, więc nie można tego wycofać.</string>
     <string name="contacts_error_offer_over">Ta wysyłka jest już zakończona.</string>
     <string name="contacts_error_not_finished">Ta wysyłka nie jest jeszcze zakończona. Jeśli została wycofana, spróbuj ponownie za chwilę.</string>
     <string name="contacts_error_file_invalid">Nie można wysłać jednego z plików: jest nieczytelny lub niedozwolony.</string>
     <string name="contacts_error_not_found">Ten kontakt nie jest już na twojej liście.</string>
-    <string name="contacts_error_interrupted">Przesyłanie zostało przerwane. Wyślij pliki ponownie.</string>
+    <string name="contacts_error_interrupted">Przesyłanie zostało przerwane. Wyślij ponownie.</string>
     <string name="contacts_error_device_blocked">To urządzenie nie może już korzystać z przekaźnika.</string>
     <string name="contacts_error_invalid_code">Nie można odczytać tego kodu ani linku. Sprawdź go i spróbuj ponownie.</string>
     <string name="contacts_error_unexpected">Coś poszło nie tak. Spróbuj ponownie.</string>
@@ -750,7 +740,7 @@
     <string name="contact_add_mode_remote">Podczas rozmowy na żywo</string>
     <string name="contact_add_mode_remote_body">Zadzwoń do tej osoby na żywo, głosowo lub wideo. Kody odczytujecie na głos.</string>
     <string name="contact_add_mode_remote_level">Poziom „Zweryfikowano zdalnie”</string>
-    <string name="contact_add_mode_note">W obu przypadkach nikt nie może wysłać ci pliku, dopóki nie dodasz tej osoby. Poziom pozostaje widoczny na stronie kontaktu.</string>
+    <string name="contact_add_mode_note">W obu przypadkach nikt nie może ci nic wysłać, dopóki nie dodasz tej osoby. Poziom pozostaje widoczny na stronie kontaktu.</string>
     <string name="contact_add_name_title">Wybierz nazwę, którą się przedstawiasz</string>
     <string name="contact_add_name_body">To nazwa, którą druga osoba widzi, gdy dodajecie się nawzajem. To nie jest nazwa tego urządzenia.</string>
     <string name="contact_add_name_label">Twoja nazwa</string>
@@ -795,7 +785,7 @@
     <string name="contact_add_petname_label">Nazwa na twojej liście</string>
     <string name="contact_add_petname_help">Ta nazwa zostaje na twoich urządzeniach. Osoba przedstawia się jako „%1$s”.</string>
     <string name="contact_add_same_relay">Ten sam przekaźnik: %1$s</string>
-    <string name="contact_add_relay_note">Przekaźnik widzi, że macie kontakt i kiedy się wymieniacie. Nigdy nie widzi zawartości plików.</string>
+    <string name="contact_add_relay_note">Przekaźnik widzi, że macie kontakt i kiedy się wymieniacie. Nigdy nie widzi tego, co wysyłacie.</string>
     <string name="contact_add_different">Różne</string>
     <string name="contact_add_identical">Identyczne</string>
     <string name="contact_add_done_title">Kontakt dodany</string>
@@ -807,21 +797,21 @@
     <string name="contact_add_error_other_person">Ten kod należy do kogoś innego, a nie do kontaktu, który weryfikujesz. Nic nie zmieniono.</string>
     <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
     <string name="requests_title">Prośby</string>
-    <string name="requests_intro">Nic nie jest pobierane na to urządzenie, zanim się zgodzisz, i nie pokazujemy żadnego podglądu. Przyjęcie kopiuje pliki do twojej przestrzeni, zaszyfrowane ponownie. Najnowsze na górze.</string>
+    <string name="requests_intro">Nic nie jest pobierane na to urządzenie, zanim się zgodzisz, i nie pokazujemy podglądu plików. Przyjęcie kopiuje to, co wysłano, do twojej przestrzeni, zaszyfrowane ponownie. Najnowsze na górze.</string>
+    <string name="requests_wants_to_send_message">%1$s chce ci wysłać wiadomość</string>
     <string name="requests_sender_unknown">Nieznany nadawca</string>
-    <string name="requests_keep_title">Zachowaj je tylko przez %1$s</string>
+    <string name="requests_keep_title">Zachowaj tylko przez %1$s</string>
     <string name="requests_keep_help">%1$s tak sugeruje. Domyślnie twoje kopie nigdy nie wygasają.</string>
     <string name="requests_accept">Przyjmij</string>
     <string name="requests_refuse">Odrzuć</string>
     <string name="requests_block">Zablokuj: %1$s</string>
-    <string name="requests_warn_new_device">Ta prośba pochodzi z nowego urządzenia kontaktu %1$s, którego jeszcze nie potwierdzono. Zanim przyjmiesz, upewnij się, że to naprawdę ta osoba.</string>
     <string name="requests_warn_executable">Co najmniej jeden z tych plików to program lub skrypt. Jego otwarcie może zaszkodzić twojemu urządzeniu. Przyjmij go tylko wtedy, gdy się go spodziewasz.</string>
     <string name="requests_warn_unknown_sender">Tomi nie mógł ustalić, kto wysłał tę prośbę. Nie przyjmuj niczego, czego nie rozpoznajesz.</string>
     <string name="requests_program_tag">Program</string>
     <string name="requests_has_warning">Wymaga uwagi</string>
     <string name="requests_suspended_note">Połączenie z kontaktem %1$s jest zawieszone, więc nic od tej osoby nie można przyjąć. Zweryfikuj ją ponownie na jej stronie.</string>
     <string name="requests_handled_elsewhere">Inne twoje urządzenie właśnie przyjmuje tę prośbę.</string>
-    <string name="requests_accepting">Przyjmowanie… Pliki są kopiowane do twojej przestrzeni.</string>
+    <string name="requests_accepting">Przyjmowanie… To, co wysłano, jest kopiowane do twojej przestrzeni.</string>
     <string name="requests_status_accepted">Przyjęta</string>
     <string name="requests_status_refused">Odrzucona</string>
     <string name="requests_status_expired">Wygasła bez odpowiedzi</string>
@@ -829,10 +819,10 @@
     <string name="requests_rejected_hidden">Odrzucona automatycznie: ukryte treści nigdy nie są przyjmowane</string>
     <string name="requests_answered_title">Rozpatrzone</string>
     <string name="requests_limits">Każdy kontakt może mieć najwyżej %1$d oczekujących próśb. Prośba bez odpowiedzi znika po %2$d dniach.</string>
-    <string name="requests_empty">Brak próśb. Gdy kontakt zaproponuje ci pliki, zapytamy cię o to tutaj.</string>
+    <string name="requests_empty">Brak próśb. Gdy kontakt zechce ci coś wysłać, zapytamy cię o to tutaj.</string>
     <string name="requests_error_claimed">Inne twoje urządzenie właśnie przyjmuje tę prośbę. Poczekaj, aż skończy.</string>
     <string name="channel_requests">Prośby</string>
-    <string name="channel_requests_desc">Powiadomienie, gdy kontakt chce ci wysłać pliki. Bez nazwy, pliku i rozmiaru: otwórz Tomi, aby zobaczyć.</string>
+    <string name="channel_requests_desc">Powiadomienie, gdy kontakt chce ci coś wysłać. Bez nazwy, treści i rozmiaru: otwórz Tomi, aby zobaczyć.</string>
     <string name="notif_request_title">Nowa prośba</string>
     <string name="notif_request_text">Otwórz Tomi, aby ją zobaczyć</string>
     <string name="source_from_contact">Od %1$s</string>
@@ -855,13 +845,12 @@
     <string name="recipient_my_devices">Moje urządzenia</string>
     <string name="recipient_to_contact">Do: %1$s, po zatwierdzeniu</string>
     <string name="recipient_hint_approval">%1$s musi najpierw zaakceptować. Możesz wycofać wysyłkę, dopóki nie nadejdzie odpowiedź.</string>
-    <string name="recipient_hint_files_only">Do kontaktu można wysyłać tylko pliki. Usuń tytuł, tekst lub link albo wybierz Moje urządzenia.</string>
-    <string name="recipient_hint_attach_files">Dołącz pliki, które chcesz wysłać do tego kontaktu.</string>
     <string name="recipient_hint_hidden">Ukrytej treści nie można wysłać do kontaktu. Wyłącz „Ukryj treść”, aby wybrać kontakt.</string>
+    <string name="recipient_hint_too_long">Ta wiadomość jest za długa dla kontaktu. Skróć ją albo wyślij jako plik.</string>
     <string name="label_secret_contact">Niemożliwe w przypadku kontaktu: ukryta treść zostaje na Twoich urządzeniach.</string>
     <string name="expiry_hint_contact">%1$s decyduje, czy zastosować ten termin wygaśnięcia.</string>
     <string name="recipient_contact_blocked">Zablokowany na tym urządzeniu</string>
-    <string name="recipient_contact_not_ready">Nie może jeszcze odbierać plików</string>
+    <string name="recipient_contact_not_ready">Nie może jeszcze odbierać</string>
     <string name="recipient_picker_title">Wyślij do</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Szukaj wśród %1$d kontaktu</item>
@@ -881,17 +870,16 @@
     <string name="feed_sent_title">Wysłane do kontaktów</string>
     <string name="sent_offer_to">do: %1$s</string>
     <string name="sent_offer_unknown_contact">Ten kontakt</string>
-    <string name="sent_offer_clear_title">Wyczyścić tę kartę?</string>
-    <string name="sent_offer_clear_body">Karta znika tylko z tego urządzenia. Dla drugiej osoby nic się nie zmienia: zachowuje to, co przyjęła.</string>
+    <string name="sent_offer_detail_title">Wysłano do: %1$s</string>
+    <string name="sent_offer_other_device">Wysłano z innego twojego urządzenia: tutaj znana jest tylko część.</string>
     <string name="snackbar_offer_sent">Wysłano. Czeka na odpowiedź.</string>
     <string name="snackbar_offer_sending">Wysyłanie…</string>
     <string name="snackbar_offer_withdrawn">Wysyłka wycofana.</string>
-    <string name="snackbar_offer_cleared">Karta wyczyszczona.</string>
-    <string name="snackbar_offer_not_sent">Pliki nie zostały wysłane. %1$s</string>
+    <string name="snackbar_offer_cleared">Usunięto z tego urządzenia.</string>
+    <string name="snackbar_offer_not_sent">Nie wysłano. %1$s</string>
 
     <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
     <string name="recipient_hint_files_incomplete">Niektórych udostępnionych plików nie można wysłać do kontaktu (jest ich za dużo lub są nieczytelne). Udostępnij mniej plików albo wybierz Moje urządzenia.</string>
-    <string name="recipient_hint_subject_dropped">Wysyłane są tylko pliki; temat zostaje tutaj.</string>
     <string name="update_banner_title">Dostępna aktualizacja %1$s</string>
     <string name="update_banner_text">Tomi pobiera ją z GitHuba i sprawdza, czy jest podpisana kluczem Tomi. Instalację potwierdzasz samodzielnie.</string>
     <string name="update_action_install">Zainstaluj</string>

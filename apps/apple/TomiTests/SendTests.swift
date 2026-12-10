@@ -344,6 +344,28 @@ final class FileAttachmentStagingTests: XCTestCase {
         XCTAssertEqual(image.height, 400)
         XCTAssertLessThanOrEqual(thumbnail.count, ThumbnailSize.maxBytes)
     }
+
+    /// The thumbnail of an image a contact sent, from its bytes in memory (the acceptance of an offer): the same framing and budget, and
+    /// nothing for what is not an image or cannot be drawn.
+    func testAReceivedImageGetsItsThumbnailFromItsBytesInMemory() throws {
+        let context = CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.8, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 1200, height: 800))
+        let png = NSMutableData()
+        let destination = CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+
+        let made = try XCTUnwrap(DraftThumbnails.fromBytes(mime: "image/png", data: png as Data))
+        XCTAssertEqual(made.mime, "image/jpeg")
+        XCTAssertLessThanOrEqual(made.data.count, ThumbnailSize.maxBytes)
+        let source = try XCTUnwrap(CGImageSourceCreateWithData(made.data as CFData, nil))
+        XCTAssertEqual(try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil)).width, 600)
+
+        XCTAssertNil(DraftThumbnails.fromBytes(mime: "application/pdf", data: png as Data), "images only")
+        XCTAssertNil(DraftThumbnails.fromBytes(mime: "image/png", data: Data("not an image".utf8)))
+    }
 }
 
 /// The send screen state: paste, hidden content, expiry, send, undo.

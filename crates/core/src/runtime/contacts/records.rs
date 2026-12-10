@@ -11,10 +11,8 @@
 //! * A link converges by [`LinkStatement::cmp_precedence`] (generation, then `removed` over
 //!   `suspended` over `active`, then time, then bytes), so a fast clock cannot undo a removal and a
 //!   removed link comes back only through a new exchange (a higher generation).
-//! * **The confirmations of a link statement apply only if its `accepted_n` equals the `n` of the
-//!   accepted set this device holds for that link** (§5.1), and only within one generation and one
-//!   anchor: they never reach entries the device has not seen. A confirmation is never undone by a
-//!   record.
+//! * The confirmations a link statement carries are not read: every device a link accepts is
+//!   trusted (§3.4).
 //! * An outcome fills the ledger and closes the request it answers on this device (§5.3, §7.3).
 //! * A status of an offer converges by `(at_ms, wire bytes)` (§5). For an offer this device did not
 //!   make, a row is created from the record alone (state, number of files, first name, total,
@@ -25,8 +23,8 @@
 use std::cmp::Ordering;
 
 use crate::contacts::{
-    lww_cmp, LedgerEntry, LinkState, LinkStatement, LinkTrust, OfferOutcome, OfferState,
-    OutgoingOffer, OFFER_TTL_SECS,
+    lww_cmp, LedgerEntry, LinkState, LinkStatement, OfferOutcome, OfferState, OutgoingOffer,
+    OFFER_TTL_SECS,
 };
 use crate::error::Result;
 use crate::pin::ItemStateKind;
@@ -97,7 +95,6 @@ impl Engine {
             // newer time.
             (Some(l), None) => (r.generation, r.at_ms) > (l.generation, l.at_ms),
         };
-        let mut current = local.clone();
         if wins {
             // What was trusted belongs to the anchor it was learnt for. A new generation of the same
             // anchor (another exchange, or a resumption) keeps a healthy set and drops a suspended
@@ -148,30 +145,9 @@ impl Engine {
                     }
                 }
             }
-            current = Some(row);
         }
-        // The confirmations (§5.1): same generation and anchor, and the very set they describe.
-        let Some(row) = current else {
-            return Ok(());
-        };
-        if row.generation == r.generation
-            && row.peer_anchor == r.peer_anchor
-            && r.state != LinkState::Removed
-        {
-            if let Some(LinkTrust::Active(mut set)) = db.link_trust(&peer)? {
-                if set.n == r.accepted_n {
-                    let mut changed = false;
-                    for d in r.devices.iter().filter(|d| d.confirmed) {
-                        if set.entry(&d.ed25519).is_some_and(|e| !e.confirmed) {
-                            changed |= set.confirm(&d.ed25519);
-                        }
-                    }
-                    if changed {
-                        db.put_link_trust(&peer, &LinkTrust::Active(set))?;
-                    }
-                }
-            }
-        }
+        // The confirmations a record carries (§5.1) are no longer read: every device a link
+        // accepts is trusted (§3.4).
         Ok(())
     }
 

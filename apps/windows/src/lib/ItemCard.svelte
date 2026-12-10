@@ -377,7 +377,7 @@
     if (flags.canSave) {
       list.push({ label: msg.card.save, icon: "download", onselect: () => void save() });
     }
-    // Files and nothing else, never a hidden item, and only while the relay offers contacts (Android: `ItemMenuLogic`).
+    // Any item that is not hidden (Rust: `can_send_to_contact`), and only while the relay offers contacts (Android: `ItemMenuLogic`).
     if (feed.contactsAvailable && item.canSendToContact) {
       list.push({ label: msg.contacts.sendToContact, icon: "send", onselect: () => (choosingContact = true) });
     }

@@ -82,22 +82,20 @@ pub struct ItemView {
 }
 
 /// Whether "Send to a contact" is offered for the item: it can be read, is not hidden (neither a secret
-/// nor "After reading", which is hidden content too) and is FILES and nothing else: no title, no text,
-/// no link. The same rules as the core (`send_item_to_contact`: `secret_not_allowed`,
-/// `offer_files_only`), which refuses the others on its own; this only keeps a menu from offering what
+/// nor "After reading", which is hidden content too) and has something to send: a title, a text, a link
+/// or files (the core forwards them all). The same rules as the core (`send_item_to_contact`:
+/// `secret_not_allowed`), which refuses the others on its own; this only keeps a menu from offering what
 /// would fail. The Windows copy of Android's `ItemMenuLogic.canSendToContact`.
 pub fn can_send_to_contact(item: &Item) -> bool {
-    let empty = |s: &Option<String>| s.as_deref().is_none_or(str::is_empty);
+    let filled = |s: &Option<String>| s.as_deref().is_some_and(|v| !v.trim().is_empty());
+    let has_text = item
+        .text
+        .as_ref()
+        .is_some_and(|t| !t.plain.trim().is_empty() || filled(&t.html) || filled(&t.markdown));
     !item.unreadable
         && !item.secret
         && item.read_policy == ReadPolicy::Normal
-        && !item.attachments.is_empty()
-        && empty(&item.title)
-        && empty(&item.url)
-        && item
-            .text
-            .as_ref()
-            .is_none_or(|t| t.plain.is_empty() && empty(&t.html) && empty(&t.markdown))
+        && (!item.attachments.is_empty() || filled(&item.title) || filled(&item.url) || has_text)
 }
 
 pub fn item_kind(item: &Item) -> ContentKind {
@@ -388,35 +386,39 @@ mod tests {
     }
 
     #[test]
-    fn a_title_a_text_or_a_link_keeps_an_item_from_going_to_a_contact() {
-        assert!(!can_send_to_contact(&text_item("court")));
+    fn a_title_a_text_or_a_link_goes_to_a_contact_with_or_without_files() {
+        assert!(can_send_to_contact(&text_item("court")));
         let mut caption = files_item();
         caption.text = Some(TextBody {
             plain: "a caption".into(),
             html: None,
             markdown: None,
         });
-        assert!(!can_send_to_contact(&caption));
-        let mut link = files_item();
+        assert!(can_send_to_contact(&caption));
+        let mut link = base();
         link.url = Some("https://a.example".into());
-        assert!(!can_send_to_contact(&link));
+        assert!(can_send_to_contact(&link));
         let mut titled = files_item();
         titled.title = Some("Devis".into());
-        assert!(!can_send_to_contact(&titled));
-        // No files at all.
+        assert!(can_send_to_contact(&titled));
+        // A hidden text never does.
+        let mut hidden = text_item("motdepasse");
+        hidden.secret = true;
+        assert!(!can_send_to_contact(&hidden));
+        // Nothing at all: nothing to send.
         assert!(!can_send_to_contact(&base()));
     }
 
     #[test]
     fn a_text_with_nothing_in_any_flavour_is_no_text() {
-        let mut item = files_item();
+        let mut item = base();
         item.text = Some(TextBody {
-            plain: String::new(),
+            plain: " ".into(),
             html: Some(String::new()),
             markdown: Some(String::new()),
         });
         item.title = Some(String::new());
-        assert!(can_send_to_contact(&item));
+        assert!(!can_send_to_contact(&item));
     }
 
     #[test]

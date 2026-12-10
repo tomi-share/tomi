@@ -16,7 +16,8 @@
 //!   `ContactError` codes (`match` on the enum itself: a new code breaks the build here);
 //! * an offer draft has no way to be hidden (`secret` is always `false`: the core still refuses a
 //!   hidden item on its own, `secret_not_allowed`), and an offer carries no MIME type nor
-//!   thumbnail;
+//!   thumbnail; the thumbnail of a received image is made here when it is accepted, from its
+//!   decrypted bytes in memory (`crate::files::thumbnail_from_bytes`, never a file on the disk);
 //! * a device of a contact is named by its fingerprint: the key stays here;
 //! * a name or a code is content (golden rule 3): nothing in this file prints, logs or writes
 //!   one, the code of a typed link is wiped as soon as it is read, and the codes of an exchange
@@ -29,7 +30,8 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use tomi_core::contacts::{
-    ItemProvenance, OfferState as CoreOfferState, VerificationLevel as CoreLevel,
+    ItemProvenance, OfferMessage as CoreMessage, OfferState as CoreOfferState,
+    VerificationLevel as CoreLevel,
 };
 use tomi_core::pairing::contact::ContactPrompt;
 use tomi_core::runtime::{
@@ -43,8 +45,9 @@ use zeroize::Zeroizing;
 use super::*;
 use crate::contacts::{
     Contact, ContactDevice, ContactFailure, ContactLinkState, ContactRequest, ContactsCore,
-    ExchangePhase, ExchangePrompt, ExchangeView, InboxReport, OfferFile, OfferState, OutgoingOffer,
-    Provenance, RequestFile, RequestPreview, RequestSender, RequestStatus, VerificationLevel,
+    ExchangePhase, ExchangePrompt, ExchangeView, InboxReport, OfferFile, OfferMessage, OfferState,
+    OutgoingOffer, Provenance, RequestFile, RequestPreview, RequestSender, RequestStatus,
+    VerificationLevel,
 };
 use crate::qr;
 use crate::secret::SecretText;
@@ -199,10 +202,33 @@ fn to_prompt(p: ContactPrompt) -> ExchangePrompt {
     }
 }
 
+/// The message the engine takes, and the one it gives back.
+fn to_core_message(m: OfferMessage) -> CoreMessage {
+    CoreMessage {
+        title: m.title,
+        text: m.text,
+        markdown: m.markdown,
+        url: m.url,
+    }
+}
+
+fn to_message(m: CoreMessage) -> OfferMessage {
+    OfferMessage {
+        title: m.title,
+        text: m.text,
+        markdown: m.markdown,
+        url: m.url,
+    }
+}
+
 /// The draft the engine takes. **`secret` is always `false` here**: the app has no way to set it
 /// (the core still refuses a hidden item on its own, `secret_not_allowed`). An offer carries no
 /// MIME type and no thumbnail (`contacts-v1.md` §6.6).
-pub(super) fn to_offer_draft(files: Vec<OfferFile>, keep_secs: Option<u64>) -> OfferDraft {
+pub(super) fn to_offer_draft(
+    files: Vec<OfferFile>,
+    message: OfferMessage,
+    keep_secs: Option<u64>,
+) -> OfferDraft {
     OfferDraft {
         files: files
             .into_iter()
@@ -213,9 +239,24 @@ pub(super) fn to_offer_draft(files: Vec<OfferFile>, keep_secs: Option<u64>) -> O
                 thumbnail: None,
             })
             .collect(),
+        message: to_core_message(message),
         keep_secs,
         secret: false,
     }
+}
+
+/// The thumbnail of an image a contact sent, made when it is accepted from its decrypted bytes, in
+/// memory: the same framing and budget as the thumbnails of the files this PC sends. `None` for
+/// anything that is not an image or cannot be decoded (the core keeps the file, without one).
+fn make_thumbnail(mime: &str, data: &[u8]) -> Option<tomi_core::Thumbnail> {
+    if !mime.starts_with("image/") {
+        return None;
+    }
+    let (data, mime) = crate::files::thumbnail_from_bytes(data)?;
+    Some(tomi_core::Thumbnail {
+        mime: mime.to_owned(),
+        data,
+    })
 }
 
 fn to_outgoing_offer(o: OutgoingOfferView) -> OutgoingOffer {
@@ -229,6 +270,14 @@ fn to_outgoing_offer(o: OutgoingOfferView) -> OutgoingOffer {
         file_count: o.n_files,
         total_bytes: o.total_bytes,
         names: o.names,
+        sizes: o.sizes,
+        message: OfferMessage {
+            title: o.title,
+            text: o.text,
+            markdown: o.markdown,
+            url: o.url,
+        },
+        has_message: o.has_message,
         withdrawable: o.withdrawable,
         dismissable: o.dismissable,
     }
@@ -241,7 +290,6 @@ fn to_request(r: RequestView) -> ContactRequest {
             peer_space_id: c.peer_space_id,
             petname: c.petname,
             level: c.level.map(to_level),
-            from_new_device: c.from_new_device,
         }),
         status: to_request_status(r.status),
         received_at: ms(r.received_at_ms),
@@ -250,6 +298,7 @@ fn to_request(r: RequestView) -> ContactRequest {
         reason: r.reason,
         item_id: r.item_id,
         preview: r.preview.map(|p| RequestPreview {
+            message: to_message(p.message),
             files: p
                 .names
                 .into_iter()
@@ -431,15 +480,6 @@ fn retrying_transient<T>(
 /// The exchange was cancelled (here, or by the other person).
 fn is_cancelled(session: &CoreExchange) -> bool {
     matches!(session.phase(), CorePhase::Cancelled)
-}
-
-/// A fingerprint as it is compared: no space, upper case.
-fn normalised(fingerprint: &str) -> String {
-    fingerprint
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .flat_map(char::to_uppercase)
-        .collect()
 }
 
 // ---------------------------------------------------------------- the adapter
@@ -780,34 +820,6 @@ impl ContactsCore for RealCore {
         contact_of(view)
     }
 
-    async fn confirm_device(
-        &self,
-        peer: &str,
-        fingerprint: &str,
-    ) -> Result<Contact, ContactFailure> {
-        let (peer, wanted) = (peer.to_owned(), normalised(fingerprint));
-        let view = self
-            .contacts_call(ContactFailure::Unexpected, move |e| {
-                let view = e.contact(&peer)?;
-                let mut matching = view
-                    .devices
-                    .iter()
-                    .filter(|d| normalised(&d.fingerprint) == wanted);
-                // The device the user saw, found again by its fingerprint: none, or two that look
-                // alike, is not something to confirm.
-                match (matching.next(), matching.next()) {
-                    (Some(d), None) if d.confirmed => Ok(view.clone()),
-                    (Some(d), None) => e.confirm_contact_device(&peer, &d.ed25519),
-                    _ => Err(Failure::InvalidInput {
-                        reason: "no such device".into(),
-                    }),
-                }
-            })
-            .await?;
-        self.contacts_changed();
-        contact_of(view)
-    }
-
     async fn refresh_all(&self) -> Result<(), ContactFailure> {
         self.contacts_call(ContactFailure::Unexpected, |e| e.refresh_contacts())
             .await?;
@@ -860,10 +872,11 @@ impl ContactsCore for RealCore {
         &self,
         peer: &str,
         files: Vec<OfferFile>,
+        message: OfferMessage,
         keep_secs: Option<u64>,
     ) -> Result<String, ContactFailure> {
         let peer = peer.to_owned();
-        let draft = to_offer_draft(files, keep_secs);
+        let draft = to_offer_draft(files, message, keep_secs);
         let sent = self
             .contacts_call(ContactFailure::Unexpected, move |e| {
                 e.send_offer(&peer, draft)
@@ -918,7 +931,8 @@ impl ContactsCore for RealCore {
         let offer_id = offer_id.to_owned();
         let accepted = self
             .contacts_call(ContactFailure::Unexpected, move |e| {
-                e.accept_offer(&offer_id, keep)
+                // The images get a thumbnail made here, from their bytes in memory.
+                e.accept_offer_with(&offer_id, keep, Some(&make_thumbnail))
             })
             .await;
         // After a failure too: the request is pending again, the list says so.
@@ -1298,7 +1312,7 @@ mod tests {
                 name: "plan.png".into(),
             },
         ];
-        let draft = to_offer_draft(files, Some(3_600));
+        let draft = to_offer_draft(files, OfferMessage::default(), Some(3_600));
         // The engine would refuse a hidden draft by itself; the app never asks for one.
         assert!(!draft.secret);
         assert_eq!(draft.keep_secs, Some(3_600));
@@ -1309,7 +1323,34 @@ mod tests {
             assert_eq!(f.mime, "application/octet-stream");
             assert!(f.thumbnail.is_none());
         }
-        assert!(to_offer_draft(Vec::new(), None).keep_secs.is_none());
+        assert!(to_offer_draft(Vec::new(), OfferMessage::default(), None)
+            .keep_secs
+            .is_none());
+        // The message goes as it is: the core checks it again.
+        let message = OfferMessage {
+            title: Some("Devis".into()),
+            text: Some("# Titre".into()),
+            markdown: true,
+            url: Some("https://example.org/devis".into()),
+        };
+        let draft = to_offer_draft(Vec::new(), message, None);
+        assert!(!draft.secret);
+        assert_eq!(draft.message.title.as_deref(), Some("Devis"));
+        assert_eq!(draft.message.text.as_deref(), Some("# Titre"));
+        assert!(draft.message.markdown);
+        assert_eq!(
+            draft.message.url.as_deref(),
+            Some("https://example.org/devis")
+        );
+    }
+
+    #[test]
+    fn the_limits_of_a_message_are_the_ones_of_the_core() {
+        use crate::contacts as app;
+        use tomi_core::contacts as core;
+        assert_eq!(app::MESSAGE_TITLE_MAX_BYTES, core::MESSAGE_TITLE_MAX_BYTES);
+        assert_eq!(app::MESSAGE_TEXT_MAX_BYTES, core::MESSAGE_TEXT_MAX_BYTES);
+        assert_eq!(app::MESSAGE_URL_MAX_BYTES, core::MESSAGE_URL_MAX_BYTES);
     }
 
     #[test]
@@ -1320,7 +1361,7 @@ mod tests {
                 peer_space_id: PEER.into(),
                 petname: "Lea Durand".into(),
                 level: Some(CoreLevel::Remote),
-                from_new_device: true,
+                from_new_device: false,
             }),
             status: CoreStatus::Pending,
             received_at_ms: 10,
@@ -1329,6 +1370,12 @@ mod tests {
             reason: Some("closed".into()),
             item_id: None,
             preview: Some(CorePreview {
+                message: CoreMessage {
+                    title: Some("Devis".into()),
+                    text: Some("Bonjour **Lea**".into()),
+                    markdown: true,
+                    url: Some("https://example.org/a".into()),
+                },
                 names: vec!["a.pdf".into(), "b.png".into()],
                 sizes: vec![3, 5],
                 count: 2,
@@ -1340,7 +1387,6 @@ mod tests {
         let from = r.from.as_ref().unwrap();
         assert_eq!(from.petname, "Lea Durand");
         assert_eq!(from.level, Some(VerificationLevel::Remote));
-        assert!(from.from_new_device);
         assert_eq!(r.status, RequestStatus::Pending);
         assert_eq!((r.received_at, r.expires_at), (10, i64::MAX));
         assert!(r.handled_elsewhere);
@@ -1360,6 +1406,10 @@ mod tests {
             ]
         );
         assert_eq!((p.total_bytes, p.keep_suggestion_secs), (8, Some(60)));
+        assert_eq!(p.message.title.as_deref(), Some("Devis"));
+        assert_eq!(p.message.text.as_deref(), Some("Bonjour **Lea**"));
+        assert!(p.message.markdown);
+        assert_eq!(p.message.url.as_deref(), Some("https://example.org/a"));
         assert!(!format!("{r:?}").contains("Lea") && !format!("{r:?}").contains("a.pdf"));
 
         // Refused before its signature verified: nobody to name.
@@ -1387,9 +1437,19 @@ mod tests {
             n_files: 2,
             total_bytes: 8,
             names: vec!["a.pdf".into(), String::new()],
+            title: Some("Devis".into()),
+            has_message: true,
+            text: Some("Bonjour".into()),
+            markdown: false,
+            url: None,
+            sizes: vec![3, 5],
             withdrawable: false,
             dismissable: true,
         });
+        assert_eq!(o.message.title.as_deref(), Some("Devis"));
+        assert_eq!(o.message.text.as_deref(), Some("Bonjour"));
+        assert!(o.has_message && !o.message.markdown && o.message.url.is_none());
+        assert_eq!(o.sizes, [3, 5]);
         assert_eq!(o.state, OfferState::NotAccepted);
         assert_eq!((o.created_at, o.changed_at, o.expires_at), (1, 2, 3));
         assert_eq!((o.file_count, o.total_bytes), (2, 8));
@@ -1595,12 +1655,6 @@ mod tests {
             ContactFailure::ContactNotFound
         );
         assert_eq!(
-            c.confirm_device(PEER, "0101 0101 0000 0000")
-                .await
-                .unwrap_err(),
-            ContactFailure::ContactNotFound
-        );
-        assert_eq!(
             c.withdraw(PEER).await.unwrap_err(),
             ContactFailure::OfferNotFound
         );
@@ -1755,11 +1809,7 @@ mod tests {
         assert!(code.contains("session.qr().map(Zeroizing::new)"));
         assert!(code.contains("session.code().map(SecretText::new)"));
         assert!(code.contains("SecretText::new(p.sas.grouped())"));
-        // No key is read out of the engine's views.
-        assert_eq!(
-            code.matches("ed25519").count(),
-            1,
-            "only the confirmation reads a key"
-        );
+        // No key is read out of the engine's views: nothing confirms a contact's device any more.
+        assert!(!code.contains("ed25519"), "a key is read");
     }
 }

@@ -86,7 +86,20 @@ final class SendViewModel {
 
     /// What the form does for the recipient and the draft (the section's hint, the switch, the expiry chips, Send).
     var recipientRules: RecipientRules {
-        RecipientLogic.rules(recipient, hasText: !title.isBlank || !text.isBlank, hasFiles: !attachments.isEmpty, secret: secret)
+        // The text a contact would get: its plain or Markdown form, never the HTML flavour (Android `SendViewModel.recipientRules`).
+        let tooLong: Bool
+        if case .contact = recipient {
+            tooLong = RecipientLogic.exceedsContactLimits(
+                title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+                text: text.trimmingCharacters(in: .whitespacesAndNewlines),
+                url: nil
+            )
+        } else {
+            tooLong = false
+        }
+        return RecipientLogic.rules(
+            recipient, hasText: !title.isBlank || !text.isBlank, hasFiles: !attachments.isEmpty, secret: secret, tooLong: tooLong
+        )
     }
 
     /// Names of the other devices of the space ("Vers PC-Bureau, PC-Maison").
@@ -96,7 +109,8 @@ final class SendViewModel {
 
     var hasAttachment: Bool { !attachments.isEmpty }
 
-    /// Something to send, and the recipient can have it as it is (a contact: files only, see `RecipientRules.canSend`).
+    /// Something to send, and the recipient can have it as it is (a contact: not hidden and within its limits, see
+    /// `RecipientRules.canSend`).
     var canSend: Bool {
         (!title.isBlank || !text.isBlank || !attachments.isEmpty) && !sending && recipientRules.canSend
     }
@@ -286,7 +300,8 @@ final class SendViewModel {
         }
     }
 
-    /// Sends the files to a contact: staged now, handed to the core by a job after the undo window (`ContactOfferCoordinator`). The
+    /// Sends the draft to a contact (its title, its text, its link and its files, parsed as for the person's own devices; an HTML flavour
+    /// goes as its plain text): staged now, handed to the core by a job after the undo window (`ContactOfferCoordinator`). The
     /// contact is looked up again first: one that was removed, blocked or suspended meanwhile is never sent to, and nothing goes to the
     /// person's own devices instead without them knowing (the recipient goes back to "My devices" and the draft stays as it is). An
     /// offer is all or nothing: a failure leaves nothing staged and the draft as it was.
@@ -295,6 +310,10 @@ final class SendViewModel {
     /// `StreamPolicy.isAcceptableUri`); a file that cannot be read is `ContactFailure.fileInvalid`.
     private func sendToContact(peer: String) async {
         let files = attachments.map(\.file)
+        let parsed = SharePayloadParser.parse(
+            ShareInput(subject: title, text: text, htmlText: pastedHTML, files: files, markedSensitive: secretLocked)
+        )
+        let message = parsed.contactMessage
         let current = Snapshot(
             title: title, text: text, html: pastedHTML, attachments: attachments,
             secret: secret, locked: secretLocked, hint: secretHint, expiry: expiry, recipient: recipient
@@ -308,14 +327,15 @@ final class SendViewModel {
             return
         }
         do {
-            let sent = try await contactOffers.submit(peer: freshPeer, files: files, keepSecs: keepSecs)
+            let sent = try await contactOffers.submit(peer: freshPeer, files: files, keepSecs: keepSecs, message: message)
             dropSnapshot()
             snapshot = current
             contactSubmission = sent
             // The banner and the job share the deadline: what the banner draws is what the job waits for.
             let banner = Submission(
-                id: sent.id, parsed: SharePayloadParser.parse(ShareInput(files: files)), secret: false, expiry: chosen, skippedFiles: 0,
-                deadline: sent.deadline
+                id: sent.id,
+                parsed: ParsedShare(title: parsed.title, text: parsed.text, url: parsed.url, files: files, looksSecret: false),
+                secret: false, expiry: chosen, skippedFiles: 0, deadline: sent.deadline
             )
             submission = banner
             startTimeout(banner)

@@ -61,6 +61,7 @@ fn link(peer: [u8; 16], petname: &str) -> ContactLinkRow {
 
 fn preview(names: &[&str]) -> OfferPreview {
     OfferPreview {
+        message: Default::default(),
         names: names.iter().map(|n| (*n).to_owned()).collect(),
         sizes: (1..=names.len() as u64).map(|n| n * 1000).collect(),
         count: names.len(),
@@ -92,6 +93,7 @@ fn request<'a>(
 
 fn outgoing(offer: [u8; 16], names: &[&str]) -> OutgoingOfferRow {
     OutgoingOfferRow {
+        message: Default::default(),
         offer_id: offer,
         peer_space: ALEX,
         state: OfferState::Uploading,
@@ -125,9 +127,8 @@ fn device_set(space: [u8; 16], n: u64, signer: &DeviceKeys, all: &[&DeviceKeys])
     DeviceSet::sign(signer, &space, n, NOW, &entries).unwrap()
 }
 
-fn accepted(set: &DeviceSet, confirmed: &[&DeviceKeys]) -> AcceptedSet {
-    let keys: Vec<[u8; 32]> = confirmed.iter().map(|k| k.ed_public()).collect();
-    AcceptedSet::from_wire(set.to_bytes(), &keys).unwrap()
+fn accepted(set: &DeviceSet) -> AcceptedSet {
+    AcceptedSet::from_wire(set.to_bytes()).unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -286,7 +287,7 @@ fn a_link_round_trips_and_a_merge_keeps_the_local_flags_and_the_device_sets() {
         DeviceKeys::generate().unwrap(),
     );
     let set = device_set(ALEX, 1, &a, &[&a, &b]);
-    let trust = LinkTrust::Active(accepted(&set, &[&a]));
+    let trust = LinkTrust::Active(accepted(&set));
     s.tx(|d| {
         d.put_link_trust(&ALEX, &trust)?;
         d.set_contact_last_used(&ALEX, NOW + 5)?;
@@ -416,7 +417,7 @@ fn the_accepted_set_and_the_two_branches_of_a_fork_round_trip() {
     assert_eq!(s.read(|d| d.link_trust(&ALEX)).unwrap(), None);
 
     let s1 = device_set(ALEX, 1, &a, &[&a, &b]);
-    let active = LinkTrust::Active(accepted(&s1, &[&a, &b]));
+    let active = LinkTrust::Active(accepted(&s1));
     s.tx(|d| d.put_link_trust(&ALEX, &active)).unwrap();
     let got = s.read(|d| d.link_trust(&ALEX)).unwrap().unwrap();
     assert_eq!(got, active);
@@ -426,8 +427,8 @@ fn the_accepted_set_and_the_two_branches_of_a_fork_round_trip() {
     let sa = device_set(ALEX, 2, &a, &[&a, &b]);
     let sb = device_set(ALEX, 2, &b, &[&a, &b, &c]);
     let fork = LinkTrust::Suspended {
-        a: accepted(&sa, &[&a]),
-        b: accepted(&sb, &[&b]),
+        a: accepted(&sa),
+        b: accepted(&sb),
     };
     s.tx(|d| d.put_link_trust(&ALEX, &fork)).unwrap();
     let got = s.read(|d| d.link_trust(&ALEX)).unwrap().unwrap();
@@ -450,7 +451,7 @@ fn the_accepted_set_and_the_two_branches_of_a_fork_round_trip() {
     assert_eq!(s.read(|d| d.link_trust(&ALEX)).unwrap(), None);
 
     // A tampered stored statement is not trusted.
-    s.tx(|d| d.put_link_trust(&ALEX, &LinkTrust::Active(accepted(&s1, &[&a]))))
+    s.tx(|d| d.put_link_trust(&ALEX, &LinkTrust::Active(accepted(&s1))))
         .unwrap();
     s.exec_for_test("UPDATE contact_devices SET n = 9");
     assert_eq!(
@@ -904,7 +905,7 @@ fn wiping_the_device_erases_every_contact_table() {
     let p = preview(&["f.txt"]);
     s.tx(|d| {
         d.put_contact_link(&k, &link(ALEX, "Alex"))?;
-        d.put_link_trust(&ALEX, &LinkTrust::Active(accepted(&set, &[&a])))?;
+        d.put_link_trust(&ALEX, &LinkTrust::Active(accepted(&set)))?;
         d.put_contact_request(&k, &request(OFFER_1, ALEX, &[1], &p, NOW + DAY))?;
         d.put_outgoing_offer(&k, &outgoing(OFFER_2, &["a.txt"]))?;
         d.set_own_contact_device_set(&set)?;
@@ -1129,15 +1130,15 @@ fn a_failure_in_the_second_statement_rolls_back_the_first() {
     // A device set replaced: the second branch fails, the previous trust stays whole.
     s.tx(|d| d.put_contact_link(&k, &link(ALEX, "Alex")))
         .unwrap();
-    let active = LinkTrust::Active(accepted(&set, &[&a]));
+    let active = LinkTrust::Active(accepted(&set));
     s.tx(|d| d.put_link_trust(&ALEX, &active)).unwrap();
     s.exec_for_test(
         "CREATE TRIGGER no_branch_b BEFORE INSERT ON contact_devices WHEN NEW.branch = 'b'
          BEGIN SELECT RAISE(ABORT, 'branch refused'); END;",
     );
     let fork = LinkTrust::Suspended {
-        a: accepted(&set, &[&a]),
-        b: accepted(&set, &[]),
+        a: accepted(&set),
+        b: accepted(&set),
     };
     assert!(s.read(|d| d.put_link_trust(&ALEX, &fork)).is_err());
     assert_eq!(s.read(|d| d.link_trust(&ALEX)).unwrap(), Some(active));
@@ -1321,7 +1322,7 @@ fn a_commit_that_fails_leaves_no_transaction_open() {
     // comes at the outermost RELEASE, which is the commit.
     s.exec_for_test("PRAGMA defer_foreign_keys = ON");
     assert!(s
-        .read(|d| d.put_link_trust(&ALEX, &LinkTrust::Active(accepted(&set, &[&a]))))
+        .read(|d| d.put_link_trust(&ALEX, &LinkTrust::Active(accepted(&set))))
         .is_err());
     assert!(
         s.read(|d| Ok(d.conn.is_autocommit())).unwrap(),

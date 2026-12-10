@@ -608,7 +608,6 @@
     <string name="contacts_empty_filtered">没有匹配的联系人。</string>
     <string name="contacts_status_suspended">连接已暂停 · 需重新验证</string>
     <string name="contacts_status_needs_verification">需要重新验证</string>
-    <string name="contacts_status_new_device">有新设备待确认</string>
     <string name="contacts_favourite_mark">已收藏</string>
     <!-- Contacts: verification levels (always spelled out) and the contact sheet -->
     <string name="contact_level_in_person">当面验证</string>
@@ -625,18 +624,9 @@
     <string name="contact_verify_again">重新验证</string>
     <string name="contact_safety_code">安全码</string>
     <string name="contact_safety_code_hint">请当面或通过实时通话，与对方核对这 20 位数字。只要有一位不同，就不要信任该连接。</string>
-    <string name="contact_devices_none">暂无已知设备。</string>
-    <string name="contact_device_confirmed">已确认</string>
-    <string name="contact_device_unconfirmed">新设备，尚未确认</string>
-    <string name="contact_device_not_capable">暂时无法接收文件（应用版本较旧）</string>
-    <string name="contact_device_confirm">确认此设备</string>
-    <string name="contact_device_confirm_help">请当面或通过实时通话向对方确认这台设备是否属于对方。在你确认之前，文件不会为它加密，它也看不到任何内容。</string>
-    <string name="contact_confirm_device_title">要确认此设备吗？</string>
-    <string name="contact_confirm_device_body">只有在 %1$s 告诉你这是对方的设备时才确认。此后，你发送的文件也会为这台设备加密。</string>
-    <string name="contact_action_confirm">确认</string>
     <!-- Contacts: the files sent to a contact -->
     <string name="contact_sent_title">已发送</string>
-    <string name="contact_sent_hint">清除卡片只会将其从这台设备上移除。对方仍保留已接受的内容。</string>
+    <string name="contact_sent_hint">删除卡片只会将其从这台设备上移除。对方仍保留已接受的内容。</string>
     <string name="contact_offer_title_more">%1$s + %2$s</string>
     <string name="contact_offer_state_detail">%1$s · %2$s</string>
     <string name="contact_offer_uploading">正在发送</string>
@@ -649,15 +639,15 @@
     <string name="contact_offer_withdraw">撤回</string>
     <string name="contact_offer_dismiss">清除</string>
     <string name="contact_withdraw_title">要撤回这次发送吗？</string>
-    <string name="contact_withdraw_body">%1$s 还没有回复。文件会从中继上移除，请求也会在对方那里消失。</string>
+    <string name="contact_withdraw_body">%1$s 还没有回复。你发送的内容会从中继上移除，请求也会在对方那里消失。</string>
     <!-- Contacts: ending a link -->
     <string name="contact_block">屏蔽</string>
     <string name="contact_block_title">要屏蔽 %1$s 吗？</string>
-    <string name="contact_block_body">连接会像移除时一样被关闭，Tomi 还会在这台设备上拒绝与此人的任何新交换。对方只会看到自己的文件未被接受。</string>
+    <string name="contact_block_body">连接会像移除时一样被关闭，Tomi 还会在这台设备上拒绝与此人的任何新交换。对方只会看到自己发送的内容未被接受。</string>
     <string name="contact_blocked_pending">已在这台设备上屏蔽，但尚未在中继上关闭连接。再次屏蔽即可重试。</string>
     <string name="contact_remove">移除联系人</string>
     <string name="contact_remove_title">要移除 %1$s 吗？</string>
-    <string name="contact_remove_body">连接将被关闭。你发送且尚未得到回复的文件会被撤回，对方未处理的请求会被关闭。对方已接受的内容仍留在对方那里。此操作需要联网。</string>
+    <string name="contact_remove_body">连接将被关闭。你发送且尚未得到回复的内容会被撤回，对方未处理的请求会被关闭。对方已接受的内容仍留在对方那里。此操作需要联网。</string>
     <!-- Contacts: what a failed call says (ContactMessages). One answer, "Not accepted" (contacts_not_accepted), for a refusal, a transfer that ended, a removed or a blocked contact. -->
     <string name="contacts_error_unavailable">你的中继不支持联系人。</string>
     <string name="contacts_error_name_required">请先选择你向联系人展示的名称。</string>
@@ -672,18 +662,18 @@
     <string name="contacts_error_blocked">你已在这台设备上屏蔽了此人。</string>
     <string name="contacts_error_full_code">请先核对安全码的全部 20 位数字。</string>
     <string name="contacts_error_suspended">连接已暂停。请先重新验证这位联系人。</string>
-    <string name="contacts_error_no_confirmed_device">请先确认这位联系人的某台设备。</string>
-    <string name="contacts_error_not_capable">这位联系人的设备目前都无法接收文件。对方需要更新 Tomi。</string>
-    <string name="contacts_error_too_large">文件太多或太大。请发送更少或更小的文件。</string>
+    <string name="contacts_error_not_capable">这位联系人的设备目前都还无法接收。对方可能需要更新 Tomi。</string>
+    <string name="contacts_error_too_large">对联系人来说太大。请发送更少或更小的文件，或更短的消息。</string>
     <string name="contacts_error_offer_limit">已有太多发送在等待这位联系人处理。请等待回复或撤回其中一个。</string>
     <string name="contacts_error_inbox_full">这位联系人的收件箱已满。请稍后再试。</string>
-    <string name="contacts_error_files_only">只能向联系人发送文件，不能发送已隐藏的条目。</string>
+    <string name="contacts_error_files_only">该联系人的 Tomi 目前只能接收文件。请只发送文件、不带文本，或在其 Tomi 更新后重试。</string>
+    <string name="contacts_error_hidden">隐藏的内容永远不会发送给联系人。</string>
     <string name="contacts_error_claimed">这位联系人正在接受，因此无法撤回。</string>
     <string name="contacts_error_offer_over">这次发送已经结束。</string>
     <string name="contacts_error_not_finished">这次发送尚未结束。如果你已撤回，请稍后再试。</string>
     <string name="contacts_error_file_invalid">有一个文件无法发送：无法读取或不被允许。</string>
     <string name="contacts_error_not_found">这位联系人已不在你的列表中。</string>
-    <string name="contacts_error_interrupted">上传被中断。请重新发送文件。</string>
+    <string name="contacts_error_interrupted">上传被中断。请重新发送。</string>
     <string name="contacts_error_device_blocked">这台设备已无法再使用中继。</string>
     <string name="contacts_error_invalid_code">无法读取该代码或链接。请检查后重试。</string>
     <string name="contacts_error_unexpected">出了点问题。请重试。</string>
@@ -699,7 +689,7 @@
     <string name="contact_add_mode_remote">实时通话</string>
     <string name="contact_add_mode_remote_body">与对方进行语音或视频的实时通话，并大声读出验证码。</string>
     <string name="contact_add_mode_remote_level">级别“远程验证”</string>
-    <string name="contact_add_mode_note">无论哪种方式，只要你没有添加对方，对方就无法向你发送文件。级别会一直显示在联系人页面上。</string>
+    <string name="contact_add_mode_note">无论哪种方式，只要你没有添加对方，对方就无法向你发送任何内容。级别会一直显示在联系人页面上。</string>
     <string name="contact_add_name_title">选择你对外显示的名称</string>
     <string name="contact_add_name_body">互相添加时，对方会看到这个名称。它不是这台设备的名称。</string>
     <string name="contact_add_name_label">你的名称</string>
@@ -744,7 +734,7 @@
     <string name="contact_add_petname_label">你列表中的名称</string>
     <string name="contact_add_petname_help">此名称只保留在你的设备上。对方自称“%1$s”。</string>
     <string name="contact_add_same_relay">相同的中继：%1$s</string>
-    <string name="contact_add_relay_note">中继能看到你们有联系以及何时交换，但永远看不到文件内容。</string>
+    <string name="contact_add_relay_note">中继能看到你们有联系以及何时交换，但永远看不到你们发送的内容。</string>
     <string name="contact_add_different">不同</string>
     <string name="contact_add_identical">相同</string>
     <string name="contact_add_done_title">联系人已添加</string>
@@ -756,21 +746,21 @@
     <string name="contact_add_error_other_person">这个代码属于别人，而不是你正在验证的联系人。未做任何更改。</string>
     <!-- Contacts: requests received (spec/contacts-v1.md 7), their generic notification, and where an accepted item came from. The notification text is generic on purpose: no name, no file, no size, no count. -->
     <string name="requests_title">请求</string>
-    <string name="requests_intro">在你同意之前，不会向这台设备下载任何内容，也不会显示预览。接受后，文件会重新加密并复制到你的空间。最新的在最前。</string>
+    <string name="requests_intro">在你同意之前，不会向这台设备下载任何内容，也不会预览文件。接受后，发送的内容会重新加密并复制到你的空间。最新的在最前。</string>
+    <string name="requests_wants_to_send_message">%1$s 想给你发送一条消息</string>
     <string name="requests_sender_unknown">未知发件人</string>
     <string name="requests_keep_title">仅保留 %1$s</string>
     <string name="requests_keep_help">%1$s 建议这样做。默认情况下，你的副本永不过期。</string>
     <string name="requests_accept">接受</string>
     <string name="requests_refuse">拒绝</string>
     <string name="requests_block">屏蔽 %1$s</string>
-    <string name="requests_warn_new_device">此请求来自 %1$s 的一台你尚未确认的新设备。接受之前，请确认确实是对方本人。</string>
     <string name="requests_warn_executable">这些文件中至少有一个是程序或脚本。打开它可能会损害你的设备。只有在你预期会收到它时才接受。</string>
     <string name="requests_warn_unknown_sender">Tomi 无法确定是谁发来了这个请求。不要接受任何你不认识的内容。</string>
     <string name="requests_program_tag">程序</string>
     <string name="requests_has_warning">需要你留意</string>
     <string name="requests_suspended_note">与 %1$s 的连接已暂停，因此无法接受对方的任何内容。请到对方的页面重新验证。</string>
     <string name="requests_handled_elsewhere">你的另一台设备正在接受此请求。</string>
-    <string name="requests_accepting">正在接受… 文件正在复制到你的空间。</string>
+    <string name="requests_accepting">正在接受… 对方发送的内容正在复制到你的空间。</string>
     <string name="requests_status_accepted">已接受</string>
     <string name="requests_status_refused">已拒绝</string>
     <string name="requests_status_expired">无回应，已过期</string>
@@ -778,10 +768,10 @@
     <string name="requests_rejected_hidden">已自动拒绝：已隐藏的内容永远不会被接受</string>
     <string name="requests_answered_title">已答复</string>
     <string name="requests_limits">每位联系人最多可以有 %1$d 个待处理请求。未答复的请求会在 %2$d 天后消失。</string>
-    <string name="requests_empty">没有请求。当联系人想给你发文件时，会在这里征求你的同意。</string>
+    <string name="requests_empty">没有请求。当联系人想给你发送内容时，会在这里征求你的同意。</string>
     <string name="requests_error_claimed">你的另一台设备正在接受此请求。请等它完成。</string>
     <string name="channel_requests">请求</string>
-    <string name="channel_requests_desc">联系人想给你发文件时提醒。不含姓名、文件或大小：打开 Tomi 查看。</string>
+    <string name="channel_requests_desc">联系人想给你发送内容时提醒。不含姓名、内容或大小：打开 Tomi 查看。</string>
     <string name="notif_request_title">新请求</string>
     <string name="notif_request_text">打开 Tomi 查看</string>
     <string name="source_from_contact">来自 %1$s</string>
@@ -798,13 +788,12 @@
     <string name="recipient_my_devices">我的设备</string>
     <string name="recipient_to_contact">发送给 %1$s，待对方同意</string>
     <string name="recipient_hint_approval">%1$s 需要先接受才会收到。在对方回复之前，你可以撤回这次发送。</string>
-    <string name="recipient_hint_files_only">只能向联系人发送文件。请移除标题、文字或链接，或选择“我的设备”。</string>
-    <string name="recipient_hint_attach_files">请附上要发送给这位联系人的文件。</string>
     <string name="recipient_hint_hidden">隐藏的内容无法发送给联系人。关闭“隐藏内容”后才能选择联系人。</string>
+    <string name="recipient_hint_too_long">此消息对联系人来说太长。请缩短，或作为文件发送。</string>
     <string name="label_secret_contact">发送给联系人时无法使用：隐藏的内容只留在你的设备上。</string>
     <string name="expiry_hint_contact">是否采用这个有效期，由 %1$s 决定。</string>
     <string name="recipient_contact_blocked">已在此设备上屏蔽</string>
-    <string name="recipient_contact_not_ready">暂时无法接收文件</string>
+    <string name="recipient_contact_not_ready">暂时无法接收</string>
     <string name="recipient_picker_title">发送给</string>
     <plurals name="recipient_picker_search">
         <item quantity="other">在 %1$d 位联系人中搜索</item>
@@ -821,17 +810,16 @@
     <string name="feed_sent_title">已发送给联系人</string>
     <string name="sent_offer_to">发给 %1$s</string>
     <string name="sent_offer_unknown_contact">这位联系人</string>
-    <string name="sent_offer_clear_title">要清除这张卡片吗？</string>
-    <string name="sent_offer_clear_body">卡片只会从这台设备上消失。对方不受任何影响：仍保留已接受的内容。</string>
+    <string name="sent_offer_detail_title">已发送给 %1$s</string>
+    <string name="sent_offer_other_device">从你的另一台设备发送：这里只知道部分内容。</string>
     <string name="snackbar_offer_sent">已发送，等待对方回复。</string>
     <string name="snackbar_offer_sending">正在发送…</string>
     <string name="snackbar_offer_withdrawn">已撤回发送。</string>
-    <string name="snackbar_offer_cleared">已清除卡片。</string>
-    <string name="snackbar_offer_not_sent">文件未能发送。%1$s</string>
+    <string name="snackbar_offer_cleared">已从此设备删除。</string>
+    <string name="snackbar_offer_not_sent">未能发送。%1$s</string>
 
     <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
     <string name="recipient_hint_files_incomplete">共享的部分文件无法发送给联系人（数量过多或无法读取）。请少共享一些文件，或选择“我的设备”。</string>
-    <string name="recipient_hint_subject_dropped">只发送文件；主题留在这里。</string>
     <string name="update_banner_title">有可用更新 %1$s</string>
     <string name="update_banner_text">Tomi 会从 GitHub 下载更新，并检查它是否由 Tomi 的密钥签名。安装由你确认。</string>
     <string name="update_action_install">安装</string>

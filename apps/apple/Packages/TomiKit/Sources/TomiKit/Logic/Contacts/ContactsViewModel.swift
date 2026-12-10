@@ -123,7 +123,7 @@ public final class ContactSheetViewModel {
         )
     }
 
-    /// The device set of this contact may have changed (a new device to confirm): read it again. Silent, like the list.
+    /// The device set of this contact may have changed (it decides who can receive files): read it again. Silent, like the list.
     public func refresh() async {
         _ = try? await core.refreshDevices(peer: peer)
     }
@@ -135,11 +135,6 @@ public final class ContactSheetViewModel {
 
     public func setFavourite(_ favourite: Bool) async {
         await act { _ = try await self.core.setFavourite(peer: self.peer, favourite: favourite) }
-    }
-
-    /// The person confirmed that `device` is the contact's: files can be sent to it from now on. The core is handed the key, nothing else.
-    public func confirmDevice(_ device: ContactDevice) async {
-        await act { _ = try await self.core.confirmDevice(peer: self.peer, key: device.key) }
     }
 
     /// Closes the link at the relay (needs the network). The page goes away by itself when the core no longer lists the contact.

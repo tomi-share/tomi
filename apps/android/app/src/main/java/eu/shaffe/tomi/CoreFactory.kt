@@ -68,6 +68,7 @@ internal object CoreFactory {
                         ?: AttachmentUris.uriFor(path, CoreFiles.demoPlaintextCacheDir(app), authority, extension, name)
                 },
                 makeThumbnail = DraftThumbnails::make,
+                makeContactThumbnail = DraftThumbnails::fromBytes,
                 // Every build, release included (like iOS). No bundled files: the core makes up the demo files itself.
                 demoConfig = {
                     DemoConfig(

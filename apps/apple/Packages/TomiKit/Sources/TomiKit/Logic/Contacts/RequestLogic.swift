@@ -8,8 +8,6 @@ import Foundation
 public enum RequestWarning: Sendable, Hashable {
     /// The core could not attribute the request to a contact (it was judged before its signature verified).
     case unknownSender
-    /// Signed by a device of the contact that nobody confirmed yet.
-    case newDevice
     /// At least one file is a program or a script (`ExecutableNames`).
     case executable
 }
@@ -68,7 +66,6 @@ public enum RequestLogic {
     public static func warnings(_ request: ContactRequest) -> [RequestWarning] {
         var out: [RequestWarning] = []
         if request.from == nil { out.append(.unknownSender) }
-        if request.from?.fromNewDevice == true { out.append(.newDevice) }
         if request.preview?.files.contains(where: { ExecutableNames.isExecutable($0.name) }) == true { out.append(.executable) }
         return out
     }

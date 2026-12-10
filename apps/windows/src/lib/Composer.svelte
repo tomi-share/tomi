@@ -55,19 +55,28 @@
     }
   }
 
-  // ---- the recipient (the rules are in Rust, `recipient.rs`: files and nothing else for a contact, never hidden content)
+  // ---- the recipient (the rules are in Rust, `recipient.rs`: what my devices get, within the limits of a contact, never hidden content)
 
-  /** The contact the files go to (its space id); `null` is the person's own devices. Never kept from one draft to the next. */
+  /** The contact the draft goes to (its space id); `null` is the person's own devices. Never kept from one draft to the next. */
   let recipient = $state<string | null>(null);
   /** What Rust says of the recipient control for this form: whether it is there, who is chosen, what the form may do. */
   let rstate = $state<RecipientState | null>(null);
   let pickerOpen = $state(false);
   let recipientSeq = 0;
 
-  /** A link or a text. A title alone, with files, is a subject: it stays here for a contact. */
-  const hasText = $derived(text.trim() !== "" || url.trim() !== "");
-  const subjectOnly = $derived(title.trim() !== "" && !hasText && !secret);
-  const form = $derived<FormShape>({ hasText, hasFiles: attachments.length > 0, secret, subjectOnly });
+  /** A title, a text or a link. */
+  const hasText = $derived(title.trim() !== "" || text.trim() !== "" || url.trim() !== "");
+  const utf8 = new TextEncoder();
+  /** UTF-8 bytes, as the limits of a contact count them: the title, the text and the link trimmed. */
+  const bytes = (s: string) => utf8.encode(s).length;
+  const form = $derived<FormShape>({
+    hasText,
+    hasFiles: attachments.length > 0,
+    secret,
+    titleBytes: bytes(title.trim()),
+    textBytes: bytes(text.trim()),
+    urlBytes: bytes(url.trim()),
+  });
   const rrules = $derived(rstate?.rules ?? null);
   /** A contact is chosen. */
   const toContact = $derived(recipient !== null);
@@ -104,10 +113,8 @@
     switch (h) {
       case "approval":
         return format(msg.contacts.recipientHintApproval, { name: chosenName });
-      case "filesOnly":
-        return msg.contacts.recipientHintFilesOnly;
-      case "attachFiles":
-        return msg.contacts.recipientHintAttachFiles;
+      case "tooLong":
+        return msg.contacts.recipientHintTooLong;
       case "hiddenContent":
         return msg.contacts.recipientHintHidden;
       case "none":
@@ -361,9 +368,10 @@
   }
 
   /**
-   * Offers the files to a contact (who accepts first): the same undo window as any send. Rust applies the rules
-   * again; what is looked at here is only that the contact can still receive, so that nothing is sent to a
-   * recipient the person no longer sees. A title, a text or a link is never part of it.
+   * Offers the draft to a contact (who accepts first): the same undo window as any send, and the same draft as for
+   * my devices (title, text, link, files). Rust applies the rules again (never hidden, never HTML, the limits of a
+   * contact); what is looked at here is only that the contact can still receive, so that nothing is sent to a
+   * recipient the person no longer sees.
    */
   async function sendToContact(peer: string): Promise<void> {
     sending = true;
@@ -377,7 +385,7 @@
         return;
       }
       if (!fresh.rules.canSend) return;
-      await api.sendToContact(peer, { attachments, secret: false, expiry });
+      await api.sendToContact(peer, { ...(await buildInput()), secret: false });
       reset();
     } catch (e) {
       feed.fail(e);
@@ -386,46 +394,50 @@
     }
   }
 
+  /** What the form holds, as the draft Rust checks: a text that is only a link becomes the link. */
+  async function buildInput(): Promise<DraftInput> {
+    let linkUrl = url.trim() || null;
+    let linkTitle = title.trim() || null;
+    let plain = text;
+    let htmlFlavour: string | null = null;
+    let sourceFormat: SourceFormat | null = null;
+
+    if (plain.trim() && !secret) {
+      const same = rich !== null && rich.plain.trim() === plain.trim();
+      const d = await api.detectContent(plain, same ? rich!.html : null).catch(() => null);
+      if (!linkUrl && d?.kind === "link" && d.url) {
+        linkUrl = d.url;
+        linkTitle = linkTitle ?? d.title;
+        plain = "";
+      } else {
+        htmlFlavour = same ? rich!.html : null;
+        sourceFormat = same ? (rich!.format ?? d?.sourceFormat ?? null) : (d?.sourceFormat ?? null);
+      }
+    }
+
+    return {
+      title: linkTitle,
+      url: linkUrl,
+      text: plain.trim()
+        ? {
+            plain,
+            html: htmlFlavour,
+            markdown: sourceFormat === "markdown" ? plain : null,
+          }
+        : null,
+      attachments,
+      secret,
+      expiry,
+      sourceFormat,
+    };
+  }
+
   async function send(): Promise<void> {
     if (!canSend) return;
     if (recipient !== null) return sendToContact(recipient);
     sending = true;
     try {
-      let linkUrl = url.trim() || null;
-      let linkTitle = title.trim() || null;
-      let plain = text;
-      let htmlFlavour: string | null = null;
-      let sourceFormat: SourceFormat | null = null;
-
-      if (plain.trim() && !secret) {
-        const same = rich !== null && rich.plain.trim() === plain.trim();
-        const d = await api.detectContent(plain, same ? rich!.html : null).catch(() => null);
-        if (!linkUrl && d?.kind === "link" && d.url) {
-          linkUrl = d.url;
-          linkTitle = linkTitle ?? d.title;
-          plain = "";
-        } else {
-          htmlFlavour = same ? rich!.html : null;
-          sourceFormat = same ? (rich!.format ?? d?.sourceFormat ?? null) : (d?.sourceFormat ?? null);
-        }
-      }
-
-      const input: DraftInput = {
-        title: linkTitle,
-        url: linkUrl,
-        text: plain.trim()
-          ? {
-              plain,
-              html: htmlFlavour,
-              markdown: sourceFormat === "markdown" ? plain : null,
-            }
-          : null,
-        attachments,
-        secret,
-        expiry,
-        sourceFormat,
-      };
-      await api.sendDraft(input);
+      await api.sendDraft(await buildInput());
       reset();
     } catch (e) {
       feed.fail(e);
@@ -533,7 +545,7 @@
   {/each}
 
   {#if rstate?.showSection}
-    <!-- Who it goes to: My devices, or a contact who accepts first (files only, never hidden content). -->
+    <!-- Who it goes to: My devices, or a contact who accepts first (never hidden content). -->
     <div class="row recipient">
       <span class="muted small">{msg.contacts.recipientLabel}</span>
       <button
@@ -555,8 +567,7 @@
     {/if}
     {#if rrules}
       {@const hint = hintText(rrules.hint)}
-      {#if hint}<div class="muted small" role="status">{hint}</div>{/if}
-      {#if rrules.subjectDropped}<div class="muted small">{msg.contacts.recipientHintSubjectDropped}</div>{/if}
+      {#if hint}<div class="small" class:muted={rrules.hint !== "tooLong"} class:note={rrules.hint === "tooLong"} role="status">{hint}</div>{/if}
     {/if}
   {/if}
 

@@ -132,29 +132,61 @@ final class SendRecipientTests: XCTestCase {
         XCTAssertEqual(h.model.notice, "notice_recipient_hidden")
     }
 
-    func testATextATitleOrALinkBlocksTheSendToAContact() async throws {
+    func testATitleATextAndALinkGoToAContactWithTheFiles() async throws {
         let h = harness([contact()])
         h.model.onAttach([try await file(h)])
         h.model.onRecipientChange(lea)
+        h.model.onTitleChange("Devis")
+        h.model.onTextChange("Voici le devis.\nÀ signer.")
+        XCTAssertTrue(h.model.canSend)
+        XCTAssertEqual(h.model.recipientRules.hint, .approval)
+
+        await h.model.send()
+
+        let manifest = try XCTUnwrap(h.offerStaging.read(draftId: "draft-1"))
+        XCTAssertEqual(manifest.message.title, "Devis")
+        XCTAssertEqual(manifest.message.text, "Voici le devis.\nÀ signer.")
+        XCTAssertFalse(manifest.message.markdown)
+        XCTAssertEqual(manifest.files.map(\.name), ["devis.pdf"])
+    }
+
+    func testAMessageWithNoFileGoesToAContactALinkAsALinkAndMarkdownAsMarkdown() async throws {
+        let h = harness([contact()])
+        h.model.onRecipientChange(lea)
+        XCTAssertFalse(h.model.canSend, "nothing to send yet")
+        h.model.onTextChange("https://a.example/devis")
         XCTAssertTrue(h.model.canSend)
 
-        h.model.onTextChange("https://a.example")
+        await h.model.send()
+
+        let link = try XCTUnwrap(h.offerStaging.read(draftId: "draft-1"))
+        XCTAssertEqual(link.message.url, "https://a.example/devis")
+        XCTAssertTrue(link.files.isEmpty)
+
+        let md = harness([contact()])
+        md.model.onRecipientChange(lea)
+        md.model.onTextChange("# Courses\n- pain\n- lait")
+        await md.model.send()
+        let manifest = try XCTUnwrap(md.offerStaging.read(draftId: "draft-1"))
+        XCTAssertEqual(manifest.message.text, "# Courses\n- pain\n- lait")
+        XCTAssertTrue(manifest.message.markdown)
+    }
+
+    func testATextTooLongForAContactBlocksTheSendAndSaysSo() async {
+        let h = harness([contact()])
+        h.model.onRecipientChange(lea)
+        h.model.onTextChange(String(repeating: "é", count: 5_121))
         XCTAssertFalse(h.model.canSend)
-        XCTAssertEqual(h.model.recipientRules.hint, .filesOnly)
+        XCTAssertEqual(h.model.recipientRules.hint, .tooLong)
         await h.model.send()
         XCTAssertTrue(h.offerStaging.dirs.isEmpty, "nothing was staged")
 
-        h.model.onTextChange("")
-        h.model.onTitleChange("Devis")
-        XCTAssertFalse(h.model.canSend)
-        XCTAssertEqual(h.model.recipientRules.hint, .filesOnly)
-    }
-
-    func testAContactWithNoFileAsksForFiles() {
-        let h = harness([contact()])
-        h.model.onRecipientChange(lea)
-        XCTAssertFalse(h.model.canSend)
-        XCTAssertEqual(h.model.recipientRules.hint, .attachFiles)
+        h.model.onTextChange(String(repeating: "é", count: 5_120))
+        XCTAssertTrue(h.model.canSend)
+        // My devices take the long text.
+        h.model.onTextChange(String(repeating: "é", count: 5_121))
+        h.model.onRecipientChange(.myDevices)
+        XCTAssertTrue(h.model.canSend)
     }
 
     func testTheExpiryOfAContactNeverIsAfterReading() async throws {

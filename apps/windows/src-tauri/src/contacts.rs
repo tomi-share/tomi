@@ -20,7 +20,8 @@
 //!   key does not cross to the webview, and the confirmation finds the device again in Rust;
 //! * the files of an offer are paths the app itself vouches for ([`crate::paths::PathRegistry`]),
 //!   never a path the webview names ([`offer_files`]);
-//! * an offer carries files only, never a hidden item: the draft has no way to say otherwise.
+//! * an offer carries files, a message (title, text, link) or both, never a hidden item: the draft
+//!   has no way to say otherwise.
 //!
 //! Every name here is content (AGENTS.md, golden rule 3): the name this person gave a contact, the
 //! name the contact presents, the names of the files. The `Debug` of every type that holds one is
@@ -44,6 +45,93 @@ use crate::secret::SecretText;
 /// How many files one offer carries at most. The core accepts 32 (as an item does); the screens
 /// send at most 20, like the other apps.
 pub const MAX_OFFER_FILES: usize = 20;
+
+/// The longest title, text and link an offer carries, in UTF-8 bytes (`spec/contacts-v1.md` §6.6).
+/// The core refuses more (`offer_too_large`); the composer says so before (`recipient.rs`). The
+/// adapter checks that they are the core's own (`real_core/contacts.rs`).
+pub const MESSAGE_TITLE_MAX_BYTES: usize = 512;
+pub const MESSAGE_TEXT_MAX_BYTES: usize = 10_240;
+pub const MESSAGE_URL_MAX_BYTES: usize = 2_048;
+
+/// The message an offer carries with its files, or alone: what an item calls its title, its text and
+/// its link. The text is plain or Markdown (`markdown`), never HTML. Content (golden rule 3): its
+/// `Debug` says what is there, never what it says.
+#[derive(Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OfferMessage {
+    pub title: Option<String>,
+    pub text: Option<String>,
+    /// The text is Markdown; otherwise it is plain text.
+    pub markdown: bool,
+    /// An `http` or `https` link.
+    pub url: Option<String>,
+}
+
+impl OfferMessage {
+    /// No title, no text, no link.
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none() && self.text.is_none() && self.url.is_none()
+    }
+
+    /// The message is over one of the limits of a contact (`MESSAGE_*_MAX_BYTES`).
+    pub fn too_long(&self) -> bool {
+        let over = |s: &Option<String>, max: usize| s.as_ref().is_some_and(|v| v.len() > max);
+        over(&self.title, MESSAGE_TITLE_MAX_BYTES)
+            || over(&self.text, MESSAGE_TEXT_MAX_BYTES)
+            || over(&self.url, MESSAGE_URL_MAX_BYTES)
+    }
+}
+
+impl std::fmt::Debug for OfferMessage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OfferMessage")
+            .field("has_title", &self.title.is_some())
+            .field("has_text", &self.text.is_some())
+            .field("markdown", &self.markdown)
+            .field("has_url", &self.url.is_some())
+            .finish()
+    }
+}
+
+/// The message of a draft of the composer, for a contact: the title and the link trimmed, the text as
+/// typed, blank parts left out. The text is never HTML: a pasted HTML flavour is dropped and its plain
+/// text goes, and it is Markdown only when the composer said so (`source_format` Markdown, or a
+/// Markdown representation). A link that is not a single `http(s)` address is
+/// `error.invalid_url`, as for the person's own devices. The limits are not checked here
+/// ([`OfferMessage::too_long`]).
+pub fn offer_message(input: &crate::draft::DraftInput) -> AppResult<OfferMessage> {
+    let trimmed = |s: &Option<String>| {
+        s.as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+    };
+    let url = trimmed(&input.url);
+    if let Some(u) = &url {
+        if crate::detect::single_url(u).is_none() {
+            return Err(AppError::new("error.invalid_url"));
+        }
+    }
+    let (text, markdown) = match input.text.as_ref().filter(|t| !t.plain.trim().is_empty()) {
+        None => (None, false),
+        Some(t) => {
+            let markdown = input.source_format == Some(crate::model::SourceFormat::Markdown)
+                || t.markdown.as_deref().is_some_and(|m| !m.trim().is_empty());
+            // Trimmed, as the core and the other apps count it against the limit.
+            let text = match t.markdown.as_deref().filter(|m| !m.trim().is_empty()) {
+                Some(m) => m.trim().to_owned(),
+                None => t.plain.trim().to_owned(),
+            };
+            (Some(text), markdown)
+        }
+    };
+    Ok(OfferMessage {
+        title: trimmed(&input.title),
+        text,
+        markdown,
+        url,
+    })
+}
 
 /// How a link was verified: face to face, or by a live call. A link takes the weaker of the two
 /// people's declarations.
@@ -99,9 +187,9 @@ impl Serialize for SafetyCode {
     }
 }
 
-/// A device of a contact, as the link trusts it. [`fingerprint`](Self::fingerprint) is what the
-/// window shows and what [`ContactsCore::confirm_device`] names it by; the key stays in Rust. An
-/// unconfirmed device is "a new device of ..." until the user confirms it.
+/// A device of a contact, as the link trusts it; the key stays in Rust. No window shows it: a
+/// contact's devices are not this person's business, and the core trusts every device of the
+/// contact's accepted device set (`confirmed` is always true now).
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContactDevice {
@@ -246,10 +334,12 @@ impl std::fmt::Debug for RequestFile {
     }
 }
 
-/// What the user is shown before consenting: names and sizes only, nothing is downloaded yet.
+/// What the user is shown before consenting: the message (title, text, link) and the names and sizes
+/// of the files; no file is downloaded yet. A request may carry no file at all.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestPreview {
+    pub message: OfferMessage,
     pub files: Vec<RequestFile>,
     pub total_bytes: u64,
     /// The sender's suggestion to keep the files, in seconds; applied only if the user accepts with
@@ -274,16 +364,12 @@ pub struct RequestSender {
     /// What this person calls the contact, now.
     pub petname: String,
     pub level: Option<VerificationLevel>,
-    /// Signed by a device of the contact that nobody confirmed yet ("from a new device of ..."): a
-    /// warning that cannot be skipped.
-    pub from_new_device: bool,
 }
 
 impl std::fmt::Debug for RequestSender {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RequestSender")
             .field("level", &self.level)
-            .field("from_new_device", &self.from_new_device)
             .finish_non_exhaustive()
     }
 }
@@ -361,6 +447,13 @@ pub struct OutgoingOffer {
     /// The file names, in order. For an offer another device made, only the first is known (the
     /// others are empty).
     pub names: Vec<String>,
+    /// The size of each file, in the order of `names`; empty when not known (another device sent it).
+    pub sizes: Vec<u64>,
+    /// The message sent with it. On the device that sent it, all of it; for an offer another device
+    /// made, only the title.
+    pub message: OfferMessage,
+    /// It carried a title, a text or a link (known on the device that sent it).
+    pub has_message: bool,
     /// [`ContactsCore::withdraw`] can still take it back.
     pub withdrawable: bool,
     /// [`ContactsCore::dismiss_offer`] clears it now. False while it is uploading or waiting for an
@@ -429,9 +522,10 @@ impl std::fmt::Debug for OfferFile {
 
 /// The files of an offer, from what the window declared: each path must be one the app vouches for
 /// (staged, dropped, picked, sent to), is read again from the disk and checked against the limits
-/// of an item; the name is the one of the file on the disk. At most [`MAX_OFFER_FILES`], at least
-/// one. The window is not trusted for a path, a size or a name, and never names a file of the
-/// core's own store: those are not in the registry.
+/// of an item; the name is the one of the file on the disk. At most [`MAX_OFFER_FILES`]; none is
+/// fine (an offer may be a message alone: the caller checks that something is sent). The window is
+/// not trusted for a path, a size or a name, and never names a file of the core's own store: those
+/// are not in the registry.
 ///
 /// **All or nothing** (the cases of Android's `ContactOfferCoordinator`): a file that cannot be
 /// handed over is never dropped quietly, because an offer is what the person chose, all of it or none.
@@ -440,7 +534,7 @@ impl std::fmt::Debug for OfferFile {
 /// [`ContactFailure::FileInvalid`], whose sentence says so and does not blame the size.
 pub fn offer_files(registry: &PathRegistry, declared: &[Attachment]) -> AppResult<Vec<OfferFile>> {
     if declared.is_empty() {
-        return Err(AppError::new("error.empty_draft"));
+        return Ok(Vec::new());
     }
     if declared.len() > MAX_OFFER_FILES {
         return Err(ContactFailure::TooLarge.into());
@@ -497,11 +591,12 @@ pub enum ContactFailure {
     NotAccepted,
     /// The link is suspended: a new exchange cures it.
     Suspended,
-    /// No device of the contact is confirmed yet.
+    /// The contact has no device that can receive yet ("not ready").
     NoConfirmedRecipient,
     /// No device of the contact can receive files yet (an older app).
     RecipientNotCapable,
-    /// More than 32 files, a file above 25 MiB, or an offer above 100 MiB.
+    /// More than 32 files, a file above 25 MiB, an offer above 100 MiB, or a message over the limits
+    /// of a contact (title 512, text 10 240, link 2 048 bytes).
     TooLarge,
     /// Too many offers already wait for this contact.
     OfferLimit,
@@ -509,7 +604,8 @@ pub enum ContactFailure {
     InboxFull,
     /// A hidden item is never sent to a contact.
     HiddenNotAllowed,
-    /// An offer carries files only: no title, text or link.
+    /// The contact's Tomi (their devices or their relay) can only receive files for now (an older
+    /// version): the message cannot go.
     FilesOnly,
     /// The recipient is accepting this offer right now: it cannot be withdrawn.
     Claimed,
@@ -649,7 +745,8 @@ impl ContactFailure {
             Self::TooLarge => "error.contact_too_large",
             Self::OfferLimit => "error.contact_offer_limit",
             Self::InboxFull => "error.contact_inbox_full",
-            Self::HiddenNotAllowed | Self::FilesOnly => "error.contact_files_only",
+            Self::HiddenNotAllowed => "error.contact_hidden",
+            Self::FilesOnly => "error.contact_files_only",
             Self::Claimed => "error.contact_claimed",
             Self::Closed | Self::OfferNotFound => "error.contact_offer_over",
             Self::NotFinished => "error.contact_not_finished",
@@ -694,8 +791,9 @@ impl From<ContactFailure> for AppError {
 /// * The recipient accepts every transfer: nothing is imported before [`accept`](Self::accept),
 ///   and a sender only ever reads "not accepted" ([`OfferState::NotAccepted`]), never whether it
 ///   was a refusal.
-/// * Offers carry files only, never a hidden item ([`ContactFailure::HiddenNotAllowed`],
-///   [`ContactFailure::FilesOnly`]).
+/// * Offers carry files, a message (title, text, link) or both, never a hidden item
+///   ([`ContactFailure::HiddenNotAllowed`]). A contact whose Tomi is older receives files only
+///   ([`ContactFailure::FilesOnly`] for an offer with a message).
 /// * [`available`](Self::available) is `false` on a relay without the feature, before a session
 ///   told, on the demo and on a PC that is in no space: hide the contacts then. The lists are empty
 ///   meanwhile and every other call fails with [`ContactFailure::Unavailable`].
@@ -777,14 +875,6 @@ pub trait ContactsCore: Send + Sync {
     /// Marks or unmarks a favourite. Local only.
     async fn set_favourite(&self, peer: &str, favourite: bool) -> Result<Contact, ContactFailure>;
 
-    /// The user confirms a new device of a contact, named by its [`ContactDevice::fingerprint`]:
-    /// files can be sent to it from then on. Already confirmed: nothing to do.
-    async fn confirm_device(
-        &self,
-        peer: &str,
-        fingerprint: &str,
-    ) -> Result<Contact, ContactFailure>;
-
     /// Reads the device sets of the contacts that need it again (a "refresh" gesture).
     async fn refresh_all(&self) -> Result<(), ContactFailure>;
 
@@ -803,19 +893,20 @@ pub trait ContactsCore: Send + Sync {
     /// Lifts the block: a new exchange is allowed again (the link itself is not restored).
     async fn unblock(&self, peer: &str) -> Result<(), ContactFailure>;
 
-    /// Sends `files` to a contact and returns the id of the offer. The files are read before this
-    /// returns; the recipient is asked once the upload is done. `keep_secs` is a suggestion the
-    /// recipient may follow (1 second to 30 days): it never expires or erases their copy. Runs to
-    /// its end even if the window goes away. After a network failure the offer stays
-    /// [`OfferState::Uploading`] and goes on at the next sync.
+    /// Sends `files` and `message` to a contact (either may be empty, not both) and returns the id of
+    /// the offer. The files are read before this returns; the recipient is asked once the upload is
+    /// done. `keep_secs` is a suggestion the recipient may follow (1 second to 30 days): it never
+    /// expires or erases their copy. Runs to its end even if the window goes away. After a network
+    /// failure the offer stays [`OfferState::Uploading`] and goes on at the next sync.
     async fn send_offer(
         &self,
         peer: &str,
         files: Vec<OfferFile>,
+        message: OfferMessage,
         keep_secs: Option<u64>,
     ) -> Result<String, ContactFailure>;
 
-    /// Forwards the files of an item of the feed to a contact (same rules as
+    /// Forwards an item of the feed to a contact: its title, text, link and files (same rules as
     /// [`send_offer`](Self::send_offer)); a hidden item is [`ContactFailure::HiddenNotAllowed`].
     async fn forward_item(&self, peer: &str, item_id: &str) -> Result<String, ContactFailure>;
 
@@ -922,13 +1013,6 @@ impl ContactsCore for NoContacts {
     ) -> Result<Contact, ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
-    async fn confirm_device(
-        &self,
-        _peer: &str,
-        _fingerprint: &str,
-    ) -> Result<Contact, ContactFailure> {
-        Err(ContactFailure::Unavailable)
-    }
     async fn refresh_all(&self) -> Result<(), ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
@@ -948,6 +1032,7 @@ impl ContactsCore for NoContacts {
         &self,
         _peer: &str,
         _files: Vec<OfferFile>,
+        _message: OfferMessage,
         _keep_secs: Option<u64>,
     ) -> Result<String, ContactFailure> {
         Err(ContactFailure::Unavailable)
@@ -1044,7 +1129,6 @@ mod tests {
                 peer_space_id: c.peer_space_id.clone(),
                 petname: "Lea Durand".into(),
                 level: None,
-                from_new_device: true,
             }),
             status: RequestStatus::Pending,
             received_at: 1,
@@ -1053,6 +1137,12 @@ mod tests {
             reason: None,
             item_id: None,
             preview: Some(RequestPreview {
+                message: OfferMessage {
+                    title: Some("Lea Durand".into()),
+                    text: Some("devis-mars.pdf".into()),
+                    markdown: false,
+                    url: None,
+                },
                 files: vec![RequestFile {
                     name: "devis-mars.pdf".into(),
                     size: 3,
@@ -1071,6 +1161,14 @@ mod tests {
             file_count: 1,
             total_bytes: 3,
             names: vec!["devis-mars.pdf".into()],
+            sizes: vec![3],
+            message: OfferMessage {
+                title: Some("devis-mars.pdf".into()),
+                text: Some("Lea Durand".into()),
+                markdown: true,
+                url: Some("https://example.org/crayon-renard".into()),
+            },
+            has_message: true,
             withdrawable: true,
             dismissable: false,
         };
@@ -1097,6 +1195,7 @@ mod tests {
             format!("{provenance:?}"),
             format!("{file:?}"),
             format!("{:?}", vec![file.clone()]),
+            format!("{:?}", offer.message),
         ];
         for text in &all {
             for secret in secrets {
@@ -1238,7 +1337,6 @@ mod tests {
         let same = |a: ContactFailure, b: ContactFailure| assert_eq!(a.app_code(), b.app_code());
         // Refused, ended, removed, blocked, unknown: one answer (`contacts-v1.md` §7.5).
         same(ContactFailure::NotAccepted, ContactFailure::OfferExpired);
-        same(ContactFailure::HiddenNotAllowed, ContactFailure::FilesOnly);
         same(ContactFailure::ExchangeBusy, ContactFailure::ChannelLimit);
         same(ContactFailure::Closed, ContactFailure::OfferNotFound);
     }
@@ -1277,7 +1375,10 @@ mod tests {
         refused(c.sync_inbox().await);
         refused(c.accept("o", true).await);
         refused(c.forward_item("p", "i").await);
-        refused(c.send_offer("p", Vec::new(), None).await);
+        refused(
+            c.send_offer("p", Vec::new(), OfferMessage::default(), None)
+                .await,
+        );
         refused(c.contact("p").await);
         refused(c.exchange_view("x"));
         // Cancelling what is not there is fine.
@@ -1367,13 +1468,11 @@ mod tests {
     }
 
     #[test]
-    fn an_offer_has_at_least_one_file_and_at_most_twenty() {
+    fn an_offer_may_have_no_file_and_has_at_most_twenty() {
         let dir = tempfile::tempdir().unwrap();
         let registry = PathRegistry::new(dir.path());
-        assert_eq!(
-            offer_files(&registry, &[]).unwrap_err().code,
-            "error.empty_draft"
-        );
+        // A message alone: no file is fine here (the command checks that something is sent).
+        assert!(offer_files(&registry, &[]).unwrap().is_empty());
         let many: Vec<Attachment> = (0..=MAX_OFFER_FILES)
             .map(|i| Attachment {
                 slot: None,
@@ -1387,6 +1486,106 @@ mod tests {
             .collect();
         let e = offer_files(&registry, &many).unwrap_err();
         assert_eq!(e.code, "error.contact_too_large");
+    }
+
+    fn draft(
+        title: Option<&str>,
+        text: Option<crate::draft::TextInput>,
+        url: Option<&str>,
+        format: Option<crate::model::SourceFormat>,
+    ) -> crate::draft::DraftInput {
+        crate::draft::DraftInput {
+            title: title.map(str::to_owned),
+            url: url.map(str::to_owned),
+            text,
+            attachments: Vec::new(),
+            secret: false,
+            expiry: crate::expiry::ExpiryChoice::Never,
+            source_format: format,
+        }
+    }
+
+    fn text(plain: &str, html: Option<&str>, markdown: Option<&str>) -> crate::draft::TextInput {
+        crate::draft::TextInput {
+            plain: plain.into(),
+            html: html.map(str::to_owned),
+            markdown: markdown.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn the_message_of_a_draft_is_trimmed_never_html_and_markdown_only_when_said() {
+        use crate::model::SourceFormat;
+        // Title and link trimmed, blank parts left out.
+        let m = offer_message(&draft(
+            Some("  Devis  "),
+            Some(text("  ", None, None)),
+            Some(" https://example.org/devis "),
+            None,
+        ))
+        .unwrap();
+        assert_eq!(m.title.as_deref(), Some("Devis"));
+        assert_eq!(m.url.as_deref(), Some("https://example.org/devis"));
+        assert!(m.text.is_none() && !m.markdown);
+        // An HTML flavour never goes: its plain text does, as plain text.
+        let m = offer_message(&draft(
+            None,
+            Some(text("Bonjour", Some("<b>Bonjour</b>"), None)),
+            None,
+            Some(SourceFormat::Html),
+        ))
+        .unwrap();
+        assert_eq!(m.text.as_deref(), Some("Bonjour"));
+        assert!(!m.markdown);
+        // Markdown when the composer says so.
+        let m = offer_message(&draft(
+            None,
+            Some(text("# Titre", None, Some("# Titre"))),
+            None,
+            Some(SourceFormat::Markdown),
+        ))
+        .unwrap();
+        assert_eq!(m.text.as_deref(), Some("# Titre"));
+        assert!(m.markdown);
+        let m = offer_message(&draft(
+            None,
+            Some(text("# Titre", None, None)),
+            None,
+            Some(SourceFormat::Markdown),
+        ))
+        .unwrap();
+        assert!(m.markdown);
+        // Nothing at all is an empty message.
+        assert!(offer_message(&draft(None, None, None, None))
+            .unwrap()
+            .is_empty());
+        // A link that is not one is refused, as for the person's own devices.
+        assert_eq!(
+            offer_message(&draft(None, None, Some("javascript:alert(1)"), None))
+                .unwrap_err()
+                .code,
+            "error.invalid_url"
+        );
+    }
+
+    #[test]
+    fn a_message_over_the_limits_of_a_contact_is_too_long() {
+        let at = |title: usize, text: usize, url: usize| OfferMessage {
+            title: (title > 0).then(|| "t".repeat(title)),
+            text: (text > 0).then(|| "x".repeat(text)),
+            markdown: false,
+            url: (url > 0).then(|| format!("https://e.org/{}", "u".repeat(url - 14))),
+        };
+        assert!(!at(512, 10_240, 2_048).too_long());
+        assert!(at(513, 0, 0).too_long());
+        assert!(at(0, 10_241, 0).too_long());
+        assert!(at(0, 0, 2_049).too_long());
+        // Bytes, not characters: 200 CJK characters are 600 bytes.
+        let cjk = OfferMessage {
+            title: Some("字".repeat(200)),
+            ..OfferMessage::default()
+        };
+        assert!(cjk.too_long());
     }
 
     /// The source files of the app, for the tests that read the code (`src-tauri/src`).
@@ -1450,7 +1649,6 @@ mod tests {
             "[.]send_item_to_contact[(]",
             "[.]accept_offer[(]",
             "[.]refuse_offer[(]",
-            "[.]confirm_contact_device[(]",
             "[.]block_contact[(]",
             "[.]unblock_contact[(]",
             "[.]remove_contact[(]",
@@ -1486,7 +1684,7 @@ mod tests {
             .filter_map(|l| l.trim().strip_prefix("commands::contacts_"))
             .map(|l| l.trim_end_matches(','))
             .collect();
-        assert_eq!(registered.len(), 52, "{registered:?}");
+        assert_eq!(registered.len(), 51, "{registered:?}");
         for name in registered {
             let command = format!("contacts_{name}");
             assert!(
@@ -1571,6 +1769,8 @@ mod tests {
             "contacts_accept(",
             "contacts_refuse(",
             "contacts_dismiss_request(",
+            // A contact's devices are not this person's business: nothing confirms one any more.
+            "contacts_confirm_device(",
         ] {
             assert!(!section.contains(&format!("pub async fn {gone}")), "{gone}");
         }
@@ -1581,7 +1781,6 @@ mod tests {
             "contacts_get",
             "contacts_rename",
             "contacts_set_favourite",
-            "contacts_confirm_device",
             "contacts_refresh_devices",
             "contacts_exchange_await_done",
         ] {

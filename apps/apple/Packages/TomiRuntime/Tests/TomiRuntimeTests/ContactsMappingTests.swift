@@ -144,7 +144,7 @@ final class ContactsMappingTests: XCTestCase {
     func testARequestIsMapped() throws {
         let r = CoreMapping.request(ffiRequest())
         XCTAssertEqual(r.offerId, "offer-1")
-        XCTAssertEqual(r.from, RequestSender(peerSpaceId: peer, petname: "Léa-PETNAME", level: .remote, fromNewDevice: true))
+        XCTAssertEqual(r.from, RequestSender(peerSpaceId: peer, petname: "Léa-PETNAME", level: .remote))
         XCTAssertEqual(r.status, .pending)
         XCTAssertEqual(r.receivedAt, Date(timeIntervalSince1970: 0.010))
         XCTAssertEqual(r.expiresAt, Date(timeIntervalSince1970: 0.020))
@@ -155,6 +155,23 @@ final class ContactsMappingTests: XCTestCase {
         XCTAssertEqual(preview.files, [RequestFile(name: "a-SECRET.pdf", size: 5), RequestFile(name: "b-SECRET.png", size: 6)])
         XCTAssertEqual(preview.totalBytes, 11)
         XCTAssertEqual(preview.keepSuggestion, .seconds(3600))
+        XCTAssertEqual(preview.message, .empty, "files alone carry no message")
+    }
+
+    func testTheMessageOfARequestIsMappedAndAnEmptyFieldIsNone() throws {
+        var request = ffiRequest()
+        var withMessage = try XCTUnwrap(request.preview)
+        withMessage.title = "Courses"
+        withMessage.text = "- pain"
+        withMessage.markdown = true
+        withMessage.url = ""
+        withMessage.names = []
+        withMessage.sizes = []
+        withMessage.count = 0
+        request.preview = withMessage
+        let preview = try XCTUnwrap(CoreMapping.request(request).preview)
+        XCTAssertEqual(preview.message, OfferMessage(title: "Courses", text: "- pain", markdown: true, url: nil))
+        XCTAssertTrue(preview.files.isEmpty)
     }
 
     func testAnUnattributedRequestHasNoSenderAndAnAnsweredOneNoPreview() {
@@ -207,6 +224,26 @@ final class ContactsMappingTests: XCTestCase {
         XCTAssertFalse(o.withdrawable)
         XCTAssertTrue(o.dismissable)
         XCTAssertFalse(CoreMapping.outgoingOffer(ffiOffer(dismissable: false)).dismissable)
+        XCTAssertFalse(o.hasMessage)
+        XCTAssertEqual(o.message, .empty)
+        XCTAssertTrue(o.sizes.isEmpty)
+    }
+
+    func testTheMessageAndSizesOfAnOutgoingOfferAreMapped() {
+        var ffi = ffiOffer()
+        ffi.title = "Devis"
+        ffi.hasMessage = true
+        ffi.text = ""
+        ffi.url = "https://a.example"
+        ffi.sizes = [5, UInt64.max]
+        let o = CoreMapping.outgoingOffer(ffi)
+        XCTAssertTrue(o.hasMessage)
+        XCTAssertEqual(o.message, OfferMessage(title: "Devis", url: "https://a.example"))
+        XCTAssertEqual(o.sizes, [5, Int64.max])
+        var elsewhere = ffiOffer()
+        elsewhere.hasMessage = true
+        let mapped = CoreMapping.outgoingOffer(elsewhere)
+        XCTAssertTrue(mapped.hasMessage && mapped.message.isEmpty, "sent from another device: a message exists but is not known here")
     }
 
     func testAnInboxReportIsMapped() {

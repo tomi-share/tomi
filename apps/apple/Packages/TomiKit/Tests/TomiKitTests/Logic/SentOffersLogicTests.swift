@@ -125,18 +125,15 @@ final class SentOffersLogicTests: XCTestCase {
         XCTAssertFalse(ContactSending.canSendItem(item(attachments: pdf, readPolicy: .afterFirstRead), contactsAvailable: true))
     }
 
-    func testNoEntryForAnItemWithATitleATextOrALink() {
-        XCTAssertFalse(ContactSending.canSendItem(item(text: RichText(plain: "court")), contactsAvailable: true))
-        XCTAssertFalse(ContactSending.canSendItem(item(text: RichText(plain: "a caption"), attachments: pdf), contactsAvailable: true))
-        XCTAssertFalse(ContactSending.canSendItem(item(url: "https://a.example", attachments: pdf), contactsAvailable: true))
-        XCTAssertFalse(ContactSending.canSendItem(item(title: "Devis", attachments: pdf), contactsAvailable: true))
-        // An item with no file at all has nothing to send.
-        XCTAssertFalse(ContactSending.canSendItem(item(), contactsAvailable: true))
-    }
-
-    func testATextFlavourThatIsEmptyIsNoText() {
-        // The core counts an empty flavour as none: the entry stays for an item whose text is only empty strings.
-        XCTAssertTrue(ContactSending.canSendItem(item(text: RichText(plain: "", html: "", markdown: ""), attachments: pdf), contactsAvailable: true))
+    func testAnItemWithATitleATextOrALinkGoesToAContactToo() {
+        // A contact receives a message (title, text, link) with or without files.
+        XCTAssertTrue(ContactSending.canSendItem(item(text: RichText(plain: "court")), contactsAvailable: true))
+        XCTAssertTrue(ContactSending.canSendItem(item(url: "https://a.example"), contactsAvailable: true))
+        XCTAssertTrue(ContactSending.canSendItem(item(text: RichText(plain: "a caption"), attachments: pdf), contactsAvailable: true))
+        XCTAssertTrue(ContactSending.canSendItem(item(url: "https://a.example", attachments: pdf), contactsAvailable: true))
+        XCTAssertTrue(ContactSending.canSendItem(item(title: "Devis", attachments: pdf), contactsAvailable: true))
+        // Hidden stays hidden, whatever it holds.
+        XCTAssertFalse(ContactSending.canSendItem(item(text: RichText(plain: "court"), secret: true), contactsAvailable: true))
     }
 
     func testNoEntryForAnItemThatCannotBeRead() {

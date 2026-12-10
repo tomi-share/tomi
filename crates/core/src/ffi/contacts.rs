@@ -50,7 +50,8 @@ use std::sync::Arc;
 use zeroize::Zeroizing;
 
 use super::{remaining_ms, FfiResult, RustTomiCore};
-use crate::contacts::{ItemProvenance, OfferState, VerificationLevel};
+use crate::contacts::{ItemProvenance, OfferMessage, OfferState, VerificationLevel};
+use crate::item::Thumbnail;
 use crate::pairing::contact::ContactPrompt;
 use crate::runtime::{
     ContactConfirm, ContactDeviceView, ContactExchange, ContactState, ContactView, DraftAttachment,
@@ -283,23 +284,63 @@ impl std::fmt::Debug for FfiOfferFile {
     }
 }
 
-/// What the user chose to send to a contact. **There is no way to mark it secret**: an offer
-/// carries files only, and a hidden item is refused by the core.
+/// What the user chose to send to a contact. **There is no way to mark it secret**: a hidden item
+/// is refused by the core.
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiOfferDraft {
-    /// 1 to 32 files (the apps send at most 20).
+    /// 0 to 32 files (the apps send at most 20); none only with a title, a text or a link.
     pub files: Vec<FfiOfferFile>,
     /// The suggestion to keep the files, in seconds (1 to 2 592 000). Only a suggestion the
     /// recipient may follow: it never expires or erases their copy.
     #[uniffi(default = None)]
     pub keep_secs: Option<u64>,
+    /// The title (at most 512 bytes). Additive: a caller built before it sends files only.
+    #[uniffi(default = None)]
+    pub title: Option<String>,
+    /// The text (at most 10 240 bytes), plain or Markdown (`markdown`). Never HTML.
+    #[uniffi(default = None)]
+    pub text: Option<String>,
+    #[uniffi(default = false)]
+    pub markdown: bool,
+    /// An `http` or `https` link.
+    #[uniffi(default = None)]
+    pub url: Option<String>,
 }
 
+// The message is content (golden rule 3).
 impl std::fmt::Debug for FfiOfferDraft {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FfiOfferDraft")
             .field("files", &self.files.len())
             .field("keep_secs", &self.keep_secs)
+            .field("has_title", &self.title.is_some())
+            .field("has_text", &self.text.is_some())
+            .field("has_url", &self.url.is_some())
+            .finish()
+    }
+}
+
+/// Implemented by the app: the thumbnail of an image a contact sent, made from its decrypted bytes
+/// when the offer is accepted, the way the app makes those of the files it sends. `mime` comes from
+/// the name of the file. `null`: no thumbnail. Called on the thread of the acceptance.
+#[uniffi::export(with_foreign)]
+pub trait ContactThumbnailer: Send + Sync {
+    fn thumbnail(&self, mime: String, data: Vec<u8>) -> Option<FfiThumbnail>;
+}
+
+/// A thumbnail: PNG or JPEG bytes.
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiThumbnail {
+    pub mime: String,
+    pub data: Vec<u8>,
+}
+
+// An image is content.
+impl std::fmt::Debug for FfiThumbnail {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FfiThumbnail")
+            .field("mime", &self.mime)
+            .field("bytes", &self.data.len())
             .finish()
     }
 }
@@ -321,6 +362,23 @@ pub struct FfiOutgoingOffer {
     /// The sanitised file names, in order. For an offer another device made, only the first is
     /// known (the others are empty).
     pub names: Vec<String>,
+    /// The title sent with it (known on the device that sent it). Additive.
+    #[uniffi(default = None)]
+    pub title: Option<String>,
+    /// It carried a title, a text or a link (known on the device that sent it). Additive.
+    #[uniffi(default = false)]
+    pub has_message: bool,
+    /// The text sent with it (plain or Markdown, never HTML) and its link, for a detail screen;
+    /// known on the device that sent it only.
+    #[uniffi(default = None)]
+    pub text: Option<String>,
+    #[uniffi(default = false)]
+    pub markdown: bool,
+    #[uniffi(default = None)]
+    pub url: Option<String>,
+    /// The size of each file, in the order of `names`; empty when not known (another device sent it).
+    #[uniffi(default = [])]
+    pub sizes: Vec<u64>,
     /// [`RustTomiCore::withdraw_offer`] can still take it back.
     pub withdrawable: bool,
     /// [`RustTomiCore::dismiss_outgoing_offer`] clears it now. False while the offer is
@@ -349,8 +407,8 @@ pub struct FfiRequestContact {
     /// What this person calls the contact, now.
     pub petname: String,
     pub level: Option<VerificationLevelKind>,
-    /// Signed by a device of the contact that nobody confirmed yet ("from a new device of ..."):
-    /// a warning that cannot be skipped.
+    /// Always false since the devices of a contact are trusted without a confirmation (owner
+    /// decision of 2026-12-09, `contacts-v1.md` §3.4); kept so that the record stays the same.
     pub from_new_device: bool,
 }
 
@@ -367,7 +425,18 @@ impl std::fmt::Debug for FfiRequestContact {
 /// What the user is shown before consenting.
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiRequestPreview {
-    /// The sanitised file names, in order.
+    /// The sanitised title, if any. Additive.
+    #[uniffi(default = None)]
+    pub title: Option<String>,
+    /// The sanitised text, if any: show it as text (Markdown only if `markdown`), never as HTML.
+    #[uniffi(default = None)]
+    pub text: Option<String>,
+    #[uniffi(default = false)]
+    pub markdown: bool,
+    /// An `http` or `https` link, if any.
+    #[uniffi(default = None)]
+    pub url: Option<String>,
+    /// The sanitised file names, in order (none for a message alone).
     pub names: Vec<String>,
     pub sizes: Vec<u64>,
     pub count: u32,
@@ -586,6 +655,12 @@ fn from_offer_draft(d: FfiOfferDraft) -> OfferDraft {
                 thumbnail: None,
             })
             .collect(),
+        message: OfferMessage {
+            title: d.title,
+            text: d.text,
+            markdown: d.markdown,
+            url: d.url,
+        },
         keep_secs: d.keep_secs,
         secret: false,
     }
@@ -602,6 +677,12 @@ fn to_outgoing_offer(o: OutgoingOfferView) -> FfiOutgoingOffer {
         n_files: o.n_files,
         total_bytes: o.total_bytes,
         names: o.names,
+        title: o.title,
+        has_message: o.has_message,
+        text: o.text,
+        markdown: o.markdown,
+        url: o.url,
+        sizes: o.sizes,
         withdrawable: o.withdrawable,
         dismissable: o.dismissable,
     }
@@ -618,6 +699,10 @@ fn to_request_contact(c: RequestContact) -> FfiRequestContact {
 
 fn to_request_preview(p: RequestPreview) -> FfiRequestPreview {
     FfiRequestPreview {
+        title: p.message.title,
+        text: p.message.text,
+        markdown: p.message.markdown,
+        url: p.message.url,
         names: p.names,
         sizes: p.sizes,
         count: u32::try_from(p.count).unwrap_or(u32::MAX),
@@ -975,10 +1060,11 @@ impl RustTomiCore {
             .send_offer(&peer, from_offer_draft(draft))?)
     }
 
-    /// Forwards the files of an item of the feed to a contact (same rules and errors as
+    /// Forwards an item of the feed to a contact: its title, its text (plain or Markdown, never its
+    /// HTML flavour), its link and its files (same rules and errors as
     /// [`send_offer`](Self::send_offer)). A hidden item (`secret`, or "after reading") is
-    /// `secret_not_allowed`; an item with a title, a text or a link, or with no file, is
-    /// `offer_files_only`.
+    /// `secret_not_allowed`; `offer_files_only` when none of the contact's devices (or their relay,
+    /// for an item with no file) takes a message yet.
     pub fn send_item_to_contact(&self, peer: String, item_id: String) -> FfiResult<String> {
         Ok(self
             .contacts_engine()?
@@ -1050,6 +1136,30 @@ impl RustTomiCore {
     /// failure the request is pending again and nothing is left behind.
     pub fn accept_offer(&self, offer_id: String, keep: bool) -> FfiResult<String> {
         Ok(self.contacts_engine()?.accept_offer(&offer_id, keep)?)
+    }
+
+    /// [`accept_offer`](Self::accept_offer), and each image of the offer (up to 32 MiB) gets a
+    /// thumbnail that `thumbnailer` makes, on this device, from the decrypted bytes: as for the
+    /// files this person sends (the sender's thumbnail never travels). PNG or JPEG, at most 120 KiB
+    /// each and 384 KiB for the item; anything else is left out, and so is the thumbnail of a
+    /// maker that fails. Same errors as `accept_offer`.
+    pub fn accept_offer_with_thumbnails(
+        &self,
+        offer_id: String,
+        keep: bool,
+        thumbnailer: Arc<dyn ContactThumbnailer>,
+    ) -> FfiResult<String> {
+        let make = move |mime: &str, data: &[u8]| {
+            thumbnailer
+                .thumbnail(mime.to_owned(), data.to_vec())
+                .map(|t| Thumbnail {
+                    mime: t.mime,
+                    data: t.data,
+                })
+        };
+        Ok(self
+            .contacts_engine()?
+            .accept_offer_with(&offer_id, keep, Some(&make))?)
     }
 
     /// Refuses a request: the sender reads "not accepted" and nothing else. Same errors as
@@ -1207,6 +1317,7 @@ mod tests {
             reason: Some("offer_stale".into()),
             item_id: Some("item".into()),
             preview: Some(RequestPreview {
+                message: Default::default(),
                 names: vec!["a.pdf".into(), "b.png".into()],
                 sizes: vec![5, 6],
                 count: 2,
@@ -1245,6 +1356,12 @@ mod tests {
         assert!(unattributed.contact.is_none() && unattributed.preview.is_none());
 
         let o = to_outgoing_offer(OutgoingOfferView {
+            title: Some("Pour toi".into()),
+            has_message: true,
+            text: Some("à demain".into()),
+            markdown: true,
+            url: Some("https://example.org".into()),
+            sizes: vec![90, 9],
             offer_id: "o3".into(),
             peer_space_id: SPACE.into(),
             state: OfferState::Pending,
@@ -1261,6 +1378,21 @@ mod tests {
         assert_eq!((o.created_at_ms, o.at_ms, o.expires_at_ms), (1, 2, 3));
         assert_eq!((o.n_files, o.total_bytes), (2, 99));
         assert_eq!(o.names, vec!["x.txt", ""]);
+        assert_eq!(
+            (
+                o.title.as_deref(),
+                o.text.as_deref(),
+                o.markdown,
+                o.url.as_deref()
+            ),
+            (
+                Some("Pour toi"),
+                Some("à demain"),
+                true,
+                Some("https://example.org")
+            )
+        );
+        assert_eq!(o.sizes, vec![90, 9]);
         assert!(o.withdrawable);
         assert!(!o.dismissable);
 
@@ -1305,7 +1437,13 @@ mod tests {
     #[test]
     fn an_offer_draft_has_no_way_to_be_secret() {
         // Destructured without `..`: adding a field (a `secret` among them) breaks this test.
-        let FfiOfferDraft { files, keep_secs } = FfiOfferDraft {
+        let FfiOfferDraft {
+            files, keep_secs, ..
+        } = FfiOfferDraft {
+            title: None,
+            text: None,
+            markdown: false,
+            url: None,
             files: vec![FfiOfferFile {
                 path: "/tmp/a".into(),
                 name: "a.txt".into(),
@@ -1314,7 +1452,14 @@ mod tests {
         };
         let FfiOfferFile { path, name } = files[0].clone();
         assert_eq!((path.as_str(), name.as_str()), ("/tmp/a", "a.txt"));
-        let draft = from_offer_draft(FfiOfferDraft { files, keep_secs });
+        let draft = from_offer_draft(FfiOfferDraft {
+            title: None,
+            text: None,
+            markdown: false,
+            url: None,
+            files,
+            keep_secs,
+        });
         assert!(
             !draft.secret,
             "the engine always gets a draft that is not hidden"
@@ -1332,6 +1477,9 @@ mod tests {
             "Léa-PETNAME",
             "Léa-PRESENTED",
             "SECRET-FILE.pdf",
+            "SECRET-TITLE",
+            "SECRET-TEXT",
+            "SECRET-URL",
             "9257 6426",
             "482 913",
             "/secret/path",
@@ -1352,6 +1500,10 @@ mod tests {
             reason: None,
             item_id: None,
             preview: Some(FfiRequestPreview {
+                title: None,
+                text: None,
+                markdown: false,
+                url: None,
                 names: vec!["SECRET-FILE.pdf".into()],
                 sizes: vec![1],
                 count: 1,
@@ -1360,6 +1512,12 @@ mod tests {
             }),
         };
         let offer = FfiOutgoingOffer {
+            title: Some("SECRET-TITLE".into()),
+            has_message: true,
+            text: Some("SECRET-TEXT".into()),
+            markdown: false,
+            url: Some("https://SECRET-URL.example".into()),
+            sizes: vec![1],
             offer_id: "o2".into(),
             peer_space_id: SPACE.into(),
             state: OfferStateKind::Pending,
@@ -1383,6 +1541,10 @@ mod tests {
             peer_device_count: 1,
         };
         let draft = FfiOfferDraft {
+            title: None,
+            text: None,
+            markdown: false,
+            url: None,
             files: vec![FfiOfferFile {
                 path: "/secret/path".into(),
                 name: "SECRET-FILE.pdf".into(),
@@ -1596,6 +1758,10 @@ mod tests {
     fn every_call_is_unavailable(core: &RustTomiCore, demo: bool) {
         let peer = SPACE.to_string();
         let draft = || FfiOfferDraft {
+            title: None,
+            text: None,
+            markdown: false,
+            url: None,
             files: vec![FfiOfferFile {
                 path: "/nonexistent".into(),
                 name: "a.txt".into(),

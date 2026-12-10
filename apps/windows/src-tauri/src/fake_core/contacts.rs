@@ -4,7 +4,7 @@
 //! only: never put a real one in it.
 //!
 //! What a screen can do here is what it can do with the real core, for what is local: favourite,
-//! rename, confirm a device, remove, block, withdraw and clear an offer.
+//! rename, remove, block, withdraw and clear an offer.
 
 use std::sync::Mutex;
 
@@ -13,8 +13,9 @@ use tokio::sync::broadcast;
 
 use crate::contacts::{
     Contact, ContactDevice, ContactFailure, ContactLinkState, ContactRequest, ContactsCore,
-    ExchangePrompt, ExchangeView, InboxReport, OfferFile, OfferState, OutgoingOffer, Provenance,
-    RequestFile, RequestPreview, RequestSender, RequestStatus, SafetyCode, VerificationLevel,
+    ExchangePrompt, ExchangeView, InboxReport, OfferFile, OfferMessage, OfferState, OutgoingOffer,
+    Provenance, RequestFile, RequestPreview, RequestSender, RequestStatus, SafetyCode,
+    VerificationLevel,
 };
 use crate::core_api::CoreEvent;
 use crate::model::now_ms;
@@ -66,7 +67,7 @@ fn demo_contacts() -> Vec<Contact> {
     let mut lea = contact(1, "Léa", "Léa Durand");
     lea.favourite = true;
     lea.last_used = Some(now - DAY_MS);
-    lea.devices.push(device("F00D BEEF 0102 0304", true, false));
+    lea.devices.push(device("F00D BEEF 0102 0304", true, true));
     let mut marc = contact(2, "Marc", "Marc");
     marc.state = ContactLinkState::Suspended;
     marc.last_used = Some(now - 2 * DAY_MS);
@@ -111,21 +112,58 @@ fn offer(
         file_count: u32::try_from(names.len()).unwrap_or(1),
         total_bytes: 2_300_000 * names.len() as u64,
         names: names.iter().map(|s| (*s).into()).collect(),
+        sizes: names.iter().map(|_| 2_300_000).collect(),
+        message: OfferMessage::default(),
+        has_message: false,
         withdrawable,
         dismissable,
     }
 }
 
+/// A message of the demo, fictitious.
+fn message(
+    title: Option<&str>,
+    text: Option<&str>,
+    markdown: bool,
+    url: Option<&str>,
+) -> OfferMessage {
+    OfferMessage {
+        title: title.map(str::to_owned),
+        text: text.map(str::to_owned),
+        markdown,
+        url: url.map(str::to_owned),
+    }
+}
+
 fn demo_offers() -> Vec<OutgoingOffer> {
+    // A title, a Markdown text and a link with the files.
+    let mut titled = offer(
+        1,
+        1,
+        OfferState::Pending,
+        &["devis-mars.pdf", "plan-salle.png"],
+        true,
+        false,
+    );
+    titled.message = message(
+        Some("Devis pour la salle"),
+        Some("Voici le **devis** et le plan.\n\n- salle A\n- salle B\n\nDétails : https://example.org/salle"),
+        true,
+        Some("https://example.org/reservation"),
+    );
+    titled.has_message = true;
+    // A message alone, already answered.
+    let mut note = offer(5, 3, OfferState::Accepted, &[], false, true);
+    note.message = message(
+        None,
+        Some("Le code de la porte est au dos du plan."),
+        false,
+        None,
+    );
+    note.has_message = true;
+    note.total_bytes = 0;
     vec![
-        offer(
-            1,
-            1,
-            OfferState::Pending,
-            &["devis-mars.pdf", "plan-salle.png"],
-            true,
-            false,
-        ),
+        titled,
         offer(
             2,
             1,
@@ -136,6 +174,7 @@ fn demo_offers() -> Vec<OutgoingOffer> {
         ),
         offer(3, 1, OfferState::NotAccepted, &["photos.zip"], false, true),
         offer(4, 3, OfferState::Uploading, &["contrat.docx"], true, false),
+        note,
     ]
 }
 
@@ -151,9 +190,26 @@ fn demo_requests() -> Vec<ContactRequest> {
                 3 => vec![("photos-vacances.zip".into(), 48_000_000)],
                 _ => vec![(format!("document-{n}.pdf"), 184_000)],
             };
+            // The first comes with a title, a Markdown text and a link; the fourth is a message alone.
+            let msg = match n {
+                1 => message(
+                    Some("Photos de la réunion"),
+                    Some("Bonjour,\n\nVoici le **compte rendu**.\n\n- point 1\n- point 2"),
+                    true,
+                    Some("https://example.org/reunion"),
+                ),
+                4 => message(
+                    Some("Adresse du rendez-vous"),
+                    Some("12 rue des Lilas, 2e étage.\nPlan : https://example.org/plan"),
+                    false,
+                    None,
+                ),
+                _ => OfferMessage::default(),
+            };
+            let names = if n == 4 { Vec::new() } else { names };
             ContactRequest {
                 offer_id: uuid(200 + n),
-                // The fifth could not be attributed to a contact; the fourth comes from a new device.
+                // The fifth could not be attributed to a contact.
                 from: (n != 5).then(|| RequestSender {
                     peer_space_id: uuid(if n == 1 { 1 } else { 3 + n }),
                     petname: if n == 1 {
@@ -162,7 +218,6 @@ fn demo_requests() -> Vec<ContactRequest> {
                         "Adrien Roux".into()
                     },
                     level: Some(VerificationLevel::InPerson),
-                    from_new_device: n == 4,
                 }),
                 status: RequestStatus::Pending,
                 received_at: now - n as i64 * 600_000,
@@ -171,6 +226,7 @@ fn demo_requests() -> Vec<ContactRequest> {
                 reason: None,
                 item_id: None,
                 preview: Some(RequestPreview {
+                    message: msg,
                     total_bytes: names.iter().map(|(_, s)| s).sum(),
                     files: names
                         .into_iter()
@@ -224,9 +280,17 @@ impl DemoContacts {
 
     /// A new offer to `peer`, if the contact can receive: the checks of the core, for what a screen can
     /// see of them.
-    fn offered(&self, peer: &str, names: Vec<String>) -> Result<String, ContactFailure> {
-        if names.is_empty() {
+    fn offered(
+        &self,
+        peer: &str,
+        names: Vec<String>,
+        message: OfferMessage,
+    ) -> Result<String, ContactFailure> {
+        if names.is_empty() && message.is_empty() {
             return Err(ContactFailure::FileInvalid);
+        }
+        if message.too_long() {
+            return Err(ContactFailure::TooLarge);
         }
         self.with_contact(peer, |c| {
             if c.blocked {
@@ -255,7 +319,10 @@ impl DemoContacts {
                     expires_at: now + 7 * DAY_MS,
                     file_count: u32::try_from(names.len()).unwrap_or(1),
                     total_bytes: 1_000_000 * names.len() as u64,
+                    sizes: names.iter().map(|_| 1_000_000).collect(),
                     names,
+                    has_message: !message.is_empty(),
+                    message,
                     withdrawable: true,
                     dismissable: false,
                 },
@@ -371,26 +438,6 @@ impl ContactsCore for DemoContacts {
         self.changed();
         Ok(c)
     }
-    async fn confirm_device(
-        &self,
-        peer: &str,
-        fingerprint: &str,
-    ) -> Result<Contact, ContactFailure> {
-        let c = self.with_contact(peer, |c| {
-            for d in c
-                .devices
-                .iter_mut()
-                .filter(|d| d.fingerprint == fingerprint)
-            {
-                d.confirmed = true;
-            }
-            c.can_send = c.state == ContactLinkState::Active
-                && c.devices.iter().any(|d| d.confirmed && d.capable);
-            c.clone()
-        })?;
-        self.changed();
-        Ok(c)
-    }
     async fn refresh_all(&self) -> Result<(), ContactFailure> {
         Ok(())
     }
@@ -416,15 +463,20 @@ impl ContactsCore for DemoContacts {
         &self,
         peer: &str,
         files: Vec<OfferFile>,
+        message: OfferMessage,
         _keep_secs: Option<u64>,
     ) -> Result<String, ContactFailure> {
         // Nothing leaves this PC: the offer is a card that waits for an answer nobody gives.
         let names: Vec<String> = files.into_iter().map(|f| f.name).collect();
-        self.offered(peer, names)
+        self.offered(peer, names, message)
     }
     async fn forward_item(&self, peer: &str, _item_id: &str) -> Result<String, ContactFailure> {
         // The demo does not know what an item holds: a single stand-in file.
-        self.offered(peer, vec!["demo-file.pdf".to_owned()])
+        self.offered(
+            peer,
+            vec!["demo-file.pdf".to_owned()],
+            OfferMessage::default(),
+        )
     }
     async fn withdraw(&self, offer_id: &str) -> Result<(), ContactFailure> {
         {

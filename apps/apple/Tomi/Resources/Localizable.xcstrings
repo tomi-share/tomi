@@ -8436,91 +8436,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hinweis, wenn ein Kontakt dir Dateien senden möchte. Kein Name, keine Datei, keine Größe: Öffne Tomi, um sie zu sehen."
+            "value" : "Hinweis, wenn ein Kontakt dir etwas senden möchte. Kein Name, kein Inhalt, keine Größe: Öffne Tomi, um sie zu sehen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alert when a contact wants to send you files. No name, no file, no size: open Tomi to see it."
+            "value" : "Alert when a contact wants to send you something. No name, no content, no size: open Tomi to see it."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aviso cuando un contacto quiere enviarte archivos. Sin nombre, sin archivo, sin tamaño: abre Tomi para verla."
+            "value" : "Aviso cuando un contacto quiere enviarte algo. Sin nombre, sin contenido, sin tamaño: abre Tomi para verla."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alerte quand un contact veut t’envoyer des fichiers. Ni nom, ni fichier, ni taille : ouvre Tomi pour la voir."
+            "value" : "Alerte quand un contact veut t’envoyer quelque chose. Ni nom, ni contenu, ni taille : ouvre Tomi pour la voir."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "जब कोई संपर्क आपको फ़ाइलें भेजना चाहे तो सूचना। कोई नाम, फ़ाइल या आकार नहीं: देखने के लिए Tomi खोलें।"
+            "value" : "जब कोई संपर्क आपको कुछ भेजना चाहे तो सूचना। कोई नाम, सामग्री या आकार नहीं: देखने के लिए Tomi खोलें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Peringatan saat kontak ingin mengirim berkas kepada Anda. Tanpa nama, berkas, atau ukuran: buka Tomi untuk melihatnya."
+            "value" : "Peringatan saat kontak ingin mengirim sesuatu kepada Anda. Tanpa nama, isi, atau ukuran: buka Tomi untuk melihatnya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avviso quando un contatto vuole inviarti dei file. Nessun nome, nessun file, nessuna dimensione: apri Tomi per vederla."
+            "value" : "Avviso quando un contatto vuole inviarti qualcosa. Nessun nome, nessun contenuto, nessuna dimensione: apri Tomi per vederla."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連絡先があなたにファイルを送りたいときに通知します。名前、ファイル、サイズは含まれません。Tomiを開いて確認してください。"
+            "value" : "連絡先があなたに何かを送りたいときに通知します。名前、内容、サイズは含まれません。Tomiを開いて確認してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "연락처가 파일을 보내려고 하면 알려요. 이름, 파일, 크기는 표시되지 않아요. Tomi를 열어 확인하세요."
+            "value" : "연락처가 무언가를 보내려고 하면 알려요. 이름, 내용, 크기는 표시되지 않아요. Tomi를 열어 확인하세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Melding wanneer een contact je bestanden wil sturen. Geen naam, geen bestand, geen grootte: open Tomi om het te zien."
+            "value" : "Melding wanneer een contact je iets wil sturen. Geen naam, geen inhoud, geen grootte: open Tomi om het te zien."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Powiadomienie, gdy kontakt chce ci wysłać pliki. Bez nazwy, pliku i rozmiaru: otwórz Tomi, aby zobaczyć."
+            "value" : "Powiadomienie, gdy kontakt chce ci coś wysłać. Bez nazwy, treści i rozmiaru: otwórz Tomi, aby zobaczyć."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alerta quando um contato quer enviar arquivos a você. Sem nome, sem arquivo, sem tamanho: abra o Tomi para ver."
+            "value" : "Alerta quando um contato quer enviar algo a você. Sem nome, sem conteúdo, sem tamanho: abra o Tomi para ver."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Оповещение, когда контакт хочет отправить вам файлы. Без имени, файла и размера: откройте Tomi, чтобы увидеть."
+            "value" : "Оповещение, когда контакт хочет вам что-то отправить. Без имени, содержимого и размера: откройте Tomi, чтобы увидеть."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir kişi size dosya göndermek istediğinde uyarır. Ad, dosya veya boyut yok: görmek için Tomi’yi açın."
+            "value" : "Bir kişi size bir şey göndermek istediğinde uyarır. Ad, içerik veya boyut yok: görmek için Tomi’yi açın."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "联系人想给你发文件时提醒。不含姓名、文件或大小：打开 Tomi 查看。"
+            "value" : "联系人想给你发送内容时提醒。不含姓名、内容或大小：打开 Tomi 查看。"
           }
         }
       }
@@ -10429,101 +10429,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "自动换行"
-          }
-        }
-      }
-    },
-    "contact_action_confirm" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bestätigen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirm"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmer"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "पुष्टि करें"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konfirmasi"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conferma"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "確認"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "확인"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bevestigen"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Potwierdź"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmar"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подтвердить"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Onayla"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确认"
           }
         }
       }
@@ -13669,91 +13574,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In beiden Fällen kann dir niemand eine Datei senden, den du nicht hinzugefügt hast. Die Stufe bleibt auf der Seite des Kontakts sichtbar."
+            "value" : "In beiden Fällen kann dir niemand etwas senden, den du nicht hinzugefügt hast. Die Stufe bleibt auf der Seite des Kontakts sichtbar."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Either way, nobody can send you a file unless you added them. The level stays shown on the contact’s page."
+            "value" : "Either way, nobody can send you anything unless you added them. The level stays shown on the contact’s page."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En ambos casos, nadie puede enviarte un archivo si no lo has añadido. El nivel sigue visible en la ficha del contacto."
+            "value" : "En ambos casos, nadie puede enviarte nada si no lo has añadido. El nivel sigue visible en la ficha del contacto."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dans les deux cas, personne ne peut t’envoyer un fichier sans que tu l’aies ajouté. Le niveau reste affiché sur la fiche du contact."
+            "value" : "Dans les deux cas, seuls les contacts que tu as ajoutés peuvent t’envoyer quelque chose. Le niveau reste affiché sur la fiche du contact."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "दोनों स्थितियों में, जिसे आपने नहीं जोड़ा वह आपको फ़ाइल नहीं भेज सकता। स्तर संपर्क के पेज पर दिखता रहता है।"
+            "value" : "दोनों स्थितियों में, जिसे आपने नहीं जोड़ा वह आपको कुछ नहीं भेज सकता। स्तर संपर्क के पेज पर दिखता रहता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dalam kedua kasus, siapa pun yang belum Anda tambahkan tidak bisa mengirim berkas kepada Anda. Tingkatnya tetap tampil di halaman kontak."
+            "value" : "Dalam kedua kasus, siapa pun yang belum Anda tambahkan tidak bisa mengirim apa pun kepada Anda. Tingkatnya tetap tampil di halaman kontak."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In entrambi i casi nessuno può inviarti un file se non lo hai aggiunto. Il livello resta visibile nella scheda del contatto."
+            "value" : "In entrambi i casi nessuno può inviarti nulla se non lo hai aggiunto. Il livello resta visibile nella scheda del contatto."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "どちらの場合も、あなたが追加していない相手はファイルを送れません。レベルは連絡先のページに表示され続けます。"
+            "value" : "どちらの場合も、あなたが追加していない相手は何も送れません。レベルは連絡先のページに表示され続けます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "어느 쪽이든 내가 추가하지 않은 사람은 파일을 보낼 수 없어요. 수준은 연락처 페이지에 계속 표시돼요."
+            "value" : "어느 쪽이든 내가 추가하지 않은 사람은 아무것도 보낼 수 없어요. 수준은 연락처 페이지에 계속 표시돼요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In beide gevallen kan niemand je een bestand sturen zonder dat jij hem of haar hebt toegevoegd. Het niveau blijft zichtbaar op de pagina van het contact."
+            "value" : "In beide gevallen kan niemand je iets sturen zonder dat jij hem of haar hebt toegevoegd. Het niveau blijft zichtbaar op de pagina van het contact."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "W obu przypadkach nikt nie może wysłać ci pliku, dopóki nie dodasz tej osoby. Poziom pozostaje widoczny na stronie kontaktu."
+            "value" : "W obu przypadkach nikt nie może ci nic wysłać, dopóki nie dodasz tej osoby. Poziom pozostaje widoczny na stronie kontaktu."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nos dois casos, ninguém pode lhe enviar um arquivo sem que você o tenha adicionado. O nível continua visível na página do contato."
+            "value" : "Nos dois casos, ninguém pode lhe enviar nada sem que você o tenha adicionado. O nível continua visível na página do contato."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "В обоих случаях никто не сможет отправить вам файл, если вы его не добавили. Уровень остаётся виден на странице контакта."
+            "value" : "В обоих случаях никто не сможет вам ничего отправить, если вы его не добавили. Уровень остаётся виден на странице контакта."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Her iki durumda da, eklemediğiniz hiç kimse size dosya gönderemez. Düzey, kişinin sayfasında görünmeye devam eder."
+            "value" : "Her iki durumda da, eklemediğiniz hiç kimse size bir şey gönderemez. Düzey, kişinin sayfasında görünmeye devam eder."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无论哪种方式，只要你没有添加对方，对方就无法向你发送文件。级别会一直显示在联系人页面上。"
+            "value" : "无论哪种方式，只要你没有添加对方，对方就无法向你发送任何内容。级别会一直显示在联系人页面上。"
           }
         }
       }
@@ -14904,91 +14809,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Relay sieht, dass ihr in Kontakt seid und wann ihr euch austauscht. Dateiinhalte sieht es nie."
+            "value" : "Das Relay sieht, dass ihr in Kontakt seid und wann ihr euch austauscht. Was ihr sendet, sieht es nie."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The relay sees that you are in contact and when you exchange. It never sees file content."
+            "value" : "The relay sees that you are in contact and when you exchange. It never sees what you send."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El retransmisor ve que estáis en contacto y cuándo intercambiáis. Nunca ve el contenido de los archivos."
+            "value" : "El retransmisor ve que estáis en contacto y cuándo intercambiáis. Nunca ve lo que os enviáis."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le relais voit que vous êtes en contact et quand vous échangez. Il ne voit jamais le contenu des fichiers."
+            "value" : "Le relais voit que vous êtes en contact et quand vous échangez. Il ne voit jamais ce que vous vous envoyez."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "रिले देखता है कि आप संपर्क में हैं और आप कब आदान-प्रदान करते हैं। फ़ाइलों की सामग्री वह कभी नहीं देखता।"
+            "value" : "रिले देखता है कि आप संपर्क में हैं और आप कब आदान-प्रदान करते हैं। आप जो भेजते हैं उसे वह कभी नहीं देखता।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Relai melihat bahwa Anda berhubungan dan kapan Anda bertukar. Relai tidak pernah melihat isi berkas."
+            "value" : "Relai melihat bahwa Anda berhubungan dan kapan Anda bertukar. Relai tidak pernah melihat apa yang Anda kirim."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il relay vede che siete in contatto e quando vi scambiate qualcosa. Non vede mai il contenuto dei file."
+            "value" : "Il relay vede che siete in contatto e quando vi scambiate qualcosa. Non vede mai ciò che vi inviate."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リレーには、連絡を取り合っていることと交換した時刻が見えます。ファイルの内容は決して見えません。"
+            "value" : "リレーには、連絡を取り合っていることと交換した時刻が見えます。送った内容は決して見えません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "릴레이는 서로 연락하고 있다는 것과 교환한 시각을 볼 수 있어요. 파일 내용은 절대 볼 수 없어요."
+            "value" : "릴레이는 서로 연락하고 있다는 것과 교환한 시각을 볼 수 있어요. 보낸 내용은 절대 볼 수 없어요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De relay ziet dat jullie contact hebben en wanneer jullie iets uitwisselen. Hij ziet nooit de inhoud van bestanden."
+            "value" : "De relay ziet dat jullie contact hebben en wanneer jullie iets uitwisselen. Hij ziet nooit wat jullie sturen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przekaźnik widzi, że macie kontakt i kiedy się wymieniacie. Nigdy nie widzi zawartości plików."
+            "value" : "Przekaźnik widzi, że macie kontakt i kiedy się wymieniacie. Nigdy nie widzi tego, co wysyłacie."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O retransmissor vê que vocês estão em contato e quando trocam algo. Ele nunca vê o conteúdo dos arquivos."
+            "value" : "O retransmissor vê que vocês estão em contato e quando trocam algo. Ele nunca vê o que vocês enviam."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ретранслятор видит, что вы на связи и когда обмениваетесь файлами. Содержимое файлов он не видит никогда."
+            "value" : "Ретранслятор видит, что вы на связи и когда обмениваетесь. То, что вы отправляете, он не видит никогда."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aktarıcı, iletişimde olduğunuzu ve ne zaman değişim yaptığınızı görür. Dosya içeriğini asla görmez."
+            "value" : "Aktarıcı, iletişimde olduğunuzu ve ne zaman değişim yaptığınızı görür. Gönderdiklerinizi asla görmez."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "中继能看到你们有联系以及何时交换，但永远看不到文件内容。"
+            "value" : "中继能看到你们有联系以及何时交换，但永远看不到你们发送的内容。"
           }
         }
       }
@@ -16804,91 +16709,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Verbindung wird geschlossen wie bei einer Entfernung, und Tomi lehnt auf diesem Gerät außerdem jeden neuen Austausch mit dieser Person ab. Sie sieht nur, dass ihre Dateien nicht angenommen werden."
+            "value" : "Die Verbindung wird geschlossen wie bei einer Entfernung, und Tomi lehnt auf diesem Gerät außerdem jeden neuen Austausch mit dieser Person ab. Sie sieht nur, dass ihre Sendungen nicht angenommen werden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The link is closed, like a removal, and Tomi also refuses any new exchange with this person on this device. They only see that their files are not accepted."
+            "value" : "The link is closed, like a removal, and Tomi also refuses any new exchange with this person on this device. They only see that what they send is not accepted."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El vínculo se cierra, como al eliminar, y Tomi además rechaza cualquier nuevo intercambio con esta persona en este dispositivo. Solo verá que sus archivos no se aceptan."
+            "value" : "El vínculo se cierra, como al eliminar, y Tomi además rechaza cualquier nuevo intercambio con esta persona en este dispositivo. Solo verá que lo que envía no se acepta."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le lien est fermé, comme pour une suppression, et Tomi refuse en plus tout nouvel échange avec cette personne sur cet appareil. Elle voit seulement que ses fichiers ne sont pas acceptés."
+            "value" : "Le lien est fermé, comme pour une suppression, et Tomi refuse en plus tout nouvel échange avec cette personne sur cet appareil. De son côté, ses envois ne sont simplement pas acceptés."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कनेक्शन हटाने की तरह बंद हो जाता है, और Tomi इस डिवाइस पर इस व्यक्ति के साथ किसी भी नए आदान-प्रदान को भी अस्वीकार करता है। उन्हें सिर्फ़ यह दिखता है कि उनकी फ़ाइलें स्वीकार नहीं हुईं।"
+            "value" : "कनेक्शन हटाने की तरह बंद हो जाता है, और Tomi इस डिवाइस पर इस व्यक्ति के साथ किसी भी नए आदान-प्रदान को भी अस्वीकार करता है। उन्हें सिर्फ़ यह दिखता है कि उनका भेजा हुआ स्वीकार नहीं हुआ।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Koneksi ditutup, seperti saat penghapusan, dan Tomi juga menolak setiap pertukaran baru dengan orang ini di perangkat ini. Mereka hanya melihat bahwa berkas mereka tidak diterima."
+            "value" : "Koneksi ditutup, seperti saat penghapusan, dan Tomi juga menolak setiap pertukaran baru dengan orang ini di perangkat ini. Mereka hanya melihat bahwa kiriman mereka tidak diterima."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il collegamento viene chiuso, come per una rimozione, e Tomi rifiuta anche qualsiasi nuovo scambio con questa persona su questo dispositivo. Vedrà solo che i suoi file non vengono accettati."
+            "value" : "Il collegamento viene chiuso, come per una rimozione, e Tomi rifiuta anche qualsiasi nuovo scambio con questa persona su questo dispositivo. Vedrà solo che ciò che invia non viene accettato."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "削除と同様に接続が閉じられ、さらにTomiはこのデバイスでこの相手との新しいやり取りを一切拒否します。相手には、ファイルが受け入れられなかったとだけ表示されます。"
+            "value" : "削除と同様に接続が閉じられ、さらにTomiはこのデバイスでこの相手との新しいやり取りを一切拒否します。相手には、送ったものが受け入れられなかったとだけ表示されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "삭제할 때처럼 연결이 닫히고, Tomi는 이 기기에서 이 사람과의 새로운 교환도 모두 거부해요. 상대방에게는 파일이 수락되지 않았다고만 표시돼요."
+            "value" : "삭제할 때처럼 연결이 닫히고, Tomi는 이 기기에서 이 사람과의 새로운 교환도 모두 거부해요. 상대방에게는 보낸 것이 수락되지 않았다고만 표시돼요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De koppeling wordt gesloten, zoals bij verwijderen, en Tomi weigert op dit apparaat ook elke nieuwe uitwisseling met deze persoon. Die ziet alleen dat de bestanden niet worden geaccepteerd."
+            "value" : "De koppeling wordt gesloten, zoals bij verwijderen, en Tomi weigert op dit apparaat ook elke nieuwe uitwisseling met deze persoon. Die ziet alleen dat wat die stuurt niet wordt geaccepteerd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Połączenie zostaje zamknięte, tak jak przy usunięciu, a Tomi dodatkowo odrzuca na tym urządzeniu każdą nową wymianę z tą osobą. Zobaczy ona tylko, że jej pliki nie są przyjmowane."
+            "value" : "Połączenie zostaje zamknięte, tak jak przy usunięciu, a Tomi dodatkowo odrzuca na tym urządzeniu każdą nową wymianę z tą osobą. Zobaczy ona tylko, że to, co wysyła, nie jest przyjmowane."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O vínculo é encerrado, como numa remoção, e o Tomi também recusa qualquer nova troca com esta pessoa neste dispositivo. Ela só verá que seus arquivos não são aceitos."
+            "value" : "O vínculo é encerrado, como numa remoção, e o Tomi também recusa qualquer nova troca com esta pessoa neste dispositivo. Ela só verá que o que envia não é aceito."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Связь закрывается, как при удалении, а Tomi дополнительно отклоняет на этом устройстве любой новый обмен с этим человеком. Он увидит только, что его файлы не приняты."
+            "value" : "Связь закрывается, как при удалении, а Tomi дополнительно отклоняет на этом устройстве любой новый обмен с этим человеком. Он увидит только, что отправленное им не принято."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bağlantı, kaldırmada olduğu gibi kapatılır ve Tomi bu cihazda bu kişiyle yeni bir değişimi de reddeder. Kişi yalnızca dosyalarının kabul edilmediğini görür."
+            "value" : "Bağlantı, kaldırmada olduğu gibi kapatılır ve Tomi bu cihazda bu kişiyle yeni bir değişimi de reddeder. Kişi yalnızca gönderdiklerinin kabul edilmediğini görür."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接会像移除时一样被关闭，Tomi 还会在这台设备上拒绝与此人的任何新交换。对方只会看到自己的文件未被接受。"
+            "value" : "连接会像移除时一样被关闭，Tomi 还会在这台设备上拒绝与此人的任何新交换。对方只会看到自己发送的内容未被接受。"
           }
         }
       }
@@ -17079,766 +16984,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "已在这台设备上屏蔽，但尚未在中继上关闭连接。再次屏蔽即可重试。"
-          }
-        }
-      }
-    },
-    "contact_confirm_device_body" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bestätige es nur, wenn %1$@ dir gesagt hat, dass es ihm oder ihr gehört. Ab dann werden Dateien, die du sendest, auch für dieses Gerät verschlüsselt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only confirm it if %1$@ told you it is theirs. From then on, the files you send them are also encrypted for this device."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confírmalo solo si %1$@ te ha dicho que es suyo. A partir de entonces, los archivos que le envíes también se cifrarán para este dispositivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ne le confirme que si %1$@ t’a dit que c’est le sien. Dès lors, les fichiers que tu lui envoies sont aussi chiffrés pour cet appareil."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "केवल तभी पुष्टि करें जब %1$@ ने बताया हो कि यह उनका डिवाइस है। इसके बाद आपकी भेजी फ़ाइलें इस डिवाइस के लिए भी एन्क्रिप्ट होंगी।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konfirmasi hanya jika %1$@ memberi tahu Anda bahwa itu miliknya. Setelah itu, berkas yang Anda kirim juga dienkripsi untuk perangkat ini."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confermalo solo se %1$@ ti ha detto che è suo. Da quel momento, i file che gli invii vengono cifrati anche per questo dispositivo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「%1$@」本人のデバイスだと伝えられた場合のみ確認してください。以降、送信するファイルはこのデバイス向けにも暗号化されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@님이 본인 기기라고 알려준 경우에만 확인하세요. 이후부터 보내는 파일은 이 기기용으로도 암호화돼요."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bevestig het alleen als %1$@ je heeft gezegd dat het van hem of haar is. Vanaf dan worden bestanden die je verstuurt ook voor dit apparaat versleuteld."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Potwierdź je tylko wtedy, gdy %1$@ powiedział(a) ci, że jest jego (jej). Odtąd pliki, które wysyłasz, będą szyfrowane także dla tego urządzenia."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirme somente se %1$@ disse que é dele. A partir daí, os arquivos que você enviar também serão criptografados para este dispositivo."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подтверждайте, только если %1$@ сказал(а) вам, что это его (её) устройство. С этого момента отправляемые вами файлы будут шифроваться и для этого устройства."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yalnızca %1$@ size bunun kendi cihazı olduğunu söylediyse onaylayın. Bundan sonra gönderdiğiniz dosyalar bu cihaz için de şifrelenir."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "只有在 %1$@ 告诉你这是对方的设备时才确认。此后，你发送的文件也会为这台设备加密。"
-          }
-        }
-      }
-    },
-    "contact_confirm_device_title" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Gerät bestätigen?"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirm this device?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Confirmar este dispositivo?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmer cet appareil ?"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "इस डिवाइस की पुष्टि करें?"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konfirmasi perangkat ini?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confermare questo dispositivo?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このデバイスを確認しますか？"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 기기를 확인할까요?"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dit apparaat bevestigen?"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Potwierdzić to urządzenie?"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmar este dispositivo?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подтвердить это устройство?"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu cihaz onaylansın mı?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要确认此设备吗？"
-          }
-        }
-      }
-    },
-    "contact_device_confirm" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Gerät bestätigen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirm this device"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmar este dispositivo"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmer cet appareil"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "इस डिवाइस की पुष्टि करें"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konfirmasi perangkat ini"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conferma questo dispositivo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このデバイスを確認"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 기기 확인"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dit apparaat bevestigen"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Potwierdź to urządzenie"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmar este dispositivo"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подтвердить это устройство"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu cihazı onayla"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "确认此设备"
-          }
-        }
-      }
-    },
-    "contact_device_confirm_help" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frage die Person, ob dieses Gerät ihr gehört, persönlich oder in einem Live-Gespräch. Solange du es nicht bestätigst, werden Dateien nicht für es verschlüsselt und es sieht nichts."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ask this person whether this device is theirs, in person or during a live call. Until you confirm it, files are not encrypted for it and it sees nothing."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pregunta a esta persona si este dispositivo es suyo, en persona o durante una llamada en directo. Mientras no lo confirmes, los archivos no se cifran para él y no verá nada."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Demande à cette personne si cet appareil est bien le sien, en personne ou de vive voix, pendant un appel. Tant que tu ne l’as pas confirmé, les fichiers ne sont pas chiffrés pour lui et il ne voit rien."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "इस व्यक्ति से आमने-सामने या लाइव कॉल पर पूछें कि क्या यह डिवाइस उनका है। जब तक आप पुष्टि नहीं करते, फ़ाइलें इसके लिए एन्क्रिप्ट नहीं होतीं और यह कुछ नहीं देख पाता।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tanyakan kepada orangnya apakah perangkat ini miliknya, secara langsung atau saat panggilan langsung. Sampai Anda mengonfirmasinya, berkas tidak dienkripsi untuknya dan perangkat itu tidak melihat apa pun."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiedi alla persona se questo dispositivo è il suo, di persona o durante una chiamata in diretta. Finché non lo confermi, i file non vengono cifrati per lui e non vede nulla."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このデバイスが相手のものか、対面またはライブ通話で本人に確認してください。確認するまで、ファイルはこのデバイス向けに暗号化されず、何も見えません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 기기가 상대방의 것인지 직접 만나거나 실시간 통화로 물어보세요. 확인하기 전까지는 이 기기용으로 파일이 암호화되지 않고, 이 기기는 아무것도 볼 수 없어요."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vraag de persoon of dit apparaat van hem of haar is, persoonlijk of tijdens een live gesprek. Zolang je het niet bevestigt, worden bestanden er niet voor versleuteld en ziet het niets."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zapytaj tę osobę, czy to jej urządzenie, osobiście lub podczas rozmowy na żywo. Dopóki go nie potwierdzisz, pliki nie są dla niego szyfrowane i nic nie zobaczy."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pergunte à pessoa se este dispositivo é dela, pessoalmente ou durante uma chamada ao vivo. Até você confirmar, os arquivos não são criptografados para ele e ele não vê nada."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Спросите этого человека, его ли это устройство, лично или во время звонка в реальном времени. Пока вы не подтвердите его, файлы для него не шифруются, и оно ничего не увидит."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu cihazın kişiye ait olup olmadığını yüz yüze ya da canlı bir görüşmede sorun. Onaylayana kadar dosyalar bu cihaz için şifrelenmez ve cihaz hiçbir şey göremez."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请当面或通过实时通话向对方确认这台设备是否属于对方。在你确认之前，文件不会为它加密，它也看不到任何内容。"
-          }
-        }
-      }
-    },
-    "contact_device_confirmed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bestätigt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmed"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmado"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmé"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "पुष्टि हो चुकी"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Terkonfirmasi"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confermato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "確認済み"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "확인됨"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bevestigd"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Potwierdzone"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmado"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Подтверждено"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Onaylandı"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已确认"
-          }
-        }
-      }
-    },
-    "contact_device_not_capable" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kann noch keine Dateien empfangen (ältere App)"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Can’t receive files yet (older app)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aún no puede recibir archivos (app anterior)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ne peut pas encore recevoir de fichiers (ancienne version)"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "अभी फ़ाइलें नहीं पा सकता (पुराना ऐप)"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Belum dapat menerima berkas (aplikasi lama)"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non può ancora ricevere file (app meno recente)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "まだファイルを受信できません（古いアプリ）"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "아직 파일을 받을 수 없어요 (이전 버전 앱)"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kan nog geen bestanden ontvangen (oudere app)"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nie może jeszcze odbierać plików (starsza aplikacja)"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ainda não pode receber arquivos (app mais antigo)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пока не может получать файлы (старая версия приложения)"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Henüz dosya alamıyor (eski uygulama)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂时无法接收文件（应用版本较旧）"
-          }
-        }
-      }
-    },
-    "contact_device_unconfirmed" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neues Gerät, noch nicht bestätigt"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New device, not confirmed yet"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dispositivo nuevo, aún sin confirmar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nouvel appareil, pas encore confirmé"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "नया डिवाइस, अभी पुष्टि नहीं हुई"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Perangkat baru, belum dikonfirmasi"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nuovo dispositivo, non ancora confermato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新しいデバイス（未確認）"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새 기기, 아직 확인되지 않음"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nieuw apparaat, nog niet bevestigd"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nowe urządzenie, jeszcze niepotwierdzone"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Novo dispositivo, ainda não confirmado"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новое устройство, ещё не подтверждено"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yeni cihaz, henüz onaylanmadı"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新设备，尚未确认"
-          }
-        }
-      }
-    },
-    "contact_devices_none" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Noch kein Gerät bekannt."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No device known yet."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todavía no se conoce ningún dispositivo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucun appareil connu pour l’instant."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "अभी कोई डिवाइस ज्ञात नहीं है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Belum ada perangkat yang diketahui."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nessun dispositivo noto per ora."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "既知のデバイスはまだありません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "아직 알려진 기기가 없어요."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nog geen apparaat bekend."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nie znamy jeszcze żadnego urządzenia."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nenhum dispositivo conhecido ainda."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Устройства пока не известны."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Henüz bilinen cihaz yok."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暂无已知设备。"
           }
         }
       }
@@ -19654,91 +18799,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Verbindung wird geschlossen. Gesendete Dateien ohne Antwort werden zurückgezogen und die offenen Anfragen dieser Person geschlossen. Was sie schon angenommen hat, behält sie. Dafür ist eine Verbindung nötig."
+            "value" : "Die Verbindung wird geschlossen. Gesendetes ohne Antwort wird zurückgezogen und die offenen Anfragen dieser Person geschlossen. Was sie schon angenommen hat, behält sie. Dafür ist eine Verbindung nötig."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The link is closed. Files you sent that have no answer yet are withdrawn and this person’s open requests are closed. What they already accepted stays with them. This needs a connection."
+            "value" : "The link is closed. What you sent that has no answer yet is withdrawn and this person’s open requests are closed. What they already accepted stays with them. This needs a connection."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El vínculo se cierra. Los archivos que enviaste y que aún no tienen respuesta se retiran, y las solicitudes abiertas de esta persona se cierran. Lo que ya aceptó se queda con ella. Hace falta conexión."
+            "value" : "El vínculo se cierra. Lo que enviaste y aún no tiene respuesta se retira, y las solicitudes abiertas de esta persona se cierran. Lo que ya aceptó se queda con ella. Hace falta conexión."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le lien est fermé. Les fichiers que tu as envoyés et qui n’ont pas encore de réponse sont retirés, et les demandes ouvertes de cette personne sont fermées. Ce qu’elle a déjà accepté lui reste. Une connexion est nécessaire."
+            "value" : "Le lien est fermé. Ce que tu as envoyé et qui n’a pas encore de réponse est retiré, et les demandes ouvertes de cette personne sont fermées. Ce que cette personne a déjà accepté lui reste. Une connexion est nécessaire."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कनेक्शन बंद हो जाता है। आपकी भेजी जिन फ़ाइलों का अभी जवाब नहीं आया है वे वापस ले ली जाती हैं और इस व्यक्ति के खुले अनुरोध बंद हो जाते हैं। जो उन्होंने पहले ही स्वीकार कर लिया है वह उन्हीं के पास रहता है। इसके लिए कनेक्शन चाहिए।"
+            "value" : "कनेक्शन बंद हो जाता है। आपने जो भेजा है और जिसका अभी जवाब नहीं आया है वह वापस ले लिया जाता है और इस व्यक्ति के खुले अनुरोध बंद हो जाते हैं। जो उन्होंने पहले ही स्वीकार कर लिया है वह उन्हीं के पास रहता है। इसके लिए कनेक्शन चाहिए।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Koneksi ditutup. Berkas yang Anda kirim dan belum dijawab ditarik kembali, dan permintaan terbuka dari orang ini ditutup. Apa yang sudah mereka terima tetap bersama mereka. Ini memerlukan koneksi internet."
+            "value" : "Koneksi ditutup. Kiriman Anda yang belum dijawab ditarik kembali, dan permintaan terbuka dari orang ini ditutup. Apa yang sudah mereka terima tetap bersama mereka. Ini memerlukan koneksi internet."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il collegamento viene chiuso. I file che hai inviato e che non hanno ancora una risposta vengono ritirati e le richieste aperte di questa persona vengono chiuse. Ciò che ha già accettato resta a lei. Serve una connessione."
+            "value" : "Il collegamento viene chiuso. Ciò che hai inviato e che non ha ancora una risposta viene ritirato e le richieste aperte di questa persona vengono chiuse. Ciò che ha già accettato resta a lei. Serve una connessione."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "接続が閉じられます。まだ返答のない送信済みファイルは取り下げられ、相手からの未対応のリクエストは閉じられます。相手がすでに受け入れたものは相手の手元に残ります。この操作にはネットワーク接続が必要です。"
+            "value" : "接続が閉じられます。まだ返答のない送信済みのものは取り下げられ、相手からの未対応のリクエストは閉じられます。相手がすでに受け入れたものは相手の手元に残ります。この操作にはネットワーク接続が必要です。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "연결이 닫혀요. 아직 응답이 없는 보낸 파일은 철회되고, 상대방의 열린 요청은 닫혀요. 상대방이 이미 받은 파일은 상대방에게 그대로 남아요. 인터넷 연결이 필요해요."
+            "value" : "연결이 닫혀요. 아직 응답이 없는 보낸 항목은 철회되고, 상대방의 열린 요청은 닫혀요. 상대방이 이미 받은 것은 상대방에게 그대로 남아요. 인터넷 연결이 필요해요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De koppeling wordt gesloten. Bestanden die je hebt verstuurd en waarop nog geen antwoord is, worden ingetrokken en de openstaande verzoeken van deze persoon worden gesloten. Wat die al heeft geaccepteerd, blijft bij die persoon. Hiervoor is een verbinding nodig."
+            "value" : "De koppeling wordt gesloten. Wat je hebt verstuurd en waarop nog geen antwoord is, wordt ingetrokken en de openstaande verzoeken van deze persoon worden gesloten. Wat die al heeft geaccepteerd, blijft bij die persoon. Hiervoor is een verbinding nodig."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Połączenie zostaje zamknięte. Pliki wysłane przez ciebie, na które nie ma jeszcze odpowiedzi, zostaną wycofane, a otwarte prośby tej osoby zamknięte. To, co już przyjęła, zostaje u niej. Potrzebne jest połączenie z internetem."
+            "value" : "Połączenie zostaje zamknięte. To, co wysłano i na co nie ma jeszcze odpowiedzi, zostanie wycofane, a otwarte prośby tej osoby zamknięte. To, co już przyjęła, zostaje u niej. Potrzebne jest połączenie z internetem."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O vínculo é encerrado. Os arquivos que você enviou e que ainda não têm resposta são retirados, e as solicitações abertas desta pessoa são encerradas. O que ela já aceitou continua com ela. É preciso ter conexão."
+            "value" : "O vínculo é encerrado. O que você enviou e ainda não tem resposta é retirado, e as solicitações abertas desta pessoa são encerradas. O que ela já aceitou continua com ela. É preciso ter conexão."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Связь закрывается. Отправленные вами файлы, на которые ещё нет ответа, будут отозваны, а открытые запросы этого человека — закрыты. То, что он уже принял, остаётся у него. Нужно подключение."
+            "value" : "Связь закрывается. Отправленное вами, на что ещё нет ответа, будет отозвано, а открытые запросы этого человека — закрыты. То, что он уже принял, остаётся у него. Нужно подключение."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bağlantı kapatılır. Gönderdiğiniz ve henüz yanıt almamış dosyalar geri çekilir, bu kişinin açık istekleri kapatılır. Kişinin zaten kabul ettikleri kendisinde kalır. Bunun için bağlantı gerekir."
+            "value" : "Bağlantı kapatılır. Gönderdiğiniz ve henüz yanıt almamış her şey geri çekilir, bu kişinin açık istekleri kapatılır. Kişinin zaten kabul ettikleri kendisinde kalır. Bunun için bağlantı gerekir."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "连接将被关闭。你发送且尚未得到回复的文件会被撤回，对方未处理的请求会被关闭。对方已接受的内容仍留在对方那里。此操作需要联网。"
+            "value" : "连接将被关闭。你发送且尚未得到回复的内容会被撤回，对方未处理的请求会被关闭。对方已接受的内容仍留在对方那里。此操作需要联网。"
           }
         }
       }
@@ -20129,31 +19274,31 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das Entfernen einer Karte löscht sie nur von diesem Gerät. Die andere Person behält, was sie angenommen hat."
+            "value" : "Das Löschen einer Karte entfernt sie nur von diesem Gerät. Die andere Person behält, was sie angenommen hat."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clearing a card only removes it from this device. The other person keeps what they accepted."
+            "value" : "Deleting a card only removes it from this device. The other person keeps what they accepted."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Borrar una tarjeta solo la quita de este dispositivo. La otra persona conserva lo que aceptó."
+            "value" : "Eliminar una tarjeta solo la quita de este dispositivo. La otra persona conserva lo que aceptó."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Effacer une carte ne la retire que de cet appareil. L’autre personne garde ce qu’elle a accepté."
+            "value" : "Supprimer une carte ne la retire que de cet appareil. L’autre personne garde ce qu’elle a accepté."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कार्ड साफ़ करने पर वह केवल इस डिवाइस से हटता है। दूसरे व्यक्ति के पास वही रहता है जो उसने स्वीकार किया था।"
+            "value" : "कार्ड हटाने पर वह केवल इस डिवाइस से हटता है। दूसरे व्यक्ति के पास वही रहता है जो उसने स्वीकार किया था।"
           }
         },
         "id" : {
@@ -20165,55 +19310,55 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cancellare una scheda la rimuove solo da questo dispositivo. L’altra persona conserva ciò che ha accettato."
+            "value" : "Eliminare una scheda la rimuove solo da questo dispositivo. L’altra persona conserva ciò che ha accettato."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カードを消去しても、このデバイスから消えるだけです。相手は受け入れたものをそのまま保持します。"
+            "value" : "カードを削除しても、このデバイスから消えるだけです。相手は受け入れたものをそのまま保持します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "카드를 지워도 이 기기에서만 사라져요. 상대방은 받은 파일을 그대로 가지고 있어요."
+            "value" : "카드를 삭제해도 이 기기에서만 사라져요. 상대방은 받은 내용을 그대로 가지고 있어요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Een kaart wissen haalt hem alleen van dit apparaat. De ander houdt wat die heeft geaccepteerd."
+            "value" : "Een kaart verwijderen haalt hem alleen van dit apparaat. De ander houdt wat die heeft geaccepteerd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wyczyszczenie karty usuwa ją tylko z tego urządzenia. Druga osoba zachowuje to, co przyjęła."
+            "value" : "Usunięcie karty usuwa ją tylko z tego urządzenia. Druga osoba zachowuje to, co przyjęła."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limpar um cartão apenas o remove deste dispositivo. A outra pessoa mantém o que aceitou."
+            "value" : "Excluir um cartão apenas o remove deste dispositivo. A outra pessoa mantém o que aceitou."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Очистка карточки убирает её только с этого устройства. Другой человек сохраняет то, что принял."
+            "value" : "Удаление карточки убирает её только с этого устройства. Другой человек сохраняет то, что принял."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir kartı temizlemek onu yalnızca bu cihazdan kaldırır. Diğer kişi kabul ettiklerini saklamaya devam eder."
+            "value" : "Bir kartı silmek onu yalnızca bu cihazdan kaldırır. Diğer kişi kabul ettiklerini saklamaya devam eder."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "清除卡片只会将其从这台设备上移除。对方仍保留已接受的内容。"
+            "value" : "删除卡片只会将其从这台设备上移除。对方仍保留已接受的内容。"
           }
         }
       }
@@ -20604,91 +19749,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ hat noch nicht geantwortet. Die Dateien werden vom Relay entfernt und die Anfrage verschwindet auf der anderen Seite."
+            "value" : "%1$@ hat noch nicht geantwortet. Was du gesendet hast, wird vom Relay entfernt und die Anfrage verschwindet auf der anderen Seite."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ hasn’t answered yet. The files are removed from the relay and the request disappears for them."
+            "value" : "%1$@ hasn’t answered yet. What you sent is removed from the relay and the request disappears for them."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ aún no ha respondido. Los archivos se quitan del retransmisor y la solicitud desaparece de su lado."
+            "value" : "%1$@ aún no ha respondido. Lo que enviaste se quita del retransmisor y la solicitud desaparece de su lado."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ n’a pas encore répondu. Les fichiers sont retirés du relais et la demande disparaît de son côté."
+            "value" : "%1$@ n’a pas encore répondu. Ce que tu as envoyé est retiré du relais et la demande disparaît de son côté."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ ने अभी जवाब नहीं दिया है। फ़ाइलें रिले से हटा दी जाती हैं और अनुरोध उनकी ओर से गायब हो जाता है।"
+            "value" : "%1$@ ने अभी जवाब नहीं दिया है। आपने जो भेजा है वह रिले से हटा दिया जाता है और अनुरोध उनकी ओर से गायब हो जाता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ belum menjawab. Berkas dihapus dari relai dan permintaan menghilang di sisi mereka."
+            "value" : "%1$@ belum menjawab. Apa yang Anda kirim dihapus dari relai dan permintaan menghilang di sisi mereka."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ non ha ancora risposto. I file vengono rimossi dal relay e la richiesta scompare dal suo lato."
+            "value" : "%1$@ non ha ancora risposto. Ciò che hai inviato viene rimosso dal relay e la richiesta scompare dal suo lato."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@からはまだ返答がありません。ファイルはリレーから削除され、相手側のリクエストも消えます。"
+            "value" : "%1$@からはまだ返答がありません。送った内容はリレーから削除され、相手側のリクエストも消えます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@님이 아직 답하지 않았어요. 파일은 릴레이에서 삭제되고 상대방 쪽의 요청도 사라져요."
+            "value" : "%1$@님이 아직 답하지 않았어요. 보낸 내용은 릴레이에서 삭제되고 상대방 쪽의 요청도 사라져요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ heeft nog niet geantwoord. De bestanden worden van de relay verwijderd en het verzoek verdwijnt aan de andere kant."
+            "value" : "%1$@ heeft nog niet geantwoord. Wat je hebt verstuurd, wordt van de relay verwijderd en het verzoek verdwijnt aan de andere kant."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ jeszcze nie odpowiedział(a). Pliki zostaną usunięte z przekaźnika, a prośba zniknie po drugiej stronie."
+            "value" : "%1$@ jeszcze nie odpowiedział(a). To, co wysłano, zostanie usunięte z przekaźnika, a prośba zniknie po drugiej stronie."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ ainda não respondeu. Os arquivos são removidos do retransmissor e a solicitação desaparece do lado da outra pessoa."
+            "value" : "%1$@ ainda não respondeu. O que você enviou é removido do retransmissor e a solicitação desaparece do lado da outra pessoa."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ ещё не ответил(а). Файлы будут удалены с ретранслятора, а запрос исчезнет у получателя."
+            "value" : "%1$@ ещё не ответил(а). Отправленное будет удалено с ретранслятора, а запрос исчезнет у получателя."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ henüz yanıt vermedi. Dosyalar aktarıcıdan kaldırılır ve istek karşı tarafta ortadan kalkar."
+            "value" : "%1$@ henüz yanıt vermedi. Gönderdikleriniz aktarıcıdan kaldırılır ve istek karşı tarafta ortadan kalkar."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%1$@ 还没有回复。文件会从中继上移除，请求也会在对方那里消失。"
+            "value" : "%1$@ 还没有回复。你发送的内容会从中继上移除，请求也会在对方那里消失。"
           }
         }
       }
@@ -21839,91 +20984,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "An einen Kontakt lassen sich nur Dateien senden, nie ein verborgener Eintrag."
+            "value" : "Das Tomi dieses Kontakts kann vorerst nur Dateien empfangen. Sende die Dateien ohne den Text oder versuche es nach einem Update von Tomi erneut."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only files can be sent to a contact, never a hidden item."
+            "value" : "This contact’s Tomi can only receive files for now. Send the files without the text, or try again once they have updated Tomi."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A un contacto solo se pueden enviar archivos, nunca un elemento oculto."
+            "value" : "El Tomi de este contacto solo puede recibir archivos por ahora. Envía los archivos sin el texto o vuelve a intentarlo cuando haya actualizado Tomi."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "On ne peut envoyer à un contact que des fichiers, jamais un élément masqué."
+            "value" : "Le Tomi de ce contact ne peut recevoir que des fichiers pour l’instant. Envoie les fichiers sans le texte, ou réessaie après la mise à jour de son Tomi."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "संपर्क को केवल फ़ाइलें भेजी जा सकती हैं, छिपा हुआ आइटम कभी नहीं।"
+            "value" : "इस संपर्क का Tomi अभी केवल फ़ाइलें प्राप्त कर सकता है। फ़ाइलें टेक्स्ट के बिना भेजें, या Tomi अपडेट होने के बाद फिर से कोशिश करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ke kontak hanya berkas yang dapat dikirim, tidak pernah item tersembunyi."
+            "value" : "Tomi milik kontak ini untuk sementara hanya bisa menerima berkas. Kirim berkas tanpa teks, atau coba lagi setelah Tomi mereka diperbarui."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A un contatto si possono inviare solo file, mai un elemento nascosto."
+            "value" : "Il Tomi di questo contatto per ora può ricevere solo file. Invia i file senza il testo o riprova dopo l’aggiornamento del suo Tomi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連絡先に送れるのはファイルだけで、非表示の項目は送れません。"
+            "value" : "この連絡先の Tomi は、今のところファイルしか受け取れません。テキストなしでファイルを送るか、Tomi が更新されてからもう一度お試しください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "연락처에는 파일만 보낼 수 있고, 숨김 항목은 보낼 수 없어요."
+            "value" : "이 연락처의 Tomi는 아직 파일만 받을 수 있어요. 텍스트 없이 파일을 보내거나, Tomi가 업데이트된 뒤 다시 시도하세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aan een contact kun je alleen bestanden sturen, nooit een verborgen item."
+            "value" : "De Tomi van dit contact kan voorlopig alleen bestanden ontvangen. Stuur de bestanden zonder de tekst, of probeer het opnieuw na een update van Tomi."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Do kontaktu można wysyłać tylko pliki, nigdy ukrytych elementów."
+            "value" : "Tomi tego kontaktu może na razie odbierać tylko pliki. Wyślij pliki bez tekstu albo spróbuj ponownie po aktualizacji Tomi u tego kontaktu."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A um contato só é possível enviar arquivos, nunca um item oculto."
+            "value" : "O Tomi deste contato só pode receber arquivos por enquanto. Envie os arquivos sem o texto ou tente de novo após a atualização do Tomi desse contato."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Контакту можно отправлять только файлы, но не скрытые элементы."
+            "value" : "Tomi этого контакта пока может принимать только файлы. Отправьте файлы без текста или повторите попытку после обновления Tomi у этого контакта."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bir kişiye yalnızca dosya gönderilebilir, gizli öğe asla gönderilemez."
+            "value" : "Bu kişinin Tomi’si şimdilik yalnızca dosya alabiliyor. Dosyaları metin olmadan gönderin ya da Tomi güncellendikten sonra yeniden deneyin."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只能向联系人发送文件，不能发送已隐藏的条目。"
+            "value" : "该联系人的 Tomi 目前只能接收文件。请只发送文件、不带文本，或在其 Tomi 更新后重试。"
           }
         }
       }
@@ -22019,6 +21164,101 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "请先核对安全码的全部 20 位数字。"
+          }
+        }
+      }
+    },
+    "contacts_error_hidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verborgene Inhalte werden nie an einen Kontakt gesendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden content is never sent to a contact."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El contenido oculto nunca se envía a un contacto."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un contenu masqué n’est jamais envoyé à un contact."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "छिपाया गया कॉन्टेंट कभी भी किसी संपर्क को नहीं भेजा जाता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konten tersembunyi tidak pernah dikirim ke kontak."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un contenuto nascosto non viene mai inviato a un contatto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示にした内容が連絡先に送られることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "숨긴 콘텐츠는 연락처에게 절대 보내지 않아요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verborgen inhoud wordt nooit naar een contact gestuurd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ukryta treść nigdy nie jest wysyłana do kontaktu."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conteúdo oculto nunca é enviado a um contato."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрытое содержимое никогда не отправляется контакту."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gizli içerik hiçbir zaman bir kişiye gönderilmez."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏的内容永远不会发送给联系人。"
           }
         }
       }
@@ -22124,91 +21364,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Upload wurde unterbrochen. Sende die Dateien erneut."
+            "value" : "Der Upload wurde unterbrochen. Sende es erneut."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The upload was interrupted. Send the files again."
+            "value" : "The upload was interrupted. Send it again."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La subida se interrumpió. Vuelve a enviar los archivos."
+            "value" : "La subida se interrumpió. Vuelve a enviarlo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "L’envoi a été interrompu. Envoie de nouveau les fichiers."
+            "value" : "L’envoi a été interrompu. Recommence l’envoi."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अपलोड बीच में रुक गया। फ़ाइलें फिर से भेजें।"
+            "value" : "अपलोड बीच में रुक गया। फिर से भेजें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pengunggahan terhenti. Kirim ulang berkasnya."
+            "value" : "Pengunggahan terhenti. Kirim ulang."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il caricamento è stato interrotto. Invia di nuovo i file."
+            "value" : "Il caricamento è stato interrotto. Invialo di nuovo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "アップロードが中断されました。ファイルをもう一度送信してください。"
+            "value" : "アップロードが中断されました。もう一度送信してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "업로드가 중단되었어요. 파일을 다시 보내세요."
+            "value" : "업로드가 중단되었어요. 다시 보내세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De upload is onderbroken. Verstuur de bestanden opnieuw."
+            "value" : "De upload is onderbroken. Verstuur het opnieuw."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przesyłanie zostało przerwane. Wyślij pliki ponownie."
+            "value" : "Przesyłanie zostało przerwane. Wyślij ponownie."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O envio foi interrompido. Envie os arquivos de novo."
+            "value" : "O envio foi interrompido. Envie de novo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Загрузка прервана. Отправьте файлы заново."
+            "value" : "Загрузка прервана. Отправьте заново."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yükleme kesildi. Dosyaları yeniden gönderin."
+            "value" : "Yükleme kesildi. Yeniden gönderin."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "上传被中断。请重新发送文件。"
+            "value" : "上传被中断。请重新发送。"
           }
         }
       }
@@ -22403,192 +21643,97 @@
         }
       }
     },
-    "contacts_error_no_confirmed_device" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bestätige zuerst eines der Geräte dieses Kontakts."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirm one of this contact’s devices first."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirma primero uno de los dispositivos de este contacto."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirme d’abord l’un des appareils de ce contact."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "पहले इस संपर्क का कोई एक डिवाइस पुष्ट करें।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Konfirmasi dulu salah satu perangkat kontak ini."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conferma prima uno dei dispositivi di questo contatto."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "先にこの連絡先のデバイスを1台確認してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "먼저 이 연락처의 기기 중 하나를 확인하세요."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bevestig eerst een van de apparaten van dit contact."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Najpierw potwierdź jedno z urządzeń tego kontaktu."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirme primeiro um dos dispositivos deste contato."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сначала подтвердите одно из устройств этого контакта."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Önce bu kişinin cihazlarından birini onaylayın."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请先确认这位联系人的某台设备。"
-          }
-        }
-      }
-    },
     "contacts_error_not_capable" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keines der Geräte dieses Kontakts kann schon Dateien empfangen. Die Person muss Tomi aktualisieren."
+            "value" : "Keines der Geräte dieses Kontakts kann schon empfangen. Die Person muss Tomi eventuell aktualisieren."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "None of this contact’s devices can receive files yet. They need to update Tomi."
+            "value" : "None of this contact’s devices can receive yet. They may need to update Tomi."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ningún dispositivo de este contacto puede recibir archivos todavía. Tiene que actualizar Tomi."
+            "value" : "Ningún dispositivo de este contacto puede recibir todavía. Puede que tenga que actualizar Tomi."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucun appareil de ce contact ne peut encore recevoir de fichiers. Cette personne doit mettre Tomi à jour."
+            "value" : "Aucun appareil de ce contact ne peut encore recevoir. Cette personne doit peut-être mettre Tomi à jour."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "इस संपर्क का कोई भी डिवाइस अभी फ़ाइलें नहीं पा सकता। उन्हें Tomi अपडेट करना होगा।"
+            "value" : "इस संपर्क का कोई भी डिवाइस अभी कुछ प्राप्त नहीं कर सकता। शायद उन्हें Tomi अपडेट करना होगा।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Belum ada perangkat kontak ini yang dapat menerima berkas. Mereka perlu memperbarui Tomi."
+            "value" : "Belum ada perangkat kontak ini yang dapat menerima. Mereka mungkin perlu memperbarui Tomi."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessun dispositivo di questo contatto può ancora ricevere file. Deve aggiornare Tomi."
+            "value" : "Nessun dispositivo di questo contatto può ancora ricevere. Potrebbe dover aggiornare Tomi."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この連絡先のデバイスはどれもまだファイルを受信できません。相手がTomiを更新する必要があります。"
+            "value" : "この連絡先のデバイスはどれもまだ受信できません。相手がTomiを更新する必要があるかもしれません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 연락처의 기기 중 아직 파일을 받을 수 있는 기기가 없어요. 상대방이 Tomi를 업데이트해야 해요."
+            "value" : "이 연락처의 기기 중 아직 받을 수 있는 기기가 없어요. 상대방이 Tomi를 업데이트해야 할 수도 있어요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geen van de apparaten van dit contact kan al bestanden ontvangen. Die persoon moet Tomi bijwerken."
+            "value" : "Geen van de apparaten van dit contact kan al ontvangen. Die persoon moet Tomi misschien bijwerken."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Żadne urządzenie tego kontaktu nie może jeszcze odbierać plików. Ta osoba musi zaktualizować Tomi."
+            "value" : "Żadne urządzenie tego kontaktu nie może jeszcze odbierać. Ta osoba może musieć zaktualizować Tomi."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nenhum dispositivo deste contato pode receber arquivos ainda. A pessoa precisa atualizar o Tomi."
+            "value" : "Nenhum dispositivo deste contato pode receber ainda. Talvez a pessoa precise atualizar o Tomi."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ни одно устройство этого контакта пока не может получать файлы. Этому человеку нужно обновить Tomi."
+            "value" : "Ни одно устройство этого контакта пока не может получать. Возможно, этому человеку нужно обновить Tomi."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu kişinin hiçbir cihazı henüz dosya alamıyor. Kişinin Tomi’yi güncellemesi gerekiyor."
+            "value" : "Bu kişinin hiçbir cihazı henüz alım yapamıyor. Kişinin Tomi’yi güncellemesi gerekebilir."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这位联系人的设备目前都无法接收文件。对方需要更新 Tomi。"
+            "value" : "这位联系人的设备目前都还无法接收。对方可能需要更新 Tomi。"
           }
         }
       }
@@ -23264,91 +22409,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zu viele oder zu große Dateien. Sende weniger oder kleinere Dateien."
+            "value" : "Zu groß für einen Kontakt. Sende weniger oder kleinere Dateien oder eine kürzere Nachricht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Too many files, or too large. Send fewer or smaller files."
+            "value" : "Too large for a contact. Send fewer or smaller files, or a shorter message."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Demasiados archivos o demasiado grandes. Envía menos archivos o más pequeños."
+            "value" : "Demasiado grande para un contacto. Envía menos archivos, archivos más pequeños o un mensaje más corto."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trop de fichiers, ou trop volumineux. Envoie moins de fichiers, ou des fichiers plus légers."
+            "value" : "Trop volumineux pour un contact. Envoie moins de fichiers, des fichiers plus légers, ou un message plus court."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "फ़ाइलें बहुत ज़्यादा हैं या बहुत बड़ी हैं। कम या छोटी फ़ाइलें भेजें।"
+            "value" : "किसी संपर्क के लिए बहुत बड़ा है। कम या छोटी फ़ाइलें, या छोटा संदेश भेजें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File terlalu banyak atau terlalu besar. Kirim lebih sedikit file atau file yang lebih kecil."
+            "value" : "Terlalu besar untuk kontak. Kirim lebih sedikit berkas, berkas yang lebih kecil, atau pesan yang lebih pendek."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Troppi file o file troppo grandi. Invia meno file o file più piccoli."
+            "value" : "Troppo grande per un contatto. Invia meno file, file più piccoli o un messaggio più breve."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ファイルが多すぎるか、大きすぎます。ファイルの数を減らすか、小さいものを送ってください。"
+            "value" : "連絡先に送るには大きすぎます。ファイルの数を減らすか、小さいファイルや短いメッセージを送ってください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "파일이 너무 많거나 너무 커요. 더 적게 또는 더 작은 파일을 보내세요."
+            "value" : "연락처에 보내기에는 너무 커요. 더 적거나 작은 파일, 또는 더 짧은 메시지를 보내세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Te veel bestanden, of te groot. Stuur minder of kleinere bestanden."
+            "value" : "Te groot voor een contact. Stuur minder of kleinere bestanden, of een korter bericht."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zbyt wiele plików lub są zbyt duże. Wyślij mniej plików albo mniejsze."
+            "value" : "Za duże dla kontaktu. Wyślij mniej plików, mniejsze pliki albo krótszą wiadomość."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Arquivos demais ou grandes demais. Envie menos arquivos ou arquivos menores."
+            "value" : "Grande demais para um contato. Envie menos arquivos, arquivos menores ou uma mensagem mais curta."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Слишком много файлов или они слишком большие. Отправьте меньше файлов или файлы поменьше."
+            "value" : "Слишком большой объём для контакта. Отправьте меньше файлов, файлы поменьше или сообщение покороче."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Çok fazla dosya veya çok büyük. Daha az ya da daha küçük dosya gönderin."
+            "value" : "Bir kişi için çok büyük. Daha az ya da daha küçük dosya veya daha kısa bir mesaj gönderin."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文件太多或太大。请发送更少或更小的文件。"
+            "value" : "对联系人来说太大。请发送更少或更小的文件，或更短的消息。"
           }
         }
       }
@@ -24782,101 +23927,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "需要重新验证"
-          }
-        }
-      }
-    },
-    "contacts_status_new_device" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neues Gerät zu bestätigen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "New device to confirm"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dispositivo nuevo por confirmar"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nouvel appareil à confirmer"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "पुष्टि के लिए नया डिवाइस"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Perangkat baru perlu dikonfirmasi"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nuovo dispositivo da confermare"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "確認待ちの新しいデバイス"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "확인할 새 기기"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nieuw apparaat om te bevestigen"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nowe urządzenie do potwierdzenia"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Novo dispositivo a confirmar"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Новое устройство нужно подтвердить"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Onaylanacak yeni cihaz"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "有新设备待确认"
           }
         }
       }
@@ -75254,91 +74304,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kann noch keine Dateien empfangen"
+            "value" : "Kann noch nicht empfangen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can’t receive files yet"
+            "value" : "Can’t receive yet"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aún no puede recibir archivos"
+            "value" : "Aún no puede recibir"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ne peut pas encore recevoir de fichiers"
+            "value" : "Ne peut pas encore recevoir"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "अभी फ़ाइलें प्राप्त नहीं कर सकते"
+            "value" : "अभी प्राप्त नहीं कर सकते"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Belum bisa menerima file"
+            "value" : "Belum bisa menerima"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non può ancora ricevere file"
+            "value" : "Non può ancora ricevere"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "まだファイルを受け取れません"
+            "value" : "まだ受け取れません"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "아직 파일을 받을 수 없음"
+            "value" : "아직 받을 수 없음"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kan nog geen bestanden ontvangen"
+            "value" : "Kan nog niet ontvangen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nie może jeszcze odbierać plików"
+            "value" : "Nie może jeszcze odbierać"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ainda não pode receber arquivos"
+            "value" : "Ainda não pode receber"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пока не может получать файлы"
+            "value" : "Пока не может получать"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Henüz dosya alamıyor"
+            "value" : "Henüz alım yapamıyor"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "暂时无法接收文件"
+            "value" : "暂时无法接收"
           }
         }
       }
@@ -75438,101 +74488,6 @@
         }
       }
     },
-    "recipient_hint_attach_files" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hänge die Dateien an, die du diesem Kontakt senden willst."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attach the files to send to this contact."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adjunta los archivos que quieras enviar a este contacto."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Joins les fichiers à envoyer à ce contact."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "इस संपर्क को भेजने के लिए फ़ाइलें जोड़ें।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lampirkan file yang ingin dikirim ke kontak ini."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allega i file da inviare a questo contatto."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この連絡先に送るファイルを添付してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 연락처에게 보낼 파일을 첨부하세요."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Voeg de bestanden toe die je naar dit contact wilt sturen."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dołącz pliki, które chcesz wysłać do tego kontaktu."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anexe os arquivos que você quer enviar a este contato."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Прикрепите файлы, которые хотите отправить этому контакту."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu kişiye göndermek istediğiniz dosyaları ekleyin."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请附上要发送给这位联系人的文件。"
-          }
-        }
-      }
-    },
     "recipient_hint_files_incomplete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -75624,101 +74579,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "共享的部分文件无法发送给联系人（数量过多或无法读取）。请少共享一些文件，或选择“我的设备”。"
-          }
-        }
-      }
-    },
-    "recipient_hint_files_only" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "An einen Kontakt lassen sich nur Dateien senden. Entferne Titel, Text oder Link oder wähle Meine Geräte."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Only files can be sent to a contact. Remove the title, text or link, or choose My devices."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A un contacto solo se pueden enviar archivos. Quita el título, el texto o el enlace, o elige Mis dispositivos."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "On ne peut envoyer à un contact que des fichiers. Retire le titre, le texte ou le lien, ou choisis Mes appareils."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "संपर्क को सिर्फ़ फ़ाइलें भेजी जा सकती हैं। शीर्षक, टेक्स्ट या लिंक हटाएँ, या “मेरे डिवाइस” चुनें।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hanya file yang bisa dikirim ke kontak. Hapus judul, teks, atau tautan, atau pilih Perangkat saya."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A un contatto si possono inviare solo file. Rimuovi titolo, testo o link, oppure scegli I miei dispositivi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "連絡先に送れるのはファイルだけです。タイトル、テキスト、リンクを取り除くか、「自分のデバイス」を選んでください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "연락처에게는 파일만 보낼 수 있어요. 제목, 텍스트, 링크를 지우거나 ‘내 기기’를 선택하세요."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Naar een contact kun je alleen bestanden sturen. Verwijder de titel, tekst of link, of kies Mijn apparaten."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Do kontaktu można wysyłać tylko pliki. Usuń tytuł, tekst lub link albo wybierz Moje urządzenia."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Só é possível enviar arquivos a um contato. Remova o título, o texto ou o link, ou escolha Meus dispositivos."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Контакту можно отправлять только файлы. Уберите заголовок, текст или ссылку либо выберите «Мои устройства»."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bir kişiye yalnızca dosya gönderilebilir. Başlığı, metni veya bağlantıyı kaldırın ya da Cihazlarım’ı seçin."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "只能向联系人发送文件。请移除标题、文字或链接，或选择“我的设备”。"
           }
         }
       }
@@ -75818,97 +74678,97 @@
         }
       }
     },
-    "recipient_hint_subject_dropped" : {
+    "recipient_hint_too_long" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es werden nur die Dateien gesendet; der Betreff bleibt hier."
+            "value" : "Diese Nachricht ist für einen Kontakt zu lang. Kürze sie oder sende sie als Datei."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only the files are sent; the subject stays here."
+            "value" : "This message is too long for a contact. Shorten it, or send it as a file."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Solo se envían los archivos; el asunto se queda aquí."
+            "value" : "Este mensaje es demasiado largo para un contacto. Acórtalo o envíalo como archivo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seuls les fichiers sont envoyés ; l’objet reste ici."
+            "value" : "Ce message est trop long pour un contact. Raccourcis-le, ou envoie-le sous forme de fichier."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "सिर्फ़ फ़ाइलें भेजी जाती हैं; विषय यहीं रहता है।"
+            "value" : "यह संदेश किसी संपर्क के लिए बहुत लंबा है। इसे छोटा करें, या फ़ाइल के रूप में भेजें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hanya file yang dikirim; subjek tetap di sini."
+            "value" : "Pesan ini terlalu panjang untuk kontak. Persingkat, atau kirim sebagai berkas."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vengono inviati solo i file; l’oggetto resta qui."
+            "value" : "Questo messaggio è troppo lungo per un contatto. Accorcialo o invialo come file."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "送られるのはファイルだけです。件名はここに残ります。"
+            "value" : "このメッセージは連絡先に送るには長すぎます。短くするか、ファイルとして送ってください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "파일만 전송돼요. 제목은 여기에 남아요."
+            "value" : "이 메시지는 연락처에 보내기에 너무 길어요. 줄이거나 파일로 보내세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alleen de bestanden worden verstuurd; het onderwerp blijft hier."
+            "value" : "Dit bericht is te lang voor een contact. Maak het korter of stuur het als bestand."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wysyłane są tylko pliki; temat zostaje tutaj."
+            "value" : "Ta wiadomość jest za długa dla kontaktu. Skróć ją albo wyślij jako plik."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Só os arquivos são enviados; o assunto fica aqui."
+            "value" : "Esta mensagem é longa demais para um contato. Encurte-a ou envie-a como arquivo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отправляются только файлы; тема остаётся здесь."
+            "value" : "Это сообщение слишком длинное для контакта. Сократите его или отправьте как файл."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yalnızca dosyalar gönderilir; konu burada kalır."
+            "value" : "Bu mesaj bir kişi için çok uzun. Kısaltın ya da dosya olarak gönderin."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "只发送文件；主题留在这里。"
+            "value" : "此消息对联系人来说太长。请缩短，或作为文件发送。"
           }
         }
       }
@@ -78421,91 +77281,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wird angenommen … Die Dateien werden in deinen Raum kopiert."
+            "value" : "Wird angenommen … Das Gesendete wird in deinen Raum kopiert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accepting… The files are being copied into your space."
+            "value" : "Accepting… What was sent is being copied into your space."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aceptando… Los archivos se están copiando en tu espacio."
+            "value" : "Aceptando… Lo enviado se está copiando en tu espacio."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acceptation en cours… Les fichiers sont copiés dans ton espace."
+            "value" : "Acceptation en cours… Ce qui a été envoyé est copié dans ton espace."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "स्वीकार किया जा रहा है… फ़ाइलें आपके स्पेस में कॉपी हो रही हैं।"
+            "value" : "स्वीकार किया जा रहा है… भेजी गई सामग्री आपके स्पेस में कॉपी हो रही है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sedang menerima… Berkas sedang disalin ke ruang Anda."
+            "value" : "Sedang menerima… Kiriman sedang disalin ke ruang Anda."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Accettazione in corso… I file vengono copiati nel tuo spazio."
+            "value" : "Accettazione in corso… Ciò che è stato inviato viene copiato nel tuo spazio."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "受け入れ中… ファイルをあなたのスペースにコピーしています。"
+            "value" : "受け入れ中… 送られた内容をあなたのスペースにコピーしています。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "수락하는 중… 파일을 내 공간에 복사하고 있어요."
+            "value" : "수락하는 중… 받은 내용을 내 공간에 복사하고 있어요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bezig met accepteren… De bestanden worden naar je ruimte gekopieerd."
+            "value" : "Bezig met accepteren… Wat is verstuurd, wordt naar je ruimte gekopieerd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Przyjmowanie… Pliki są kopiowane do twojej przestrzeni."
+            "value" : "Przyjmowanie… To, co wysłano, jest kopiowane do twojej przestrzeni."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aceitando… Os arquivos estão sendo copiados para o seu espaço."
+            "value" : "Aceitando… O que foi enviado está sendo copiado para o seu espaço."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Принимаем… Файлы копируются в ваше пространство."
+            "value" : "Принимаем… Отправленное копируется в ваше пространство."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kabul ediliyor… Dosyalar alanınıza kopyalanıyor."
+            "value" : "Kabul ediliyor… Gönderilenler alanınıza kopyalanıyor."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "正在接受… 文件正在复制到你的空间。"
+            "value" : "正在接受… 对方发送的内容正在复制到你的空间。"
           }
         }
       }
@@ -78999,91 +77859,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keine Anfragen. Wenn dir ein Kontakt Dateien anbietet, wirst du hier gefragt."
+            "value" : "Keine Anfragen. Wenn dir ein Kontakt etwas senden möchte, wirst du hier gefragt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No requests. When a contact offers you files, you’ll be asked here."
+            "value" : "No requests. When a contact wants to send you something, you’ll be asked here."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No hay solicitudes. Cuando un contacto te ofrezca archivos, se te preguntará aquí."
+            "value" : "No hay solicitudes. Cuando un contacto quiera enviarte algo, se te preguntará aquí."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aucune demande. Si un contact t’offre des fichiers, on te le demandera ici."
+            "value" : "Aucune demande. Si un contact veut t’envoyer quelque chose, on te le demandera ici."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कोई अनुरोध नहीं। जब कोई संपर्क आपको फ़ाइलें देना चाहेगा, तो यहीं पूछा जाएगा।"
+            "value" : "कोई अनुरोध नहीं। जब कोई संपर्क आपको कुछ भेजना चाहेगा, तो यहीं पूछा जाएगा।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tidak ada permintaan. Saat kontak menawarkan berkas kepada Anda, Anda akan ditanya di sini."
+            "value" : "Tidak ada permintaan. Saat kontak ingin mengirim sesuatu kepada Anda, Anda akan ditanya di sini."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nessuna richiesta. Quando un contatto ti offre dei file, te lo chiederemo qui."
+            "value" : "Nessuna richiesta. Quando un contatto vuole inviarti qualcosa, te lo chiederemo qui."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "リクエストはありません。連絡先からファイルが届くと、ここで確認します。"
+            "value" : "リクエストはありません。連絡先から何か届くと、ここで確認します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "요청이 없어요. 연락처가 파일을 보내면 여기에서 물어봐요."
+            "value" : "요청이 없어요. 연락처가 무언가를 보내려고 하면 여기에서 물어봐요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Geen verzoeken. Als een contact je bestanden aanbiedt, word je het hier gevraagd."
+            "value" : "Geen verzoeken. Als een contact je iets wil sturen, word je het hier gevraagd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Brak próśb. Gdy kontakt zaproponuje ci pliki, zapytamy cię o to tutaj."
+            "value" : "Brak próśb. Gdy kontakt zechce ci coś wysłać, zapytamy cię o to tutaj."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nenhuma solicitação. Quando um contato oferecer arquivos a você, você será consultado aqui."
+            "value" : "Nenhuma solicitação. Quando um contato quiser enviar algo a você, você será consultado aqui."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Запросов нет. Когда контакт предложит вам файлы, вас спросят здесь."
+            "value" : "Запросов нет. Когда контакт захочет вам что-то отправить, вас спросят здесь."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "İstek yok. Bir kişi size dosya sunduğunda burada sorulur."
+            "value" : "İstek yok. Bir kişi size bir şey göndermek istediğinde burada sorulur."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "没有请求。当联系人想给你发文件时，会在这里征求你的同意。"
+            "value" : "没有请求。当联系人想给你发送内容时，会在这里征求你的同意。"
           }
         }
       }
@@ -79379,91 +78239,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vor deiner Zustimmung wird nichts auf dieses Gerät geladen, und es gibt keine Vorschau. Beim Annehmen werden die Dateien erneut verschlüsselt in deinen Raum kopiert. Die neuesten zuerst."
+            "value" : "Vor deiner Zustimmung wird nichts auf dieses Gerät geladen, und Dateien werden nicht in der Vorschau gezeigt. Beim Annehmen wird das Gesendete erneut verschlüsselt in deinen Raum kopiert. Die neuesten zuerst."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nothing is downloaded to this device before you agree, and no preview is shown. Accepting copies the files into your space, encrypted again. Newest first."
+            "value" : "Nothing is downloaded to this device before you agree, and files are not previewed. Accepting copies what was sent into your space, encrypted again. Newest first."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se descarga nada en este dispositivo antes de que lo aceptes, y no se muestra ninguna vista previa. Aceptar copia los archivos en tu espacio, cifrados de nuevo. Las más recientes primero."
+            "value" : "No se descarga nada en este dispositivo antes de que lo aceptes, y los archivos no se previsualizan. Aceptar copia lo enviado en tu espacio, cifrado de nuevo. Las más recientes primero."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rien n’est téléchargé sur cet appareil avant ton accord, et aucun aperçu n’est affiché. Accepter copie les fichiers dans ton espace, chiffrés de nouveau. Les plus récentes d’abord."
+            "value" : "Rien n’est téléchargé sur cet appareil avant ton accord, et les fichiers ne sont pas prévisualisés. Accepter copie ce qui a été envoyé dans ton espace, chiffré de nouveau. Les plus récentes d’abord."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "आपके सहमत होने से पहले इस डिवाइस पर कुछ भी डाउनलोड नहीं होता, और कोई पूर्वावलोकन नहीं दिखता। स्वीकार करने पर फ़ाइलें दोबारा एन्क्रिप्ट होकर आपके स्पेस में कॉपी हो जाती हैं। सबसे नए पहले।"
+            "value" : "आपके सहमत होने से पहले इस डिवाइस पर कुछ भी डाउनलोड नहीं होता, और फ़ाइलों का पूर्वावलोकन नहीं दिखता। स्वीकार करने पर भेजी गई चीज़ें दोबारा एन्क्रिप्ट होकर आपके स्पेस में कॉपी हो जाती हैं। सबसे नए पहले।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tidak ada yang diunduh ke perangkat ini sebelum Anda setuju, dan tidak ada pratinjau yang ditampilkan. Menerima akan menyalin berkas ke ruang Anda, dienkripsi ulang. Yang terbaru lebih dulu."
+            "value" : "Tidak ada yang diunduh ke perangkat ini sebelum Anda setuju, dan berkas tidak dipratinjau. Menerima akan menyalin apa yang dikirim ke ruang Anda, dienkripsi ulang. Yang terbaru lebih dulu."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Niente viene scaricato su questo dispositivo prima del tuo consenso e non viene mostrata alcuna anteprima. Accettare copia i file nel tuo spazio, cifrati di nuovo. Le più recenti per prime."
+            "value" : "Niente viene scaricato su questo dispositivo prima del tuo consenso e i file non vengono mostrati in anteprima. Accettare copia ciò che è stato inviato nel tuo spazio, cifrato di nuovo. Le più recenti per prime."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "同意するまで、このデバイスには何もダウンロードされず、プレビューも表示されません。受け入れると、ファイルは再び暗号化されてあなたのスペースにコピーされます。新しいものが先に表示されます。"
+            "value" : "同意するまで、このデバイスには何もダウンロードされず、ファイルのプレビューも表示されません。受け入れると、送られてきたものが再び暗号化されてあなたのスペースにコピーされます。新しいものが先に表示されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "동의하기 전에는 이 기기에 아무것도 내려받지 않고, 미리보기도 표시하지 않아요. 수락하면 파일이 다시 암호화되어 내 공간에 복사돼요. 최신순으로 표시돼요."
+            "value" : "동의하기 전에는 이 기기에 아무것도 내려받지 않고, 파일 미리보기도 표시하지 않아요. 수락하면 받은 내용이 다시 암호화되어 내 공간에 복사돼요. 최신순으로 표시돼요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Er wordt niets naar dit apparaat gedownload voordat je akkoord gaat, en er wordt geen voorbeeld getoond. Accepteren kopieert de bestanden opnieuw versleuteld naar je ruimte. Nieuwste eerst."
+            "value" : "Er wordt niets naar dit apparaat gedownload voordat je akkoord gaat, en bestanden krijgen geen voorbeeld. Accepteren kopieert wat is gestuurd opnieuw versleuteld naar je ruimte. Nieuwste eerst."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nic nie jest pobierane na to urządzenie, zanim się zgodzisz, i nie pokazujemy żadnego podglądu. Przyjęcie kopiuje pliki do twojej przestrzeni, zaszyfrowane ponownie. Najnowsze na górze."
+            "value" : "Nic nie jest pobierane na to urządzenie, zanim się zgodzisz, i nie pokazujemy podglądu plików. Przyjęcie kopiuje to, co wysłano, do twojej przestrzeni, zaszyfrowane ponownie. Najnowsze na górze."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nada é baixado para este dispositivo antes da sua autorização, e nenhuma prévia é exibida. Aceitar copia os arquivos para o seu espaço, criptografados de novo. As mais recentes primeiro."
+            "value" : "Nada é baixado para este dispositivo antes da sua autorização, e os arquivos não são pré-visualizados. Aceitar copia o que foi enviado para o seu espaço, criptografado de novo. As mais recentes primeiro."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Пока вы не согласитесь, на это устройство ничего не загружается, а предпросмотр не показывается. Принятие копирует файлы в ваше пространство, зашифрованными заново. Сначала новые."
+            "value" : "Пока вы не согласитесь, на это устройство ничего не загружается, а у файлов нет предпросмотра. Принятие копирует присланное в ваше пространство, зашифровав заново. Сначала новые."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Siz onay vermeden bu cihaza hiçbir şey indirilmez ve önizleme gösterilmez. Kabul etmek, dosyaları yeniden şifrelenmiş olarak alanınıza kopyalar. En yeniler önce."
+            "value" : "Siz onay vermeden bu cihaza hiçbir şey indirilmez ve dosyalar önizlenmez. Kabul etmek, gönderilenleri yeniden şifrelenmiş olarak alanınıza kopyalar. En yeniler önce."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在你同意之前，不会向这台设备下载任何内容，也不会显示预览。接受后，文件会重新加密并复制到你的空间。最新的在最前。"
+            "value" : "在你同意之前，不会向这台设备下载任何内容，也不会预览文件。接受后，发送的内容会重新加密并复制到你的空间。最新的在最前。"
           }
         }
       }
@@ -79575,19 +78435,19 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keep them for %1$@ only"
+            "value" : "Keep it for %1$@ only"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conservarlos solo %1$@"
+            "value" : "Conservar solo %1$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les garder %1$@ seulement"
+            "value" : "Garder %1$@ seulement"
           }
         },
         "hi" : {
@@ -79605,7 +78465,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conservali solo %1$@"
+            "value" : "Conservare solo %1$@"
           }
         },
         "ja" : {
@@ -79629,7 +78489,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zachowaj je tylko przez %1$@"
+            "value" : "Zachowaj tylko przez %1$@"
           }
         },
         "pt" : {
@@ -80996,6 +79856,101 @@
         }
       }
     },
+    "requests_wants_to_send_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ möchte dir eine Nachricht senden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ wants to send you a message"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ quiere enviarte un mensaje"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ veut t’envoyer un message"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ आपको एक संदेश भेजना चाहता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ingin mengirim pesan kepada Anda"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ vuole inviarti un messaggio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@がメッセージを送ろうとしています"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 님이 메시지를 보내려고 해요"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ wil je een bericht sturen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ chce ci wysłać wiadomość"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ quer enviar uma mensagem a você"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ хочет отправить вам сообщение"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ size bir mesaj göndermek istiyor"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 想给你发送一条消息"
+          }
+        }
+      }
+    },
     "requests_warn_executable" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -81087,101 +80042,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "这些文件中至少有一个是程序或脚本。打开它可能会损害你的设备。只有在你预期会收到它时才接受。"
-          }
-        }
-      }
-    },
-    "requests_warn_new_device" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diese Anfrage kommt von einem neuen Gerät von %1$@, das du nicht bestätigt hast. Vergewissere dich, dass es wirklich diese Person ist, bevor du annimmst."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This request comes from a new device of %1$@ that you haven’t confirmed. Make sure it is really them before you accept."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta solicitud viene de un dispositivo nuevo de %1$@ que no has confirmado. Asegúrate de que es realmente esa persona antes de aceptar."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cette demande vient d’un nouvel appareil de %1$@ que tu n’as pas confirmé. Assure-toi que c’est bien cette personne avant d’accepter."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "यह अनुरोध %1$@ के एक नए डिवाइस से आया है, जिसकी आपने अभी पुष्टि नहीं की है। स्वीकार करने से पहले पक्का कर लें कि वह सचमुच वही व्यक्ति है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permintaan ini berasal dari perangkat baru milik %1$@ yang belum Anda konfirmasi. Pastikan itu benar-benar dia sebelum menerima."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questa richiesta arriva da un nuovo dispositivo di %1$@ che non hai confermato. Assicurati che sia davvero questa persona prima di accettare."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このリクエストは、まだ確認していない%1$@の新しいデバイスから届いています。受け入れる前に、本人であることを確かめてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 요청은 아직 확인하지 않은 %1$@ 님의 새 기기에서 왔어요. 수락하기 전에 정말 그 사람인지 확인하세요."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dit verzoek komt van een nieuw apparaat van %1$@ dat je nog niet hebt bevestigd. Controleer of het echt die persoon is voordat je accepteert."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ta prośba pochodzi z nowego urządzenia kontaktu %1$@, którego jeszcze nie potwierdzono. Zanim przyjmiesz, upewnij się, że to naprawdę ta osoba."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta solicitação vem de um novo dispositivo de %1$@ que você não confirmou. Certifique-se de que é mesmo essa pessoa antes de aceitar."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Этот запрос пришёл с нового устройства контакта %1$@, которое вы не подтвердили. Прежде чем принять, убедитесь, что это действительно он."
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bu istek, %1$@ kişisinin henüz onaylamadığınız yeni bir cihazından geliyor. Kabul etmeden önce gerçekten o kişi olduğundan emin olun."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此请求来自 %1$@ 的一台你尚未确认的新设备。接受之前，请确认确实是对方本人。"
           }
         }
       }
@@ -82912,192 +81772,192 @@
         }
       }
     },
-    "sent_offer_clear_body" : {
+    "sent_offer_detail_title" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Karte verschwindet nur von diesem Gerät. Für die andere Person ändert sich nichts: Sie behält, was sie angenommen hat."
+            "value" : "Gesendet an %1$@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The card only disappears from this device. Nothing changes for the other person: they keep what they accepted."
+            "value" : "Sent to %1$@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La tarjeta solo desaparece de este dispositivo. Para la otra persona no cambia nada: conserva lo que aceptó."
+            "value" : "Enviado a %1$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La carte ne disparaît que de cet appareil. Rien ne change pour l’autre personne : elle garde ce qu’elle a accepté."
+            "value" : "Envoyé à %1$@"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कार्ड केवल इस डिवाइस से हटेगा। दूसरे व्यक्ति के लिए कुछ नहीं बदलता: उसने जो स्वीकार किया था वह उसके पास रहेगा।"
+            "value" : "%1$@ को भेजा गया"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kartu hanya hilang dari perangkat ini. Bagi orang lain tidak ada yang berubah: mereka tetap menyimpan apa yang telah diterima."
+            "value" : "Dikirim ke %1$@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La scheda scompare solo da questo dispositivo. Per l’altra persona non cambia nulla: conserva ciò che ha accettato."
+            "value" : "Inviato a %1$@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カードはこのデバイスから消えるだけです。相手には何も変わりません。受け入れたものはそのまま残ります。"
+            "value" : "%1$@に送信済み"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "카드는 이 기기에서만 사라져요. 상대방에게는 아무 변화가 없고, 받은 파일은 그대로 남아요."
+            "value" : "%1$@ 님에게 보냄"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De kaart verdwijnt alleen van dit apparaat. Voor de ander verandert er niets: die houdt wat is geaccepteerd."
+            "value" : "Verstuurd naar %1$@"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Karta znika tylko z tego urządzenia. Dla drugiej osoby nic się nie zmienia: zachowuje to, co przyjęła."
+            "value" : "Wysłano do: %1$@"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O cartão some apenas deste dispositivo. Nada muda para a outra pessoa: ela mantém o que aceitou."
+            "value" : "Enviado para %1$@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Карточка исчезнет только с этого устройства. Для другого человека ничего не изменится: у него останется то, что он принял."
+            "value" : "Отправлено: %1$@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kart yalnızca bu cihazdan kaybolur. Diğer kişi için hiçbir şey değişmez: kabul ettiklerini saklamaya devam eder."
+            "value" : "Gönderilen: %1$@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "卡片只会从这台设备上消失。对方不受任何影响：仍保留已接受的内容。"
+            "value" : "已发送给 %1$@"
           }
         }
       }
     },
-    "sent_offer_clear_title" : {
+    "sent_offer_other_device" : {
       "extractionState" : "manual",
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diese Karte entfernen?"
+            "value" : "Von einem anderen deiner Geräte gesendet: Hier ist nur ein Teil davon bekannt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Clear this card?"
+            "value" : "Sent from another of your devices: only part of it is known here."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¿Borrar esta tarjeta?"
+            "value" : "Enviado desde otro de tus dispositivos: aquí solo se conoce una parte."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Effacer cette carte ?"
+            "value" : "Envoyé depuis un autre de tes appareils : seule une partie est connue ici."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "इस कार्ड को साफ़ करें?"
+            "value" : "आपके किसी दूसरे डिवाइस से भेजा गया: यहाँ इसका केवल एक हिस्सा पता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hapus kartu ini?"
+            "value" : "Dikirim dari perangkat Anda yang lain: hanya sebagian yang diketahui di sini."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cancellare questa scheda?"
+            "value" : "Inviato da un altro dei tuoi dispositivi: qui se ne conosce solo una parte."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "このカードを消去しますか？"
+            "value" : "別のデバイスから送信されました。ここでは一部の情報しかわかりません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 카드를 지울까요?"
+            "value" : "내 다른 기기에서 보냈어요. 여기서는 일부만 알 수 있어요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deze kaart wissen?"
+            "value" : "Verstuurd vanaf een ander apparaat van je: hier is maar een deel bekend."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wyczyścić tę kartę?"
+            "value" : "Wysłano z innego twojego urządzenia: tutaj znana jest tylko część."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Limpar este cartão?"
+            "value" : "Enviado de outro dos seus dispositivos: só uma parte é conhecida aqui."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Очистить эту карточку?"
+            "value" : "Отправлено с другого вашего устройства: здесь известна только часть."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bu kart temizlensin mi?"
+            "value" : "Diğer cihazlarınızdan birinden gönderildi: burada yalnızca bir kısmı biliniyor."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "要清除这张卡片吗？"
+            "value" : "从你的另一台设备发送：这里只知道部分内容。"
           }
         }
       }
@@ -86328,91 +85188,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Karte entfernt."
+            "value" : "Von diesem Gerät gelöscht."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Card cleared."
+            "value" : "Deleted from this device."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tarjeta borrada."
+            "value" : "Tarjeta eliminada de este dispositivo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Carte effacée."
+            "value" : "Carte supprimée de cet appareil."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कार्ड साफ़ कर दिया गया।"
+            "value" : "इस डिवाइस से हटा दिया गया।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kartu dihapus."
+            "value" : "Dihapus dari perangkat ini."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scheda cancellata."
+            "value" : "Scheda eliminata da questo dispositivo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "カードを消去しました。"
+            "value" : "このデバイスから削除しました。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "카드를 지웠어요."
+            "value" : "이 기기에서 삭제했어요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kaart gewist."
+            "value" : "Van dit apparaat verwijderd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Karta wyczyszczona."
+            "value" : "Usunięto z tego urządzenia."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cartão limpo."
+            "value" : "Cartão removido deste dispositivo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Карточка очищена."
+            "value" : "Удалено с этого устройства."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kart temizlendi."
+            "value" : "Bu cihazdan silindi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已清除卡片。"
+            "value" : "已从此设备删除。"
           }
         }
       }
@@ -86423,91 +85283,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Dateien wurden nicht gesendet. %1$@"
+            "value" : "Nicht gesendet. %1$@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The files weren’t sent. %1$@"
+            "value" : "Not sent. %1$@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se enviaron los archivos. %1$@"
+            "value" : "No se envió. %1$@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les fichiers n’ont pas été envoyés. %1$@"
+            "value" : "Rien n’a été envoyé. %1$@"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "फ़ाइलें नहीं भेजी जा सकीं। %1$@"
+            "value" : "नहीं भेजा जा सका। %1$@"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "File tidak terkirim. %1$@"
+            "value" : "Tidak terkirim. %1$@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I file non sono stati inviati. %1$@"
+            "value" : "Non inviato. %1$@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ファイルを送信できませんでした。%1$@"
+            "value" : "送信できませんでした。%1$@"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "파일을 보내지 못했어요. %1$@"
+            "value" : "보내지 못했어요. %1$@"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "De bestanden zijn niet verstuurd. %1$@"
+            "value" : "Niet verstuurd. %1$@"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pliki nie zostały wysłane. %1$@"
+            "value" : "Nie wysłano. %1$@"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Os arquivos não foram enviados. %1$@"
+            "value" : "Não enviado. %1$@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Файлы не отправлены. %1$@"
+            "value" : "Не отправлено. %1$@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dosyalar gönderilemedi. %1$@"
+            "value" : "Gönderilemedi. %1$@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "文件未能发送。%1$@"
+            "value" : "未能发送。%1$@"
           }
         }
       }

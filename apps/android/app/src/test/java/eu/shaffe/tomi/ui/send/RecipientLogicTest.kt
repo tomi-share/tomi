@@ -33,24 +33,48 @@ class RecipientLogicTest {
     }
 
     @Test
-    fun `a contact gets files and nothing else`() {
-        val files = RecipientLogic.rules(lea, hasText = false, hasFiles = true, secret = false)
-        assertTrue(files.canSend)
-        assertEquals(RecipientHint.Approval, files.hint)
-
-        val withText = RecipientLogic.rules(lea, hasText = true, hasFiles = true, secret = false)
-        assertFalse("a title, a text or a link blocks the send, even with files", withText.canSend)
-        assertEquals(RecipientHint.FilesOnly, withText.hint)
-        val textOnly = RecipientLogic.rules(lea, hasText = true, hasFiles = false, secret = false)
-        assertFalse(textOnly.canSend)
-        assertEquals(RecipientHint.FilesOnly, textOnly.hint)
+    fun `a contact gets a message, files, or both`() {
+        for ((hasText, hasFiles) in listOf(false to true, true to false, true to true)) {
+            val rules = RecipientLogic.rules(lea, hasText = hasText, hasFiles = hasFiles, secret = false)
+            assertTrue("text=$hasText files=$hasFiles", rules.canSend)
+            assertEquals(RecipientHint.Approval, rules.hint)
+        }
     }
 
     @Test
-    fun `a contact with nothing attached asks for files`() {
+    fun `an empty draft goes to nobody`() {
         val rules = RecipientLogic.rules(lea, hasText = false, hasFiles = false, secret = false)
         assertFalse(rules.canSend)
-        assertEquals(RecipientHint.AttachFiles, rules.hint)
+        assertEquals("the line still says that the contact accepts first", RecipientHint.Approval, rules.hint)
+    }
+
+    @Test
+    fun `a message over the limits of a contact is not sent to one`() {
+        val rules = RecipientLogic.rules(lea, hasText = true, hasFiles = true, secret = false, tooLong = true)
+        assertFalse(rules.canSend)
+        assertEquals(RecipientHint.TooLong, rules.hint)
+        // The person's own devices take it as it is.
+        val mine = RecipientLogic.rules(Recipient.MyDevices, hasText = true, hasFiles = false, secret = false, tooLong = true)
+        assertTrue(mine.canSend)
+        assertEquals(RecipientHint.None, mine.hint)
+        // Hidden content and an incomplete share say so first.
+        assertEquals(RecipientHint.HiddenContent, RecipientLogic.rules(lea, hasText = true, hasFiles = false, secret = true, tooLong = true).hint)
+        assertEquals(
+            RecipientHint.FilesIncomplete,
+            RecipientLogic.rules(lea, hasText = true, hasFiles = true, secret = false, filesIncomplete = true, tooLong = true).hint,
+        )
+    }
+
+    @Test
+    fun `the limits of a contact are counted in UTF-8 bytes, as the core counts them`() {
+        assertFalse(RecipientLogic.exceedsContactLimits(null, null, null))
+        assertFalse(RecipientLogic.exceedsContactLimits("a".repeat(512), "b".repeat(10_240), "https://" + "c".repeat(2_040)))
+        assertTrue(RecipientLogic.exceedsContactLimits("a".repeat(513), null, null))
+        assertTrue(RecipientLogic.exceedsContactLimits(null, "b".repeat(10_241), null))
+        assertTrue(RecipientLogic.exceedsContactLimits(null, null, "https://" + "c".repeat(2_041)))
+        // "é" is two bytes: 256 of them fill a title, 257 overflow it.
+        assertFalse(RecipientLogic.exceedsContactLimits("é".repeat(256), null, null))
+        assertTrue(RecipientLogic.exceedsContactLimits("é".repeat(257), null, null))
     }
 
     @Test

@@ -50,6 +50,8 @@ public final class FakeContactsCore: ContactsCore {
     public private(set) var sentKeeps: [Duration?] = []
     /// The peer each `sendOffer` was for, in order (an identifier, never a name).
     public private(set) var sentPeers: [String] = []
+    /// The message (title, text, link) each `sendOffer` was given, in order.
+    public private(set) var sentMessages: [OfferMessage] = []
 
     /// The next call (any) fails once with this reason.
     public var nextFailure: ContactFailure?
@@ -164,16 +166,6 @@ public final class FakeContactsCore: ContactsCore {
         return replace(contact)
     }
 
-    public func confirmDevice(peer: String, key: Data) async throws -> Contact {
-        try enter("confirmDevice:\(peer)")
-        var contact = try known(peer)
-        contact.devices = contact.devices.map {
-            $0.key == key ? ContactDevice(key: $0.key, fingerprint: $0.fingerprint, capable: $0.capable, confirmed: true) : $0
-        }
-        contact.canSend = contact.state == .active && contact.devices.contains { $0.confirmed && $0.capable }
-        return replace(contact)
-    }
-
     public func refreshAll() async throws {
         try enter("refresh")
     }
@@ -212,14 +204,15 @@ public final class FakeContactsCore: ContactsCore {
         try enter("unblock:\(peer)")
     }
 
-    public func sendOffer(peer: String, files: [OfferFile], keep: Duration?) async throws -> String {
+    public func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage) async throws -> String {
         try enter("sendOffer:\(peer)")
         sentFiles.append(files)
         sentKeeps.append(keep)
         sentPeers.append(peer)
+        sentMessages.append(message)
         // The core is reading the files: a test holds it here to stop the caller meanwhile.
         await sendGate?.wait()
-        return try post(known(peer), names: files.map(\.name))
+        return try post(known(peer), names: files.map(\.name), message: message)
     }
 
     public func sendItem(peer: String, itemId: String) async throws -> String {
@@ -227,7 +220,7 @@ public final class FakeContactsCore: ContactsCore {
         return try post(known(peer), names: ["item"])
     }
 
-    private func post(_ contact: Contact, names: [String]) throws -> String {
+    private func post(_ contact: Contact, names: [String], message: OfferMessage = .empty) throws -> String {
         if !contact.canSend { throw contact.state == .active ? ContactFailure.noConfirmedRecipient : ContactFailure.suspended }
         let at = now()
         offerCounter += 1
@@ -235,7 +228,7 @@ public final class FakeContactsCore: ContactsCore {
         let offer = OutgoingOffer(
             offerId: id, peerSpaceId: contact.peerSpaceId, state: .pending, createdAt: at, changedAt: at,
             expiresAt: at.addingTimeInterval(7 * 86_400), fileCount: names.count, totalBytes: 0, names: names,
-            withdrawable: true, dismissable: false
+            withdrawable: true, dismissable: false, message: message, hasMessage: !message.isEmpty, sizes: names.map { _ in 0 }
         )
         state.outgoingOffers = [offer] + state.outgoingOffers
         var used = contact

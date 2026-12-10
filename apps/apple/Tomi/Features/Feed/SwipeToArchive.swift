@@ -14,6 +14,30 @@ struct SwipeToArchive<Content: View>: View {
     let model: FeedViewModel
     @ViewBuilder let content: () -> Content
 
+    var body: some View {
+        SwipeToAct(
+            id: item.id,
+            openId: Binding(get: { model.openSwipeItemId }, set: { model.openSwipeItemId = $0 }),
+            icon: (action == .archive ? TomiIcon.archive : TomiIcon.unarchive).image,
+            label: Text(LocalizedStringKey(action == .archive ? "action_archive" : "action_unarchive")),
+            perform: { model.applyArchiveAction(item, action) },
+            content: content
+        )
+    }
+}
+
+/// The gesture of `SwipeToArchive`, for any card and any action: the same stages, the same colours (the brand blue) and the same
+/// accessibility action (`label`), with the icon of the action. A card of a sent offer uses it to delete the card from this device
+/// (Android `SwipeToArchive` with an `endVisual`). `openId` is the card that stays open on its pill, one at a time among those that share
+/// it.
+struct SwipeToAct<Content: View>: View {
+    let id: String
+    @Binding var openId: String?
+    let icon: Image
+    let label: Text
+    let perform: () -> Void
+    @ViewBuilder let content: () -> Content
+
     @State private var offset: CGFloat = 0
     @State private var dragStart: CGFloat?
     @State private var zone = SwipeZone.closed
@@ -23,7 +47,7 @@ struct SwipeToArchive<Content: View>: View {
 
     private let actions = CGFloat(SwipeArchiveLogic.actionsWidthDp)
     private let pill = CGFloat(SwipeArchiveLogic.pillSizeDp)
-    private var isOpen: Bool { model.openSwipeItemId == item.id && !exiting }
+    private var isOpen: Bool { openId == id && !exiting }
     private var reveal: Float { SwipeArchiveLogic.reveal(Float(offset)) }
 
     var body: some View {
@@ -40,11 +64,11 @@ struct SwipeToArchive<Content: View>: View {
         }
         .background(GeometryReader { geo in Color.clear.onAppear { width = geo.size.width }.onChange(of: geo.size.width) { _, w in width = w } })
         .modifier(HorizontalDrag(onChanged: dragChanged, onEnded: dragEnded))
-        .onChange(of: model.openSwipeItemId) { _, id in
-            if id != item.id && offset != 0 && !exiting { animate(to: 0, spring: true) }
+        .onChange(of: openId) { _, now in
+            if now != id && offset != 0 && !exiting { animate(to: 0, spring: true) }
         }
-        .accessibilityAction(named: Text(LocalizedStringKey(action == .archive ? "action_archive" : "action_unarchive"))) {
-            model.applyArchiveAction(item, action)
+        .accessibilityAction(named: label) {
+            perform()
         }
     }
 
@@ -62,7 +86,7 @@ struct SwipeToArchive<Content: View>: View {
                     .fill(TomiColor.brand)
                     .frame(width: pill + stretch, height: pill)
                     .overlay {
-                        (action == .archive ? TomiIcon.archive : TomiIcon.unarchive).image
+                        icon
                             .font(.system(size: 20, weight: .medium))
                             .foregroundStyle(TomiColor.onBrand)
                             .offset(x: iconShift)
@@ -85,7 +109,7 @@ struct SwipeToArchive<Content: View>: View {
         guard !exiting, width > 0 else { return }
         if dragStart == nil {
             dragStart = offset
-            if model.openSwipeItemId != item.id { model.openSwipeItemId = nil }
+            if openId != id { openId = nil }
         }
         offset = min(0, max(-width, (dragStart ?? 0) + translation))
         let next = SwipeArchiveLogic.nextZone(
@@ -112,7 +136,7 @@ struct SwipeToArchive<Content: View>: View {
         switch target {
         case .out: commit()
         case .open:
-            model.openSwipeItemId = item.id
+            openId = id
             zone = .open
             animate(to: -CGFloat(SwipeArchiveLogic.openOffset(actionsWidth: Float(actions), width: Float(width))), spring: false)
         case .resting: close()
@@ -120,7 +144,7 @@ struct SwipeToArchive<Content: View>: View {
     }
 
     private func close() {
-        if model.openSwipeItemId == item.id { model.openSwipeItemId = nil }
+        if openId == id { openId = nil }
         zone = .closed
         animate(to: 0, spring: true)
     }
@@ -134,7 +158,7 @@ struct SwipeToArchive<Content: View>: View {
         if reduceMotion { offset = -width } else { withAnimation(.easeOut(duration: duration)) { offset = -width } }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : SwipeArchiveLogic.stretchMs))
-            model.applyArchiveAction(item, action)
+            perform()
             try? await Task.sleep(for: .milliseconds(Int(SwipeArchiveLogic.restoreDelayMs)))
             exiting = false
             zone = .closed

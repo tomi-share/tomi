@@ -23,8 +23,9 @@
 //!
 //! The names are content (AGENTS.md, golden rule 3): nothing here logs or keeps one, and the
 //! `Debug` of every view that holds one is redacted. **Neither the list nor the page carries the
-//! safety code or a device key**: the code is read on its own, by the window only, when the person
-//! presses "Show" (`contacts_safety_code`).
+//! safety code or a device of the contact**: the code is read on its own, by the window only, when
+//! the person presses "Show" (`contacts_safety_code`), and a contact's devices are not this person's
+//! business (the core trusts every device of the contact's accepted device set).
 
 use std::collections::BTreeMap;
 
@@ -32,8 +33,8 @@ use icu_normalizer::DecomposingNormalizer;
 use serde::{Deserialize, Serialize};
 
 use crate::contacts::{
-    Contact, ContactLinkState, ContactRequest, OfferState, OutgoingOffer, RequestStatus,
-    VerificationLevel,
+    Contact, ContactLinkState, ContactRequest, OfferMessage, OfferState, OutgoingOffer,
+    RequestStatus, VerificationLevel,
 };
 
 /// How many contacts the "Recent" section shows.
@@ -72,7 +73,6 @@ pub struct ContactCounts {
 pub enum ContactStatus {
     Suspended,
     NeedsVerification,
-    NewDevice,
     InPerson,
     Remote,
     None,
@@ -180,18 +180,11 @@ pub fn needs_reverification(c: &Contact) -> bool {
     c.state == ContactLinkState::Suspended || c.needs_verification
 }
 
-/// A device that can receive files and that this person has not confirmed yet.
-pub fn has_device_to_confirm(c: &Contact) -> bool {
-    c.devices.iter().any(|d| d.capable && !d.confirmed)
-}
-
 pub fn status_of(c: &Contact) -> ContactStatus {
     if c.state == ContactLinkState::Suspended {
         ContactStatus::Suspended
     } else if c.needs_verification {
         ContactStatus::NeedsVerification
-    } else if has_device_to_confirm(c) {
-        ContactStatus::NewDevice
     } else {
         match c.level {
             Some(VerificationLevel::InPerson) => ContactStatus::InPerson,
@@ -404,32 +397,6 @@ pub enum Attention {
     NeedsVerification,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum DeviceKind {
-    /// Cannot receive files yet (an older app).
-    NotCapable,
-    Confirmed,
-    /// A new device that this person has not confirmed yet.
-    ToConfirm,
-}
-
-/// A device of the contact as the page shows it: the fingerprint, and nothing that is a key.
-#[derive(Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SheetDevice {
-    pub fingerprint: String,
-    pub kind: DeviceKind,
-}
-
-impl std::fmt::Debug for SheetDevice {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SheetDevice")
-            .field("kind", &self.kind)
-            .finish_non_exhaustive()
-    }
-}
-
 /// The contact at the top of its page.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -447,16 +414,12 @@ pub struct SheetContact {
     pub blocked: bool,
     pub suspended: bool,
     pub attention: Attention,
-    pub devices: Vec<SheetDevice>,
-    /// A device can be confirmed: not while the link is suspended.
-    pub can_confirm: bool,
 }
 
 impl std::fmt::Debug for SheetContact {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SheetContact")
             .field("attention", &self.attention)
-            .field("devices", &self.devices.len())
             .finish_non_exhaustive()
     }
 }
@@ -552,20 +515,74 @@ pub fn first_name(o: &OutgoingOffer) -> Option<&str> {
         .find(|n| !n.trim().is_empty())
 }
 
-/// One offer sent to a contact. The names of the files are content: shown on this window, and
-/// nowhere else.
+/// The line a card of a sent offer shows when it has no file name to show: the title sent with it,
+/// else (no file is named) its link, else the first line of its text. `None`: the card names its first
+/// file, or says how many files there are.
+pub fn offer_heading(o: &OutgoingOffer) -> Option<String> {
+    let nonblank = |s: &Option<String>| {
+        s.as_deref()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_owned)
+    };
+    if let Some(title) = nonblank(&o.message.title) {
+        return Some(title);
+    }
+    if first_name(o).is_some() {
+        return None;
+    }
+    nonblank(&o.message.url).or_else(|| {
+        o.message
+            .text
+            .as_deref()
+            .and_then(|t| t.lines().map(str::trim).find(|l| !l.is_empty()))
+            .map(|l| l.chars().take(HEADING_MAX_CHARS).collect())
+    })
+}
+
+/// How much of the first line of a text the card shows (the detail shows all of it).
+const HEADING_MAX_CHARS: usize = 120;
+
+/// One file of a sent offer, for its detail. `size` is `None` when this device does not know it (an
+/// offer another device made).
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SentFile {
+    pub name: String,
+    pub size: Option<u64>,
+}
+
+impl std::fmt::Debug for SentFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SentFile(<redacted>)")
+    }
+}
+
+/// One offer sent to a contact. The names of the files and the message are content: shown on this
+/// window, and nowhere else. The card itself is compact (`heading` or `first_name`, the state, the
+/// recipient); the rest is for its detail.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OfferCard {
     pub offer_id: String,
     pub first_name: Option<String>,
+    /// [`offer_heading`]: shown instead of the file name.
+    pub heading: Option<String>,
     pub file_count: u32,
     pub total_bytes: u64,
     pub label: OfferLabel,
     pub action: OfferAction,
     pub detail: OfferDetail,
+    pub created_at: i64,
     pub expires_at: i64,
     pub changed_at: i64,
+    /// The message sent with it, for the detail: all of it on the device that sent it, the title
+    /// only otherwise.
+    pub message: OfferMessage,
+    /// It carried a title, a text or a link.
+    pub has_message: bool,
+    /// The files this device knows the names of, in order, with their sizes when known.
+    pub files: Vec<SentFile>,
 }
 
 impl std::fmt::Debug for OfferCard {
@@ -584,19 +601,33 @@ impl OfferCard {
         Self {
             offer_id: o.offer_id.clone(),
             first_name: first_name(o).map(str::to_owned),
+            heading: offer_heading(o),
             file_count: o.file_count,
             total_bytes: o.total_bytes,
             label: offer_label(o),
             action: offer_action(o),
             detail: offer_detail(o),
+            created_at: o.created_at,
             expires_at: o.expires_at,
             changed_at: o.changed_at,
+            message: o.message.clone(),
+            has_message: o.has_message,
+            files: o
+                .names
+                .iter()
+                .enumerate()
+                .filter(|(_, n)| !n.trim().is_empty())
+                .map(|(i, n)| SentFile {
+                    name: n.clone(),
+                    size: o.sizes.get(i).copied(),
+                })
+                .collect(),
         }
     }
 }
 
-/// The page of one contact: who they are, their devices, and the offers sent to them (newest
-/// first).
+/// The page of one contact: who they are, and the offers sent to them (newest first). Not their
+/// devices.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContactSheet {
@@ -626,21 +657,6 @@ pub fn build_sheet(contact: &Contact, offers: &[OutgoingOffer]) -> ContactSheet 
             } else {
                 Attention::None
             },
-            devices: contact
-                .devices
-                .iter()
-                .map(|d| SheetDevice {
-                    fingerprint: d.fingerprint.clone(),
-                    kind: if !d.capable {
-                        DeviceKind::NotCapable
-                    } else if d.confirmed {
-                        DeviceKind::Confirmed
-                    } else {
-                        DeviceKind::ToConfirm
-                    },
-                })
-                .collect(),
-            can_confirm: !suspended,
         },
         offers: offers
             .iter()
@@ -821,35 +837,24 @@ mod tests {
 
     #[test]
     fn the_status_line_says_the_most_urgent_thing_first() {
-        let new_device = |c: Contact| Contact {
-            devices: vec![ContactDevice {
-                fingerprint: "x".into(),
-                capable: true,
-                confirmed: false,
-            }],
-            ..c
-        };
         let all_wrong = Contact {
             needs_verification: true,
             state: ContactLinkState::Suspended,
-            ..new_device(contact("A"))
+            ..contact("A")
         };
         assert_eq!(status_of(&all_wrong), ContactStatus::Suspended);
         let needs = Contact {
             needs_verification: true,
-            ..new_device(contact("B"))
+            ..contact("B")
         };
         assert_eq!(status_of(&needs), ContactStatus::NeedsVerification);
-        assert_eq!(
-            status_of(&new_device(contact("C"))),
-            ContactStatus::NewDevice
-        );
-        // A device that cannot receive files is not one to confirm.
+        // A contact's devices are not this person's business: a device that cannot receive files
+        // yet says nothing in the list.
         let incapable = Contact {
             devices: vec![ContactDevice {
                 fingerprint: "x".into(),
                 capable: false,
-                confirmed: false,
+                confirmed: true,
             }],
             ..contact("D")
         };
@@ -1028,9 +1033,93 @@ mod tests {
             file_count: 2,
             total_bytes: 10,
             names: vec!["a.pdf".into(), "b.pdf".into()],
+            sizes: vec![4, 6],
+            message: OfferMessage::default(),
+            has_message: false,
             withdrawable,
             dismissable,
         }
+    }
+
+    #[test]
+    fn a_card_shows_the_title_else_a_file_else_the_link_or_the_first_line_of_the_text() {
+        let with = |title: Option<&str>, text: Option<&str>, url: Option<&str>, names: &[&str]| {
+            let o = OutgoingOffer {
+                names: names.iter().map(|s| (*s).into()).collect(),
+                message: OfferMessage {
+                    title: title.map(str::to_owned),
+                    text: text.map(str::to_owned),
+                    markdown: false,
+                    url: url.map(str::to_owned),
+                },
+                ..offer(OfferState::Pending, true, false)
+            };
+            OfferCard::of(&o)
+        };
+        // The title wins, files or not.
+        let c = with(Some(" Devis "), Some("x"), None, &["a.pdf"]);
+        assert_eq!(c.heading.as_deref(), Some("Devis"));
+        assert_eq!(c.first_name.as_deref(), Some("a.pdf"));
+        // No title: the file name (the heading stays empty).
+        assert_eq!(
+            with(None, Some("x"), Some("https://e.org"), &["a.pdf"]).heading,
+            None
+        );
+        // No title, no file: the link, else the first line of the text.
+        assert_eq!(
+            with(None, Some("x"), Some("https://e.org"), &[])
+                .heading
+                .as_deref(),
+            Some("https://e.org")
+        );
+        assert_eq!(
+            with(None, Some("\n  Bonjour  \nsuite"), None, &[])
+                .heading
+                .as_deref(),
+            Some("Bonjour")
+        );
+        let long = "a".repeat(500);
+        assert_eq!(
+            with(None, Some(&long), None, &[])
+                .heading
+                .map(|h| h.chars().count()),
+            Some(HEADING_MAX_CHARS)
+        );
+        // An offer another device made, with no title: nothing to name it by.
+        assert_eq!(with(None, None, None, &["", ""]).heading, None);
+    }
+
+    #[test]
+    fn the_detail_of_a_card_has_the_message_and_the_files_this_device_knows() {
+        let mut o = offer(OfferState::Accepted, false, true);
+        o.message = OfferMessage {
+            title: Some("Devis".into()),
+            text: Some("**Bonjour**".into()),
+            markdown: true,
+            url: Some("https://example.org/devis".into()),
+        };
+        o.has_message = true;
+        let c = OfferCard::of(&o);
+        assert_eq!(c.message, o.message);
+        assert!(c.has_message);
+        assert_eq!(c.created_at, 1);
+        let files: Vec<_> = c.files.iter().map(|f| (f.name.as_str(), f.size)).collect();
+        assert_eq!(files, [("a.pdf", Some(4)), ("b.pdf", Some(6))]);
+        // Another device sent it: the first name only, no size.
+        o.names = vec!["a.pdf".into(), String::new()];
+        o.sizes = Vec::new();
+        let files: Vec<_> = OfferCard::of(&o)
+            .files
+            .iter()
+            .map(|f| (f.name.clone(), f.size))
+            .collect();
+        assert_eq!(files, [("a.pdf".to_owned(), None)]);
+        // What a card prints names nothing.
+        let printed = format!("{:?} {:?}", OfferCard::of(&o), OfferCard::of(&o).files);
+        assert!(
+            !printed.contains("a.pdf") && !printed.contains("Devis"),
+            "{printed}"
+        );
     }
 
     #[test]
@@ -1159,7 +1248,7 @@ mod tests {
     }
 
     #[test]
-    fn the_page_of_a_contact_says_what_needs_attention_and_nothing_that_is_a_key() {
+    fn the_page_of_a_contact_says_what_needs_attention_and_nothing_of_its_devices() {
         let lea = Contact {
             presented_name: "Léa Durand".into(),
             devices: vec![
@@ -1171,7 +1260,7 @@ mod tests {
                 ContactDevice {
                     fingerprint: "BBBB".into(),
                     capable: true,
-                    confirmed: false,
+                    confirmed: true,
                 },
                 ContactDevice {
                     fingerprint: "CCCC".into(),
@@ -1207,30 +1296,22 @@ mod tests {
         };
         assert_eq!(build_sheet(&blank, &[]).contact.presents_as, None);
         assert_eq!(c.attention, Attention::None);
-        assert!(c.can_confirm && !c.suspended);
-        let kinds: Vec<_> = c.devices.iter().map(|d| d.kind).collect();
-        assert_eq!(
-            kinds,
-            [
-                DeviceKind::Confirmed,
-                DeviceKind::ToConfirm,
-                DeviceKind::NotCapable
-            ]
-        );
+        assert!(!c.suspended);
         // Only the offers sent to this contact.
         assert_eq!(sheet.offers.len(), 1);
         assert_eq!(sheet.offers[0].action, OfferAction::Withdraw);
         assert_eq!(sheet.offers[0].first_name.as_deref(), Some("a.pdf"));
-        // No code, no key.
+        // No code, no key, no device.
         let json = serde_json::to_string(&sheet).unwrap();
-        assert!(
-            !json.contains("4821") && !json.contains("safety") && !json.contains("ed25519"),
-            "{json}"
-        );
+        for forbidden in [
+            "4821", "safety", "ed25519", "devices", "AAAA", "BBBB", "CCCC",
+        ] {
+            assert!(!json.contains(forbidden), "{forbidden} in {json}");
+        }
 
         let suspended = build_sheet(&suspended("S"), &[]).contact;
         assert_eq!(suspended.attention, Attention::Suspended);
-        assert!(!suspended.can_confirm && suspended.suspended);
+        assert!(suspended.suspended);
         assert_eq!(
             build_sheet(&to_verify("V"), &[]).contact.attention,
             Attention::NeedsVerification

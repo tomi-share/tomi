@@ -52,6 +52,7 @@ use std::sync::Arc;
 
 use zeroize::Zeroizing;
 
+use crate::contacts::{mime_for, sanitize_name};
 use crate::contacts::{
     open_offer_listed, project, AcceptedSet, ContactError, ImportedFile, Ledger, LinkState,
     LinkTrust, LocalImport, OfferLink, OfferOutcome, OpenedOffer, OutcomeKind, OutcomeRecord,
@@ -60,6 +61,7 @@ use crate::contacts::{
 use crate::crypto::{format_uuid, new_blob_id, new_item_id, parse_uuid, to_array};
 use crate::error::{CoreError, Result};
 use crate::format::{encrypted_attachment_len, CHUNK_CIPHERTEXT_SIZE};
+use crate::item::Thumbnail;
 use crate::pin::StateStatement;
 use crate::runtime::actions::DispatchOutcome;
 use crate::runtime::contact_transport::{
@@ -195,6 +197,32 @@ struct StagedFile {
     rel: String,
     /// Plaintext size.
     size: u64,
+    /// The decrypted bytes of an image, kept in memory (never on disk) for its thumbnail.
+    plain: Option<Zeroizing<Vec<u8>>>,
+}
+
+/// Makes the thumbnail of an image a contact sent, from its decrypted bytes and its MIME type (from
+/// the fixed table, by its name), as the app makes those of the files it sends. `None`: no thumbnail.
+pub type ThumbnailMaker<'a> = &'a (dyn Fn(&str, &[u8]) -> Option<Thumbnail> + Send + Sync);
+
+/// The largest image whose thumbnail is made on acceptance: it is decrypted whole in memory.
+pub const THUMBNAIL_SOURCE_MAX_BYTES: u64 = 32 * 1024 * 1024;
+/// One thumbnail, and all those of one item: the budget the apps keep when they send (an item
+/// travels in an envelope of about 1 MB).
+pub const THUMBNAIL_MAX_BYTES: usize = 120 * 1024;
+pub const THUMBNAILS_BUDGET_BYTES: usize = 384 * 1024;
+
+/// What the maker returned, if it may travel: PNG or JPEG, not empty, within `THUMBNAIL_MAX_BYTES`
+/// and what is left of `budget`.
+fn keep_thumbnail(t: Option<Thumbnail>, budget: &mut usize) -> Option<Thumbnail> {
+    let t = t?;
+    let raster = matches!(t.mime.as_str(), "image/png" | "image/jpeg");
+    if !raster || t.data.is_empty() || t.data.len() > THUMBNAIL_MAX_BYTES || t.data.len() > *budget
+    {
+        return None;
+    }
+    *budget -= t.data.len();
+    Some(t)
 }
 
 impl Engine {
@@ -251,13 +279,26 @@ impl Engine {
     /// the request is `pending` again and nothing is left behind (once the item is posted and only the
     /// commit is left, the request stays `accepting` and the next sync commits it).
     pub fn accept_offer(&self, offer_id: &str, keep: bool) -> Result<String> {
+        self.accept_offer_with(offer_id, keep, None)
+    }
+
+    /// [`accept_offer`](Self::accept_offer), with the app's maker of thumbnails: each image of the
+    /// offer (up to `THUMBNAIL_SOURCE_MAX_BYTES`) gets a thumbnail made here, by this person's own
+    /// device, as for the files they send. A maker that fails or returns nothing only costs the
+    /// thumbnail.
+    pub fn accept_offer_with(
+        &self,
+        offer_id: &str,
+        keep: bool,
+        thumbnails: Option<ThumbnailMaker<'_>>,
+    ) -> Result<String> {
         let a = self.require_contacts()?;
         let id = parse_uuid(offer_id, "offer id")?;
         let Some(_guard) = self.take_incoming(&id) else {
             return Err(contact(ContactError::OfferClaimed));
         };
         let req = self.open_request(&id)?;
-        self.accept_request(&a, req, keep)
+        self.accept_request(&a, req, keep, thumbnails)
     }
 
     /// The request, if it can still be answered: `offer_not_found`, `offer_expired`, `offer_closed`.
@@ -295,6 +336,7 @@ impl Engine {
         a: &Arc<Active>,
         req: ContactRequestRow,
         keep: bool,
+        thumbnails: Option<ThumbnailMaker<'_>>,
     ) -> Result<String> {
         let offer = req.offer_id;
         let offer_s = format_uuid(&offer);
@@ -349,8 +391,7 @@ impl Engine {
             return Err(contact(ContactError::OfferClaimed));
         }
         let opened = self.reopen(a, &req, &link, &set, entry)?;
-        // What the link says of the sending device now, not when the offer arrived. Accepting never
-        // confirms a device: that is the user's own act (`confirm_contact_device`).
+        // What the link says of the sending device now, not when the offer arrived.
         self.store.tx(|db| {
             db.set_contact_request_sender_confirmed(&offer, opened.sender_confirmed)
                 .map(|_| ())
@@ -365,7 +406,9 @@ impl Engine {
         })?;
         self.notify();
         let mut lease = lease;
-        self.import_and_commit(a, &req, &link, &opened, &item_id, keep, resume, &mut lease)?;
+        self.import_and_commit(
+            a, &req, &link, &opened, &item_id, keep, resume, &mut lease, thumbnails,
+        )?;
         Ok(item_id)
     }
 
@@ -482,11 +525,14 @@ impl Engine {
         keep: bool,
         resume: bool,
         lease: &mut i64,
+        thumbnails: Option<ThumbnailMaker<'_>>,
     ) -> Result<()> {
         self.crash_point(AcceptStep::Claimed)?;
         if !resume {
             self.drop_staged_files(item_id);
-            if let Err(e) = self.stage_and_enqueue(a, req, link, opened, item_id, keep, lease) {
+            if let Err(e) =
+                self.stage_and_enqueue(a, req, link, opened, item_id, keep, lease, thumbnails)
+            {
                 return Err(self.give_back(req, item_id, e));
             }
             self.crash_point(AcceptStep::Enqueued)?;
@@ -526,11 +572,37 @@ impl Engine {
         item_id: &str,
         keep: bool,
         lease: &mut i64,
+        thumbnails: Option<ThumbnailMaker<'_>>,
     ) -> Result<()> {
         let offer_s = format_uuid(&req.offer_id);
         let mut staged = Vec::with_capacity(opened.manifest.files.len());
-        for idx in 0..opened.manifest.files.len() {
-            staged.push(self.stage_blob(&req.offer_id, &offer_s, opened, item_id, idx, lease)?);
+        // The thumbnails, in the order of the files, within the budget of one item. Each one is made
+        // as soon as its file is staged, and the decrypted bytes are dropped (zeroed) right after:
+        // never more than one image in memory. No image is kept once the budget is spent.
+        let mut budget = THUMBNAILS_BUDGET_BYTES;
+        let mut made: Vec<Option<Thumbnail>> = Vec::with_capacity(opened.manifest.files.len());
+        for (idx, file) in opened.manifest.files.iter().enumerate() {
+            let mime = mime_for(&sanitize_name(&file.name));
+            let image = thumbnails.is_some()
+                && budget > 0
+                && mime.starts_with("image/")
+                && file.size <= THUMBNAIL_SOURCE_MAX_BYTES;
+            let mut one =
+                self.stage_blob(&req.offer_id, &offer_s, opened, item_id, idx, lease, image)?;
+            let plain = one.plain.take();
+            let t = match (thumbnails, plain.as_deref()) {
+                // The maker is the app's code: a panic there (where panics unwind) only costs the
+                // thumbnail.
+                (Some(make), Some(bytes)) => {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| make(mime, bytes)))
+                        .ok()
+                        .flatten()
+                }
+                _ => None,
+            };
+            drop(plain);
+            made.push(keep_thumbnail(t, &mut budget));
+            staged.push(one);
         }
         self.crash_point(AcceptStep::Staged)?;
         // The request may have been closed meanwhile (the contact was removed, another device
@@ -554,10 +626,12 @@ impl Engine {
                 now_ms: u64::try_from(now).unwrap_or(0),
                 files: staged
                     .iter()
-                    .map(|s| ImportedFile {
+                    .zip(made)
+                    .map(|(s, thumbnail)| ImportedFile {
                         blob_id: s.blob_id.clone(),
                         key: s.key.clone(),
                         nonce_prefix: s.nonce_prefix,
+                        thumbnail,
                     })
                     .collect(),
                 petname: if link.petname.is_empty() {
@@ -583,7 +657,9 @@ impl Engine {
     }
 
     /// Reads one blob with ranged requests, decrypts it under the offer's keys and AAD, and writes it
-    /// re-encrypted as attachment `idx` of the new item (`files/{item}_{idx}.enc`).
+    /// re-encrypted as attachment `idx` of the new item (`files/{item}_{idx}.enc`). `keep_plain`:
+    /// the decrypted bytes are also kept in memory, for a thumbnail.
+    #[allow(clippy::too_many_arguments)]
     fn stage_blob(
         &self,
         offer: &[u8; 16],
@@ -592,6 +668,7 @@ impl Engine {
         item_id: &str,
         idx: usize,
         lease: &mut i64,
+        keep_plain: bool,
     ) -> Result<StagedFile> {
         let file = &opened.manifest.files[idx];
         let index = u32::try_from(idx).map_err(|_| CoreError::input("too many files"))?;
@@ -617,6 +694,8 @@ impl Engine {
             .limits()
             .max_upload_part_bytes
             .clamp(CHUNK_CIPHERTEXT_SIZE as u64, PART_MAX);
+        let mut kept = keep_plain
+            .then(|| Zeroizing::new(Vec::with_capacity(usize::try_from(file.size).unwrap_or(0))));
         let result: Result<crate::stream::FinalizedAttachment> = (|| {
             let mut offset = 0u64;
             while offset < wire_size {
@@ -635,6 +714,9 @@ impl Engine {
                 }
                 let plain = Zeroizing::new(dec.update(&data).map_err(invalid)?);
                 out.write_all(&enc.update(&plain)?)?;
+                if let Some(k) = kept.as_mut() {
+                    k.extend_from_slice(&plain);
+                }
                 offset += data.len() as u64;
             }
             dec.finalize().map_err(invalid)?;
@@ -654,6 +736,7 @@ impl Engine {
                 nonce_prefix: to_array::<19>(&fin.nonce_prefix, "nonce prefix")?,
                 rel,
                 size: fin.size,
+                plain: kept,
             }),
             Err(e) => {
                 drop(out);

@@ -386,8 +386,10 @@ impl MockRelay {
     pub fn join_contact_hub(&self, hub: &Arc<ContactHub>) {
         let space = self.with(|s| {
             s.contacts = Some(Arc::clone(hub));
-            if !s.features.iter().any(|f| f == "contacts") {
-                s.features.push("contacts".to_owned());
+            for f in ["contacts", "contact_messages"] {
+                if !s.features.iter().any(|x| x == f) {
+                    s.features.push(f.to_owned());
+                }
             }
             s.space_id.clone()
         });
