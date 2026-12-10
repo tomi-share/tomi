@@ -60,7 +60,7 @@ use crate::contacts::{
 };
 use crate::crypto::{format_uuid, new_blob_id, new_item_id, parse_uuid, to_array};
 use crate::error::{CoreError, Result};
-use crate::format::{encrypted_attachment_len, CHUNK_CIPHERTEXT_SIZE};
+use crate::format::{encrypted_attachment_len, CHUNK_CIPHERTEXT_SIZE, MAX_PAYLOAD_LEN};
 use crate::item::Thumbnail;
 use crate::pin::StateStatement;
 use crate::runtime::actions::DispatchOutcome;
@@ -80,7 +80,7 @@ use super::links::queue_state;
 /// The lease is renewed when less than this is left of it (the relay allows two hours in all).
 const LEASE_MARGIN_MS: i64 = 120_000;
 /// Largest part asked of the relay in one ranged `GET`.
-const PART_MAX: u64 = 4 * 1024 * 1024;
+pub(super) const PART_MAX: u64 = 4 * 1024 * 1024;
 
 fn contact(e: ContactError) -> CoreError {
     CoreError::Contact(e)
@@ -211,6 +211,11 @@ pub const THUMBNAIL_SOURCE_MAX_BYTES: u64 = 32 * 1024 * 1024;
 /// travels in an envelope of about 1 MB).
 pub const THUMBNAIL_MAX_BYTES: usize = 120 * 1024;
 pub const THUMBNAILS_BUDGET_BYTES: usize = 384 * 1024;
+
+/// The length of the JSON payload of an item just made (what is padded to at most 1 MiB).
+fn payload_len(item: &crate::item::Item) -> usize {
+    item.raw_payload.as_ref().map_or(0, |r| r.as_bytes().len())
+}
 
 /// What the maker returned, if it may travel: PNG or JPEG, not empty, within `THUMBNAIL_MAX_BYTES`
 /// and what is left of `budget`.
@@ -575,6 +580,15 @@ impl Engine {
         thumbnails: Option<ThumbnailMaker<'_>>,
     ) -> Result<()> {
         let offer_s = format_uuid(&req.offer_id);
+        // The message is the one read when the offer arrived (§6.6): its blob is never imported as a
+        // file. A request without its preview (it should not happen) reads it again from the relay.
+        let message = match self
+            .store
+            .read(|db| db.contact_request_preview(&a.lsk, &req.offer_id))?
+        {
+            Some(p) => p.message,
+            None => self.read_offer_message(&offer_s, opened)?,
+        };
         let mut staged = Vec::with_capacity(opened.manifest.files.len());
         // The thumbnails, in the order of the files, within the budget of one item. Each one is made
         // as soon as its file is staged, and the decrypted bytes are dropped (zeroed) right after:
@@ -618,31 +632,39 @@ impl Engine {
             return Err(contact(ContactError::OfferClosed));
         }
         let now = self.clock.now_ms();
-        let item = project(
-            opened,
-            &LocalImport {
-                new_item_id: item_id.to_owned(),
-                device_id: a.device_id.clone(),
-                now_ms: u64::try_from(now).unwrap_or(0),
-                files: staged
-                    .iter()
-                    .zip(made)
-                    .map(|(s, thumbnail)| ImportedFile {
-                        blob_id: s.blob_id.clone(),
-                        key: s.key.clone(),
-                        nonce_prefix: s.nonce_prefix,
-                        thumbnail,
-                    })
-                    .collect(),
-                petname: if link.petname.is_empty() {
-                    link.presented_name.clone()
-                } else {
-                    link.petname.clone()
-                },
-                level: link.level.unwrap_or(VerificationLevel::Remote),
-                apply_keep: keep,
+        let mut local = LocalImport {
+            new_item_id: item_id.to_owned(),
+            device_id: a.device_id.clone(),
+            now_ms: u64::try_from(now).unwrap_or(0),
+            files: staged
+                .iter()
+                .zip(made)
+                .map(|(s, thumbnail)| ImportedFile {
+                    blob_id: s.blob_id.clone(),
+                    key: s.key.clone(),
+                    nonce_prefix: s.nonce_prefix,
+                    thumbnail,
+                })
+                .collect(),
+            petname: if link.petname.is_empty() {
+                link.presented_name.clone()
+            } else {
+                link.petname.clone()
             },
-        )?;
+            level: link.level.unwrap_or(VerificationLevel::Remote),
+            apply_keep: keep,
+            message,
+        };
+        // A long message leaves less room for the thumbnails: the last ones are left out until the
+        // item fits (the sender left room for the rest, §6.6).
+        let mut item = project(opened, &local)?;
+        while payload_len(&item) >= MAX_PAYLOAD_LEN {
+            let Some(t) = local.files.iter_mut().rev().find(|f| f.thumbnail.is_some()) else {
+                break;
+            };
+            t.thumbnail = None;
+            item = project(opened, &local)?;
+        }
         let uploads: Vec<BlobUpload> = staged
             .iter()
             .map(|s| BlobUpload {

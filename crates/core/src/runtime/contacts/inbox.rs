@@ -9,16 +9,20 @@
 //!
 //! ## What reading the inbox does
 //!
-//! For every offer the relay lists for this device **only the envelope is read** (at most 16 KiB; a
-//! bigger one is refused) and **no blob is fetched**: the relay serves a blob only to a device that
-//! holds the claim, and this module never claims. The envelope is opened by [`open_offer_listed`]
+//! For every offer the relay lists for this device the envelope is read (at most 16 KiB; a bigger
+//! one is refused) and, once it opened, **the blob of its message alone** (§6.6, at most 1 MiB
+//! padded, which the relay serves to the recipient's devices before any claim). No file is fetched:
+//! the relay serves those only to a device that holds the claim, and this module never claims. A
+//! message blob that does not authenticate or does not read is `offer_malformed` (not attributed:
+//! the relay could have changed it); one that cannot be fetched now leaves the offer for the next
+//! read. The envelope is opened by [`open_offer_listed`]
 //! in the order of §6.7, with the link of the sender the relay names and that link's **accepted**
 //! device set (the sender's other devices, a new one included, are warnings, not refusals). If the
 //! signing device is not in that set the contact's set is fetched **once** (per contact and per read)
 //! and the offer is opened again. What comes out is
 //!
-//! * a **request** (`pending`): the sender, the sanitised names, the sizes, the count, the total and
-//!   the suggested keep time. The names, sizes and count are stored **sealed** under the local key;
+//! * a **request** (`pending`): the sender, the message, the sanitised names, the sizes, the count,
+//!   the total and the suggested keep time. All of it is stored **sealed** under the local key;
 //!   the envelope (ciphertext sealed to this device) is kept to open again at acceptance. Nothing is
 //!   written in the clear that a person would call content;
 //! * an offer this device **refused locally** (`rejected`), kept listed with a stable reason, never
@@ -53,12 +57,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
 
+use zeroize::Zeroizing;
+
 use crate::contacts::{
-    open_offer_listed, ContactError, Ledger, LinkState, LinkTrust, OfferLink, OfferMessage,
-    OfferPreview, OpenedOffer, OutcomeKind, VerificationLevel, OFFER_ENVELOPE_MAX, OFFER_TTL_SECS,
+    decode_message, encode_message, item_overhead_max, open_offer_listed, ContactError, Ledger,
+    LinkState, LinkTrust, OfferLink, OfferMessage, OfferPreview, OpenedOffer, OutcomeKind,
+    VerificationLevel, OFFER_ENVELOPE_MAX, OFFER_TTL_SECS,
 };
 use crate::crypto::{format_uuid, parse_uuid};
 use crate::error::{CoreError, Result};
+use crate::format::{CHUNK_CIPHERTEXT_SIZE, MAX_PAYLOAD_LEN};
 use crate::runtime::contact_transport::{ClosedOutcome, ContactInbox, InboxOffer, InboxOfferState};
 use crate::runtime::engine::{lock, Active, Engine};
 use crate::runtime::store::{
@@ -69,6 +77,20 @@ use crate::runtime::store::{
 use super::accept::{publish_outcome, relay_reason};
 use super::offers::check_limits;
 use super::{peer_bytes, peer_string};
+
+/// Whether the item that accepting this offer makes can hold its message: the message as an item
+/// writes it plus the most the recipient adds (ids, provenance, one entry per file), under 1 MiB like
+/// any item (`contacts-v1.md` §6.6). A sender that follows the spec never fails it; one that does not
+/// is refused here, before a byte of its files is downloaded, not at acceptance.
+fn fits_an_item(message: &OfferMessage, files: &[crate::contacts::ManifestFile]) -> bool {
+    if message.is_empty() {
+        return true;
+    }
+    let names: Vec<String> = files.iter().map(|f| f.name.clone()).collect();
+    encode_message(message)
+        .and_then(|padded| Ok(crate::envelope::unpad_payload(&padded)?.len()))
+        .is_ok_and(|len| len + item_overhead_max(&names) < MAX_PAYLOAD_LEN)
+}
 
 /// What one read of the inbox did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -415,7 +437,15 @@ impl Engine {
         }
 
         match opened {
-            Ok(opened) => self.keep_request(offer, &opened, now_u, retry, report),
+            Ok(opened) => {
+                // A network failure is returned as it is: the offer stays for the next read.
+                let message = match self.read_offer_message(&offer.offer_id, &opened) {
+                    Ok(m) => m,
+                    Err(CoreError::Contact(e)) => return refuse(self, e, report),
+                    Err(other) => return Err(other),
+                };
+                self.keep_request(offer, &opened, message, now_u, retry, report)
+            }
             Err(CoreError::Contact(ContactError::OfferReplayed)) => {
                 report.replayed += 1;
                 // An answer of this person that the relay does not know: say it (not an acceptance:
@@ -430,6 +460,53 @@ impl Engine {
             Err(CoreError::Contact(e)) => refuse(self, e, report),
             Err(other) => Err(other),
         }
+    }
+
+    /// The message of an offer (§6.6), read from its blob, which the relay serves to the recipient's
+    /// devices before any claim: decrypted under the offer's key and chunk AAD, then read like the
+    /// payload of an item. A blob that does not authenticate or does not read is `offer_malformed`;
+    /// a failure to fetch it is returned as a network or relay error (never a contact error), so that
+    /// the offer is read again later. An offer without a message has an empty one.
+    pub(super) fn read_offer_message(
+        &self,
+        offer_s: &str,
+        opened: &OpenedOffer,
+    ) -> Result<OfferMessage> {
+        let (Some(m), Some((blob_id, wire_size)), Some(dec)) = (
+            opened.manifest.message.as_ref(),
+            opened.message_blob(),
+            opened.message_decryptor()?,
+        ) else {
+            return Ok(OfferMessage::default());
+        };
+        let malformed = |_| CoreError::Contact(ContactError::OfferMalformed);
+        let blob_s = format_uuid(&blob_id);
+        let part = self
+            .limits()
+            .max_upload_part_bytes
+            .clamp(CHUNK_CIPHERTEXT_SIZE as u64, super::accept::PART_MAX);
+        // At most 1 MiB (the manifest says so), allocated once so that no copy is left behind.
+        let mut plain = Zeroizing::new(Vec::with_capacity(usize::try_from(m.size).unwrap_or(0)));
+        let mut offset = 0u64;
+        while offset < wire_size {
+            let len = part.min(wire_size - offset);
+            let data = self
+                .authed(|| {
+                    self.transport
+                        .contact_download(offer_s, &blob_s, offset, len)
+                })
+                .map_err(CoreError::from)?;
+            if data.is_empty() || data.len() as u64 > len {
+                return Err(CoreError::Network {
+                    reason: "the relay answered a range it was not asked".into(),
+                });
+            }
+            let chunk = Zeroizing::new(dec.update(&data).map_err(malformed)?);
+            plain.extend_from_slice(&chunk);
+            offset += data.len() as u64;
+        }
+        dec.finalize().map_err(malformed)?;
+        decode_message(&plain).map_err(malformed)
     }
 
     /// Keeps an offer refused before its signature verified (not attributed, not in the ledger),
@@ -489,6 +566,7 @@ impl Engine {
         &self,
         offer: &InboxOffer,
         opened: &OpenedOffer,
+        message: OfferMessage,
         now: u64,
         replacing: bool,
         report: &mut InboxReport,
@@ -501,8 +579,9 @@ impl Engine {
             limits.max_item_blob_bytes,
             limits.max_blobs_per_item,
         )
-        .is_err();
-        let preview = opened.preview();
+        .is_err()
+            || !fits_an_item(&message, &opened.manifest.files);
+        let preview = opened.preview(message);
         let elsewhere = offer.state == InboxOfferState::Claimed && !offer.claimed_by_me;
         let expires = bounded_expiry(offer.expires_at_ms, opened.created_at_ms);
         let rejected = self.with_crypto(|c, db, a| {
@@ -727,5 +806,28 @@ impl Engine {
             },
             preview,
         })
+    }
+}
+
+#[cfg(test)]
+mod fit_tests {
+    use super::fits_an_item;
+    use crate::contacts::{OfferMessage, OfferText};
+
+    #[test]
+    fn a_message_fits_an_item_only_with_room_for_what_the_recipient_adds() {
+        assert!(fits_an_item(&OfferMessage::default(), &[]));
+        let small = OfferMessage {
+            text: Some(OfferText::plain("a")),
+            ..Default::default()
+        };
+        assert!(fits_an_item(&small, &[]));
+        let big = OfferMessage {
+            text: Some(OfferText::plain(
+                "a".repeat(crate::format::MAX_PAYLOAD_LEN - 1_000),
+            )),
+            ..Default::default()
+        };
+        assert!(!fits_an_item(&big, &[]));
     }
 }

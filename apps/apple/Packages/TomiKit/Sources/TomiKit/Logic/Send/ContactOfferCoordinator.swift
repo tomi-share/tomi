@@ -93,12 +93,11 @@ public final class ContactOfferCoordinator {
         self.newId = newId
     }
 
-    /// A hint: `ContactFailure.tooLarge` when `files` are more than 32, one of them is declared above 25 MiB or together above 100 MiB, or
-    /// when `message` is over the limits of a contact (`OfferMessage.exceedsLimits`). A size that is not known (negative) is not guessed;
-    /// the staging and the core check the real bytes.
-    public static func precheck(_ files: [SharedFile], message: OfferMessage = .empty) -> ContactFailure? {
+    /// A hint: `ContactFailure.tooLarge` when `files` are more than 32, one of them is declared above 25 MiB or together above 100 MiB.
+    /// A size that is not known (negative) is not guessed; the staging and the core check the real bytes. The message has the limit of an
+    /// item (1 MiB in all), which the core enforces, as for the person's own devices.
+    public static func precheck(_ files: [SharedFile]) -> ContactFailure? {
         if files.count > maxFiles { return .tooLarge }
-        if message.exceedsLimits { return .tooLarge }
         var total: Int64 = 0
         for file in files where file.size >= 0 {
             if file.size > ShareLimits.maxFileBytes { return .tooLarge }
@@ -114,7 +113,7 @@ public final class ContactOfferCoordinator {
     public func submit(
         peer: String, files: [SharedFile], keepSecs: Int64?, undoWindowMs: Int64 = 3_000, message: OfferMessage = .empty
     ) async throws -> ContactSubmission {
-        if let failure = Self.precheck(files, message: message) { throw failure }
+        if let failure = Self.precheck(files) { throw failure }
         let id = newId()
         do {
             let staged = await staging.stage(draftId: id, files: files)

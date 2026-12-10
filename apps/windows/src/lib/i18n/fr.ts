@@ -616,7 +616,6 @@ export const fr: Dictionary = {
     recipientToContact: "Vers {name}, après son accord",
     recipientHintApproval:
       "{name} doit accepter avant de recevoir. Tu peux retirer l’envoi tant qu’il n’y a pas de réponse.",
-    recipientHintTooLong: "Ce message est trop long pour un contact. Raccourcis-le, ou envoie-le sous forme de fichier.",
     recipientHintHidden:
       "Un contenu masqué ne peut pas être envoyé à un contact. Désactive « Masquer le contenu » pour en choisir un.",
     recipientSecretOff: "Impossible avec un contact : le contenu masqué reste sur tes appareils.",

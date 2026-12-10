@@ -228,6 +228,7 @@ impl Net {
                 offer_id: offer_id.clone(),
                 envelope: env,
                 blob_ids: blobs.iter().map(|b| (*b).to_owned()).collect(),
+                message_blob_id: None,
             },
         );
         (offer_id, r)
@@ -368,6 +369,7 @@ fn removed_blocked_and_unknown_give_byte_identical_answers_for_the_sender() {
                         offer_id: offer.clone(),
                         envelope: vec![1; 40],
                         blob_ids: vec![other_blob.clone()],
+                        message_blob_id: None,
                     },
                 )
                 .unwrap_err(),
@@ -734,6 +736,7 @@ fn an_offer_needs_complete_blobs_a_matching_header_and_capable_recipients() {
                 offer_id: offer.to_owned(),
                 envelope: env,
                 blob_ids: vec![blob.to_owned()],
+                message_blob_id: None,
             },
         )
     };
@@ -808,6 +811,7 @@ fn an_offer_needs_complete_blobs_a_matching_header_and_capable_recipients() {
                 offer_id: oid2.clone(),
                 envelope: newer,
                 blob_ids: blob2s.to_vec(),
+                message_blob_id: None,
             },
         )
         .unwrap();
@@ -843,6 +847,7 @@ fn a_replayed_post_is_answered_before_the_recipients_device_set_is_judged() {
                 offer_id: oid.clone(),
                 envelope: env,
                 blob_ids: vec![blob.clone()],
+                message_blob_id: None,
             },
         )
     };
@@ -1183,6 +1188,7 @@ fn the_doorbell_rings_the_devices_an_offer_is_sealed_to_and_carries_a_counter_on
                 offer_id: id(),
                 envelope: newer,
                 blob_ids: vec![blob2],
+                message_blob_id: None,
             },
         )
         .unwrap();

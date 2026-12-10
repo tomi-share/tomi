@@ -39,9 +39,8 @@ pub use device_set::{
 };
 pub use ledger::{Ledger, LedgerEntry, LEDGER_RETENTION_MS};
 pub use manifest::{
-    is_message_url, read_manifest, Manifest, ManifestFile, OfferMessage, KEEP_SECS_MAX,
-    MANIFEST_NAME_MAX_BYTES, MESSAGE_TEXT_MAX_BYTES, MESSAGE_TITLE_MAX_BYTES,
-    MESSAGE_URL_MAX_BYTES,
+    decode_message, encode_message, is_message_url, read_manifest, Manifest, ManifestFile,
+    MessageBlob, OfferMessage, OfferText, KEEP_SECS_MAX, MANIFEST_NAME_MAX_BYTES,
 };
 pub use names::{
     is_hidden_in_link, mime_for, sanitize_name, sanitize_text, sanitize_title, FALLBACK_FILE_NAME,
@@ -52,7 +51,7 @@ pub use offer::{
     open_offer_listed, recipients_of, BuiltOffer, LinkSender, OfferInput, OfferLink, OfferPreview,
     OfferRecipient, OpenedOffer,
 };
-pub use projection::{project, ImportedFile, LocalImport};
+pub use projection::{item_overhead_max, project, ImportedFile, LocalImport};
 pub use provenance::{provenance_of, ItemProvenance};
 pub use safety::{pin, safety_code, PIN_LEN, SAFETY_CODE_DIGITS};
 pub use statements::{
@@ -77,6 +76,8 @@ pub const MANIFEST_PADDED_MAX: usize = 12_288;
 pub const MAX_RECIPIENT_DEVICES: usize = 20;
 /// Most files in one offer (§6.1).
 pub const MAX_OFFER_FILES: usize = 32;
+/// Most blobs one offer lists (§6.1): its files, and the blob of its message (§6.6).
+pub const MAX_OFFER_BLOBS: usize = MAX_OFFER_FILES + 1;
 /// Largest file of an offer, plaintext bytes (§6.1).
 pub const MAX_OFFER_FILE_BYTES: u64 = 26_214_400;
 /// Largest offer, plaintext bytes (§6.1).

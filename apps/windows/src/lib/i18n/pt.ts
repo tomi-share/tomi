@@ -621,7 +621,6 @@ export const pt: Dictionary = {
     recipientToContact: "Para {name}, após a aprovação",
     recipientHintApproval:
       "{name} precisa aceitar antes de receber. Você pode retirar o envio enquanto não houver resposta.",
-    recipientHintTooLong: "Esta mensagem é longa demais para um contato. Encurte-a ou envie-a como arquivo.",
     recipientHintHidden:
       "Conteúdo oculto não pode ser enviado a um contato. Desative “Ocultar conteúdo” para escolher um.",
     recipientSecretOff: "Não é possível com um contato: o conteúdo oculto fica nos seus dispositivos.",

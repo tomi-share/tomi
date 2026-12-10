@@ -104,8 +104,9 @@ pub async fn render_item(
     })
 }
 
-/// Longest text [`render_markdown`] lays out: the text of an offer is at most 10 240 bytes.
-const RENDER_TEXT_MAX_BYTES: usize = 64 * 1024;
+/// Longest text [`render_markdown`] lays out: the text of an offer fits in the 1 MiB of an item, as
+/// the text of an item does.
+const RENDER_TEXT_MAX_BYTES: usize = crate::limits::MAX_PAYLOAD_BYTES;
 
 /// The Markdown text of a request or of a sent offer (`contacts-v1.md` §6.6), as the sanitised document of
 /// the sandboxed frame: the "Aperçu" of an item, from a text that is not an item. Whatever the window
@@ -1483,8 +1484,8 @@ pub async fn recipient_picker(
 /// Offers what the composer holds to a contact, who has to accept: queued like an item (the same
 /// "Envoi dans 3 s · Annuler" window, then handed to the core). The title, the text (plain or
 /// Markdown, never HTML), the link and the files, **never a hidden item**: the rules of the control
-/// are applied again here (the limits of a contact included), because the window is not trusted, and
-/// the core refuses the same things on its own. The expiry becomes a SUGGESTED keep time. Every path
+/// are applied again here (the size limit of an item included), because the window is not trusted,
+/// and the core refuses the same things on its own. The expiry becomes a SUGGESTED keep time. Every path
 /// must be one Rust vouches for; one that cannot be read refuses the whole offer.
 #[tauri::command]
 pub async fn send_to_contact(
@@ -1514,21 +1515,21 @@ pub async fn send_to_contact(
         return Err(ContactFailure::HiddenNotAllowed.into());
     }
     let message = contacts::offer_message(&input)?;
-    let bytes = |s: &Option<String>| s.as_ref().map_or(0, String::len);
+    // The limit of an item, refused at the click as for the person's own devices (`draft.rs`), so
+    // that it never fails after the cancellation delay.
+    if !message.fits_payload() {
+        return Err(AppError::new("error.payload_too_large"));
+    }
     let rules = recipient::rules(
         &recipient,
         FormShape {
             has_text: !message.is_empty(),
             has_files: !input.attachments.is_empty(),
             secret: input.secret,
-            title_bytes: bytes(&message.title),
-            text_bytes: bytes(&message.text),
-            url_bytes: bytes(&message.url),
         },
     );
     match rules.hint {
         RecipientHint::HiddenContent => return Err(ContactFailure::HiddenNotAllowed.into()),
-        RecipientHint::TooLong => return Err(ContactFailure::TooLarge.into()),
         RecipientHint::Approval | RecipientHint::None => {}
     }
     if !rules.can_send {

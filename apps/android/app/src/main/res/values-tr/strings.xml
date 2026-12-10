@@ -808,7 +808,6 @@
     <string name="recipient_to_contact">Alıcı: %1$s, onayından sonra</string>
     <string name="recipient_hint_approval">%1$s dosyaları almadan önce kabul etmelidir. Yanıt gelene kadar gönderimi geri çekebilirsiniz.</string>
     <string name="recipient_hint_hidden">Gizli içerik bir kişiye gönderilemez. Bir kişi seçmek için “İçeriği gizle”yi kapatın.</string>
-    <string name="recipient_hint_too_long">Bu mesaj bir kişi için çok uzun. Kısaltın ya da dosya olarak gönderin.</string>
     <string name="label_secret_contact">Bir kişiyle mümkün değil: gizli içerik cihazlarınızda kalır.</string>
     <string name="expiry_hint_contact">Bu sona erme süresinin uygulanıp uygulanmayacağına %1$s karar verir.</string>
     <string name="recipient_contact_blocked">Bu cihazda engellendi</string>

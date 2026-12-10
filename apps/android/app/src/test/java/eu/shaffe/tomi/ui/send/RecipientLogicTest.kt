@@ -49,32 +49,15 @@ class RecipientLogicTest {
     }
 
     @Test
-    fun `a message over the limits of a contact is not sent to one`() {
-        val rules = RecipientLogic.rules(lea, hasText = true, hasFiles = true, secret = false, tooLong = true)
-        assertFalse(rules.canSend)
-        assertEquals(RecipientHint.TooLong, rules.hint)
-        // The person's own devices take it as it is.
-        val mine = RecipientLogic.rules(Recipient.MyDevices, hasText = true, hasFiles = false, secret = false, tooLong = true)
-        assertTrue(mine.canSend)
-        assertEquals(RecipientHint.None, mine.hint)
-        // Hidden content and an incomplete share say so first.
-        assertEquals(RecipientHint.HiddenContent, RecipientLogic.rules(lea, hasText = true, hasFiles = false, secret = true, tooLong = true).hint)
+    fun `hidden content, then an incomplete share, are said before the approval`() {
+        // The length of the message is no rule of the form: a contact has the limit of an item (1 MiB in all), which the core checks.
         assertEquals(
-            RecipientHint.FilesIncomplete,
-            RecipientLogic.rules(lea, hasText = true, hasFiles = true, secret = false, filesIncomplete = true, tooLong = true).hint,
+            RecipientHint.HiddenContent,
+            RecipientLogic.rules(lea, hasText = true, hasFiles = true, secret = true, filesIncomplete = true).hint,
         )
-    }
-
-    @Test
-    fun `the limits of a contact are counted in UTF-8 bytes, as the core counts them`() {
-        assertFalse(RecipientLogic.exceedsContactLimits(null, null, null))
-        assertFalse(RecipientLogic.exceedsContactLimits("a".repeat(512), "b".repeat(10_240), "https://" + "c".repeat(2_040)))
-        assertTrue(RecipientLogic.exceedsContactLimits("a".repeat(513), null, null))
-        assertTrue(RecipientLogic.exceedsContactLimits(null, "b".repeat(10_241), null))
-        assertTrue(RecipientLogic.exceedsContactLimits(null, null, "https://" + "c".repeat(2_041)))
-        // "é" is two bytes: 256 of them fill a title, 257 overflow it.
-        assertFalse(RecipientLogic.exceedsContactLimits("é".repeat(256), null, null))
-        assertTrue(RecipientLogic.exceedsContactLimits("é".repeat(257), null, null))
+        val incomplete = RecipientLogic.rules(lea, hasText = true, hasFiles = true, secret = false, filesIncomplete = true)
+        assertFalse(incomplete.canSend)
+        assertEquals(RecipientHint.FilesIncomplete, incomplete.hint)
     }
 
     @Test

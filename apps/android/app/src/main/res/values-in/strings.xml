@@ -790,7 +790,6 @@
     <string name="recipient_to_contact">Ke %1$s, setelah disetujui</string>
     <string name="recipient_hint_approval">%1$s harus menerima terlebih dahulu. Anda bisa menarik pengiriman selama belum ada jawaban.</string>
     <string name="recipient_hint_hidden">Konten tersembunyi tidak bisa dikirim ke kontak. Matikan “Sembunyikan konten” untuk memilih kontak.</string>
-    <string name="recipient_hint_too_long">Pesan ini terlalu panjang untuk kontak. Persingkat, atau kirim sebagai berkas.</string>
     <string name="label_secret_contact">Tidak bisa untuk kontak: konten tersembunyi tetap di perangkat Anda.</string>
     <string name="expiry_hint_contact">%1$s yang memutuskan apakah kedaluwarsa ini diterapkan.</string>
     <string name="recipient_contact_blocked">Diblokir di perangkat ini</string>

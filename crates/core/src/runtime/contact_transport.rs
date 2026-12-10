@@ -203,13 +203,17 @@ pub struct StoredDeviceSets {
 // ---------------------------------------------------------------------------------------------
 
 /// Body of `POST /v1/contacts/links/{peer}/offers`.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct PostOffer {
     pub offer_id: String,
     /// The sealed offer envelope (`contacts-v1.md` §6.2), opaque to the relay beyond its clear
     /// header.
     pub envelope: Vec<u8>,
+    /// Every blob of the offer: the files, then the message's.
     pub blob_ids: Vec<String>,
+    /// The blob of the message (`contacts-v1.md` §6.6), one of `blob_ids`: the recipient's devices
+    /// read it before any claim, to show the message before the person answers.
+    pub message_blob_id: Option<String>,
 }
 
 // The envelope is sealed, but there is no reason for a log to carry it.
@@ -219,6 +223,7 @@ impl std::fmt::Debug for PostOffer {
             .field("offer_id", &self.offer_id)
             .field("envelope_len", &self.envelope.len())
             .field("blob_ids", &self.blob_ids)
+            .field("message_blob_id", &self.message_blob_id)
             .finish()
     }
 }

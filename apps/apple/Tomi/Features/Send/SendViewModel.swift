@@ -86,20 +86,7 @@ final class SendViewModel {
 
     /// What the form does for the recipient and the draft (the section's hint, the switch, the expiry chips, Send).
     var recipientRules: RecipientRules {
-        // The text a contact would get: its plain or Markdown form, never the HTML flavour (Android `SendViewModel.recipientRules`).
-        let tooLong: Bool
-        if case .contact = recipient {
-            tooLong = RecipientLogic.exceedsContactLimits(
-                title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-                text: text.trimmingCharacters(in: .whitespacesAndNewlines),
-                url: nil
-            )
-        } else {
-            tooLong = false
-        }
-        return RecipientLogic.rules(
-            recipient, hasText: !title.isBlank || !text.isBlank, hasFiles: !attachments.isEmpty, secret: secret, tooLong: tooLong
-        )
+        RecipientLogic.rules(recipient, hasText: !title.isBlank || !text.isBlank, hasFiles: !attachments.isEmpty, secret: secret)
     }
 
     /// Names of the other devices of the space ("Vers PC-Bureau, PC-Maison").

@@ -835,6 +835,7 @@ fn a_contact_can_be_renamed_marked_and_used() {
 fn offer_row(peer: &str, id: u8, state: OfferState, at: u64) -> OutgoingOfferRow {
     OutgoingOfferRow {
         message: Default::default(),
+        message_blob: None,
         offer_id: [id; 16],
         peer_space: crate::crypto::parse_uuid(peer, "peer").unwrap(),
         state,

@@ -808,7 +808,6 @@
     <string name="recipient_to_contact">Naar %1$s, na goedkeuring</string>
     <string name="recipient_hint_approval">%1$s moet eerst accepteren voordat de bestanden aankomen. Je kunt de verzending intrekken zolang er geen antwoord is.</string>
     <string name="recipient_hint_hidden">Verborgen inhoud kan niet naar een contact worden gestuurd. Zet “Inhoud verbergen” uit om er een te kiezen.</string>
-    <string name="recipient_hint_too_long">Dit bericht is te lang voor een contact. Maak het korter of stuur het als bestand.</string>
     <string name="label_secret_contact">Niet mogelijk met een contact: verborgen inhoud blijft op je apparaten.</string>
     <string name="expiry_hint_contact">%1$s bepaalt of deze vervaltijd wordt toegepast.</string>
     <string name="recipient_contact_blocked">Geblokkeerd op dit apparaat</string>

@@ -621,7 +621,6 @@ export const es: Dictionary = {
     recipientMyDevices: "Mis dispositivos",
     recipientToContact: "Para {name}, tras su aprobación",
     recipientHintApproval: "{name} debe aceptar antes de recibir. Puedes retirar el envío mientras no haya respuesta.",
-    recipientHintTooLong: "Este mensaje es demasiado largo para un contacto. Acórtalo o envíalo como archivo.",
     recipientHintHidden:
       "El contenido oculto no se puede enviar a un contacto. Desactiva “Ocultar contenido” para elegir uno.",
     recipientSecretOff: "No es posible con un contacto: el contenido oculto se queda en tus dispositivos.",

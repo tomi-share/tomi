@@ -19,9 +19,11 @@
 //!   anything else, so it holds on a relay without contacts too. The offer format has no way to say
 //!   `secret` (§7.1).
 //! * **A message** (a title, a text, a link) goes with the files, or alone (§6.6), but only to the
-//!   devices of the contact that read it (`FLAG_OFFER_MESSAGE`): an older build would drop it, or
-//!   refuse an offer without files. A contact none of whose devices does is `offer_files_only` for
-//!   such an offer ("this contact's Tomi takes files only for now"); files alone still go.
+//!   devices of the contact that read it (`FLAG_OFFER_MESSAGE`), and through a relay that serves its
+//!   blob before any claim (`contact_messages`). A contact none of whose devices does, or such a
+//!   relay, is `offer_files_only` for such an offer ("this contact's Tomi takes files only for
+//!   now"); files alone still go. The message has the room of an item (1 MiB padded): over it is the
+//!   answer an item gets, `invalid_input` "payload exceeds 1 MiB".
 //! * A link that is not usable: removed, blocked, unknown (`not_accepted`, one answer for all three,
 //!   §7.5), suspended (`contact_suspended`), or with no confirmed contact-capable device
 //!   (`no_confirmed_recipient`); more than 20 such devices (`too_many_recipient_devices`).
@@ -30,8 +32,9 @@
 //!
 //! 1. The files are encrypted into `outbox/offer_<id>_<n>.enc`, one STREAM blob each, with the offer's
 //!    own chunk AAD (`offer_chunk_encryptor`). **The plaintext is only ever in memory, one chunk at
-//!    a time**; a forwarded item is decrypted and encrypted again the same way. The key and nonce
-//!    prefix of each file are sealed with the offer's row (`OutgoingStaging`), nowhere in the clear.
+//!    a time**; a forwarded item is decrypted and encrypted again the same way. The message, padded
+//!    like an item's payload, is one more blob after the files (index `n_files`). The key and nonce
+//!    prefix of each blob are sealed with the offer's row (`OutgoingStaging`), nowhere in the clear.
 //! 2. The row is written (`uploading`), then, per file: the reservation (`POST …/blobs`, idempotent)
 //!    or its status, and `PATCH` parts from the relay's `upload_offset`. A part whose answer was lost
 //!    is found again through `blob_attached` / `upload_offset_mismatch` and the status. **The upload
@@ -71,17 +74,18 @@ use std::sync::Arc;
 
 use zeroize::Zeroizing;
 
+use crate::contacts::manifest::sanitized_text;
 use crate::contacts::{
-    build_offer, is_hidden_in_link, is_message_url, offer_chunk_encryptor, sanitize_name,
-    AcceptedSet, LinkState, LinkTrust, ManifestFile, OfferInput, OfferMessage, OfferRecipient,
-    OfferState, OutgoingOffer, OutgoingOfferRecord, KEEP_SECS_MAX, MAX_OFFER_BYTES,
-    MAX_OFFER_FILES, MAX_OFFER_FILE_BYTES, MAX_RECIPIENT_DEVICES, MESSAGE_TEXT_MAX_BYTES,
-    MESSAGE_TITLE_MAX_BYTES, MESSAGE_URL_MAX_BYTES, OFFER_TTL_SECS,
+    build_offer, encode_message, is_hidden_in_link, is_message_url, item_overhead_max,
+    offer_chunk_encryptor, sanitize_name, sanitize_title, AcceptedSet, LinkState, LinkTrust,
+    ManifestFile, MessageBlob, OfferInput, OfferMessage, OfferRecipient, OfferState, OfferText,
+    OutgoingOffer, OutgoingOfferRecord, KEEP_SECS_MAX, MAX_OFFER_BYTES, MAX_OFFER_FILES,
+    MAX_OFFER_FILE_BYTES, MAX_RECIPIENT_DEVICES, OFFER_TTL_SECS,
 };
 use crate::crypto::{format_uuid, new_uuid, parse_uuid, random_array, random_key, to_array};
 use crate::error::{ContactError, CoreError, Result};
-use crate::format::{encrypted_attachment_len, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE};
-use crate::item::Attachment;
+use crate::format::{encrypted_attachment_len, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE, MAX_PAYLOAD_LEN};
+use crate::item::{Attachment, SourceFormat};
 use crate::pin::StateStatement;
 use crate::runtime::actions::{local_attachment, read_full, DraftAttachment};
 use crate::runtime::contact_transport::{ContactFailure, PostOffer, SentOfferState};
@@ -199,8 +203,8 @@ fn view_of(row: &OutgoingOfferRow, staged: bool) -> OutgoingOfferView {
         title: row.message.title.clone(),
         // An offer with no file is a message, even where only its title, or nothing of it, is known.
         has_message: !row.message.is_empty() || row.names.is_empty(),
-        text: row.message.text.clone(),
-        markdown: row.message.markdown,
+        text: row.message.shown_text().0,
+        markdown: row.message.shown_text().1,
         url: row.message.url.clone(),
         sizes: if row.blobs.len() == row.names.len() {
             row.blobs.iter().map(|b| b.size).collect()
@@ -325,14 +329,26 @@ fn needs_message_reader(n_files: usize, message: &OfferMessage) -> bool {
     n_files == 0 || !message.is_empty()
 }
 
-/// The message of a draft as it is sent: each part trimmed, an empty one dropped; a link must be
-/// `http` or `https` (`invalid_input`). The limits are checked with the manifest.
+/// The message of a draft as it is sent: each part trimmed, an empty one dropped, and so is a title
+/// or a text that the recipient's sanitising would empty (only invisible or control characters: the
+/// recipient would refuse the whole offer, its files included); a link must be
+/// `http` or `https` (`invalid_input`). Its size is checked once it is padded ([`encode_message`]).
 fn clean_message(m: OfferMessage) -> Result<OfferMessage> {
     let part = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
     let out = OfferMessage {
-        title: part(m.title),
-        text: part(m.text),
-        markdown: m.markdown,
+        title: part(m.title).filter(|t| sanitize_title(t).is_some()),
+        // A text always has a plain text: an empty one is the Markdown itself (an item may have an
+        // empty `plain`, `format-v1.md` §5.4.1). Markdown that trims to nothing is dropped.
+        text: m.text.and_then(|t| {
+            let markdown = part(t.markdown);
+            let plain = part(Some(t.plain)).or_else(|| markdown.clone())?;
+            let text = OfferText {
+                plain,
+                markdown_by_default: t.markdown_by_default && markdown.is_some(),
+                markdown,
+            };
+            sanitized_text(text.clone()).map(|_| text)
+        }),
         // What would hide or reorder text in a link is dropped, never sent (a reader refuses it).
         url: part(
             m.url
@@ -341,22 +357,6 @@ fn clean_message(m: OfferMessage) -> Result<OfferMessage> {
     };
     if out.url.as_deref().is_some_and(|u| !is_message_url(u)) {
         return Err(CoreError::input("a link of a message is http or https"));
-    }
-    // Too long a message does not fit an offer: the same answer as names that do not fit.
-    if out
-        .title
-        .as_ref()
-        .is_some_and(|t| t.len() > MESSAGE_TITLE_MAX_BYTES)
-        || out
-            .text
-            .as_ref()
-            .is_some_and(|t| t.len() > MESSAGE_TEXT_MAX_BYTES)
-        || out
-            .url
-            .as_ref()
-            .is_some_and(|u| u.len() > MESSAGE_URL_MAX_BYTES)
-    {
-        return Err(contact(ContactError::OfferTooLarge));
     }
     Ok(out)
 }
@@ -494,8 +494,8 @@ impl Engine {
     ///
     /// * a hidden item (`secret`, or the read policy "after reading") is `secret_not_allowed`,
     ///   **whatever its title, an empty one included**;
-    /// * the text goes as Markdown when the item has a Markdown flavour, otherwise as plain text;
-    ///   an HTML flavour is never sent (§6.6);
+    /// * the text goes as the item has it, its plain text and its Markdown, never its HTML flavour
+    ///   (§6.6); a text shown as HTML is shown as Markdown when there is some;
     /// * an item that cannot be read (it needs an update) or whose files are gone is `invalid_input`.
     ///
     /// The files are decrypted and encrypted again chunk by chunk into the offer's own STREAM blobs:
@@ -523,19 +523,20 @@ impl Engine {
         if item.secret || item.read_policy == crate::item::ReadPolicy::AfterFirstRead {
             return Err(contact(ContactError::SecretNotAllowed));
         }
-        // The title, the text (Markdown if the item has it, else the plain text; never HTML) and
-        // the link go with the files.
-        let (text, markdown) = match &item.text {
-            Some(t) => match t.markdown.as_deref().filter(|m| !m.trim().is_empty()) {
-                Some(m) => (Some(m.to_owned()), true),
-                None => (Some(t.plain.clone()), false),
-            },
-            None => (None, false),
-        };
+        // The title, the text and the link go with the files, as the item has them: its plain text
+        // and its Markdown, never its HTML. A text shown as HTML is shown as Markdown when there is
+        // some, else as plain text.
+        let text = item.text.as_ref().map(|t| OfferText {
+            plain: t.plain.clone(),
+            markdown: t.markdown.clone(),
+            markdown_by_default: matches!(
+                t.source_format,
+                SourceFormat::Markdown | SourceFormat::Html
+            ),
+        });
         let message = clean_message(OfferMessage {
             title: item.title.clone(),
             text,
-            markdown,
             url: item.url.clone(),
         })?;
         let removed = item.removed_slots();
@@ -584,10 +585,24 @@ impl Engine {
         if wanted.is_empty() && message.is_empty() {
             return Err(CoreError::input("an offer carries files or a message"));
         }
-        // A message alone needs a relay that takes an offer without blobs.
-        if wanted.is_empty() && !self.relay_feature(super::FEATURE_CONTACT_MESSAGES) {
+        // A message needs a relay that serves its blob before a claim (and takes an offer without
+        // files).
+        if !message.is_empty() && !self.relay_feature(super::FEATURE_CONTACT_MESSAGES) {
             return Err(contact(ContactError::OfferFilesOnly));
         }
+        // Padded like an item's payload: over 1 MiB is the answer an item gets, and so is a message
+        // that would not leave room for what the recipient's item adds to it (§6.6).
+        let padded = if message.is_empty() {
+            None
+        } else {
+            let padded = encode_message(&message)?;
+            let names: Vec<String> = wanted.iter().map(|w| w.name.clone()).collect();
+            let json_len = crate::envelope::unpad_payload(&padded)?.len();
+            if json_len + item_overhead_max(&names) >= MAX_PAYLOAD_LEN {
+                return Err(CoreError::input("payload exceeds 1 MiB"));
+            }
+            Some(padded)
+        };
         if let Some(k) = keep_secs {
             if !(1..=KEEP_SECS_MAX).contains(&k) {
                 return Err(CoreError::input("keep_secs must be 1 to 2 592 000"));
@@ -626,7 +641,15 @@ impl Engine {
                 recipient_anchor: target.link.peer_anchor,
                 created_at_ms: u64::try_from(now).unwrap_or(0),
                 files: dry,
-                message: message.clone(),
+                message: match &padded {
+                    Some(p) => Some(MessageBlob {
+                        blob_id: random_array()?,
+                        size: p.len() as u64,
+                        key: random_key()?,
+                        nonce_prefix: random_array()?,
+                    }),
+                    None => None,
+                },
                 keep_secs,
             },
             &target.recipients,
@@ -638,28 +661,47 @@ impl Engine {
             return Err(CoreError::input("offer id in use"));
         };
         let max_blob = limits.max_blob_bytes;
+        // Every staged blob: the files, then the message.
+        let n_blobs = wanted.len() + usize::from(padded.is_some());
         let mut staged: Vec<Staged> = Vec::with_capacity(wanted.len());
         for (idx, w) in wanted.iter().enumerate() {
             match self.stage_offer_file(&offer_id, idx, &w.source, max_blob) {
                 Ok(s) => staged.push(s),
                 Err(e) => {
-                    self.discard_staged_files(&offer_id, wanted.len());
+                    self.discard_staged_files(&offer_id, n_blobs);
                     return Err(e);
                 }
             }
         }
         let total: u64 = staged.iter().map(|s| s.size).sum();
         if total > MAX_OFFER_BYTES {
-            self.discard_staged_files(&offer_id, wanted.len());
+            self.discard_staged_files(&offer_id, n_blobs);
             return Err(contact(ContactError::OfferTooLarge));
         }
+        let staged_message = match &padded {
+            Some(p) => match self.stage_offer_message(&offer_id, wanted.len(), p) {
+                Ok(s) => Some(s),
+                Err(e) => {
+                    self.discard_staged_files(&offer_id, n_blobs);
+                    return Err(e);
+                }
+            },
+            None => None,
+        };
         let created = u64::try_from(now).unwrap_or(0);
         // The relay lists the blobs of an offer by id, and the signature binds the list in the order
-        // of the manifest: file `i` gets the `i`-th smallest id, so both orders are the same.
-        let mut ids = (0..staged.len())
+        // of the manifest (the files, then the message): blob `i` gets the `i`-th smallest id, so
+        // both orders are the same.
+        let mut ids = (0..n_blobs)
             .map(|_| new_uuid())
             .collect::<Result<Vec<_>>>()?;
         ids.sort_unstable();
+        let message_blob = staged_message.as_ref().and_then(|s| {
+            ids.pop().map(|blob_id| OutgoingBlob {
+                blob_id,
+                size: s.size,
+            })
+        });
         let blobs: Vec<OutgoingBlob> = ids
             .into_iter()
             .zip(&staged)
@@ -677,6 +719,7 @@ impl Engine {
             expires_at_ms: created.saturating_add(OFFER_TTL_SECS.saturating_mul(1000)),
             recipients: target.recipients.iter().map(|r| r.ed25519).collect(),
             blobs,
+            message_blob,
             names: wanted.iter().map(|w| w.name.clone()).collect(),
             total_bytes: total,
             message,
@@ -691,6 +734,10 @@ impl Engine {
                     nonce_prefix: s.nonce_prefix,
                 })
                 .collect(),
+            message: staged_message.map(|s| StagedKey {
+                key: s.key,
+                nonce_prefix: s.nonce_prefix,
+            }),
             envelope: None,
         };
         let written = self.store.tx(|db| {
@@ -699,7 +746,7 @@ impl Engine {
             Ok(())
         });
         if let Err(e) = written {
-            self.discard_staged_files(&offer_id, wanted.len());
+            self.discard_staged_files(&offer_id, n_blobs);
             return Err(e);
         }
         self.notify();
@@ -827,6 +874,40 @@ impl Engine {
         }
     }
 
+    /// Encrypts the padded message into the staging file of blob `idx` of an offer (the one after
+    /// the files). It is at most 1 MiB, so it is encrypted in memory; the clear copy is zeroized.
+    fn stage_offer_message(&self, offer: &[u8; 16], idx: usize, padded: &[u8]) -> Result<Staged> {
+        let enc = offer_chunk_encryptor(
+            offer,
+            u32::try_from(idx).map_err(|_| CoreError::input("too many files"))?,
+        )?;
+        let dest = self.store.file_path(&staged_name(offer, idx));
+        if let Some(dir) = dest.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let written: Result<crate::stream::FinalizedAttachment> = (|| {
+            let mut out = std::fs::File::create(&dest)?;
+            for chunk in padded.chunks(CHUNK_SIZE) {
+                out.write_all(&enc.update(chunk)?)?;
+            }
+            let fin = enc.finalize()?;
+            out.write_all(&fin.ciphertext)?;
+            out.sync_all()?;
+            Ok(fin)
+        })();
+        match written {
+            Ok(fin) => Ok(Staged {
+                key: Zeroizing::new(to_array::<32>(&fin.file_key, "message key")?),
+                nonce_prefix: to_array::<19>(&fin.nonce_prefix, "nonce prefix")?,
+                size: fin.size,
+            }),
+            Err(e) => {
+                let _ = std::fs::remove_file(&dest);
+                Err(e)
+            }
+        }
+    }
+
     /// Removes the staging files of an offer (best effort).
     fn discard_staged_files(&self, offer: &[u8; 16], count: usize) {
         for idx in 0..count {
@@ -866,17 +947,17 @@ impl Engine {
             };
         }
         // An offer this device holds no staging for was made on another device (a row built from its
-        // record): never driven, never ended from here. A message alone has no key to stage: its
-        // staging (the suggestion to keep) is enough.
+        // record): never driven, never ended from here. The keys of its blobs (the files, the
+        // message) are what this device holds of it once it is staged.
         let Some(staging) = self
             .store
             .read(|db| db.outgoing_staging(&a.lsk, id))?
-            .filter(|s| !s.files.is_empty() || row.blobs.is_empty())
+            .filter(|s| !s.files.is_empty() || s.message.is_some())
         else {
             return Ok(Step::Gone);
         };
         let peer = peer_string(&row.peer_space);
-        for (idx, blob) in row.blobs.iter().enumerate() {
+        for (idx, blob) in row.all_blobs().enumerate() {
             if self.offer_state_now(a, id)? != Some(OfferState::Uploading) {
                 return Ok(Step::Gone);
             }
@@ -900,7 +981,8 @@ impl Engine {
             let post = PostOffer {
                 offer_id: format_uuid(id),
                 envelope,
-                blob_ids: row.blobs.iter().map(|b| b.blob_id.clone()).collect(),
+                blob_ids: row.all_blobs().map(|b| b.blob_id.clone()).collect(),
+                message_blob_id: row.message_blob.as_ref().map(|b| b.blob_id.clone()),
             };
             match self.authed(|| self.transport.contact_post_offer(&peer, &post)) {
                 Ok(posted) => {
@@ -943,9 +1025,21 @@ impl Engine {
         let target = self
             .store
             .read(|db| target_of(db, a, &row.peer_space, needs))?;
-        if staging.files.len() != row.blobs.len() || row.names.len() != row.blobs.len() {
+        if staging.files.len() != row.blobs.len()
+            || row.names.len() != row.blobs.len()
+            || staging.message.is_some() != row.message_blob.is_some()
+        {
             return Err(contact(ContactError::StagingLost));
         }
+        let message = match (&row.message_blob, &staging.message) {
+            (Some(blob), Some(key)) => Some(MessageBlob {
+                blob_id: parse_uuid(&blob.blob_id, "blob id")?,
+                size: blob.size,
+                key: key.key.clone(),
+                nonce_prefix: key.nonce_prefix,
+            }),
+            _ => None,
+        };
         let mut files = Vec::with_capacity(row.blobs.len());
         for (i, blob) in row.blobs.iter().enumerate() {
             files.push(ManifestFile {
@@ -965,7 +1059,7 @@ impl Engine {
                 recipient_anchor: target.link.peer_anchor,
                 created_at_ms: u64::try_from(self.clock.now_ms()).unwrap_or(0),
                 files,
-                message: row.message.clone(),
+                message,
                 keep_secs: staging.keep_secs,
             },
             &target.recipients,
@@ -1002,7 +1096,7 @@ impl Engine {
             write_offer_state(c, db, a, &o, OfferState::Pending, now)?;
             Ok(true)
         })?;
-        self.discard_staged_files(id, row.blobs.len());
+        self.discard_staged_files(id, row.all_blobs().count());
         if !applied {
             // Withdrawn while the post was on its way: the relay has it, so take it back.
             let _ = self.authed(|| {
@@ -1132,7 +1226,7 @@ impl Engine {
                     }
                     _ => Ok(()),
                 })?;
-                self.discard_staged_files(&row.offer_id, row.blobs.len());
+                self.discard_staged_files(&row.offer_id, row.all_blobs().count());
                 Ok(Some(Step::Gone))
             }
         }
@@ -1172,10 +1266,10 @@ impl Engine {
             }
         }
         let peer = peer_string(&row.peer_space);
-        for blob in &row.blobs {
+        for blob in row.all_blobs() {
             let _ = self.authed(|| self.transport.contact_delete_blob(&peer, &blob.blob_id));
         }
-        self.discard_staged_files(id, row.blobs.len());
+        self.discard_staged_files(id, row.all_blobs().count());
         let now = self.clock.now_ms();
         if created_here {
             self.store
@@ -1235,10 +1329,10 @@ impl Engine {
                     _ => continue,
                 },
             }
-            for blob in &row.blobs {
+            for blob in row.all_blobs() {
                 let _ = self.authed(|| self.transport.contact_delete_blob(&peer, &blob.blob_id));
             }
-            self.discard_staged_files(&row.offer_id, row.blobs.len());
+            self.discard_staged_files(&row.offer_id, row.all_blobs().count());
             self.store.tx(|db| {
                 db.set_outgoing_staging(&a.lsk, &row.offer_id, None)
                     .map(|_| ())
@@ -1398,7 +1492,9 @@ impl Engine {
             let holds = self
                 .store
                 .read(|db| db.outgoing_staging(&a.lsk, &o.offer_id))?
-                .is_some_and(|s| !s.files.is_empty() || s.envelope.is_some());
+                .is_some_and(|s| {
+                    !s.files.is_empty() || s.message.is_some() || s.envelope.is_some()
+                });
             if holds {
                 self.store.tx(|db| {
                     db.set_outgoing_staging(
@@ -1468,11 +1564,11 @@ impl Engine {
                         continue;
                     }
                     let peer = peer_string(&row.peer_space);
-                    for blob in &row.blobs {
+                    for blob in row.all_blobs() {
                         let _ = self
                             .authed(|| self.transport.contact_delete_blob(&peer, &blob.blob_id));
                     }
-                    self.discard_staged_files(&id, row.blobs.len());
+                    self.discard_staged_files(&id, row.all_blobs().count());
                     self.notify();
                     return Ok(());
                 }
@@ -1580,7 +1676,7 @@ impl Engine {
         if released {
             if guard.is_some() {
                 // Normally gone already when an offer ends; best effort, and the sweep catches the rest.
-                self.discard_staged_files(&id, MAX_OFFER_FILES);
+                self.discard_staged_files(&id, MAX_OFFER_FILES + 1);
             }
             self.notify();
         }

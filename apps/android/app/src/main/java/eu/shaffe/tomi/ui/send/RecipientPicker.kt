@@ -129,7 +129,6 @@ fun RecipientSection(model: RecipientSectionModel, modifier: Modifier = Modifier
         val name = (model.recipient as? Recipient.Contact)?.petname.orEmpty()
         when (model.rules.hint) {
             RecipientHint.Approval -> HintLine(stringResource(R.string.recipient_hint_approval, name))
-            RecipientHint.TooLong -> HintLine(stringResource(R.string.recipient_hint_too_long), error = true)
             RecipientHint.HiddenContent -> HintLine(stringResource(R.string.recipient_hint_hidden))
             RecipientHint.FilesIncomplete -> HintLine(stringResource(R.string.recipient_hint_files_incomplete))
             RecipientHint.None -> Unit
@@ -149,11 +148,11 @@ fun RecipientSection(model: RecipientSectionModel, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun HintLine(text: String, error: Boolean = false) {
+private fun HintLine(text: String) {
     Text(
         text,
         style = MaterialTheme.typography.bodySmall,
-        color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
 

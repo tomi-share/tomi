@@ -55,7 +55,7 @@
     }
   }
 
-  // ---- the recipient (the rules are in Rust, `recipient.rs`: what my devices get, within the limits of a contact, never hidden content)
+  // ---- the recipient (the rules are in Rust, `recipient.rs`: what my devices get, with the same size limit, never hidden content)
 
   /** The contact the draft goes to (its space id); `null` is the person's own devices. Never kept from one draft to the next. */
   let recipient = $state<string | null>(null);
@@ -66,16 +66,10 @@
 
   /** A title, a text or a link. */
   const hasText = $derived(title.trim() !== "" || text.trim() !== "" || url.trim() !== "");
-  const utf8 = new TextEncoder();
-  /** UTF-8 bytes, as the limits of a contact count them: the title, the text and the link trimmed. */
-  const bytes = (s: string) => utf8.encode(s).length;
   const form = $derived<FormShape>({
     hasText,
     hasFiles: attachments.length > 0,
     secret,
-    titleBytes: bytes(title.trim()),
-    textBytes: bytes(text.trim()),
-    urlBytes: bytes(url.trim()),
   });
   const rrules = $derived(rstate?.rules ?? null);
   /** A contact is chosen. */
@@ -113,8 +107,6 @@
     switch (h) {
       case "approval":
         return format(msg.contacts.recipientHintApproval, { name: chosenName });
-      case "tooLong":
-        return msg.contacts.recipientHintTooLong;
       case "hiddenContent":
         return msg.contacts.recipientHintHidden;
       case "none":
@@ -567,7 +559,7 @@
     {/if}
     {#if rrules}
       {@const hint = hintText(rrules.hint)}
-      {#if hint}<div class="small" class:muted={rrules.hint !== "tooLong"} class:note={rrules.hint === "tooLong"} role="status">{hint}</div>{/if}
+      {#if hint}<div class="small muted" role="status">{hint}</div>{/if}
     {/if}
   {/if}
 

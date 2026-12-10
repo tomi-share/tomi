@@ -177,6 +177,7 @@ fn contact_calls_use_the_documented_routes_bodies_and_authentication() {
         offer_id: OFFER.into(),
         envelope: vec![9, 9, 9],
         blob_ids: vec![BLOB.into()],
+        message_blob_id: None,
     };
     assert!(!format!("{post:?}").contains("\"envelope\""));
     let posted = t.contact_post_offer(PEER, &post).unwrap();
@@ -355,6 +356,7 @@ fn every_404_of_a_contact_route_is_the_same_answer_and_the_codes_are_typed() {
         offer_id: OFFER.into(),
         envelope: vec![1],
         blob_ids: vec![BLOB.into()],
+        message_blob_id: None,
     };
     assert_eq!(
         t.contact_post_offer(PEER, &post)

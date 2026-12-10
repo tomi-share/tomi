@@ -855,7 +855,7 @@ transfer. `server_time` lets the client estimate the offset of its clock (it tak
 
 `features` (additive) is the list of the relay's capabilities; a client MUST tolerate its absence (older
 relay: no capability) and ignore unknown strings. Defined capability: `attachment_tombstones`, that is, the
-route `POST /v1/attachment-tombstones` (§4.8 bis). Second capability: `contacts`, the routes of §4.15 (off by default), listed with `contact_messages` (an offer may carry no blob, §4.15.6). A client offers the function only if the relay lists it;
+route `POST /v1/attachment-tombstones` (§4.8 bis). Second capability: `contacts`, the routes of §4.15 (off by default), listed with `contact_messages` (an offer may carry a message in a blob of its own, §4.15.6). A client offers the function only if the relay lists it;
 **the relay must therefore be deployed before the apps** (§12, B.2). The same list is in SpaceState (§3.3).
 
 The push services of the relay are announced the same way, one capability each: `push_fcm`, `push_apns`,
@@ -1940,16 +1940,20 @@ sender is refused at once instead of waiting 7 days.
   **reservation** (`contact_reservation_ttl_secs` after the last activity).
 - `PATCH /v1/contacts/links/{peer}/blobs/{blob_id}`, `GET …/status`, `DELETE …/{blob_id}`: as §4.9, owner (the sender space) only;
   bucket `rl_device_contact_parts`.
-- `POST /v1/contacts/links/{peer}/offers` `{ "offer_id": uuid, "envelope": b64, "blob_ids": [uuid] }` — `201` / `200` (idempotent: same
-  sender, `SHA-256(envelope)` and blobs → the original answer, else `409 offer_id_conflict`). Checks, in order: peer link (404);
+- `POST /v1/contacts/links/{peer}/offers` `{ "offer_id": uuid, "envelope": b64, "blob_ids": [uuid], "message_blob_id": uuid? }` — `201` / `200` (idempotent: same
+  sender, `SHA-256(envelope)` and blobs → the original answer, else `409 offer_id_conflict`; `message_blob_id` is not
+  compared, the first deposit's stands). Checks, in order: peer link (404);
   `envelope` ≤ `contact_max_envelope_bytes` (16 384, else `413`); if bytes 0–7 are `TOFR` ‖ `u32be(1)` the header MUST match
   (`offer_id` of the body, `sender_space_id` = the caller's, `recipient_space_id` = the peer, `1 ≤ n_rec ≤ 20`, exact length,
   entries sorted without duplicate, **each `recipient_ed_pk` a contact-capable entry of the peer's stored device set and a current non-revoked member of the peer's space**, otherwise
   `409 device_set_stale` with `n` (a revoked device that the peer has not yet removed from a published set is therefore refused, and
   `recipient_not_capable` is computed over capable entries that are still members); two stored statements for the highest `n` also give `409 device_set_conflict`); another
-  `offer_format` is accepted unchecked (a newer sender); `blob_ids`: 0 to `max_blobs_per_item` (an empty list is an offer of a
-  message alone, `contacts-v1.md` §6.6, capability `contact_messages`; an older relay answers `422`), each blob reserved **for this link**
-  by this sender, **complete**, attached to nothing (`404` / `409 blob_incomplete` / `409 blob_attached`), total ≤
+  `offer_format` is accepted unchecked (a newer sender); `blob_ids`: 1 to 33 (`contacts-v1.md` §6.1: the files, and the
+  blob of the message), whatever `max_blobs_per_item`, which bounds the files alone (`422` beyond); `message_blob_id`
+  (optional, capability `contact_messages`) names the blob of the message, one of `blob_ids` (`422` otherwise; an older relay
+  answers `422` to the unknown field), at most the encrypted size of a 1 MiB payload (`encrypted_attachment_len(1 048 576)`,
+  else `413`) and not counted in `max_item_blob_bytes`; each blob reserved **for this link**
+  by this sender, **complete**, attached to nothing (`404` / `409 blob_incomplete` / `409 blob_attached`), total of the files ≤
   `max_item_blob_bytes`; pending offers of the link < `contact_max_pending_offers` (`409 offer_limit`). Effects (one transaction in
   the peer's database, under the contact lock): row `pending`, `expires_at = now + contact_offer_ttl_secs`, the blobs **attached to the
   offer** (they leave the reservation sweep and live as long as the offer, §8.3), `inbox_seq` + 1, doorbell (§4.15.7). **An offer is
@@ -1974,7 +1978,10 @@ An offer is visible, downloadable and answerable **only by the devices whose `si
   them): the recipient matches them to the manifest **by `blob_id`**, and the order the signature binds (`contacts-v1.md` §6.5)
   is the manifest's. The two sets must be equal (`offer_blob_mismatch`).
 - `GET /v1/contacts/inbox/{offer_id}/blobs/{blob_id}` and `HEAD` — as §4.9 (ranges), **only while the caller holds the live lease**
-  (`409 offer_not_claimed` otherwise): nothing is downloaded before the user agreed. Bucket `rl_device_contact_parts`.
+  (`409 offer_not_claimed` otherwise): no file is downloaded before the user agreed. **The blob of the message** (the
+  `message_blob_id` of the deposit) is the exception: any device the offer is sealed to reads it without a claim while the
+  offer is `pending` or `claimed` (by any device), so that the message is shown before anyone answers. Bucket
+  `rl_device_contact_parts`.
 - `POST /v1/contacts/inbox/{offer_id}/claim` — `200 { "lease_expires_at" }`. `pending`, or `claimed` with an expired lease, becomes
   `claimed` by the caller for `contact_claim_lease_secs` (900 s); the same device claiming again renews it (total at most 2 hours).
   Another device's live lease → `409 offer_claimed`. **One device wins.**
@@ -2004,8 +2011,9 @@ swept after `contact_reservation_ttl_secs`, **never** the blobs of an offer.
 
 #### 4.15.6 Capabilities
 
-`features` (§4.2, §3.3) gains `contacts`, and `contact_messages` with it: `POST …/offers` takes an empty `blob_ids` (an offer of
-a message alone). A client does not send an offer without files to a relay that does not list it. A device announces that it can receive offers by the **capability bit of its entry in the
+`features` (§4.2, §3.3) gains `contacts`, and `contact_messages` with it: `POST …/offers` takes `message_blob_id`, an offer lists
+up to 33 blobs, and the blob of the message is served before any claim (§4.15.3, §4.15.4). A client does not send an offer with a
+message to a relay that does not list it. A device announces that it can receive offers by the **capability bit of its entry in the
 published device set** (`contacts-v1.md` §3.2), not by a field of `DeviceRecord`: the bit travels inside a signed statement and
 therefore reaches the sender's `TrustStore` decisions, not the relay's word.
 

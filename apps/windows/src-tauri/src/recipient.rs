@@ -9,11 +9,11 @@
 //!   a contact, who has to accept; it is **never restored from memory**: a new draft starts on "My
 //!   devices";
 //! * a contact gets what the person's own devices get: a title, a text (plain or Markdown, never HTML),
-//!   a link, files, any combination that is not empty, within the limits of a contact (title 512, text
-//!   10 240, link 2 048 UTF-8 bytes: over them the send is blocked and the screen says to shorten the
-//!   message or send it as a file). **Hidden content never goes to a contact** (no contact can be chosen
-//!   while the content is hidden, and the switch is off while one is chosen). The core refuses both too
-//!   (`secret_not_allowed`, `offer_too_large`): this is a hint for the screen, never the only guard;
+//!   a link, files, any combination that is not empty, within the same limit as an item (1 MiB for
+//!   the title, the text and the link together: no limit of its own per part). **Hidden content never
+//!   goes to a contact** (no contact can be chosen while the content is hidden, and the switch is off
+//!   while one is chosen). The core refuses it too (`secret_not_allowed`): this is a hint for the
+//!   screen, never the only guard;
 //! * the expiry of a contact has no "After reading" and means a **suggestion** the contact may or may
 //!   not apply: it becomes the keep time handed to the core;
 //! * who can be chosen: a suspended link, a contact with no confirmed device and a half-done block are
@@ -35,10 +35,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::contact_view::{self, filter_contacts, group_by_letter, initial_of, ContactFilter};
-use crate::contacts::{
-    Contact, ContactLinkState, MESSAGE_TEXT_MAX_BYTES, MESSAGE_TITLE_MAX_BYTES,
-    MESSAGE_URL_MAX_BYTES,
-};
+use crate::contacts::{Contact, ContactLinkState};
 use crate::expiry::{self, ExpiryChoice};
 
 /// Whether a contact can be chosen right now, and why not.
@@ -111,9 +108,6 @@ pub enum RecipientHint {
     /// A contact is chosen: the contact accepts first, and the transfer can be withdrawn until they
     /// answer.
     Approval,
-    /// A contact is chosen but the title, the text or the link is over the limits of a contact: the
-    /// message cannot go as it is (shorten it, or send it as a file).
-    TooLong,
     /// The content is hidden: it never goes to a contact, so none can be chosen.
     HiddenContent,
 }
@@ -145,23 +139,6 @@ pub struct FormShape {
     pub has_files: bool,
     /// The "Hide content" switch.
     pub secret: bool,
-    /// The sizes of the title, the text and the link as they would be sent, in UTF-8 bytes (the
-    /// limits of a contact are in bytes).
-    #[serde(default)]
-    pub title_bytes: usize,
-    #[serde(default)]
-    pub text_bytes: usize,
-    #[serde(default)]
-    pub url_bytes: usize,
-}
-
-impl FormShape {
-    /// The title, the text or the link is over the limits of a contact.
-    pub fn too_long(&self) -> bool {
-        self.title_bytes > MESSAGE_TITLE_MAX_BYTES
-            || self.text_bytes > MESSAGE_TEXT_MAX_BYTES
-            || self.url_bytes > MESSAGE_URL_MAX_BYTES
-    }
 }
 
 pub fn rules(recipient: &Recipient, form: FormShape) -> RecipientRules {
@@ -169,7 +146,6 @@ pub fn rules(recipient: &Recipient, form: FormShape) -> RecipientRules {
         has_text,
         has_files,
         secret,
-        ..
     } = form;
     match recipient {
         Recipient::MyDevices => RecipientRules {
@@ -187,8 +163,6 @@ pub fn rules(recipient: &Recipient, form: FormShape) -> RecipientRules {
         Recipient::Contact(_) => {
             let hint = if secret {
                 RecipientHint::HiddenContent
-            } else if form.too_long() {
-                RecipientHint::TooLong
             } else {
                 RecipientHint::Approval
             };
@@ -508,9 +482,6 @@ mod tests {
             has_text,
             has_files,
             secret,
-            title_bytes: 0,
-            text_bytes: 0,
-            url_bytes: 0,
         }
     }
 
@@ -541,39 +512,6 @@ mod tests {
         assert!(!r.can_send);
         // The line still says how it works.
         assert_eq!(r.hint, RecipientHint::Approval);
-    }
-
-    #[test]
-    fn a_message_over_the_limits_of_a_contact_blocks_the_send_and_says_so() {
-        let at = |title_bytes, text_bytes, url_bytes| FormShape {
-            title_bytes,
-            text_bytes,
-            url_bytes,
-            ..form(true, true, false)
-        };
-        // At the limits: it goes.
-        let r = rules(&lea(), at(512, 10_240, 2_048));
-        assert!(r.can_send);
-        assert_eq!(r.hint, RecipientHint::Approval);
-        // One byte over any of them: it does not, and the screen says why.
-        for shape in [at(513, 0, 0), at(0, 10_241, 0), at(0, 0, 2_049)] {
-            let r = rules(&lea(), shape);
-            assert!(!r.can_send, "{shape:?}");
-            assert_eq!(r.hint, RecipientHint::TooLong);
-        }
-        // The person's own devices have no such limit here.
-        let mine = rules(&Recipient::MyDevices, at(0, 10_241, 0));
-        assert!(mine.can_send);
-        assert_eq!(mine.hint, RecipientHint::None);
-        // Hidden content is said first: no contact can be chosen anyway.
-        let hidden = rules(
-            &lea(),
-            FormShape {
-                secret: true,
-                ..at(0, 10_241, 0)
-            },
-        );
-        assert_eq!(hidden.hint, RecipientHint::HiddenContent);
     }
 
     #[test]

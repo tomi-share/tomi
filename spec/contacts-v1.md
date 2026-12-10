@@ -34,7 +34,8 @@ sent is an ordinary format-1 item built by the recipient (§7.4).
   allowlist (§7.4). The sender never reaches that copy: deletion, expiry and read policy chosen by the sender have no
   effect on it (§7.5).
 - An offer carries files and a message (title, text, link), never a hidden item (§6.6, §7.1). Until 2026-12-09 it carried
-  files only; a message goes only to the devices that announce they read it (§3.2, bit 1). Contacts are added in person or by a live call
+  files only; a message goes only to the devices that announce they read it (§3.2, bit 1). Since 2026-12-10 the message
+  travels in a blob of its own, with the room of an item (1 MiB padded), and no longer in the manifest. Contacts are added in person or by a live call
   (two labelled levels, §4.6); there is no directory and no add by handle.
 
 What the relay learns (and the operator must disclose): **which space deposits to which space, when, and the sizes**
@@ -376,7 +377,8 @@ state: 0 uploading, 1 pending, 2 accepted, 3 not_accepted, 4 withdrawn, 5 failed
 n_files 0 … 32, total_bytes ≤ 104 857 600 (a reader rejects a record outside these bounds)
 ```
 
-It lets every device of the sender show the status and withdraw. It never carries the files or the text. `first_name` is the name of
+It lets every device of the sender show the status and withdraw. It never carries the files or the text. `n_files` and
+`total_bytes` count the files only, never the blob of the message (§6.6). `first_name` is the name of
 the first file; for a message alone (`n_files` 0, §6.1) it is the title of the message, cut to 128 bytes, or empty. (Before: `n_files`
 was 1 … 32; a device of an older build rejects the record of a message alone and only misses its status.)
 
@@ -400,9 +402,10 @@ answered offer to another of the person's devices.
 |---|---|
 | Envelope | ≤ **16 384** bytes (`OFFER_ENVELOPE_MAX`; relay `413` beyond) |
 | Files per offer | 0 to 32 (apps send at most 20, `docs/FEATURES.md` §2); 0 only with a message |
-| Message | title ≤ 512, text ≤ 10 240, link ≤ 2 048 UTF-8 bytes (and the manifest must fit; otherwise `offer_too_large`) |
+| Blobs per offer | the files, and one more for a message: at most **33** (`MAX_OFFER_BLOBS`), whatever the relay's `max_blobs_per_item` (which bounds the files) |
+| Message | the room of an item: its JSON padded as an item's payload (`format-v1.md` §5.3), 256 to **1 048 576** bytes (`MAX_PAYLOAD_LEN`), in a blob of its own (§6.6). A sender also leaves room for what the recipient's item adds to it (`item_overhead_max`: 2 048 bytes, and 384 plus the escaped name per file) and refuses beyond as it refuses an item: `invalid_input` "payload exceeds 1 MiB" |
 | File name in the manifest | 1 to 255 UTF-8 bytes |
-| Manifest | ≤ **12 288** bytes padded (a sender that cannot fit its names refuses: `offer_too_large`) |
+| Manifest | ≤ **12 288** bytes padded (a sender that cannot fit its names refuses: `offer_too_large`); the message is not in it |
 | One file | ≤ 25 MiB plaintext; the offer ≤ 100 MiB (`api-v1.md` §2.8, same as an item) |
 | Recipient devices | 1 to **20** (`max_devices`'s default; a sender with more contact-capable recipient devices refuses: `too_many_recipient_devices`) |
 | Lifetime | 7 days from the relay's `created_at` (`contact_offer_ttl_secs`) |
@@ -432,7 +435,8 @@ clear: the relay already knows who deposits to whom.
 **accepted, contact-capable** entries (§3.4), never from a relay response (D38). An offer that carries a message, or no
 file, is sealed **only to the entries with bit 1** (§3.2): an older reader would drop the message, or refuse an offer
 without files. If none has it the send is refused (`offer_files_only`: this contact can receive files only for now);
-so is an offer without files to a relay that does not list `contact_messages` (`api-v1.md` §4.15.6):
+so is any offer with a message through a relay that does not list `contact_messages` (`api-v1.md` §4.15.6), which would
+not serve the blob of the message before a claim:
 
 ```
 e, E_pub    = ephemeral X25519 pair, fresh randomness
@@ -470,28 +474,45 @@ signature = Sign(sender_ed_sk, TBS)
 
 It binds the label, both spaces and both anchors (no cross-link replay, no replay to another recipient), the offer id,
 the sending device, the time, the manifest, and **the blob list in manifest order with the exact sizes on the relay**
-(the relay cannot swap or truncate a blob). The recipient keeps a **ledger** of offer ids per link (§7.3).
+(the relay cannot swap or truncate a blob). Manifest order is the files, then the blob of the message if there is one. The recipient keeps a **ledger** of offer ids per link (§7.3).
 
 ### 6.6 Manifest and files
 
 ```json
 { "files": [ {"blob_id": "…", "name": "…", "size": 12345, "key": "<b64 32>", "nonce_prefix": "<b64 19>"} ],
   "keep_secs": 604800,
-  "message": { "text": {"body": "…", "format": "markdown"}, "title": "…", "url": "https://…" } }
+  "message": {"blob_id": "…", "key": "<b64 32>", "nonce_prefix": "<b64 19>", "size": 512} }
 ```
 
 `files` is required, 0 to 32 entries in the order of the blob list; an empty list needs a message. The **message**
-(added 2026-12-09; additive: an older reader ignores it, which is why §6.3 seals it only to the devices with bit 1) is
-the optional `message` object, each part on its own: `title` (string, 1 to 512 bytes), `text` (object: `body` string of 1 to 10 240 bytes,
-`format` `"plain"` or `"markdown"`, anything else read as plain), `url` (string of at most 2 048 bytes starting with
-`http://` or `https://` in any case, no white space, no control character, and none of the characters that reorder or hide
-text: U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069, U+00AD, U+180E, U+200B to U+200D, U+2060 to U+2064, U+FEFF;
-a writer drops them from a link before sending); `null` is absent, any other type or an out-of-range value
-is `offer_malformed`, and so is a manifest with no file and no message once sanitised. There is no HTML. **`title`,
-`text` and `url` at the root are not the message**: they stay hostile fields that a reader ignores (the frozen vector
+(added 2026-12-09, in a blob since 2026-12-10; only a device whose build sets bit 1 reads it, and §6.3 seals an offer
+with a message only to those; the first shape, the message inside the manifest, was never deployed and is not read, and a
+device of that build sees the extra blob as `offer_blob_mismatch`) is named by
+the optional `message` object: `blob_id` (uuid), `key` (32 bytes) and `nonce_prefix` (19 bytes) as for a file, and `size`,
+the plaintext size of the blob, a multiple of 256 from 256 to 1 048 576. The blob of the message is the **last** blob of the
+signed list (index `n_files`), a STREAM blob under its `key` and `nonce_prefix` with `AAD_chunk` of index `n_files`, and
+its plaintext is the JSON of the message **padded as an item's payload** (`format-v1.md` §5.3):
+
+```json
+{"text": {"markdown": "…", "plain": "…", "source_format": "markdown"}, "title": "…", "url": "https://…"}
+```
+
+each part on its own and each written as the field of the same name of an item (`format-v1.md` §5.4), without HTML: `title`
+(a non-empty string), `text` (the `text` object of an item, §5.4.1, without `html`: `plain` string, required, `markdown`
+string, optional, each non-empty, and `source_format`, where `"markdown"` with a `markdown` present shows the Markdown by
+default and anything else, `"html"` included, is plain; an `html` field is ignored like any unknown field), `url` (a string
+starting with `http://` or `https://` in any case, no white space, no control character, and none of the characters that
+reorder or hide text: U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069, U+00AD, U+180E, U+200B to U+200D, U+2060
+to U+2064, U+FEFF; a writer drops them from a link before sending). It is read through that allowlist only: UTF-8, one root
+object, a repeated key at any depth, a bad padding, a part of another type or empty, or a message that sanitising empties is
+`offer_malformed`; `null` is absent and every other field is ignored and never copied. There are no length limits per
+part: the padded blob is the only bound. In the manifest, a `message` that is not such an object (its size out of range
+included) is `offer_malformed`, and so is a manifest with no file and no message. There is no HTML. **`title`, `text` and
+`url` at the root are not the message**: they stay hostile fields that a reader ignores (the frozen vector
 `unknown_and_dangerous_fields_are_ignored` has them). A writer adds `message` after `keep_secs`, only when there is a
-message, with `text`, `title` and `url` in that order and only when present, so an offer of files alone is written
-exactly as before (the vectors are unchanged). Per file: `blob_id` (uuid), `name`, `size` (plaintext
+message, with its keys in alphabetical order, and writes the JSON of the message with `text` (`markdown` when there is
+some, `plain`, `source_format`), `title` and `url` in that order and only when present, so an offer of files alone is
+written exactly as before (the vectors are unchanged). Per file: `blob_id` (uuid), `name`, `size` (plaintext
 bytes ≥ 0), `key` (`FK`, 32 bytes), `nonce_prefix` (19 bytes), base64 canonical as `format-v1.md` §5.4.3. `keep_secs` is
 optional (1 … 2 592 000): the sender's **suggestion** to keep the files, shown at acceptance (§7.5). Rules:
 
@@ -502,8 +523,10 @@ optional (1 … 2 592 000): the sender's **suggestion** to keep the files, shown
 - The set of `blob_id`s equals the signed blob list exactly (no missing, no extra, no repeated id), and each blob size equals
   `size + 16·max(1, ceil(size / 65536))` (`offer_blob_mismatch`). **The relay lists an offer's blobs in no defined order**
   (`api-v1.md` §4.15.4): the recipient matches them to the manifest **by `blob_id`** and hands the sizes in **manifest order**
-  to the check (`match_blobs`); the order the signature binds (§6.5) is the manifest's. A sender gives the files of an
-  offer ascending blob ids, so that the relay's listing and the manifest agree whatever order a relay uses.
+  to the check (`match_blobs`); the order the signature binds (§6.5) is the manifest's. A sender gives the blobs of an
+  offer ascending blob ids, the files first and the message last, so that the relay's listing and the manifest agree
+  whatever order a relay uses. The sender names the blob of the message to the relay when it posts the offer
+  (`message_blob_id`, `api-v1.md` §4.15.3), so that the recipient's devices can read it before any claim.
 
 File `i` is a STREAM blob (`format-v1.md` §6) under `FK_i` and `nonce_prefix_i`, with
 
@@ -528,7 +551,14 @@ offer is **never imported** and **kept listed as refused-locally**, never delete
    first fetches the sender's device set once (`GET /v1/contacts/links/{peer}/device-set`), applies §3.3 and evaluates again; the vectors
    use the accepted set as it stands. Verify the
    signature (§6.5) with `recipient_anchor_ed_pk` = this link's pin of **this** person → `offer_signature_invalid`.
-7. Compute the **preview** (§7.1) and the warnings; the offer becomes a **request**.
+7. If the manifest names a message, download its blob (no claim needed, `api-v1.md` §4.15.4), decrypt it under the
+   message's `key` and `nonce_prefix` with `AAD_chunk` of index `n_files`, and read it (§6.6): a blob that does not
+   authenticate, or does not read, is `offer_malformed` (not attributed: the relay could have changed it). A blob that
+   cannot be fetched now (network, relay error) refuses nothing: the offer is read again at the next pass, and the other
+   offers of the listing go on. A message whose item would not fit (its JSON plus the most the recipient adds, §6.6, at or
+   above 1 MiB) is refused as `offer_too_large`, after the signature verified (attributed, like files over the limits),
+   before a byte of the files is downloaded.
+8. Compute the **preview** (§7.1) and the warnings; the offer becomes a **request**.
 
 ## 7. Recipient and sender behaviour
 
@@ -536,13 +566,14 @@ offer is **never imported** and **kept listed as refused-locally**, never delete
 
 Before the user accepts, the core extracts and stores **only** the sender (the link), the **sanitised names**, the
 **sizes**, the **count**, the total, the suggested `keep_secs`, the **sanitised message** and the warnings, from an
-envelope of at most 16 KiB. The message is sanitised once, when the manifest is read: the title loses the control and
+envelope of at most 16 KiB and the blob of the message (at most 1 MiB padded, §6.6), the only blob read before consent.
+The message is sanitised once, when its blob is read: the title loses the control and
 reordering characters (U+061C, U+200E, U+200F, U+202A–U+202E, U+2066–U+2069) and every run of white space becomes one
 space; the text loses the reordering characters and the control characters but line feed and tab; both are trimmed, and
 an empty result is absent. The apps show the text as text (Markdown rendered only when it says so), never as HTML, and the
 link is not opened before the user accepts. The message is sealed with the names (`…/local-request`).
 No file byte is downloaded, no thumbnail, no HTML and no declared MIME type exists in the format, so none can reach the
-UI. The names are stored **sealed under the local key** (`tomi/offer/v1/aad/local-request`), never in clear in SQLite.
+UI. The message's plaintext is kept in memory only while it is read, then sealed with the request. The names are stored **sealed under the local key** (`tomi/offer/v1/aad/local-request`), never in clear in SQLite.
 The sizes, the count and the total are sealed with them. A local record has the layout of `format-v1.md` §7.2:
 `u8(1) || nonce (24) || XC_Seal(LSK, nonce, AAD, plaintext)` with
 `AAD = label || 0x00 || u8(1) || uuid16(offer_id)`, so a record cannot be moved to another request. The file names, the size of
@@ -582,7 +613,8 @@ bit more per alert: an item or a request (`api-v1.md` §1.3).
 
 Per link, the device keeps `(offer_id, outcome, at)` for every offer it opened (`accepted`, `refused`, `expired`,
 `rejected`), for **30 days**, and fills it from its own answers and from the `OfferOutcome` records of the person's other devices (§5.3). An offer id found in
-the ledger is `offer_replayed`, so a relay that re-presents a refused, expired or accepted offer has no effect. A ledger entry or an `OfferOutcome` is made **only for an offer whose signature verified** (§6.7 step 6): a refusal returned before that step (`offer_malformed`, `offer_unsupported`, `offer_not_for_link`, `offer_not_for_me`, `offer_decryption_failed`, `offer_secret_refused`, `offer_blob_mismatch`, `offer_stale`, `offer_replayed`) is unauthenticated, since the relay or anyone able to deposit can produce it. It is shown as coming from the relay or from an unknown sender, is not attributed to the contact, and is not remembered.
+the ledger is `offer_replayed`, so a relay that re-presents a refused, expired or accepted offer has no effect. A ledger entry or an `OfferOutcome` is made **only for an offer whose signature verified** (§6.7 step 6): a refusal returned before that step (`offer_malformed`, `offer_unsupported`, `offer_not_for_link`, `offer_not_for_me`, `offer_decryption_failed`, `offer_secret_refused`, `offer_blob_mismatch`, `offer_stale`, `offer_replayed`) is unauthenticated, since the relay or anyone able to deposit can produce it. So is the `offer_malformed` of a message blob that
+does not authenticate or read (step 7): the relay holds that blob and could have changed it. It is shown as coming from the relay or from an unknown sender, is not attributed to the contact, and is not remembered.
 
 ### 7.4 Acceptance and the new item (allowlist, normative)
 
@@ -593,7 +625,8 @@ Accepting is **two-phase** (`api-v1.md` §4.15.4): **claim** (a lease, one devic
 2. For each file: download the blob, decrypt it as a STREAM under `FK_i` (§6.6), reject on any authentication failure,
    and **re-encrypt it as an ordinary attachment** of the new item (new `FK'`, fresh `nonce_prefix`, `AAD_chunk` of
    `format-v1.md` §6.3 for the new `item_id`), uploaded to the recipient's own space by the normal path. The recipient's
-   quota bears it (the original is deleted at `commit`).
+   quota bears it (the original is deleted at `commit`). The blob of the message is not a file: it is never downloaded
+   again nor imported, the item takes the message read before consent (§7.1).
 3. Build the payload **only from this allowlist** and seal it under the current space key:
 
    | Field | Value |
@@ -601,11 +634,11 @@ Accepting is **two-phase** (`api-v1.md` §4.15.4): **claim** (a lease, one devic
    | `id` | the new `item_id` |
    | `source_device` | the **accepting device's own** `device_id` |
    | `created_at` | the local time of the import |
-   | `attachments[i]` | `blob_id` new; `name` the sanitised name; `mime` derived **locally** from the sanitised extension through the fixed table below (anything else, and every HTML, SVG or script type, is `application/octet-stream`); `size` the authenticated length; `key`, `nonce_prefix` new; `thumbnail` only one the **accepting device** made itself from the decrypted file (an image of at most 32 MiB; PNG or JPEG, at most 120 KiB each and 384 KiB for the item), never the sender's |
+   | `attachments[i]` | one per file of the offer, never one for the message: `blob_id` new; `name` the sanitised name; `mime` derived **locally** from the sanitised extension through the fixed table below (anything else, and every HTML, SVG or script type, is `application/octet-stream`); `size` the authenticated length; `key`, `nonce_prefix` new; `thumbnail` only one the **accepting device** made itself from the decrypted file (an image of at most 32 MiB; PNG or JPEG, at most 120 KiB each and 384 KiB for the item, and the last ones are left out while the item would not fit 1 MiB next to a long message), never the sender's |
    | `provenance` | `{"kind":"contact","space_id":…,"offer_id":…,"name":<local petname at that time>,"level":"in_person"\|"remote","at":<ms>}` |
    | `expires_at` | **absent** unless the user chose "keep for `keep_secs`" at acceptance, then `now + keep_secs` computed locally (never a value from the sender) |
    | `title` | the sanitised title of the message (§7.1) |
-   | `text` | the sanitised text: `{"plain": t, "source_format": "plain"}`, or `{"plain": t, "markdown": t, "source_format": "markdown"}`; never `html` |
+   | `text` | the `text` object of the message as the sender wrote it, `plain` and `markdown` sanitised (a Markdown that sanitising empties is dropped, a plain text that it empties leaves no text), with its `source_format`; never `html` |
    | `url` | the link of the message |
 
    **Dropped, never read as authority and never written**: `secret`, `read_policy`, `expires_at`, `source_device`,
@@ -653,7 +686,9 @@ image/webp; `txt` text/plain; `md` text/markdown; `csv` text/csv; `json` applica
    **mandatory** when the feature is on.
 3. **Reservations without an offer expire** (`contact_reservation_ttl_secs`); blobs attached to an offer live exactly as long
    as the offer (7 days), so the 24-hour orphan sweep cannot take them.
-4. **An offer is listed only when every blob is complete.** One link per peer anchor.
+4. **An offer is listed only when every blob is complete.** One link per peer anchor. An offer lists at most 33 blobs (32
+   files and the message's); the blob of the message is served without a claim to the devices the offer is sealed to while
+   the offer is open, and is bounded like an item's payload (`api-v1.md` §4.15.3, §4.15.4).
 5. **Separate rate-limit buckets** for contact channels, claims, links, deposits and parts (`rl_*contact*`), so contacts
    cannot starve pairing and the reverse.
 6. **One offer state machine**, enforced by the relay: `pending → claimed → accepted` (receipt), `claimed → pending` (lease

@@ -94,6 +94,7 @@ fn request<'a>(
 fn outgoing(offer: [u8; 16], names: &[&str]) -> OutgoingOfferRow {
     OutgoingOfferRow {
         message: Default::default(),
+        message_blob: None,
         offer_id: offer,
         peer_space: ALEX,
         state: OfferState::Uploading,
@@ -1456,6 +1457,7 @@ fn a_cleared_offer_keeps_a_tombstone_with_nothing_sensitive_and_survives_a_reope
             &row,
             Some(&OutgoingStaging {
                 keep_secs: Some(60),
+                message: None,
                 files: vec![
                     StagedKey {
                         key: Zeroizing::new([9; 32]),

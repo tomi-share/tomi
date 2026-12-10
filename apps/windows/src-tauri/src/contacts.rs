@@ -46,13 +46,6 @@ use crate::secret::SecretText;
 /// send at most 20, like the other apps.
 pub const MAX_OFFER_FILES: usize = 20;
 
-/// The longest title, text and link an offer carries, in UTF-8 bytes (`spec/contacts-v1.md` §6.6).
-/// The core refuses more (`offer_too_large`); the composer says so before (`recipient.rs`). The
-/// adapter checks that they are the core's own (`real_core/contacts.rs`).
-pub const MESSAGE_TITLE_MAX_BYTES: usize = 512;
-pub const MESSAGE_TEXT_MAX_BYTES: usize = 10_240;
-pub const MESSAGE_URL_MAX_BYTES: usize = 2_048;
-
 /// The message an offer carries with its files, or alone: what an item calls its title, its text and
 /// its link. The text is plain or Markdown (`markdown`), never HTML. Content (golden rule 3): its
 /// `Debug` says what is there, never what it says.
@@ -73,12 +66,20 @@ impl OfferMessage {
         self.title.is_none() && self.text.is_none() && self.url.is_none()
     }
 
-    /// The message is over one of the limits of a contact (`MESSAGE_*_MAX_BYTES`).
-    pub fn too_long(&self) -> bool {
-        let over = |s: &Option<String>, max: usize| s.as_ref().is_some_and(|v| v.len() > max);
-        over(&self.title, MESSAGE_TITLE_MAX_BYTES)
-            || over(&self.text, MESSAGE_TEXT_MAX_BYTES)
-            || over(&self.url, MESSAGE_URL_MAX_BYTES)
+    /// The message fits the budget of an item (`limits::MAX_PAYLOAD_BYTES`, 1 MiB once padded), the
+    /// only limit of a message: the title, the text and the link have none of their own, as for the
+    /// person's own devices. An upper bound of what the core writes (a Markdown text goes twice, as
+    /// its source and as its plain text); the core refuses more on its own (`invalid_input`).
+    pub fn fits_payload(&self) -> bool {
+        // The keys, the braces and `source_format`. Rounded up.
+        const OVERHEAD: usize = 100;
+        let json_len = |s: &Option<String>| {
+            s.as_deref().map_or(0, |v| {
+                serde_json::to_string(v).map_or_else(|_| v.len() * 6 + 2, |j| j.len())
+            })
+        };
+        let text = json_len(&self.text) * if self.markdown { 2 } else { 1 };
+        crate::limits::payload_fits(OVERHEAD + json_len(&self.title) + text + json_len(&self.url))
     }
 }
 
@@ -97,8 +98,8 @@ impl std::fmt::Debug for OfferMessage {
 /// typed, blank parts left out. The text is never HTML: a pasted HTML flavour is dropped and its plain
 /// text goes, and it is Markdown only when the composer said so (`source_format` Markdown, or a
 /// Markdown representation). A link that is not a single `http(s)` address is
-/// `error.invalid_url`, as for the person's own devices. The limits are not checked here
-/// ([`OfferMessage::too_long`]).
+/// `error.invalid_url`, as for the person's own devices. The size is not checked here
+/// ([`OfferMessage::fits_payload`]).
 pub fn offer_message(input: &crate::draft::DraftInput) -> AppResult<OfferMessage> {
     let trimmed = |s: &Option<String>| {
         s.as_deref()
@@ -595,8 +596,8 @@ pub enum ContactFailure {
     NoConfirmedRecipient,
     /// No device of the contact can receive files yet (an older app).
     RecipientNotCapable,
-    /// More than 32 files, a file above 25 MiB, an offer above 100 MiB, or a message over the limits
-    /// of a contact (title 512, text 10 240, link 2 048 bytes).
+    /// More than 32 files, a file above 25 MiB, an offer above 100 MiB (`offer_too_large`). A message
+    /// has the limit of an item (1 MiB), refused as for an item (`error.payload_too_large`).
     TooLarge,
     /// Too many offers already wait for this contact.
     OfferLimit,
@@ -1569,23 +1570,20 @@ mod tests {
     }
 
     #[test]
-    fn a_message_over_the_limits_of_a_contact_is_too_long() {
-        let at = |title: usize, text: usize, url: usize| OfferMessage {
-            title: (title > 0).then(|| "t".repeat(title)),
-            text: (text > 0).then(|| "x".repeat(text)),
-            markdown: false,
-            url: (url > 0).then(|| format!("https://e.org/{}", "u".repeat(url - 14))),
+    fn a_message_has_the_limit_of_an_item_and_none_per_part() {
+        let text = |len: usize, markdown: bool| OfferMessage {
+            title: Some("t".repeat(4_096)),
+            text: Some("x".repeat(len)),
+            markdown,
+            url: Some(format!("https://e.org/{}", "u".repeat(8_000))),
         };
-        assert!(!at(512, 10_240, 2_048).too_long());
-        assert!(at(513, 0, 0).too_long());
-        assert!(at(0, 10_241, 0).too_long());
-        assert!(at(0, 0, 2_049).too_long());
-        // Bytes, not characters: 200 CJK characters are 600 bytes.
-        let cjk = OfferMessage {
-            title: Some("字".repeat(200)),
-            ..OfferMessage::default()
-        };
-        assert!(cjk.too_long());
+        // Far over the old limits of a contact (title 512, text 10 240, link 2 048 bytes): it goes.
+        assert!(text(500_000, false).fits_payload());
+        // Over the 1 MiB of an item: it does not.
+        assert!(!text(crate::limits::MAX_PAYLOAD_BYTES, false).fits_payload());
+        // A Markdown text goes twice (its source and its plain text).
+        assert!(text(400_000, true).fits_payload());
+        assert!(!text(600_000, true).fits_payload());
     }
 
     /// The source files of the app, for the tests that read the code (`src-tauri/src`).

@@ -808,7 +808,6 @@
     <string name="recipient_to_contact">An %1$s, nach Zustimmung</string>
     <string name="recipient_hint_approval">%1$s muss zustimmen, bevor die Dateien ankommen. Du kannst die Sendung zurückziehen, solange keine Antwort vorliegt.</string>
     <string name="recipient_hint_hidden">Verborgene Inhalte lassen sich nicht an einen Kontakt senden. Schalte „Inhalt verbergen“ aus, um einen auszuwählen.</string>
-    <string name="recipient_hint_too_long">Diese Nachricht ist für einen Kontakt zu lang. Kürze sie oder sende sie als Datei.</string>
     <string name="label_secret_contact">Mit einem Kontakt nicht möglich: Verborgene Inhalte bleiben auf deinen Geräten.</string>
     <string name="expiry_hint_contact">%1$s entscheidet, ob dieser Ablauf angewendet wird.</string>
     <string name="recipient_contact_blocked">Auf diesem Gerät blockiert</string>

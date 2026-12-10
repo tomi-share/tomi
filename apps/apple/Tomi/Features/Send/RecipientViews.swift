@@ -48,8 +48,7 @@ struct RecipientSection: View {
                     let name = model.recipient.contactName
                     Text(verbatim: key == "recipient_hint_approval" ? L10n.text(key, name) : L10n.text(key))
                         .tomiText(.caption)
-                        // "Too long" blocks the send: said in the colour of an error (Android `HintLine(error = true)`).
-                        .foregroundStyle(rules.hint == .tooLong ? TomiColor.error : TomiColor.textMuted)
+                        .foregroundStyle(TomiColor.textMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

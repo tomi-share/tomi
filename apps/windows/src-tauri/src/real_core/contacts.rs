@@ -202,21 +202,18 @@ fn to_prompt(p: ContactPrompt) -> ExchangePrompt {
     }
 }
 
-/// The message the engine takes, and the one it gives back.
+/// The message the engine takes, and the one it gives back: the screens hold the text they show and
+/// whether it is Markdown, the engine the text of an item (`plain`, `markdown`, `source_format`).
 fn to_core_message(m: OfferMessage) -> CoreMessage {
-    CoreMessage {
-        title: m.title,
-        text: m.text,
-        markdown: m.markdown,
-        url: m.url,
-    }
+    CoreMessage::from_shown(m.title, m.text, m.markdown, m.url)
 }
 
 fn to_message(m: CoreMessage) -> OfferMessage {
+    let (text, markdown) = m.shown_text();
     OfferMessage {
         title: m.title,
-        text: m.text,
-        markdown: m.markdown,
+        text,
+        markdown,
         url: m.url,
     }
 }
@@ -1336,21 +1333,15 @@ mod tests {
         let draft = to_offer_draft(Vec::new(), message, None);
         assert!(!draft.secret);
         assert_eq!(draft.message.title.as_deref(), Some("Devis"));
-        assert_eq!(draft.message.text.as_deref(), Some("# Titre"));
-        assert!(draft.message.markdown);
+        // A Markdown text is written as an item writes it: the source is also its plain text.
+        assert_eq!(
+            draft.message.text,
+            Some(tomi_core::contacts::OfferText::markdown("# Titre"))
+        );
         assert_eq!(
             draft.message.url.as_deref(),
             Some("https://example.org/devis")
         );
-    }
-
-    #[test]
-    fn the_limits_of_a_message_are_the_ones_of_the_core() {
-        use crate::contacts as app;
-        use tomi_core::contacts as core;
-        assert_eq!(app::MESSAGE_TITLE_MAX_BYTES, core::MESSAGE_TITLE_MAX_BYTES);
-        assert_eq!(app::MESSAGE_TEXT_MAX_BYTES, core::MESSAGE_TEXT_MAX_BYTES);
-        assert_eq!(app::MESSAGE_URL_MAX_BYTES, core::MESSAGE_URL_MAX_BYTES);
     }
 
     #[test]
@@ -1370,12 +1361,12 @@ mod tests {
             reason: Some("closed".into()),
             item_id: None,
             preview: Some(CorePreview {
-                message: CoreMessage {
-                    title: Some("Devis".into()),
-                    text: Some("Bonjour **Lea**".into()),
-                    markdown: true,
-                    url: Some("https://example.org/a".into()),
-                },
+                message: CoreMessage::from_shown(
+                    Some("Devis".into()),
+                    Some("Bonjour **Lea**".into()),
+                    true,
+                    Some("https://example.org/a".into()),
+                ),
                 names: vec!["a.pdf".into(), "b.png".into()],
                 sizes: vec![3, 5],
                 count: 2,

@@ -827,7 +827,6 @@
     <string name="recipient_to_contact">A %1$s, dopo la sua approvazione</string>
     <string name="recipient_hint_approval">%1$s deve accettare prima di ricevere. Puoi ritirare l’invio finché non c’è una risposta.</string>
     <string name="recipient_hint_hidden">Un contenuto nascosto non può essere inviato a un contatto. Disattiva “Nascondi il contenuto” per sceglierne uno.</string>
-    <string name="recipient_hint_too_long">Questo messaggio è troppo lungo per un contatto. Accorcialo o invialo come file.</string>
     <string name="label_secret_contact">Non possibile con un contatto: il contenuto nascosto resta sui tuoi dispositivi.</string>
     <string name="expiry_hint_contact">%1$s decide se applicare questa scadenza.</string>
     <string name="recipient_contact_blocked">Bloccato su questo dispositivo</string>

@@ -623,7 +623,6 @@ export const it: Dictionary = {
     recipientToContact: "A {name}, dopo la sua approvazione",
     recipientHintApproval:
       "{name} deve accettare prima di ricevere. Puoi ritirare l’invio finché non c’è una risposta.",
-    recipientHintTooLong: "Questo messaggio è troppo lungo per un contatto. Accorcialo, oppure invialo come file.",
     recipientHintHidden:
       "Un contenuto nascosto non può essere inviato a un contatto. Disattiva “Nascondi il contenuto” per sceglierne uno.",
     recipientSecretOff: "Non possibile con un contatto: il contenuto nascosto resta sui tuoi dispositivi.",

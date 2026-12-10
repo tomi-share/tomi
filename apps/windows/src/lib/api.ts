@@ -599,17 +599,13 @@ export interface SentOffersView {
   rows: SentOfferRow[];
 }
 export type ContactAvailability = "ready" | "blocked" | "suspended" | "notReady";
-export type RecipientHint = "none" | "approval" | "tooLong" | "hiddenContent";
+export type RecipientHint = "none" | "approval" | "hiddenContent";
 /** What the form holds, as far as the recipient cares. */
 export interface FormShape {
   /** A title, a text or a link. */
   hasText: boolean;
   hasFiles: boolean;
   secret: boolean;
-  /** UTF-8 sizes of what would be sent (the limits of a contact are in bytes). */
-  titleBytes: number;
-  textBytes: number;
-  urlBytes: number;
 }
 export interface RecipientRules {
   /** The draft can be sent as it is to this recipient. */
@@ -857,7 +853,7 @@ export const api = {
     invoke<PickerModel>("recipient_picker", { query, myDevices }),
   /**
    * Offers the draft of the composer to a contact (title, text, link, files), who has to accept: queued like an
-   * item (the same undo window). Never hidden, never HTML, within the limits of a contact: Rust applies the rules
+   * item (the same undo window). Never hidden, never HTML, within the size limit of an item: Rust applies the rules
    * again. The expiry is a suggested keep time.
    */
   sendToContact: (peer: string, input: DraftInput) => invoke<JobView>("send_to_contact", { peer, input }),

@@ -606,7 +606,6 @@ export const tr: Dictionary = {
     recipientMyDevices: "Cihazlarım",
     recipientToContact: "Alıcı: {name}, onayından sonra",
     recipientHintApproval: "{name} almadan önce kabul etmelidir. Yanıt gelene kadar gönderimi geri çekebilirsiniz.",
-    recipientHintTooLong: "Bu ileti bir kişi için çok uzun. Kısaltın ya da dosya olarak gönderin.",
     recipientHintHidden: "Gizli içerik bir kişiye gönderilemez. Bir kişi seçmek için “İçeriği gizle”yi kapatın.",
     recipientSecretOff: "Bir kişiyle mümkün değil: gizli içerik cihazlarınızda kalır.",
     recipientExpiryHint: "Bu sona erme süresinin uygulanıp uygulanmayacağına {name} karar verir.",

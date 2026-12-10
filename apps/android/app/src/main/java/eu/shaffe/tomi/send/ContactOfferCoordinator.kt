@@ -90,7 +90,7 @@ class ContactOfferCoordinator(
         undoWindowMs: Long = SendCoordinator.UNDO_WINDOW_MS,
         message: OfferMessage = OfferMessage.NONE,
     ): ContactSubmission {
-        precheck(streams, message)?.let { throw ContactException(it) }
+        precheck(streams)?.let { throw ContactException(it) }
         val id = newId()
         try {
             val staged = staging.stage(id, streams)
@@ -185,13 +185,12 @@ class ContactOfferCoordinator(
         const val MAX_FILES = 32
 
         /**
-         * A hint: [ContactFailure.TooLarge] when [streams] are more than 32, one of them is declared above 25 MiB or together above 100 MiB, or
-         * when [message] is over the limits of a contact ([OfferMessage.exceedsLimits]). A size the provider
-         * did not declare is not guessed; the staging and the core check the real bytes.
+         * A hint: [ContactFailure.TooLarge] when [streams] are more than 32, one of them is declared above 25 MiB or together above 100 MiB.
+         * A size the provider did not declare is not guessed; the staging and the core check the real bytes. The message has the limit of an
+         * item (1 MiB in all), which the core enforces, as for the person's own devices.
          */
-        fun precheck(streams: List<SharedStream>, message: OfferMessage = OfferMessage.NONE): ContactFailure? {
+        fun precheck(streams: List<SharedStream>): ContactFailure? {
             if (streams.size > MAX_FILES) return ContactFailure.TooLarge
-            if (message.exceedsLimits) return ContactFailure.TooLarge
             var total = 0L
             for (stream in streams) {
                 val size = stream.size ?: continue

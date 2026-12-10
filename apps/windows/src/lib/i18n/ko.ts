@@ -592,7 +592,6 @@ export const ko: Dictionary = {
     recipientMyDevices: "내 기기",
     recipientToContact: "받는 사람: {name}, 승인 후",
     recipientHintApproval: "받으려면 {name}의 수락이 필요해요. 응답하기 전에는 전송을 철회할 수 있어요.",
-    recipientHintTooLong: "이 메시지는 연락처에게 보내기에 너무 길어요. 줄이거나 파일로 보내세요.",
     recipientHintHidden: "숨긴 콘텐츠는 연락처에게 보낼 수 없어요. 연락처를 고르려면 ‘콘텐츠 숨기기’를 끄세요.",
     recipientSecretOff: "연락처에게 보낼 때는 사용할 수 없어요. 숨긴 콘텐츠는 내 기기에만 남아요.",
     recipientExpiryHint: "이 만료 설정을 적용할지는 {name} 쪽에서 정해요.",

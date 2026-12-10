@@ -26,9 +26,9 @@ use zeroize::Zeroizing;
 use super::{corrupt, i, u, Db};
 use crate::contacts::{
     AcceptedSet, DeviceSet, Ledger, LedgerEntry, LinkState, LinkTrust, OfferMessage, OfferPreview,
-    OfferState, OutcomeKind, VerificationLevel, DEVICE_SET_MAX_ENTRIES, LEDGER_RETENTION_MS,
-    MAX_OFFER_FILES, MAX_RECIPIENT_DEVICES, PETNAME_MAX_BYTES, PRESENTED_NAME_MAX_BYTES,
-    STATEMENT_WIRE_MAX,
+    OfferState, OfferText, OutcomeKind, VerificationLevel, DEVICE_SET_MAX_ENTRIES,
+    LEDGER_RETENTION_MS, MAX_OFFER_FILES, MAX_RECIPIENT_DEVICES, PETNAME_MAX_BYTES,
+    PRESENTED_NAME_MAX_BYTES, STATEMENT_WIRE_MAX,
 };
 use crate::crypto::{to_array, Reader, Writer};
 use crate::error::{CoreError, Result};
@@ -455,17 +455,60 @@ fn seal_preview(lsk: &LocalKey, offer_id: &[u8; 16], p: &OfferPreview) -> Result
             .bytes(name.as_bytes())
             .u64(*size);
     }
-    let m = &p.message;
-    w.u8(u8::from(m.title.is_some())
-        | u8::from(m.text.is_some()) << 1
-        | u8::from(m.url.is_some()) << 2
-        | u8::from(m.markdown) << 3);
-    for part in [&m.title, &m.text, &m.url].into_iter().flatten() {
-        w.u32(u32::try_from(part.len()).map_err(|_| CoreError::input("request preview: message"))?)
-            .bytes(part.as_bytes());
-    }
+    write_message(&mut w, &p.message, "request preview: message")?;
     let plain = Zeroizing::new(w.finish());
     lsk.seal_for(LocalUse::Request, offer_id, &plain)
+}
+
+/// A message in a sealed row: a flags byte (1 title, 2 text, 4 link, 8 text shown as Markdown,
+/// 16 Markdown of the text), then each present part in that order: title, plain text, link,
+/// Markdown.
+fn write_message(w: &mut Writer, m: &OfferMessage, what: &str) -> Result<()> {
+    let t = m.text.as_ref();
+    w.u8(u8::from(m.title.is_some())
+        | u8::from(t.is_some()) << 1
+        | u8::from(m.url.is_some()) << 2
+        | u8::from(t.is_some_and(|t| t.markdown_by_default)) << 3
+        | u8::from(t.is_some_and(|t| t.markdown.is_some())) << 4);
+    let parts = [
+        m.title.as_ref(),
+        t.map(|t| &t.plain),
+        m.url.as_ref(),
+        t.and_then(|t| t.markdown.as_ref()),
+    ];
+    for part in parts.into_iter().flatten() {
+        w.u32(u32::try_from(part.len()).map_err(|_| CoreError::input(what))?)
+            .bytes(part.as_bytes());
+    }
+    Ok(())
+}
+
+/// Reads what [`write_message`] wrote.
+fn read_message(r: &mut Reader, what: &str) -> Result<OfferMessage> {
+    let flags = r.u8().map_err(|_| corrupt(what))?;
+    let mut part = |bit: u8| -> Result<Option<String>> {
+        if flags & bit == 0 {
+            return Ok(None);
+        }
+        let n = usize::try_from(r.u32().map_err(|_| corrupt(what))?).map_err(|_| corrupt(what))?;
+        String::from_utf8(r.take(n).map_err(|_| corrupt(what))?.to_vec())
+            .map(Some)
+            .map_err(|_| corrupt(what))
+    };
+    let title = part(1)?;
+    let plain = part(2)?;
+    let url = part(4)?;
+    let markdown = part(16)?;
+    let markdown_by_default = flags & 8 != 0 && markdown.is_some();
+    Ok(OfferMessage {
+        title,
+        text: plain.map(|plain| OfferText {
+            plain,
+            markdown,
+            markdown_by_default,
+        }),
+        url,
+    })
 }
 
 fn open_preview(
@@ -496,24 +539,11 @@ fn open_preview(
         names.push(name);
         sizes.push(r.u64().map_err(bad)?);
     }
-    let mut message = OfferMessage::default();
-    if version == PREVIEW_VERSION_MESSAGE {
-        let flags = r.u8().map_err(bad)?;
-        let mut part = |bit: u8| -> Result<Option<String>> {
-            if flags & bit == 0 {
-                return Ok(None);
-            }
-            let n =
-                usize::try_from(r.u32().map_err(bad)?).map_err(|_| corrupt("request preview"))?;
-            String::from_utf8(r.take(n).map_err(bad)?.to_vec())
-                .map(Some)
-                .map_err(|_| corrupt("request preview message"))
-        };
-        message.title = part(1)?;
-        message.text = part(2)?;
-        message.url = part(4)?;
-        message.markdown = flags & 8 != 0;
-    }
+    let message = if version == PREVIEW_VERSION_MESSAGE {
+        read_message(&mut r, "request preview message")?
+    } else {
+        OfferMessage::default()
+    };
     Ok(OfferPreview {
         message,
         names,
@@ -571,7 +601,12 @@ pub struct OutgoingOfferRow {
     pub expires_at_ms: u64,
     /// Ed25519 keys of the recipient devices the offer is sealed to.
     pub recipients: Vec<[u8; 32]>,
+    /// The blobs of the files, one per name, in the order of the offer.
     pub blobs: Vec<OutgoingBlob>,
+    /// The blob of the message (`contacts-v1.md` §6.6), after those of the files: its `size` is the
+    /// plaintext size of the padded message. `None` for an offer of files alone, and for one known
+    /// from another device's record.
+    pub message_blob: Option<OutgoingBlob>,
     /// Sanitised file names, in the order of the offer (sealed at rest). Their number is the
     /// number of files.
     pub names: Vec<String>,
@@ -602,6 +637,14 @@ pub struct OutgoingSummary {
     pub record: Vec<u8>,
 }
 
+impl OutgoingOfferRow {
+    /// Every blob of the offer at the relay: the files, then the message's. The index of a blob in
+    /// this order is the index of its staging file and of its chunk AAD.
+    pub fn all_blobs(&self) -> impl Iterator<Item = &OutgoingBlob> {
+        self.blobs.iter().chain(&self.message_blob)
+    }
+}
+
 // Never prints names or keys.
 impl std::fmt::Debug for OutgoingOfferRow {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -623,6 +666,9 @@ struct OutgoingSecrets {
     sizes: Vec<u64>,
     total_bytes: u64,
     message: OfferMessage,
+    /// The plaintext size of the blob of the message, if the offer has one (its id is the last of
+    /// the blob ids).
+    message_size: Option<u64>,
     /// The wire form of the last record of this offer that was merged (`contacts-v1.md` §5.2):
     /// records converge by `(at_ms, wire bytes)`, so the bytes of the one that won are kept.
     record: Option<Vec<u8>>,
@@ -649,6 +695,8 @@ pub struct StagedKey {
 pub struct OutgoingStaging {
     pub keep_secs: Option<u64>,
     pub files: Vec<StagedKey>,
+    /// The key of the staged blob of the message (`contacts-v1.md` §6.6), if the offer has one.
+    pub message: Option<StagedKey>,
     pub envelope: Option<Vec<u8>>,
 }
 
@@ -659,6 +707,7 @@ impl OutgoingStaging {
         Self {
             keep_secs: None,
             files: Vec::new(),
+            message: None,
             envelope: None,
         }
     }
@@ -668,6 +717,7 @@ impl std::fmt::Debug for OutgoingStaging {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("OutgoingStaging")
             .field("files", &self.files.len())
+            .field("has_message", &self.message.is_some())
             .field("has_envelope", &self.envelope.is_some())
             .finish_non_exhaustive()
     }
@@ -679,8 +729,12 @@ const SEC_STAGING: u8 = 2;
 /// The offer was dismissed on this device; no payload. It lives in the sealed part so that the
 /// table keeps its columns (an existing v5 database opens as it is: no marker, not dismissed).
 const SEC_DISMISSED: u8 = 3;
-/// The message of the offer: a flags byte (title, text, link, Markdown) then each present part.
+/// The message of the offer ([`write_message`]).
 const SEC_MESSAGE: u8 = 4;
+/// The plaintext size of the blob of the message (u64).
+const SEC_MESSAGE_BLOB: u8 = 5;
+/// The key and nonce prefix of the staged blob of the message; only after [`SEC_STAGING`].
+const SEC_STAGED_MESSAGE: u8 = 6;
 
 fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Result<Vec<u8>> {
     let mut w = Writer::default();
@@ -714,20 +768,22 @@ fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Re
                 .bytes(e),
             None => w.u8(0),
         };
+        if let Some(m) = &st.message {
+            w.u8(SEC_STAGED_MESSAGE)
+                .bytes(&*m.key)
+                .bytes(&m.nonce_prefix);
+        }
     }
     if s.dismissed {
         w.u8(SEC_DISMISSED);
     }
     let m = &s.message;
     if !m.is_empty() {
-        w.u8(SEC_MESSAGE).u8(u8::from(m.title.is_some())
-            | u8::from(m.text.is_some()) << 1
-            | u8::from(m.url.is_some()) << 2
-            | u8::from(m.markdown) << 3);
-        for part in [&m.title, &m.text, &m.url].into_iter().flatten() {
-            w.u32(u32::try_from(part.len()).map_err(|_| CoreError::input("offer message"))?)
-                .bytes(part.as_bytes());
-        }
+        w.u8(SEC_MESSAGE);
+        write_message(&mut w, m, "offer message")?;
+    }
+    if let Some(size) = s.message_size {
+        w.u8(SEC_MESSAGE_BLOB).u64(size);
     }
     let plain = Zeroizing::new(w.finish());
     lsk.seal_for(LocalUse::OutgoingOffer, offer_id, &plain)
@@ -761,6 +817,7 @@ fn open_outgoing_secrets(
     // Optional sections, each at most once (absent in what an earlier build wrote).
     let (mut record, mut staging, mut dismissed) = (None, None, false);
     let mut message: Option<OfferMessage> = None;
+    let mut message_size: Option<u64> = None;
     while r.remaining() > 0 {
         match r.u8().map_err(bad)? {
             SEC_RECORD if record.is_none() => {
@@ -793,28 +850,28 @@ fn open_outgoing_secrets(
                 staging = Some(OutgoingStaging {
                     keep_secs: has_keep.then_some(keep),
                     files,
+                    message: None,
                     envelope,
                 });
             }
+            SEC_STAGED_MESSAGE => match staging.as_mut() {
+                Some(st) if st.message.is_none() => {
+                    let key: [u8; 32] = array(r.take(32).map_err(bad)?, "offer message key")?;
+                    let nonce_prefix: [u8; 19] =
+                        array(r.take(19).map_err(bad)?, "offer nonce prefix")?;
+                    st.message = Some(StagedKey {
+                        key: Zeroizing::new(key),
+                        nonce_prefix,
+                    });
+                }
+                _ => return Err(corrupt("offer sealed section")),
+            },
+            SEC_MESSAGE_BLOB if message_size.is_none() => {
+                message_size = Some(r.u64().map_err(bad)?);
+            }
             SEC_DISMISSED if !dismissed => dismissed = true,
             SEC_MESSAGE if message.is_none() => {
-                let flags = r.u8().map_err(bad)?;
-                let mut part = |bit: u8| -> Result<Option<String>> {
-                    if flags & bit == 0 {
-                        return Ok(None);
-                    }
-                    let n = usize::try_from(r.u32().map_err(bad)?)
-                        .map_err(|_| corrupt("offer message"))?;
-                    String::from_utf8(r.take(n).map_err(bad)?.to_vec())
-                        .map(Some)
-                        .map_err(|_| corrupt("offer message"))
-                };
-                message = Some(OfferMessage {
-                    title: part(1)?,
-                    text: part(2)?,
-                    url: part(4)?,
-                    markdown: flags & 8 != 0,
-                });
+                message = Some(read_message(&mut r, "offer message")?);
             }
             _ => return Err(corrupt("offer sealed section")),
         }
@@ -824,6 +881,7 @@ fn open_outgoing_secrets(
         sizes,
         total_bytes,
         message: message.unwrap_or_default(),
+        message_size,
         record,
         staging,
         dismissed,
@@ -1757,6 +1815,11 @@ impl Db<'_> {
         if row.blobs.len() != row.names.len() {
             return Err(CoreError::input("outgoing offer: one blob per file"));
         }
+        if row.message_blob.is_some() && row.message.is_empty() {
+            return Err(CoreError::input(
+                "outgoing offer: a message blob carries a message",
+            ));
+        }
         let sizes: Vec<u64> = row.blobs.iter().map(|b| b.size).collect();
         let sum = sizes
             .iter()
@@ -1774,6 +1837,7 @@ impl Db<'_> {
                 sizes,
                 total_bytes: row.total_bytes,
                 message: row.message.clone(),
+                message_size: row.message_blob.as_ref().map(|b| b.size),
                 record: None,
                 staging: staging.cloned(),
                 dismissed: false,
@@ -1805,7 +1869,8 @@ impl Db<'_> {
                 "DELETE FROM outgoing_offer_blobs WHERE offer_id = ?1",
                 [row.offer_id.as_slice()],
             )?;
-            for (idx, b) in row.blobs.iter().enumerate() {
+            // The blob of the message comes after those of the files, as in the offer.
+            for (idx, b) in row.blobs.iter().chain(&row.message_blob).enumerate() {
                 self.conn.execute(
                     "INSERT INTO outgoing_offer_blobs (offer_id, idx, blob_id) VALUES (?1,?2,?3)",
                     params![
@@ -1834,14 +1899,21 @@ impl Db<'_> {
             let rows = st.query_map([offer_id.as_slice()], |r| r.get::<_, String>(0))?;
             rows.collect::<std::result::Result<_, _>>()?
         };
-        if !blob_ids.is_empty() && blob_ids.len() != secrets.names.len() {
+        let expected = secrets.names.len() + usize::from(secrets.message_size.is_some());
+        if !blob_ids.is_empty() && blob_ids.len() != expected {
             return Err(corrupt("offer blobs"));
         }
+        let mut blob_ids = blob_ids.into_iter();
         let blobs = blob_ids
-            .into_iter()
+            .by_ref()
+            .take(secrets.names.len())
             .zip(secrets.sizes)
             .map(|(blob_id, size)| OutgoingBlob { blob_id, size })
             .collect();
+        let message_blob = match (blob_ids.next(), secrets.message_size) {
+            (Some(blob_id), Some(size)) => Some(OutgoingBlob { blob_id, size }),
+            _ => None,
+        };
         Ok(OutgoingOfferRow {
             offer_id,
             peer_space: array(&raw.peer_space, "offer peer space")?,
@@ -1851,6 +1923,7 @@ impl Db<'_> {
             expires_at_ms: u(raw.expires_at_ms),
             recipients,
             blobs,
+            message_blob,
             names: secrets.names,
             total_bytes: secrets.total_bytes,
             message: secrets.message,
@@ -2060,6 +2133,7 @@ impl Db<'_> {
                 sizes,
                 total_bytes: s.total_bytes,
                 message,
+                message_size: None,
                 record: Some(s.record.clone()),
                 staging: None,
                 dismissed: false,
@@ -2130,6 +2204,7 @@ impl Db<'_> {
                 sizes: vec![0],
                 total_bytes: 0,
                 message: OfferMessage::default(),
+                message_size: None,
                 record: None,
                 staging: None,
                 dismissed: true,
