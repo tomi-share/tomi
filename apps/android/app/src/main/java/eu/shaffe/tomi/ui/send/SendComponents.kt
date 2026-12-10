@@ -202,6 +202,7 @@ fun SentBanner(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.inversePrimary,
                 trackColor = MaterialTheme.colorScheme.inverseSurface,
+                drawStopIndicator = {},
             )
             Row(Modifier.padding(FeedbackRowPadding), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

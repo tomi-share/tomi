@@ -12,9 +12,10 @@ import eu.shaffe.tomi.update.UpdateState
 /**
  * At the top of the feed when a newer version of Tomi exists (or while it is being installed). A calm card like the others, no
  * notification: nothing happens until "Install" is tapped, and "Later" puts the offer away until the next start.
+ * The Updates screen shows the same card without "Later" ([offerLater]): there is nothing to put away there.
  */
 @Composable
-fun UpdateBanner(state: UpdateState, controller: UpdateController, modifier: Modifier = Modifier) {
+fun UpdateBanner(state: UpdateState, controller: UpdateController, modifier: Modifier = Modifier, offerLater: Boolean = true) {
     when (state) {
         UpdateState.Idle -> Unit
         is UpdateState.Available -> BannerCard(
@@ -24,7 +25,7 @@ fun UpdateBanner(state: UpdateState, controller: UpdateController, modifier: Mod
             modifier = modifier,
         ) {
             BannerButton(stringResource(R.string.update_action_install), enabled = true, onClick = controller::install)
-            BannerButton(stringResource(R.string.action_later), enabled = true, onClick = controller::later)
+            if (offerLater) BannerButton(stringResource(R.string.action_later), enabled = true, onClick = controller::later)
         }
         is UpdateState.NeedsPermission -> BannerCard(
             title = stringResource(R.string.update_permission_title),
@@ -33,7 +34,7 @@ fun UpdateBanner(state: UpdateState, controller: UpdateController, modifier: Mod
             modifier = modifier,
         ) {
             BannerButton(stringResource(R.string.update_action_open_settings), enabled = true, onClick = controller::openInstallPermissionSettings)
-            BannerButton(stringResource(R.string.action_later), enabled = true, onClick = controller::later)
+            if (offerLater) BannerButton(stringResource(R.string.action_later), enabled = true, onClick = controller::later)
         }
         is UpdateState.Downloading -> BannerCard(
             title = stringResource(R.string.update_banner_title, state.manifest.versionName),
@@ -61,7 +62,7 @@ fun UpdateBanner(state: UpdateState, controller: UpdateController, modifier: Mod
             modifier = modifier,
         ) {
             BannerButton(stringResource(R.string.update_action_install), enabled = true, onClick = controller::install)
-            BannerButton(stringResource(R.string.action_later), enabled = true, onClick = controller::later)
+            if (offerLater) BannerButton(stringResource(R.string.action_later), enabled = true, onClick = controller::later)
         }
         is UpdateState.Failed -> BannerCard(
             title = stringResource(R.string.update_error_title),
@@ -70,7 +71,7 @@ fun UpdateBanner(state: UpdateState, controller: UpdateController, modifier: Mod
             modifier = modifier,
         ) {
             BannerButton(stringResource(R.string.update_action_retry), enabled = true, onClick = controller::install)
-            BannerButton(stringResource(R.string.action_later), enabled = true, onClick = controller::later)
+            if (offerLater) BannerButton(stringResource(R.string.action_later), enabled = true, onClick = controller::later)
         }
     }
 }

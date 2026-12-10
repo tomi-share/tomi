@@ -35,16 +35,18 @@ import eu.shaffe.tomi.ui.common.screenContentPadding
 import eu.shaffe.tomi.ui.common.tomiContentInsets
 import eu.shaffe.tomi.update.CheckStatus
 import eu.shaffe.tomi.update.UpdateController
+import eu.shaffe.tomi.update.UpdateState
 
 /**
  * The Updates screen: the switch of the daily look for a newer version, the installed version, when Tomi last looked, and "Check now".
- * What is found is offered in the banner of the feed, not here: this screen only says how the last look went.
+ * A version that was found is offered here too, with the card of the feed, even once "Later" put it away there.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun UpdateSettingsScreen(controller: UpdateController, onBack: () -> Unit) {
     val enabled by controller.enabled.collectAsStateWithLifecycle()
     val check by controller.check.collectAsStateWithLifecycle()
+    val state by controller.state.collectAsStateWithLifecycle()
     val lastAttempt by controller.lastAttemptMs.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
@@ -96,7 +98,8 @@ fun UpdateSettingsScreen(controller: UpdateController, onBack: () -> Unit) {
             val status = when (check) {
                 CheckStatus.Checking -> R.string.update_checking
                 CheckStatus.UpToDate -> R.string.update_up_to_date
-                CheckStatus.UpdateAvailable -> R.string.update_found
+                // The card below says it, with the version and what to do.
+                CheckStatus.UpdateAvailable -> R.string.update_found.takeIf { state == UpdateState.Idle }
                 CheckStatus.Failed -> R.string.update_check_failed
                 CheckStatus.Idle -> null
             }
@@ -108,6 +111,7 @@ fun UpdateSettingsScreen(controller: UpdateController, onBack: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
+            UpdateBanner(state, controller, offerLater = false)
             OutlinedButton(
                 onClick = controller::checkNow,
                 enabled = check != CheckStatus.Checking,

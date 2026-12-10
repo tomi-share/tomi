@@ -264,7 +264,10 @@ class UpdateControllerTest {
         assertEquals(UpdateState.Failed(manifest(), UpdateError.Install), rig.controller.banner.value)
 
         rig.controller.later()
-        assertEquals(UpdateState.Idle, rig.controller.state.value)
+        runCurrent()
+        // The failure leaves the feed; the Updates screen can still install.
+        assertEquals(UpdateState.Idle, rig.controller.banner.value)
+        assertEquals(UpdateState.Available(manifest()), rig.controller.state.value)
     }
 
     @Test
@@ -275,6 +278,21 @@ class UpdateControllerTest {
         rig.backend.results.tryEmit(InstallResult.Failed)
         runCurrent()
         assertEquals(UpdateState.Available(manifest()), rig.controller.state.value)
+    }
+
+    @Test
+    fun installingAnOfferPutAwayBringsItBackToTheFeed() = runTest {
+        val rig = rig()
+        rig.controller.checkNow()
+        runCurrent()
+        rig.controller.later()
+        runCurrent()
+
+        rig.controller.install()
+        runCurrent()
+        rig.backend.results.tryEmit(InstallResult.Declined)
+        runCurrent()
+        assertEquals(UpdateState.ReadyToInstall(manifest()), rig.controller.banner.value)
     }
 
     @Test

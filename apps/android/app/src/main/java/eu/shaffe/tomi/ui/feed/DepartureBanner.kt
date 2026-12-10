@@ -128,7 +128,7 @@ internal fun BannerCard(
                 if (progressFraction == null) {
                     LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 8.dp))
                 } else {
-                    LinearProgressIndicator(progress = { progressFraction }, modifier = Modifier.fillMaxWidth().padding(end = 8.dp))
+                    LinearProgressIndicator(progress = { progressFraction }, modifier = Modifier.fillMaxWidth().padding(end = 8.dp), drawStopIndicator = {})
                 }
             }
             if (buttons != null) {

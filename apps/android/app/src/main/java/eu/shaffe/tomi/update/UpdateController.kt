@@ -146,15 +146,18 @@ class UpdateController(
             if (isBusy(state) || job?.isActive == true) return
             state.manifest
         }
+        // Asked from the Updates screen after "Later": the feed follows this install again.
+        dismissedCode.value = null
         job = scope.launch { perform(manifest) }
     }
 
-    /** "Later": hides the offer of this version until the next look or start; a failure is simply forgotten. */
+    /** "Later": hides the offer of this version until the next look or start; the Updates screen keeps it, a failure included. */
     fun later() {
         when (val state = mutableState.value) {
             is UpdateState.Failed -> {
                 discardDownload()
-                mutableState.value = UpdateState.Idle
+                dismissedCode.value = state.manifest.versionCode
+                mutableState.value = UpdateState.Available(state.manifest)
             }
             is UpdateState.WithManifest -> if (!isBusy(state)) dismissedCode.value = state.manifest.versionCode
             else -> Unit

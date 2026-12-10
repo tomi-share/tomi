@@ -180,7 +180,7 @@ Code: `apps/android/app/src/foss/` and `app/src/main/java/eu/shaffe/tomi/update/
   updates automatically" **off by default** (opt-in, since it contacts GitHub; "Check now" works either way). The feed asks **once**
   ("Keep Tomi up to date?": "Turn on" switches it on and looks right away, "Not now" leaves it off; `updateOptInAnswered`, never reset,
   so it does not come back; the Updates screen stays in the menu). Not shown in the demo, nor where there is no updater, nor while an update banner is up. No background job, no notification: a banner on top of the feed and a "Updates" screen in the
-  overflow menu.
+  overflow menu, which shows the same card (without "Later"), so a version put away in the feed can still be installed there.
 - **Manifest** `latest-android.json`, read at `https://github.com/tomi-share/tomi/releases/latest/download/latest-android.json`
   (`BuildConfig.UPDATE_MANIFEST_URL`; empty, hence off, for the `play` flavor and for any application id other than the official one
   unless `-PtomiUpdateManifestUrl` is given): `version_name`, `version_code`, `url`, `sha256`, `size`, `cert_sha256`, `notes_url`.
