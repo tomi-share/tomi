@@ -39,8 +39,10 @@ hex = "0.4"
 # Android through the NDK; the Android system SQLite is not linkable from native code).
 rusqlite = { version = "0.43.0", features = ["bundled"], optional = true }
 # --- real transport (feature `http`): blocking HTTPS client + WebSocket doorbell ---
-# rustls with the `ring` provider and bundled webpki roots: no OpenSSL, no JNI verifier.
-ureq = { version = "3.5.1", default-features = false, features = ["rustls", "gzip"], optional = true }
+# rustls with the `ring` provider and bundled webpki roots: no OpenSSL, no JNI verifier. `rustls-no-provider`, not `rustls`:
+# since ureq 3.6 the latter pulls aws-lc-rs (C, cmake and NASM, a second crypto stack to cross-compile); `ring` is handed to
+# ureq explicitly (`tls_provider` in `runtime/http.rs`).
+ureq = { version = "3.5.1", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"], optional = true }
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"], optional = true }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 webpki-roots = { version = "1", optional = true }

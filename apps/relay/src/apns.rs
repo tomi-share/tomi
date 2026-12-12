@@ -354,18 +354,24 @@ pub struct Http2Poster {
     >,
 }
 
+/// The TLS crypto provider of every outbound connection of the relay (APNs and FCM): rustls with `ring`, never aws-lc-rs (see the
+/// comment on `ureq` in `Cargo.toml`). rustls deprecates the `ring` provider because it lacks post-quantum key exchange; it
+/// stays the project's choice (one crypto stack, same as `tomi-core`), hence the `allow`.
+#[allow(deprecated)]
+pub(crate) fn tls_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 impl Http2Poster {
     /// Fails only if the TLS provider refuses its own default protocol versions.
     pub fn new() -> Result<Self, String> {
-        let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .map_err(|_| "TLS: no usable protocol version".to_owned())?
-        .with_root_certificates(rustls::RootCertStore {
-            roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-        })
-        .with_no_client_auth();
+        let tls = rustls::ClientConfig::builder_with_provider(tls_provider())
+            .with_safe_default_protocol_versions()
+            .map_err(|_| "TLS: no usable protocol version".to_owned())?
+            .with_root_certificates(rustls::RootCertStore {
+                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+            })
+            .with_no_client_auth();
         let connector = hyper_rustls::HttpsConnectorBuilder::new()
             .with_tls_config(tls)
             .https_only()

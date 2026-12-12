@@ -165,6 +165,11 @@ pub struct UreqPoster {
 impl Default for UreqPoster {
     fn default() -> Self {
         let agent: ureq::Agent = ureq::Agent::config_builder()
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .unversioned_rustls_crypto_provider(crate::apns::tls_provider())
+                    .build(),
+            )
             .http_status_as_error(false)
             .max_redirects(0)
             .timeout_global(Some(Duration::from_secs(20)))
