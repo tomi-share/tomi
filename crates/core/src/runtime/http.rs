@@ -18,6 +18,14 @@ use crate::error::Result;
 use crate::relay_url::check_base_url;
 use crate::runtime::transport::*;
 
+/// The TLS crypto provider of every connection of the client (HTTPS and WebSocket): rustls with `ring`, never aws-lc-rs (see the
+/// comment on `ureq` in `Cargo.toml`). rustls deprecates the `ring` provider because it lacks post-quantum key exchange; it
+/// stays the project's choice (one crypto stack, nothing in C to build for Android and iOS), hence the `allow`.
+#[allow(deprecated)]
+fn tls_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
 const USER_AGENT: &str = concat!("tomi-core/", env!("CARGO_PKG_VERSION"));
 
 /// The relay a transport talks to: its base URL, and its authority in the form the pairing PAKE
@@ -89,6 +97,11 @@ impl HttpTransport {
     pub fn with_relay(base_url: Option<&str>) -> Result<Self> {
         let target = base_url.map(target_of).transpose()?;
         let agent: ureq::Agent = ureq::Agent::config_builder()
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .unversioned_rustls_crypto_provider(tls_provider())
+                    .build(),
+            )
             .http_status_as_error(false)
             // No redirect: a 3xx could lead to plain HTTP or to another host (with the
             // token); it is reported as a network error instead (captive portal...).
@@ -1673,13 +1686,11 @@ impl WsWake {
             let roots = rustls::RootCertStore {
                 roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
             };
-            let cfg = rustls::ClientConfig::builder_with_provider(Arc::new(
-                rustls::crypto::ring::default_provider(),
-            ))
-            .with_safe_default_protocol_versions()
-            .map_err(|e| net(&e))?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+            let cfg = rustls::ClientConfig::builder_with_provider(tls_provider())
+                .with_safe_default_protocol_versions()
+                .map_err(|e| net(&e))?
+                .with_root_certificates(roots)
+                .with_no_client_auth();
             let name =
                 rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| net(&e))?;
             let conn = rustls::ClientConnection::new(Arc::new(cfg), name).map_err(|e| net(&e))?;

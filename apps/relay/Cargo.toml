@@ -57,7 +57,8 @@ fs4 = { version = "1.1", default-features = false }
 
 # Outbound FCM HTTP v1 (blocking client run on the blocking pool) and RS256 signing of the
 # Google service-account assertion. Same TLS stack as tomi-core's `http` feature.
-ureq = { version = "3.5.1", default-features = false, features = ["rustls"] }
+# `rustls-no-provider`, not `rustls` (which pulls aws-lc-rs since ureq 3.6): `ring` is passed explicitly, see `apns::tls_provider`.
+ureq = { version = "3.5.1", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 ring = "0.17"
 
 # Outbound APNs (HTTP/2 only, which ureq does not speak). hyper is already there for the server;
