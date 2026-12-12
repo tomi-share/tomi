@@ -250,9 +250,10 @@ mod win {
     use std::sync::mpsc::{self, RecvTimeoutError};
     use std::time::Duration;
 
-    use windows::core::{BOOL, HRESULT, HSTRING, PCWSTR, PWSTR};
+    use windows::core::{BOOL, HSTRING, PCWSTR, PWSTR};
     use windows::Win32::Foundation::{
-        CloseHandle, ERROR_CANCELLED, ERROR_LOGON_FAILURE, HANDLE, HWND, LPARAM, WPARAM,
+        CloseHandle, ERROR_CANCELLED, ERROR_LOGON_FAILURE, HANDLE, HWND, LPARAM, WIN32_ERROR,
+        WPARAM,
     };
     use windows::Win32::Graphics::Gdi::HBITMAP;
     use windows::Win32::Security::Credentials::{
@@ -535,11 +536,11 @@ mod win {
                     None => Logon::Error,
                 }
             }
-            Err(e) if e.code() == HRESULT::from_win32(ERROR_LOGON_FAILURE.0) => Logon::Wrong,
-            Err(e) if e.code() == HRESULT::from_win32(ERROR_ACCOUNT_RESTRICTION_CODE) => {
+            Err(e) if e.code() == ERROR_LOGON_FAILURE.to_hresult() => Logon::Wrong,
+            Err(e) if e.code() == WIN32_ERROR(ERROR_ACCOUNT_RESTRICTION_CODE).to_hresult() => {
                 Logon::Restricted
             }
-            Err(e) if e.code() == HRESULT::from_win32(ERROR_ACCOUNT_LOCKED_OUT_CODE) => {
+            Err(e) if e.code() == WIN32_ERROR(ERROR_ACCOUNT_LOCKED_OUT_CODE).to_hresult() => {
                 Logon::LockedOut
             }
             Err(_) => Logon::Error,
