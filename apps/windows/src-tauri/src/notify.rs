@@ -248,19 +248,19 @@ pub fn toast_app_id() -> &'static str {
 pub fn show(
     content: ToastContent,
     tag: Option<&str>,
-    on_action: impl Fn(Option<String>) + Send + 'static,
+    on_action: impl Fn(Option<String>) + Send + Sync + 'static,
 ) {
-    use windows::core::{IInspectable, Interface, HSTRING};
+    use windows::core::{IInspectable, InRef, Interface, HSTRING};
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::TypedEventHandler;
     use windows::UI::Notifications::{
         ToastActivatedEventArgs, ToastNotification, ToastNotificationManager,
     };
 
-    fn activated_action(insp: &Option<IInspectable>) -> Option<String> {
-        let args = insp.as_ref()?.cast::<ToastActivatedEventArgs>().ok()?;
+    fn activated_action(insp: Option<&IInspectable>) -> Option<String> {
+        let args = insp?.cast::<ToastActivatedEventArgs>().ok()?;
         let arguments = args.Arguments().ok()?;
-        (!arguments.is_empty()).then(|| arguments.to_string())
+        (!arguments.is_empty()).then(|| arguments.to_string_lossy())
     }
 
     let build = || -> windows::core::Result<()> {
@@ -271,10 +271,12 @@ pub fn show(
             toast.SetTag(&HSTRING::from(tag))?;
             toast.SetGroup(&HSTRING::from(TOAST_GROUP))?;
         }
-        toast.Activated(&TypedEventHandler::new(move |_, insp| {
-            on_action(activated_action(&insp).filter(|a| !a.is_empty()));
-            Ok(())
-        }))?;
+        toast.Activated(&TypedEventHandler::new(
+            move |_, insp: InRef<IInspectable>| {
+                on_action(activated_action(insp.as_ref()).filter(|a| !a.is_empty()));
+                Ok(())
+            },
+        ))?;
         let notifier =
             ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(toast_app_id()))?;
         notifier.Show(&toast)
@@ -287,7 +289,7 @@ pub fn show(
 pub fn show(
     _content: ToastContent,
     _tag: Option<&str>,
-    _on_action: impl Fn(Option<String>) + Send + 'static,
+    _on_action: impl Fn(Option<String>) + Send + Sync + 'static,
 ) {
 }
 

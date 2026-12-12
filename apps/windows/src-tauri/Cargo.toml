@@ -77,9 +77,10 @@ winreg = "0.56"
 # Fallback without Hello: credential dialog + LogonUserW (account_auth.rs).
 # Windows Hello (UserConsentVerifier) asks for a strong verification before the irreversible
 # departure actions (see strong_auth.rs), and the toast history is cleared after an erasure.
-# Already in the dependency tree through Tauri (same version, so the lock only gains an edge).
-windows-future = "0.3"
-windows = { version = "0.62", features = [
+# Tauri still pulls an older `windows`: the two versions sit side by side. `windows-future` must
+# follow the `windows` version, or the async types of the two crates do not match.
+windows-future = "0.101"
+windows = { version = "0.101", features = [
     "Data_Xml_Dom",
     "Foundation",
     "Security_Credentials_UI",
