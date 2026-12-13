@@ -375,19 +375,8 @@ extension FeedViewModel {
     private static func presentShare(_ source: URL, name: String, sensitive: Bool) -> Bool {
         // The screen may have started being shared during the Face ID prompt: a hidden item's sheet does not open.
         if sensitive && screenCaptured { return true }
-        guard let presenter = SystemShare.topViewController() else { return false }
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("\(sharePrefix)\(UUID().uuidString)", isDirectory: true)
-        let copy = dir.appendingPathComponent(name)
-        do {
-            // Readable only while the device is unlocked, like the decrypted cache.
-            try FileManager.default.createDirectory(
-                at: dir, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete]
-            )
-            try FileManager.default.copyItem(at: source, to: copy)
-        } catch {
-            try? FileManager.default.removeItem(at: dir)
-            return false
-        }
+        guard let presenter = SystemShare.topViewController(), let copy = temporaryCopy(source, name: name) else { return false }
+        let dir = copy.deletingLastPathComponent()
         let controller = UIActivityViewController(activityItems: [copy], applicationActivities: nil)
         // A hidden item leaves no lasting clear copy: neither the clipboard, nor Photos, nor Files, nor a shared album.
         if sensitive {

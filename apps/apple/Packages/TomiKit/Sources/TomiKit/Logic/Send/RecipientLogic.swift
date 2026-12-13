@@ -162,8 +162,8 @@ public enum RecipientLogic {
             .sorted { $0.2 != $1.2 ? $0.2 > $1.2 : $0.0 < $1.0 }
             .map(\.1)
         fill(recent)
-        fill(byName(favourites))
-        fill(byName(all))
+        if row.count < chipContacts { fill(ContactListLogic.sortedByName(favourites)) }
+        if row.count < chipContacts { fill(ContactListLogic.sortedByName(all)) }
         guard let selected = selectedPeer.flatMap({ peer in all.first { $0.peerSpaceId == peer } }),
               !row.contains(where: { $0.peerSpaceId == selected.peerSpaceId }) else { return row }
         return [selected] + Array(row.prefix(chipContacts - 1))
@@ -176,16 +176,6 @@ public enum RecipientLogic {
 
     /// The "All · N" chip is there when the row does not show everybody.
     public static func showsAllChip(_ contacts: [Contact], row: [Contact]) -> Bool { contacts.count > row.count }
-
-    private static func byName(_ contacts: [Contact]) -> [Contact] {
-        contacts.map { (contact: $0, folded: ContactListLogic.fold($0.petname)) }
-            .sorted { a, b in
-                if a.folded != b.folded { return a.folded < b.folded }
-                if a.contact.petname != b.contact.petname { return a.contact.petname < b.contact.petname }
-                return a.contact.peerSpaceId < b.contact.peerSpaceId
-            }
-            .map(\.contact)
-    }
 
     public static func availability(_ contact: Contact) -> ContactAvailability {
         if contact.blocked { return .blocked }
@@ -269,7 +259,10 @@ public enum RecipientLogic {
     /// letters, which hold the answers.
     public static func pickerModel(_ contacts: [Contact], query: String, myDevices: Bool) -> PickerModel {
         let searching = !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let matching = byName(contacts.filter { ContactListLogic.matches($0, query: query) })
+        let words = searching ? ContactListLogic.queryWords(query) : []
+        let matching = ContactListLogic.sortedByName(
+            words.isEmpty ? contacts : contacts.filter { ContactListLogic.matches($0, words: words) }
+        )
         let sections = ContactListLogic.sections(matching)
         var entries: [PickerEntry] = []
         if myDevices && !searching { entries.append(.myDevices) }
@@ -279,7 +272,7 @@ public enum RecipientLogic {
                 entries.append(.recentHeader)
                 entries.append(contentsOf: recents.map { .row($0, part: PickerModel.partRecent) })
             }
-            let favourites = byName(contacts.filter(\.favourite))
+            let favourites = matching.filter(\.favourite)
             if !favourites.isEmpty {
                 entries.append(.favouritesHeader)
                 entries.append(contentsOf: favourites.map { .row($0, part: PickerModel.partFavourite) })

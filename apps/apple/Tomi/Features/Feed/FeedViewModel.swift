@@ -62,7 +62,20 @@ final class FeedViewModel {
     /// Items of the core plus the revealed ones that already left it, newest first.
     var allItems: [TomiItem] {
         let items = core.state.items
-        let missing = revealed.values.filter { snapshot in !items.contains { $0.id == snapshot.id } }
+        let missing: [TomiItem] = revealed.isEmpty
+            ? []
+            : revealed.values.filter { snapshot in !items.contains { $0.id == snapshot.id } }
+        if missing.isEmpty {
+            var alreadySorted = true
+            if items.count > 1 {
+                for index in 1..<items.count where items[index - 1].createdAt < items[index].createdAt {
+                    alreadySorted = false
+                    break
+                }
+            }
+            if alreadySorted { return items }
+            return items.sorted { $0.createdAt > $1.createdAt }
+        }
         return (items + missing).sorted { $0.createdAt > $1.createdAt }
     }
 
@@ -133,8 +146,15 @@ final class FeedViewModel {
 
     /// "Hors ligne" shows only when it matters: offline with something still queued here.
     var showsOfflineChip: Bool {
-        !isOnline && allItems.contains { item in
-            item.isOutgoing(localDeviceId: localDeviceId) && item.deliveries.contains { $0.state == .queued }
+        guard !isOnline else { return false }
+        let localId = localDeviceId
+        let isQueued: (TomiItem) -> Bool = { item in
+            item.isOutgoing(localDeviceId: localId) && item.deliveries.contains { $0.state == .queued }
+        }
+        let items = core.state.items
+        if items.contains(where: isQueued) { return true }
+        return revealed.values.contains { snapshot in
+            isQueued(snapshot) && !items.contains { $0.id == snapshot.id }
         }
     }
 

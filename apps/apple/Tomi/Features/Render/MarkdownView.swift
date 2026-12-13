@@ -92,12 +92,13 @@ struct MarkdownBlock: Identifiable, Sendable {
     static func split(_ rendered: AttributedString) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var currentIntent: PresentationIntent?
+        var currentKind: Kind = .paragraph
         var current = AttributedString()
         var first = true
 
         func flush() {
             guard !current.characters.isEmpty else { return }
-            blocks.append(MarkdownBlock(id: blocks.count, kind: kind(of: currentIntent), text: current))
+            blocks.append(MarkdownBlock(id: blocks.count, kind: currentKind, text: current))
             current = AttributedString()
         }
 
@@ -106,10 +107,11 @@ struct MarkdownBlock: Identifiable, Sendable {
             if first || intent != currentIntent {
                 flush()
                 currentIntent = intent
+                currentKind = kind(of: intent)
                 first = false
             }
             var piece = AttributedString(rendered[run.range].characters)
-            style(&piece, inline: run.inlinePresentationIntent, link: run.link, isCode: kind(of: intent) == .code)
+            style(&piece, inline: run.inlinePresentationIntent, link: run.link, isCode: currentKind == .code)
             current += piece
         }
         flush()

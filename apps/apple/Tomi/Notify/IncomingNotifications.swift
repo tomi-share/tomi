@@ -176,11 +176,11 @@ final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate, @unc
             guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
             routed = NotificationResponse(itemId: "", action: nil, opensRequests: true)
         } else {
+            // A dismissal is not a tap.
+            guard response.actionIdentifier != UNNotificationDismissActionIdentifier else { return }
             guard let itemId = userInfo[IncomingNotifications.itemIdKey] as? String else { return }
-            let action: String? = switch response.actionIdentifier {
-            case UNNotificationDefaultActionIdentifier, UNNotificationDismissActionIdentifier: nil
-            default: response.actionIdentifier
-            }
+            let action: String? = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+                ? nil : response.actionIdentifier
             routed = NotificationResponse(itemId: itemId, action: action)
         }
         await MainActor.run {

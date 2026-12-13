@@ -63,11 +63,18 @@ public enum HtmlFlavour {
         let lower = html.lowercased()
         let ns = lower as NSString
         var layout = 0
-        for match in tagName.matches(in: lower, range: NSRange(location: 0, length: ns.length)) {
+        var formatted = false
+        tagName.enumerateMatches(in: lower, range: NSRange(location: 0, length: ns.length)) { match, _, stop in
+            guard let match else { return }
             let name = ns.substring(with: match.range(at: 1))
-            if formattingTags.contains(name) { return .formatted }
-            if layoutTags.contains(name) { layout += 1 }
+            if formattingTags.contains(name) {
+                formatted = true
+                stop.pointee = true
+            } else if layoutTags.contains(name) {
+                layout += 1
+            }
         }
+        if formatted { return .formatted }
         return layout >= layoutMinTags ? .layout : .plain
     }
 

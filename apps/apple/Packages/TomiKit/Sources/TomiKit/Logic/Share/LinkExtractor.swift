@@ -34,16 +34,22 @@ public enum LinkExtractor {
     /// bracketed IPv6 address.
     public static func isValidHTTPURL(_ value: String) -> Bool {
         if value.utf16.count > maxURLLength || value.contains(where: \.isWhitespace) { return false }
-        if value.filter({ $0 == "#" }).count > 1 || !hasValidEscapes(value) { return false }
+        if let firstHash = value.firstIndex(of: "#"), value[value.index(after: firstHash)...].contains("#") { return false }
+        if !hasValidEscapes(value) { return false }
         // Java accepts non-ASCII characters ("other") outside the authority but never in the host: refuse them there,
         // percent-encode them elsewhere, then parse without any auto-encoding.
-        guard let schemeEnd = value.range(of: "://") else { return false }
-        let rest = value[schemeEnd.upperBound...]
-        let authority = rest.prefix { $0 != "/" && $0 != "?" && $0 != "#" }
-        if !authority.unicodeScalars.allSatisfy(\.isASCII) { return false }
-        let encoded = String(value.unicodeScalars.map { scalar in
-            scalar.isASCII ? String(scalar) : String(scalar).utf8.map { String(format: "%%%02X", $0) }.joined()
-        }.joined())
+        guard let schemeEnd = value.range(of: "://", options: .literal) else { return false }
+        let encoded: String
+        if value.unicodeScalars.allSatisfy(\.isASCII) {
+            encoded = value
+        } else {
+            let rest = value[schemeEnd.upperBound...]
+            let authority = rest.prefix { $0 != "/" && $0 != "?" && $0 != "#" }
+            if !authority.unicodeScalars.allSatisfy(\.isASCII) { return false }
+            encoded = value.unicodeScalars.map { scalar in
+                scalar.isASCII ? String(scalar) : String(scalar).utf8.map { String(format: "%%%02X", $0) }.joined()
+            }.joined()
+        }
         guard let components = URLComponents(string: encoded, encodingInvalidCharacters: false),
               let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
               let host = components.encodedHost, !host.isEmpty
@@ -111,6 +117,7 @@ public enum LinkExtractor {
     /// A link ends before the punctuation of the sentence around it. Same rule as `LinkExtractor.spans` (Android) and
     /// `url_spans` in `detect.rs` (Windows).
     public static func spans(_ text: String) -> [Range<String.Index>] {
+        guard text.range(of: "://", options: .literal) != nil else { return [] }
         let ns = text as NSString
         return urlRegex.matches(in: text, range: NSRange(location: 0, length: ns.length)).compactMap { match in
             let url = trimTrailing(ns.substring(with: match.range))
@@ -122,9 +129,11 @@ public enum LinkExtractor {
     /// `text` with the links written in it (`spans`) carrying a link attribute, which a SwiftUI `Text` makes tappable.
     /// A text without a link is returned as it is. Nothing else is interpreted: this is not Markdown.
     public static func linked(_ text: String) -> AttributedString {
+        let ranges = spans(text)
+        if ranges.isEmpty { return AttributedString(text) }
         var out = AttributedString()
         var at = text.startIndex
-        for span in spans(text) {
+        for span in ranges {
             // Percent-encoded like the validation does: `URL(string:)` refuses a raw non-ASCII character on older systems.
             guard let url = URL(string: String(text[span]))
                 ?? URL(string: String(text[span]).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.union(.urlFragmentAllowed)) ?? "")
@@ -140,13 +149,27 @@ public enum LinkExtractor {
     }
 
     private static func trimTrailing(_ url: String) -> String {
-        var chars = Array(url)
-        while let last = chars.last, trailingPunctuation.contains(last) {
+        var slice = url[...]
+        var openCount: Int?
+        var closeCount = 0
+        while let last = slice.last, trailingPunctuation.contains(last) {
             // Keep a closing parenthesis that balances an opening one inside the URL (Wikipedia links).
-            if last == ")" && chars.filter({ $0 == "(" }).count >= chars.filter({ $0 == ")" }).count { break }
-            chars.removeLast()
+            if last == ")" {
+                if openCount == nil {
+                    var opens = 0
+                    var closes = 0
+                    for c in slice {
+                        if c == "(" { opens += 1 } else if c == ")" { closes += 1 }
+                    }
+                    openCount = opens
+                    closeCount = closes
+                }
+                if (openCount ?? 0) >= closeCount { break }
+                closeCount -= 1
+            }
+            slice.removeLast()
         }
-        return String(chars)
+        return slice.endIndex == url.endIndex ? url : String(slice)
     }
 
     private static func trim(_ s: String, _ set: Set<Character>) -> String {

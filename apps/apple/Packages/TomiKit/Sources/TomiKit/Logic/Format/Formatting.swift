@@ -41,47 +41,59 @@ public enum TimestampLabel: Sendable, Hashable {
 /// Compact timestamp: time today, "yesterday", otherwise the short date. Days are those of `calendar` (its time zone).
 public func formatTimestamp(_ date: Date, now: Date, calendar: Calendar = .current) -> TimestampLabel {
     if calendar.isDate(date, inSameDayAs: now) {
-        return .time(formatted(date, TomiLocale.pattern(french: "HH:mm", template: "jm"), calendar))
+        return .time(formatted(date, french: "HH:mm", template: "jm", calendar))
     }
     if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
         return .yesterday
     }
-    return .date(formatted(date, TomiLocale.pattern(french: "d MMM", template: "dMMM"), calendar))
+    return .date(formatted(date, french: "d MMM", template: "dMMM", calendar))
 }
 
 /// Full date and time for the detail screen, e.g. "mer. 5 nov. 13:47".
 public func formatDateTime(_ date: Date, calendar: Calendar = .current) -> String {
-    formatted(date, TomiLocale.pattern(french: "EEE d MMM HH:mm", template: "EEEdMMMjm"), calendar)
+    formatted(date, french: "EEE d MMM HH:mm", template: "EEEdMMMjm", calendar)
 }
 
 /// Exact send date for the detail screen, with seconds, e.g. "5 novembre 2026 à 13:47:09".
 public func formatPreciseDateTime(_ date: Date, calendar: Calendar = .current) -> String {
-    formatted(date, TomiLocale.pattern(french: "d MMMM yyyy 'à' HH:mm:ss", template: "dMMMMyyyyjms"), calendar)
+    formatted(date, french: "d MMMM yyyy 'à' HH:mm:ss", template: "dMMMMyyyyjms", calendar)
 }
 
 /// Always Gregorian (like Android), in the time zone of `calendar`; the user's calendar only decides "today" and
-/// "yesterday". Formatters are cached (one per pattern and time zone).
-private func formatted(_ date: Date, _ pattern: String, _ calendar: Calendar) -> String {
-    FormatterCache.shared.formatter(pattern: pattern, timeZone: calendar.timeZone).string(from: date)
+/// "yesterday". Formatters are cached (one per template, time zone and locale).
+private func formatted(_ date: Date, french: String, template: String, _ calendar: Calendar) -> String {
+    FormatterCache.shared.format(date, french: french, template: template, timeZone: calendar.timeZone)
 }
 
 private final class FormatterCache: @unchecked Sendable {
+    private struct Key: Hashable {
+        let french: String
+        let template: String
+        let timeZone: String
+        let locale: String
+    }
+
     static let shared = FormatterCache()
     private let lock = NSLock()
-    private var formatters: [String: DateFormatter] = [:]
+    private var formatters: [Key: DateFormatter] = [:]
 
-    func formatter(pattern: String, timeZone: TimeZone) -> DateFormatter {
+    func format(_ date: Date, french: String, template: String, timeZone: TimeZone) -> String {
         lock.withLock {
             let locale = TomiLocale.current
-            let key = pattern + "|" + timeZone.identifier + "|" + locale.identifier
-            if let cached = formatters[key] { return cached }
-            let formatter = DateFormatter()
-            formatter.locale = locale
-            formatter.calendar = Calendar(identifier: .gregorian)
-            formatter.timeZone = timeZone
-            formatter.dateFormat = pattern
-            formatters[key] = formatter
-            return formatter
+            let key = Key(french: french, template: template, timeZone: timeZone.identifier, locale: locale.identifier)
+            let formatter: DateFormatter
+            if let cached = formatters[key] {
+                formatter = cached
+            } else {
+                let created = DateFormatter()
+                created.locale = locale
+                created.calendar = Calendar(identifier: .gregorian)
+                created.timeZone = timeZone
+                created.dateFormat = TomiLocale.pattern(french: french, template: template)
+                formatters[key] = created
+                formatter = created
+            }
+            return formatter.string(from: date)
         }
     }
 }

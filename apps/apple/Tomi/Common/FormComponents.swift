@@ -79,5 +79,5 @@ struct CenteredScroll<Content: View>: View {
 
 extension String {
     /// Empty or only white space.
-    var isBlank: Bool { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var isBlank: Bool { allSatisfy(\.isWhitespace) }
 }

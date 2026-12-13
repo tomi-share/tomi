@@ -38,26 +38,28 @@ public enum FeedFiltering {
     public static func matchesQuery(_ item: TomiItem, _ query: String) -> Bool {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty { return true }
-        var fields: [String?] = [item.sourceDevice.name]
-        if !item.secret {
-            fields.append(item.provenance?.petname)
-            fields.append(item.title)
-            fields.append(item.url)
-            fields.append(item.text?.plain)
-            for attachment in item.attachments { fields.append(attachment.name) }
-        }
-        return fields.contains { field in
-            guard let field else { return false }
-            return field.range(of: q, options: .caseInsensitive) != nil
-        }
+        return matchesTrimmedQuery(item, q)
+    }
+
+    private static func matchesTrimmedQuery(_ item: TomiItem, _ q: String) -> Bool {
+        if item.sourceDevice.name.range(of: q, options: .caseInsensitive) != nil { return true }
+        if item.secret { return false }
+        if let petname = item.provenance?.petname, petname.range(of: q, options: .caseInsensitive) != nil { return true }
+        if let title = item.title, title.range(of: q, options: .caseInsensitive) != nil { return true }
+        if let url = item.url, url.range(of: q, options: .caseInsensitive) != nil { return true }
+        if let plain = item.text?.plain, plain.range(of: q, options: .caseInsensitive) != nil { return true }
+        return item.attachments.contains { $0.name.range(of: q, options: .caseInsensitive) != nil }
     }
 
     /// Filter then search. An archived item is "findable": while the user types a search under `.all`, archived items
     /// are searched too (the card carries the archive badge). With an empty search they only show under `.archives`.
     public static func apply(_ items: [TomiItem], _ filter: FeedFilter, _ query: String) -> [TomiItem] {
-        let searchingEverywhere = filter == .all && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let searching = !q.isEmpty
+        let searchingEverywhere = filter == .all && searching
         return items.filter { item in
-            (matches(item, filter) || (searchingEverywhere && item.isShownAsArchived)) && matchesQuery(item, query)
+            guard matches(item, filter) || (searchingEverywhere && item.isShownAsArchived) else { return false }
+            return !searching || matchesTrimmedQuery(item, q)
         }
     }
 }

@@ -20,21 +20,25 @@ struct ItemCard: View {
     private var revealed: Bool { model.isRevealed(item) }
     private var outgoing: Bool { item.isOutgoing(localDeviceId: model.localDeviceId) }
     private var unread: Bool { !item.read && !outgoing }
-    /// "Lire la suite" is on the card: the "N autres fichiers" button of the attachments gives way to a caption.
-    private var showsReadMore: Bool { !expanded && CardTap.showsReadMore(item, revealed: revealed, overflow: cut) }
+
+    /// The bounded preview of a revealed hidden text in a card (never computed while closed, never cached across views).
+    private func revealedSecretHead() -> MarkdownBlocks.Preview? {
+        guard !expanded, item.isReadable, item.secret, revealed, let plain = item.text?.plain else { return nil }
+        return CardTexts.head(plain)
+    }
 
     /// What the card cut: what the layout measured, or a text of which the card only got the beginning (a long text
     /// is bounded before it is parsed and laid out, so its cut is known without measuring).
-    private var cut: CardOverflow {
+    private func cut(secretHead: MarkdownBlocks.Preview? = nil) -> CardOverflow {
         var cut = overflow
-        if bodyTruncated { cut.body = true }
+        if bodyTruncated(secretHead: secretHead) { cut.body = true }
         return cut
     }
 
-    private var bodyTruncated: Bool {
+    private func bodyTruncated(secretHead: MarkdownBlocks.Preview?) -> Bool {
         guard !expanded, item.isReadable, let text = item.text else { return false }
         // Nothing is computed for a hidden item that is closed.
-        if item.secret { return revealed && CardTexts.head(text.plain).truncated }
+        if item.secret { return revealed && (secretHead ?? CardTexts.head(text.plain)).truncated }
         return cardText(text, mode: mode ?? RenderModes.resolve(text, preferred: model.preferredRenderMode))?.truncated ?? false
     }
 
@@ -50,11 +54,14 @@ struct ItemCard: View {
     }
 
     var body: some View {
+        let secretHead = revealedSecretHead()
+        let currentCut = cut(secretHead: secretHead)
+        let readMore = !expanded && CardTap.showsReadMore(item, revealed: revealed, overflow: currentCut)
         TomiCard(secretAccent: item.secret) {
             VStack(alignment: .leading, spacing: TomiSpace.s2) {
                 header
-                content
-                if showsReadMore {
+                content(secretHead: secretHead, showsReadMore: readMore)
+                if readMore {
                     Button(action: onOpenDetail) {
                         HStack(spacing: TomiSpace.s1) {
                             Text("action_read_more")
@@ -74,14 +81,14 @@ struct ItemCard: View {
         .modifier(CardMenu(item: item, enabled: !expanded) {
             ItemMenu(item: item, model: model, onDetails: onOpenDetail, confirmDelete: $confirmDeleteEverywhere)
         })
-        .accessibilityAction(named: Text(accessibilityTapLabel)) { handleTap() }
+        .accessibilityAction(named: Text(accessibilityTapLabel(cut: currentCut))) { handleTap() }
         .deleteConfirmation(isPresented: $confirmDeleteEverywhere, item: item, model: model)
     }
 
     // MARK: Tap
 
     private func handleTap() {
-        let action = CardTap.actionFor(item, revealed: revealed, overflow: cut)
+        let action = CardTap.actionFor(item, revealed: revealed, overflow: cut())
         model.onCardOpened(item)
         switch action {
         case .openLink:
@@ -96,7 +103,7 @@ struct ItemCard: View {
         }
     }
 
-    private var accessibilityTapLabel: String {
+    private func accessibilityTapLabel(cut: CardOverflow) -> String {
         switch CardTap.actionFor(item, revealed: revealed, overflow: cut) {
         case .openLink: L10n.text("action_open")
         case .reveal: L10n.text("action_reveal")
@@ -189,13 +196,13 @@ struct ItemCard: View {
     // MARK: Body
 
     @ViewBuilder
-    private var content: some View {
+    private func content(secretHead: MarkdownBlocks.Preview?, showsReadMore: Bool) -> some View {
         if !item.isReadable {
             unreadableBody
         } else if item.secret {
-            secretBody
+            secretBody(secretHead: secretHead, showsReadMore: showsReadMore)
         } else {
-            normalBody
+            normalBody(showsReadMore: showsReadMore)
         }
     }
 
@@ -208,7 +215,7 @@ struct ItemCard: View {
     }
 
     @ViewBuilder
-    private var secretBody: some View {
+    private func secretBody(secretHead: MarkdownBlocks.Preview?, showsReadMore: Bool) -> some View {
         Text("label_masked").tomiText(.label).foregroundStyle(TomiColor.secret)
         if !revealed {
             HStack {
@@ -239,7 +246,7 @@ struct ItemCard: View {
                     // Six lines at most in a card, plus the block's padding. Revealed only (this branch is never built
                     // while hidden): the card lays out its first lines, never the whole text (in memory, never kept).
                     ClippedContent(maxHeight: 6 * secretLineHeight + 2 * TomiSpace.s3, clipped: bodyCut) {
-                        secretText(CardTexts.head(text).markdown)
+                        secretText((secretHead ?? CardTexts.head(text)).markdown)
                             .padding(TomiSpace.s3)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(TomiColor.surfaceAlt, in: RoundedRectangle(cornerRadius: TomiRadius.medium))
@@ -272,7 +279,7 @@ struct ItemCard: View {
     }
 
     @ViewBuilder
-    private var normalBody: some View {
+    private func normalBody(showsReadMore: Bool) -> some View {
         if let title = item.title {
             limitedText(title, lines: 2, style: .body, weight: item.read || outgoing ? .medium : .semibold, cut: \.title)
                 .textSelection(.enabled)

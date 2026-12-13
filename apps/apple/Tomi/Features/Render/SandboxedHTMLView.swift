@@ -46,7 +46,16 @@ struct SandboxedHTMLView {
         return configuration
     }
 
+    fileprivate struct LoadKey: Equatable {
+        let html: String
+        let colorScheme: ColorScheme
+        let horizontalScroll: Bool
+    }
+
     private func load(into view: WKWebView, context: Context) {
+        let key = LoadKey(html: html, colorScheme: colorScheme, horizontalScroll: horizontalScroll)
+        guard context.coordinator.loadedKey != key else { return }
+        context.coordinator.loadedKey = key
         let document = HtmlSanitizer.toDocument(
             html,
             textColorCss: Self.css(TomiColor.text, colorScheme),
@@ -75,6 +84,7 @@ struct SandboxedHTMLView {
 
     @MainActor
     final class Coordinator: NSObject, WKNavigationDelegate {
+        fileprivate var loadedKey: LoadKey?
         var loaded: String?
         var userContent: WKUserContentController?
         var rulesInstalled = false
