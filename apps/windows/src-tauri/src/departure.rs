@@ -289,17 +289,12 @@ impl LeaveFlow {
     }
 
     fn ui_lock(&self) -> MutexGuard<'_, LeaveUi> {
-        self.ui.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.ui)
     }
 
     fn set_ui(&self, mut ui: LeaveUi) {
         if ui.screen != LeaveScreen::Hidden && ui.window.is_none() {
-            ui.window = Some(
-                self.origin
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .clone(),
-            );
+            ui.window = Some(crate::lock(&self.origin).clone());
         }
         *self.ui_lock() = ui;
         self.host.changed();
@@ -317,7 +312,7 @@ impl LeaveFlow {
     /// The window of the gesture that follows (`popover` or `history`): the dialogs it opens
     /// belong to it and are drawn there only.
     pub fn note_origin(&self, window: &str) {
-        *self.origin.lock().unwrap_or_else(|p| p.into_inner()) = window.to_string();
+        *crate::lock(&self.origin) = window.to_string();
     }
 
     /// A window was hidden (or is about to be shown again): a dialog of that window that waits

@@ -26,7 +26,7 @@
 //! proof of anything (the welcome screen can be finished without pairing).
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -159,27 +159,13 @@ pub async fn cleanup_with(
     .await;
 
     if mode == Cleanup::AfterErasure {
-        *state
-            .pending_prefill
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = None;
-        *state.pending_pair.lock().unwrap_or_else(|p| p.into_inner()) = None;
-        *state
-            .pending_setup
-            .lock()
-            .unwrap_or_else(|p| p.into_inner()) = None;
+        *crate::lock(&state.pending_prefill) = None;
+        *crate::lock(&state.pending_pair) = None;
+        *crate::lock(&state.pending_setup) = None;
     }
-    state
-        .seen_offers
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .clear();
+    crate::lock(&state.seen_offers).clear();
     // Nothing of the requests of the space that was left is announced (or kept) here.
-    state
-        .request_notifier
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .forget();
+    crate::lock(&state.request_notifier).forget();
     // The welcome screen is the way back to a pairing.
     let _ = state.update_settings(|s| s.onboarding_done = false);
     // Last of all: "this PC belonged to a space" is the proof that makes the next launch finish
@@ -192,10 +178,8 @@ pub async fn cleanup_with(
 /// this setting existed learns it then). Idempotent; writes the file only when it changes.
 pub fn remember_membership(state: &AppState) {
     // The demo space is no membership: after a crash in the demo, nothing is left to clean.
-    if state.core.status().paired
-        && !state.core.is_demo()
-        && !state.settings_snapshot().belonged_to_space
-    {
+    let belonged = state.settings().belonged_to_space;
+    if state.core.status().paired && !state.core.is_demo() && !belonged {
         let _ = state.update_settings(|s| s.belonged_to_space = true);
     }
 }
@@ -207,7 +191,7 @@ pub fn remember_membership(state: &AppState) {
 /// be opened (`unavailable`).
 pub fn needs_startup_cleanup(state: &AppState) -> bool {
     let status = state.core.status();
-    !status.paired && status.unavailable.is_none() && state.settings_snapshot().belonged_to_space
+    !status.paired && status.unavailable.is_none() && state.settings().belonged_to_space
 }
 
 /// Removes the toasts Tomi left in the notification centre. Best effort.
@@ -238,7 +222,17 @@ pub async fn finish_erasure(app: &AppHandle, mode: Cleanup) {
 }
 
 pub struct TauriHost {
-    pub app: AppHandle,
+    app: AppHandle,
+    prompts: Mutex<Vec<crate::unlock::PromptGuard>>,
+}
+
+impl TauriHost {
+    pub fn new(app: AppHandle) -> Self {
+        Self {
+            app,
+            prompts: Mutex::new(Vec::new()),
+        }
+    }
 }
 
 #[async_trait]
@@ -264,19 +258,11 @@ impl DepartureHost for TauriHost {
     // Windows Hello takes the focus: the popover must not hide under it (the same guard as a
     // file dialog) and must not stay in front of it (it is always on top).
     fn prompt_open(&self) {
-        self.app
-            .state::<AppState>()
-            .suppress_blur
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        popover::set_on_top(&self.app, false);
+        crate::lock(&self.prompts).push(crate::unlock::PromptGuard::open(&self.app));
     }
 
     fn prompt_closed(&self) {
-        self.app
-            .state::<AppState>()
-            .suppress_blur
-            .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-        popover::set_on_top(&self.app, true);
+        crate::lock(&self.prompts).pop();
     }
 }
 

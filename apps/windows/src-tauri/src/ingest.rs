@@ -38,13 +38,22 @@ fn candidate(p: &str) -> FileCandidate {
     }
 }
 
+/// Checks local paths against the file count and size limits without building thumbnails.
+pub fn check_paths(
+    paths: &[String],
+    existing_bytes: u64,
+    existing_count: usize,
+) -> limits::FileCheck {
+    let candidates: Vec<FileCandidate> = paths.iter().map(|p| candidate(p)).collect();
+    limits::check_files(existing_bytes, existing_count, &candidates)
+}
+
 /// Checks and describes local paths (blocking: reads metadata and builds thumbnails).
 /// Does not decide whether a path may be used: see [`describe_known`] and
 /// [`designate_and_describe`].
 /// `existing_bytes` / `existing_count` is what the draft already holds.
 pub fn describe_paths(paths: &[String], existing_bytes: u64, existing_count: usize) -> FilesResult {
-    let candidates: Vec<FileCandidate> = paths.iter().map(|p| candidate(p)).collect();
-    let check = limits::check_files(existing_bytes, existing_count, &candidates);
+    let check = check_paths(paths, existing_bytes, existing_count);
     let accepted = check
         .accepted
         .iter()
@@ -104,9 +113,19 @@ pub fn designate_and_describe(
 /// Re-describes the attachments of a draft from the disk, whatever the front end
 /// declared. Every path must be one Rust vouches for (staged, dropped, picked, sent to)
 /// and must still be a regular file within the size limits.
+#[cfg(test)]
 pub fn validate_attachments(
     registry: &PathRegistry,
     declared: &[Attachment],
+) -> AppResult<Vec<Attachment>> {
+    validate_attachments_with(registry, declared, true)
+}
+
+/// [`validate_attachments`], building image thumbnails only when `with_thumbnails` is `true`.
+pub fn validate_attachments_with(
+    registry: &PathRegistry,
+    declared: &[Attachment],
+    with_thumbnails: bool,
 ) -> AppResult<Vec<Attachment>> {
     let mut paths = Vec::with_capacity(declared.len());
     for a in declared {
@@ -136,16 +155,14 @@ pub fn validate_attachments(
     paths
         .iter()
         .map(|p| {
-            files::describe(Path::new(p)).map_err(|_| AppError::new("error.attachment_missing"))
+            files::describe_with(Path::new(p), with_thumbnails)
+                .map_err(|_| AppError::new("error.attachment_missing"))
         })
         .collect()
 }
 /// Stores the prefill, wakes the popover and tells the front end to pick it up.
 fn deliver_prefill(app: &AppHandle, payload: PrefillPayload) {
-    *app.state::<AppState>()
-        .pending_prefill
-        .lock()
-        .unwrap_or_else(|p| p.into_inner()) = Some(payload);
+    *crate::lock(&app.state::<AppState>().pending_prefill) = Some(payload);
     popover::show_popover(app);
     let _ = app.emit_to(popover::POPOVER, "prefill-available", ());
 }
@@ -154,10 +171,7 @@ fn deliver_prefill(app: &AppHandle, payload: PrefillPayload) {
 /// user to press "Rejoindre". Nothing is claimed, sent or started here
 /// (`spec/pairing-v1.md` §4.4: a link never starts a pairing by itself).
 fn deliver_pair_link(app: &AppHandle, code: SecretText, relay_url: Option<String>) {
-    *app.state::<AppState>()
-        .pending_pair
-        .lock()
-        .unwrap_or_else(|p| p.into_inner()) = Some(PendingPair { code, relay_url });
+    *crate::lock(&app.state::<AppState>().pending_pair) = Some(PendingPair { code, relay_url });
     popover::open_history(app, Some("devices"));
     // A window that is already open picks the code up now; one that opens picks it up when
     // the pairing screen is shown.
@@ -168,10 +182,7 @@ fn deliver_pair_link(app: &AppHandle, code: SecretText, relay_url: Option<String
 /// in full and waits for the user to press "Créer". Nothing is sent here
 /// (`spec/pairing-v1.md` §10).
 fn deliver_setup_link(app: &AppHandle, token: SecretText, relay_url: String) {
-    *app.state::<AppState>()
-        .pending_setup
-        .lock()
-        .unwrap_or_else(|p| p.into_inner()) = Some(PendingSetup { token, relay_url });
+    *crate::lock(&app.state::<AppState>().pending_setup) = Some(PendingSetup { token, relay_url });
     popover::open_history(app, Some("devices"));
     let _ = app.emit_to(popover::HISTORY, "setup-link-available", ());
 }

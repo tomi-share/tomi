@@ -26,7 +26,7 @@
 //! the space key never come here: the core provisions the device itself.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{mpsc, Arc, Condvar, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -347,14 +347,8 @@ fn map_input_failure(e: Failure) -> CoreError {
     map_pairing_failure(e)
 }
 
-/// The relay cannot be reached, or asks to wait: the session is still alive.
-fn is_transient(e: &Failure) -> bool {
-    match e {
-        Failure::Network { .. } | Failure::Storage { .. } => true,
-        Failure::Relay { status, .. } => *status == 429 || *status >= 500,
-        _ => false,
-    }
-}
+use crate::lock;
+use crate::real_core::is_transient;
 
 /// The relay itself is the problem (as opposed to the local database).
 fn is_offline(e: &Failure) -> bool {
@@ -476,10 +470,6 @@ enum Woken {
     Confirm(bool),
     Cancel,
     Nothing,
-}
-
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Signal {
@@ -765,7 +755,7 @@ impl PairingHost {
     }
 
     /// First device: creates the space (`pairing-v1.md` §10). Blocks on the network.
-    #[allow(dead_code)] // The app goes through the `_at` form; this one is for the tests.
+    #[cfg(test)]
     pub fn create_space(&self, install_token: &str, device_name: &str) -> Result<(), CoreError> {
         self.create_space_at(install_token, device_name, None)
     }
@@ -839,7 +829,7 @@ impl PairingHost {
 
     /// A new device joins with a code or a link (N0 to N2), then the pairing advances on its
     /// own thread. The code is read here first: a typo costs nothing and consumes nothing.
-    #[allow(dead_code)] // The app goes through the `_at` form; this one is for the tests.
+    #[cfg(test)]
     pub fn start_join(
         self: &Arc<Self>,
         code_or_link: &str,

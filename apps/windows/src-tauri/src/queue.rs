@@ -231,7 +231,7 @@ impl SendQueue {
     }
 
     fn jobs(&self) -> std::sync::MutexGuard<'_, HashMap<String, Job>> {
-        self.inner.jobs.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.inner.jobs)
     }
 
     fn set_state(&self, id: &str, state: JobState) {

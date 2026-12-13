@@ -174,19 +174,22 @@ pub fn html_richness(html: &str) -> HtmlRichness {
         "img",
         "hr",
     ];
-    let lower = html.to_ascii_lowercase();
-    let mut rest = lower.as_str();
+    let mut rest = html;
     let mut paragraphs = 0;
     while let Some(pos) = rest.find('<') {
         rest = &rest[pos + 1..];
-        let name: String = rest
-            .chars()
-            .take_while(|c| c.is_ascii_alphanumeric())
-            .collect();
-        if RICH.contains(&name.as_str()) {
+        let end = rest
+            .bytes()
+            .position(|b| !b.is_ascii_alphanumeric())
+            .unwrap_or(rest.len());
+        let name = &rest[..end];
+        if RICH.iter().any(|r| name.eq_ignore_ascii_case(r)) {
             return HtmlRichness::Formatted;
         }
-        if name == "p" || name == "div" || name == "br" {
+        if name.eq_ignore_ascii_case("p")
+            || name.eq_ignore_ascii_case("div")
+            || name.eq_ignore_ascii_case("br")
+        {
             paragraphs += 1;
         }
     }
@@ -242,11 +245,7 @@ pub fn detect(plain: &str, html: Option<&str>, file_mimes: &[&str]) -> Detection
         };
     }
     let richness = html.map_or(HtmlRichness::Plain, html_richness);
-    // An HTML flavour made only of lines and paragraphs does not outrank Markdown syntax in the
-    // plain text: the receivers would show the raw `# Title` / `- item` laid out as HTML.
-    if richness == HtmlRichness::Formatted
-        || (richness == HtmlRichness::Layout && !looks_like_markdown(plain))
-    {
+    if richness == HtmlRichness::Formatted {
         return Detection {
             kind: ContentKind::RichText,
             source_format: Some(SourceFormat::Html),
@@ -254,7 +253,18 @@ pub fn detect(plain: &str, html: Option<&str>, file_mimes: &[&str]) -> Detection
             title: None,
         };
     }
-    if looks_like_markdown(plain) {
+    // An HTML flavour made only of lines and paragraphs does not outrank Markdown syntax in the
+    // plain text: the receivers would show the raw `# Title` / `- item` laid out as HTML.
+    let is_markdown = looks_like_markdown(plain);
+    if richness == HtmlRichness::Layout && !is_markdown {
+        return Detection {
+            kind: ContentKind::RichText,
+            source_format: Some(SourceFormat::Html),
+            url: None,
+            title: None,
+        };
+    }
+    if is_markdown {
         return Detection {
             kind: ContentKind::RichText,
             source_format: Some(SourceFormat::Markdown),

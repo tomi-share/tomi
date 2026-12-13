@@ -168,8 +168,8 @@ fn parse_relay_link(raw: &str) -> Result<DeepLinkAction, DeepLinkError> {
     Err(DeepLinkError::WrongScheme)
 }
 
-/// `%XX` sequences decoded; `None` if the result is not UTF-8.
-fn percent_decode_utf8(s: &str) -> Option<String> {
+/// `%XX` sequences decoded to raw bytes; stray `%` is kept as-is.
+pub(crate) fn percent_decode_bytes(s: &str) -> Vec<u8> {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
@@ -187,7 +187,12 @@ fn percent_decode_utf8(s: &str) -> Option<String> {
         out.push(b[i]);
         i += 1;
     }
-    String::from_utf8(out).ok()
+    out
+}
+
+/// `%XX` sequences decoded; `None` if the result is not UTF-8.
+fn percent_decode_utf8(s: &str) -> Option<String> {
+    String::from_utf8(percent_decode_bytes(s)).ok()
 }
 
 fn valid_item_id(id: &str) -> bool {

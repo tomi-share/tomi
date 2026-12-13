@@ -347,11 +347,11 @@ impl UpdaterState {
     }
 
     fn machine(&self) -> MutexGuard<'_, Machine> {
-        self.machine.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.machine)
     }
 
     fn pending(&self) -> MutexGuard<'_, Option<Pending>> {
-        self.pending.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.pending)
     }
 }
 
@@ -410,7 +410,7 @@ pub async fn run(app: AppHandle) {
     loop {
         let due = {
             let state = app.state::<UpdaterState>();
-            let last = *state.last_started.lock().unwrap_or_else(|p| p.into_inner());
+            let last = *crate::lock(&state.last_started);
             last.is_none_or(|t| t.elapsed() >= CHECK_EVERY)
         };
         if due && app.state::<AppState>().settings().update_check {
@@ -444,8 +444,7 @@ pub async fn check(app: &AppHandle) {
     // A failure (offline at start-up, GitHub unreachable) is retried at the next tick of the loop
     // rather than a day later; a check that worked counts for the day.
     if state.machine().last() != LastCheck::Failed {
-        *state.last_started.lock().unwrap_or_else(|p| p.into_inner()) =
-            Some(std::time::Instant::now());
+        *crate::lock(&state.last_started) = Some(std::time::Instant::now());
     }
     announce(app);
 }

@@ -50,11 +50,11 @@ pub async fn list_items(
 ) -> AppResult<Vec<ItemView>> {
     let items = state.core.list_items().await?;
     let filter = filter.unwrap_or_default();
-    let query = query.unwrap_or_default();
+    let query = view::normalize_query(query.as_deref().unwrap_or_default());
     Ok(items
-        .iter()
-        .filter(|i| view::is_listed(i, filter, &query))
-        .map(ItemView::from_item)
+        .into_iter()
+        .filter(|i| view::is_listed_normalized(i, filter, &query))
+        .map(ItemView::into_view)
         .collect())
 }
 
@@ -63,7 +63,7 @@ pub async fn list_items(
 #[tauri::command]
 pub async fn item_view(state: State<'_, AppState>, id: String) -> AppResult<ItemView> {
     let item = state.core.get_item(&id).await?;
-    Ok(ItemView::from_item(&item))
+    Ok(ItemView::into_view(item))
 }
 
 #[derive(Debug, Serialize)]
@@ -139,33 +139,57 @@ pub struct CodeText {
     pub text: String,
 }
 
-#[tauri::command]
-pub async fn read_code_file(app: AppHandle, id: String, slot: usize) -> AppResult<CodeText> {
-    let item = app.state::<AppState>().core.get_item(&id).await?;
+/// Fetches and reads one attachment of a non-secret, readable item, checking its MIME kind
+/// (`expect_image`) and declared size BEFORE downloading or decrypting it, then runs `decode`
+/// on the same blocking thread.
+async fn read_non_secret_attachment<T: Send + 'static>(
+    app: &AppHandle,
+    id: &str,
+    slot: usize,
+    expect_image: bool,
+    max_bytes: u64,
+    too_large_code: &'static str,
+    decode: impl FnOnce(&[u8]) -> AppResult<T> + Send + 'static,
+) -> AppResult<(String, T)> {
+    let item = app.state::<AppState>().core.get_item(id).await?;
     if item.secret || item.unreadable {
         return Err(AppError::new("error.nothing_to_open"));
     }
     let (_, attachment) = item
         .attachment_by_slot(slot)
         .ok_or_else(|| AppError::new("error.nothing_to_open"))?;
-    if attachment.mime.starts_with("image/") {
+    if attachment.mime.starts_with("image/") != expect_image {
         return Err(AppError::new("error.nothing_to_open"));
     }
-    if attachment.size > CODE_MAX_BYTES {
-        return Err(AppError::new("error.code_too_large"));
+    if attachment.size > max_bytes {
+        return Err(AppError::new(too_large_code));
     }
     let name = attachment.name.clone();
-    let path = actions::attachment_path_of_slot(&app, &item, slot).await?;
-    let bytes = blocking(move || -> AppResult<Vec<u8>> {
+    let path = actions::attachment_path_of_slot(app, &item, slot).await?;
+    let decoded = blocking(move || -> AppResult<T> {
         use std::io::Read;
         let file = std::fs::File::open(path)?;
         let mut buf = Vec::new();
         // One byte more than the limit tells that the file is too big without reading it all.
-        file.take(CODE_MAX_BYTES + 1).read_to_end(&mut buf)?;
-        Ok(buf)
+        file.take(max_bytes + 1).read_to_end(&mut buf)?;
+        decode(&buf)
     })
     .await??;
-    let text = decode_code(&bytes)?;
+    Ok((name, decoded))
+}
+
+#[tauri::command]
+pub async fn read_code_file(app: AppHandle, id: String, slot: usize) -> AppResult<CodeText> {
+    let (name, text) = read_non_secret_attachment(
+        &app,
+        &id,
+        slot,
+        false,
+        CODE_MAX_BYTES,
+        "error.code_too_large",
+        decode_code,
+    )
+    .await?;
     Ok(CodeText { name, text })
 }
 
@@ -195,34 +219,20 @@ pub struct ImageData {
 
 #[tauri::command]
 pub async fn read_image(app: AppHandle, id: String, slot: usize) -> AppResult<ImageData> {
-    let item = app.state::<AppState>().core.get_item(&id).await?;
-    if item.secret || item.unreadable {
-        return Err(AppError::new("error.nothing_to_open"));
-    }
-    let (_, attachment) = item
-        .attachment_by_slot(slot)
-        .ok_or_else(|| AppError::new("error.nothing_to_open"))?;
-    if !attachment.mime.starts_with("image/") {
-        return Err(AppError::new("error.nothing_to_open"));
-    }
-    if attachment.size > IMAGE_MAX_BYTES {
-        return Err(AppError::new("error.image_too_large"));
-    }
-    let name = attachment.name.clone();
-    let path = actions::attachment_path_of_slot(&app, &item, slot).await?;
-    let data_url = blocking(move || -> AppResult<String> {
-        use std::io::Read;
-        let file = std::fs::File::open(path)?;
-        let mut buf = Vec::new();
-        file.take(IMAGE_MAX_BYTES + 1).read_to_end(&mut buf)?;
-        image_data_url(&buf)
-    })
-    .await??;
+    let (name, data_url) = read_non_secret_attachment(
+        &app,
+        &id,
+        slot,
+        true,
+        IMAGE_MAX_BYTES,
+        "error.image_too_large",
+        image_data_url,
+    )
+    .await?;
     Ok(ImageData { name, data_url })
 }
 
 fn image_data_url(bytes: &[u8]) -> AppResult<String> {
-    use base64::Engine;
     if bytes.len() as u64 > IMAGE_MAX_BYTES {
         return Err(AppError::new("error.image_too_large"));
     }
@@ -234,10 +244,7 @@ fn image_data_url(bytes: &[u8]) -> AppResult<String> {
         Ok(image::ImageFormat::Bmp) => "image/bmp",
         _ => return Err(AppError::new("error.image")),
     };
-    Ok(format!(
-        "data:{mime};base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Ok(files::encode_data_url(mime, bytes))
 }
 
 #[tauri::command]
@@ -380,9 +387,9 @@ pub async fn start_drag(app: AppHandle, window: tauri::WebviewWindow, id: String
     }
     // Marks received files with the Mark-of-the-Web before they leave the app.
     let paths = actions::attachment_paths(&app, &item).await?;
-    state.suppress_blur.fetch_add(1, Ordering::Relaxed);
-    let app2 = app.clone();
+    let guard = crate::state::BlurGuard::acquire(&app);
     let result = app.run_on_main_thread(move || {
+        let _guard = guard;
         let icon = drag::Image::Raw(include_bytes!("../icons/tomi-32.png").to_vec());
         let _ = drag::start_drag(
             &window,
@@ -391,11 +398,8 @@ pub async fn start_drag(app: AppHandle, window: tauri::WebviewWindow, id: String
             |_, _| {},
             drag::Options::default(),
         );
-        let state = app2.state::<AppState>();
-        state.suppress_blur.fetch_sub(1, Ordering::Relaxed);
     });
     if result.is_err() {
-        state.suppress_blur.fetch_sub(1, Ordering::Relaxed);
         return Err(AppError::new("error.internal"));
     }
     Ok(())
@@ -468,10 +472,11 @@ pub async fn pick_files(
 ) -> AppResult<FilesResult> {
     use tauri_plugin_dialog::DialogExt;
     let state = app.state::<AppState>();
-    state.suppress_blur.fetch_add(1, Ordering::Relaxed);
-    let app2 = app.clone();
-    let picked = blocking(move || app2.dialog().file().blocking_pick_files()).await;
-    state.suppress_blur.fetch_sub(1, Ordering::Relaxed);
+    let picked = {
+        let _guard = crate::state::BlurGuard::acquire(&app);
+        let app2 = app.clone();
+        blocking(move || app2.dialog().file().blocking_pick_files()).await
+    };
     let picked = picked?.unwrap_or_default();
     let paths: Vec<String> = picked
         .into_iter()
@@ -521,24 +526,7 @@ pub async fn stage_blob(
 }
 
 fn percent_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            let hex = std::str::from_utf8(&b[i + 1..i + 3])
-                .ok()
-                .and_then(|h| u8::from_str_radix(h, 16).ok());
-            if let Some(v) = hex {
-                out.push(v);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    String::from_utf8_lossy(&crate::deeplink::percent_decode_bytes(s)).into_owned()
 }
 
 /// Removes a staged file the user took out of the composer. Only a file `stage_blob`
@@ -578,10 +566,12 @@ pub async fn send_draft(state: State<'_, AppState>, input: DraftInput) -> AppRes
     // The front end is not trusted for paths, sizes, names or mime types: every path must
     // be one Rust vouches for (staged, dropped, picked, sent to), is re-read from the
     // disk, must still be a regular file and is checked against the limits.
+    let with_thumbnails = !input.secret;
     let declared = std::mem::take(&mut input.attachments);
     let registry = state.paths.clone();
     input.attachments =
-        blocking(move || ingest::validate_attachments(&registry, &declared)).await??;
+        blocking(move || ingest::validate_attachments_with(&registry, &declared, with_thumbnails))
+            .await??;
     let draft = draft::build_draft(input, now_ms())?;
     Ok(state.queue.enqueue(draft))
 }
@@ -610,11 +600,7 @@ pub async fn active_jobs(state: State<'_, AppState>) -> AppResult<Vec<JobView>> 
 /// Content waiting to fill the composer (deep link, "Envoyer vers"). Consumed once.
 #[tauri::command]
 pub async fn take_prefill(state: State<'_, AppState>) -> AppResult<Option<PrefillPayload>> {
-    Ok(state
-        .pending_prefill
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .take())
+    Ok(crate::lock(&state.pending_prefill).take())
 }
 
 // ---------------------------------------------------------------- app / settings
@@ -1076,22 +1062,14 @@ pub async fn pairing_complete_word(prefix: String) -> AppResult<Option<String>> 
 /// screen: joining is the user's click.
 #[tauri::command]
 pub async fn take_pair_link(state: State<'_, AppState>) -> AppResult<Option<PendingPair>> {
-    Ok(state
-        .pending_pair
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .take())
+    Ok(crate::lock(&state.pending_pair).take())
 }
 
 /// The token and the relay of a creation link that opened the app, once. They only fill the
 /// creation screen: creating the space is the user's click.
 #[tauri::command]
 pub async fn take_setup_link(state: State<'_, AppState>) -> AppResult<Option<PendingSetup>> {
-    Ok(state
-        .pending_setup
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .take())
+    Ok(crate::lock(&state.pending_setup).take())
 }
 
 /// Rebinds the global shortcut. A conflict keeps the previous one.
@@ -1561,18 +1539,14 @@ pub async fn contacts_sent_view(
     filter: Option<ItemFilter>,
     query: Option<String>,
 ) -> AppResult<SentOffersView> {
+    let filter = filter.unwrap_or_default();
+    let query = query.unwrap_or_default();
     let contacts = state.core.contacts();
-    if !contacts.available() {
+    if !contacts.available() || !sent_offers::accepts_feed(filter, &query) {
         return Ok(SentOffersView { rows: Vec::new() });
     }
     let (offers, list) = (contacts.outgoing_offers().await?, contacts.list().await?);
-    Ok(sent_offers::view(
-        true,
-        &offers,
-        &list,
-        filter.unwrap_or_default(),
-        &query.unwrap_or_default(),
-    ))
+    Ok(sent_offers::view(true, &offers, &list, filter, &query))
 }
 
 /// Queues an item of the feed for a contact (its title, text, link and files), who has to accept: the same 3 s

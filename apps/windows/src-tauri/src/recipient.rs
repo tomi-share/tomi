@@ -34,7 +34,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::contact_view::{self, filter_contacts, group_by_letter, initial_of, ContactFilter};
+use crate::contact_view::{
+    self, filter_contacts_keyed, group_keyed_by_letter, initial_of, ContactFilter,
+};
 use crate::contacts::{Contact, ContactLinkState};
 use crate::expiry::{self, ExpiryChoice};
 
@@ -380,8 +382,8 @@ impl PickerModel {
 /// favourites, and everybody by letter. With a search: only the letters, which hold the answers.
 pub fn picker_model(contacts: &[Contact], query: &str, my_devices: bool) -> PickerModel {
     let searching = !query.trim().is_empty();
-    let matching = filter_contacts(contacts, ContactFilter::All, query);
-    let sections = group_by_letter(&matching);
+    let matching = filter_contacts_keyed(contacts, ContactFilter::All, query);
+    let sections = group_keyed_by_letter(&matching);
     let mut entries = Vec::new();
     if my_devices && !searching {
         entries.push(PickerEntry::new("my-devices", PickerKind::MyDevices));
@@ -396,7 +398,11 @@ pub fn picker_model(contacts: &[Contact], query: &str, my_devices: bool) -> Pick
                     .map(|c| PickerEntry::row(PickerPart::Recent, c)),
             );
         }
-        let favourites = filter_contacts(contacts, ContactFilter::Favourites, "");
+        let favourites: Vec<&Contact> = matching
+            .iter()
+            .filter(|(_, c)| c.favourite)
+            .map(|(_, c)| *c)
+            .collect();
         if !favourites.is_empty() {
             entries.push(PickerEntry::new(
                 "favourites-header",

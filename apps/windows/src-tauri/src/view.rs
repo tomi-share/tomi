@@ -130,71 +130,84 @@ fn is_rich(item: &Item) -> bool {
     })
 }
 
-fn truncate_chars(s: &str, max: usize) -> String {
-    if s.chars().count() <= max {
-        return s.to_string();
+fn make_preview(plain: &str) -> (Option<String>, bool) {
+    let trimmed = plain.trim();
+    if trimmed.is_empty() {
+        return (None, false);
     }
-    let mut out: String = s.chars().take(max).collect();
-    out.push('…');
-    out
+    match trimmed.char_indices().nth(PREVIEW_CHARS) {
+        Some((idx, _)) => {
+            let mut out = String::with_capacity(idx + '…'.len_utf8());
+            out.push_str(&trimmed[..idx]);
+            out.push('…');
+            (Some(out), true)
+        }
+        None => (Some(trimmed.to_string()), false),
+    }
 }
 
 impl ItemView {
+    #[cfg(test)]
     pub fn from_item(item: &Item) -> Self {
+        Self::into_view(item.clone())
+    }
+
+    pub fn into_view(item: Item) -> Self {
         let secret = item.secret;
-        let preview = if secret || item.unreadable {
-            None
+        // The kind of a hidden item would tell what it holds: it is always "masqué".
+        let kind = if secret {
+            ContentKind::Text
+        } else {
+            item_kind(&item)
+        };
+        let rich = !secret && is_rich(&item);
+        let has_markdown = !secret && item.text.as_ref().is_some_and(|t| t.markdown.is_some());
+        let attachment_count = item.attachments.len();
+        let archived = item.is_shown_archived();
+        let can_send = can_send_to_contact(&item);
+        let (preview, preview_truncated) = if secret || item.unreadable {
+            (None, false)
         } else {
             item.text
                 .as_ref()
-                .map(|t| truncate_chars(t.plain.trim(), PREVIEW_CHARS))
-                .filter(|p| !p.is_empty())
+                .map_or((None, false), |t| make_preview(&t.plain))
+        };
+        let attachments = if secret {
+            Vec::new()
+        } else {
+            item.attachments
+                .into_iter()
+                .enumerate()
+                .map(|(position, a)| AttachmentView {
+                    name: a.name,
+                    mime: a.mime,
+                    size: a.size,
+                    thumbnail: a.thumbnail,
+                    available: a.available,
+                    slot: a.slot.map_or(position, |s| s as usize),
+                })
+                .collect()
         };
         Self {
-            id: item.id.clone(),
-            // The kind of a hidden item would tell what it holds: it is always "masqué".
-            kind: if secret {
-                ContentKind::Text
-            } else {
-                item_kind(item)
-            },
-            title: if secret { None } else { item.title.clone() },
+            id: item.id,
+            kind,
+            title: if secret { None } else { item.title },
             preview,
-            preview_truncated: !secret
-                && !item.unreadable
-                && item
-                    .text
-                    .as_ref()
-                    .is_some_and(|t| t.plain.trim().chars().count() > PREVIEW_CHARS),
-            url: if secret { None } else { item.url.clone() },
-            rich: !secret && is_rich(item),
-            has_markdown: !secret && item.text.as_ref().is_some_and(|t| t.markdown.is_some()),
+            preview_truncated,
+            url: if secret { None } else { item.url },
+            rich,
+            has_markdown,
             source_format: if secret { None } else { item.source_format },
-            attachments: if secret {
-                Vec::new()
-            } else {
-                item.attachments
-                    .iter()
-                    .enumerate()
-                    .map(|(position, a)| AttachmentView {
-                        name: a.name.clone(),
-                        mime: a.mime.clone(),
-                        size: a.size,
-                        thumbnail: a.thumbnail.clone(),
-                        available: a.available,
-                        slot: a.slot.map_or(position, |s| s as usize),
-                    })
-                    .collect()
-            },
-            attachment_count: item.attachments.len(),
+            attachments,
+            attachment_count,
             secret,
-            source_device: item.source_device.clone(),
+            source_device: item.source_device,
             created_at: item.created_at,
             expires_at: item.expires_at,
             read_policy: item.read_policy,
             read: item.read,
             outgoing: item.outgoing,
-            delivery: item.delivery.clone(),
+            delivery: item.delivery,
             unreadable: item.unreadable,
             // An unreadable item always has a reason (never `null` on the page): a core that
             // gave none counts as "other".
@@ -203,19 +216,12 @@ impl ItemView {
                 .then(|| item.unreadable_reason.unwrap_or(UnreadableReason::Other)),
             pinned: item.pinned,
             pinned_at: item.pinned_at,
-            archived: item.is_shown_archived(),
-            archived_at: item
-                .is_shown_archived()
-                .then_some(item.archived_at)
-                .flatten(),
+            archived,
+            archived_at: archived.then_some(item.archived_at).flatten(),
             // An accepted offer is an ordinary item: a hidden one never carries a provenance, and
             // if one ever did, it is not shown.
-            provenance: if secret {
-                None
-            } else {
-                item.provenance.clone()
-            },
-            can_send_to_contact: can_send_to_contact(item),
+            provenance: if secret { None } else { item.provenance },
+            can_send_to_contact: can_send,
         }
     }
 }
@@ -255,16 +261,16 @@ pub fn matches_filter(item: &Item, filter: ItemFilter) -> bool {
     }
 }
 
-/// Local search (case-insensitive). A hidden item is searched by its source device name
-/// only: neither its title nor its content (text, link, file names) is ever searched, so
-/// the search field cannot be used to guess or to confirm anything about it. Same rule as
-/// Android (`FeedFiltering.kt`).
-pub fn matches_query(item: &Item, query: &str) -> bool {
-    let q = query.trim().to_lowercase();
+/// Pre-normalises a search query once so it can be matched across the whole feed.
+pub fn normalize_query(query: &str) -> String {
+    query.trim().to_lowercase()
+}
+
+fn matches_normalized_query(item: &Item, q: &str) -> bool {
     if q.is_empty() {
         return true;
     }
-    let has = |s: &str| s.to_lowercase().contains(&q);
+    let has = |s: &str| s.to_lowercase().contains(q);
     if has(&item.source_device.name) {
         return true;
     }
@@ -280,14 +286,29 @@ pub fn matches_query(item: &Item, query: &str) -> bool {
         || item.attachments.iter().any(|a| has(&a.name))
 }
 
+/// Local search (case-insensitive). A hidden item is searched by its source device name
+/// only: neither its title nor its content (text, link, file names) is ever searched, so
+/// the search field cannot be used to guess or to confirm anything about it. Same rule as
+/// Android (`FeedFiltering.kt`).
+#[cfg(test)]
+pub fn matches_query(item: &Item, query: &str) -> bool {
+    matches_normalized_query(item, &normalize_query(query))
+}
+
+/// Filter then search (`FeedFiltering.apply`) with a pre-normalised query from [`normalize_query`].
+pub fn is_listed_normalized(item: &Item, filter: ItemFilter, normalized_query: &str) -> bool {
+    let searching_everywhere = filter == ItemFilter::All && !normalized_query.is_empty();
+    (matches_filter(item, filter) || (searching_everywhere && item.is_shown_archived()))
+        && matches_normalized_query(item, normalized_query)
+}
+
 /// Filter then search (`FeedFiltering.apply`). An archived item is "findable": while the
 /// user types a search under "Tous", archived items are searched too (the card carries the
 /// "Archivé" badge). With an empty search they only show under "Archives". The search rules
 /// of a hidden item stay those of [`matches_query`].
+#[cfg(test)]
 pub fn is_listed(item: &Item, filter: ItemFilter, query: &str) -> bool {
-    let searching_everywhere = filter == ItemFilter::All && !query.trim().is_empty();
-    (matches_filter(item, filter) || (searching_everywhere && item.is_shown_archived()))
-        && matches_query(item, query)
+    is_listed_normalized(item, filter, &normalize_query(query))
 }
 
 /// Number of unread items received from other devices, as the tray announces it. An item that

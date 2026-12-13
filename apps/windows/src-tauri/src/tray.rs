@@ -27,7 +27,7 @@ struct Look {
 }
 
 /// What the tray currently shows, so that a theme or scale change can redraw it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct Shown {
     unread: usize,
     sending: bool,
@@ -156,7 +156,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             .cloned()
             .ok_or_else(|| tauri::Error::InvalidIcon(std::io::Error::other("no tray icon")))?,
     };
-    *SHOWN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Shown {
+    *crate::lock(&SHOWN) = Some(Shown {
         unread: 0,
         sending: false,
         look,
@@ -196,18 +196,27 @@ pub fn update(app: &AppHandle, unread: usize, sending: bool) {
 }
 
 fn apply(app: &AppHandle, unread: usize, sending: bool, look: Look) {
-    let Some(tray) = app.tray_by_id(TRAY_ID) else {
-        return;
-    };
-    let _ = tray.set_tooltip(Some(strings::tooltip(unread, sending)));
-    if let Some(icon) = icon_for(look, unread) {
-        let _ = tray.set_icon(Some(icon));
-    }
-    *SHOWN.lock().unwrap_or_else(|e| e.into_inner()) = Some(Shown {
+    let prev = *crate::lock(&SHOWN);
+    let next = Shown {
         unread,
         sending,
         look,
-    });
+    };
+    if prev == Some(next) {
+        return;
+    }
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    if prev.is_none_or(|p| p.unread != unread || p.sending != sending) {
+        let _ = tray.set_tooltip(Some(strings::tooltip(unread, sending)));
+    }
+    if prev.is_none_or(|p| p.look != look || (p.unread > 0) != (unread > 0)) {
+        if let Some(icon) = icon_for(look, unread) {
+            let _ = tray.set_icon(Some(icon));
+        }
+    }
+    *crate::lock(&SHOWN) = Some(next);
 }
 
 /// Swaps the icon when the taskbar goes light or dark, or when the display scale changes.
@@ -215,7 +224,7 @@ pub async fn watch_look(app: AppHandle) {
     let mut tick = tokio::time::interval(LOOK_POLL);
     loop {
         tick.tick().await;
-        let shown = *SHOWN.lock().unwrap_or_else(|e| e.into_inner());
+        let shown = *crate::lock(&SHOWN);
         if let Some(s) = shown {
             let look = current_look(&app);
             if look != s.look {

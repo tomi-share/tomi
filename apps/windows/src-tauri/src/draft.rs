@@ -6,7 +6,7 @@ use crate::deeplink::MAX_URL_LEN;
 use crate::detect;
 use crate::error::{AppError, AppResult};
 use crate::expiry::{self, ExpiryChoice};
-use crate::limits::{self, MAX_FILE_BYTES, MAX_ITEM_BYTES};
+use crate::limits::{self, json_len, MAX_FILE_BYTES, MAX_ITEM_BYTES};
 use crate::model::{Attachment, ItemDraft, SourceFormat, TextBody, REDACTED};
 
 pub const MAX_TITLE_CHARS: usize = 300;
@@ -68,13 +68,6 @@ impl std::fmt::Debug for DraftInput {
 
 fn non_empty(s: Option<String>) -> Option<String> {
     s.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
-}
-
-/// Length of `s` once JSON-encoded (quotes and escapes included).
-fn json_len(s: &str) -> usize {
-    serde_json::to_string(s)
-        .map(|j| j.len())
-        .unwrap_or_else(|_| s.len() * 6 + 2)
 }
 
 /// Fixed part of the payload: braces, the keys, `id` (36), `source_device` (32),

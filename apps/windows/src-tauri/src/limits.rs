@@ -27,6 +27,19 @@ pub fn payload_fits(json_len: usize) -> bool {
     (json_len / PAYLOAD_PAD_BLOCK + 1) * PAYLOAD_PAD_BLOCK <= MAX_PAYLOAD_BYTES
 }
 
+/// Length of `s` once JSON-encoded (quotes and escapes included), without allocating a copy.
+pub fn json_len(s: &str) -> usize {
+    let mut len = 2;
+    for &b in s.as_bytes() {
+        len += match b {
+            b'"' | b'\\' | 0x08 | 0x0C | b'\n' | b'\r' | b'\t' => 2,
+            0x00..=0x1F => 6,
+            _ => 1,
+        };
+    }
+    len
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileCandidate {
     pub name: String,
@@ -182,5 +195,29 @@ mod tests {
     fn file_count_is_bounded() {
         let r = check_files(0, MAX_FILES_PER_ITEM, &[file("a", 1)]);
         assert_eq!(r.rejected[0].reason, RejectReason::TooMany);
+    }
+
+    #[test]
+    fn json_len_matches_serde_json_without_allocating() {
+        for b in 0u8..=127 {
+            let s = String::from(b as char);
+            assert_eq!(
+                json_len(&s),
+                serde_json::to_string(&s).unwrap().len(),
+                "byte {b:#04x}"
+            );
+        }
+        for s in [
+            "",
+            "hello",
+            "café 🚀 日本語",
+            "line1\nline2\t\"quoted\"\\slash/\u{0000}\u{001F}\u{2028}\u{2029}",
+        ] {
+            assert_eq!(
+                json_len(s),
+                serde_json::to_string(s).unwrap().len(),
+                "{s:?}"
+            );
+        }
     }
 }

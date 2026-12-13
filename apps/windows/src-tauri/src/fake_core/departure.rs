@@ -181,7 +181,7 @@ impl Sim {
 
 impl FakeCore {
     fn sim(&self) -> MutexGuard<'_, Sim> {
-        self.dep.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.dep)
     }
 
     /// The clock of the core: the real one, plus what the tests moved it by.
@@ -490,7 +490,7 @@ impl FakeCore {
     async fn hold(&self) {
         #[cfg(test)]
         {
-            let hold = self.held.lock().unwrap_or_else(|p| p.into_inner()).take();
+            let hold = crate::lock(&self.held).take();
             if let Some(hold) = hold {
                 hold.entered.notify_one();
                 hold.release.notified().await;
@@ -633,7 +633,7 @@ impl FakeCore {
     #[cfg(test)]
     pub fn hold_next_attempt(&self) -> Arc<Hold> {
         let hold = Arc::new(Hold::default());
-        *self.held.lock().unwrap_or_else(|p| p.into_inner()) = Some(hold.clone());
+        *crate::lock(&self.held) = Some(hold.clone());
         hold
     }
 

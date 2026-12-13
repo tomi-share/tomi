@@ -36,7 +36,11 @@ pub trait CliHost: Send + Sync {
     fn core_status(&self) -> CoreStatus;
     /// Designates the files like "Envoyer vers" does, then describes them from the disk exactly as
     /// `send_draft` does for a draft. Refuses the lot if one is not acceptable.
-    async fn prepare_files(&self, paths: Vec<String>) -> Result<Vec<Attachment>, ErrorInfo>;
+    async fn prepare_files(
+        &self,
+        paths: Vec<String>,
+        with_thumbnails: bool,
+    ) -> Result<Vec<Attachment>, ErrorInfo>;
     fn enqueue(&self, draft: ItemDraft) -> JobView;
     fn now_ms(&self) -> i64;
 }
@@ -115,7 +119,10 @@ async fn send(host: &dyn CliHost, request: Request) -> Response {
     let attachments = if request.files.is_empty() {
         Vec::new()
     } else {
-        match host.prepare_files(request.files.clone()).await {
+        match host
+            .prepare_files(request.files.clone(), !request.secret)
+            .await
+        {
             Ok(a) => a,
             Err(e) => return Response::failure(e),
         }
@@ -246,19 +253,32 @@ pub fn refusal_info(r: &Rejection) -> ErrorInfo {
     }
 }
 
-/// The files of a `send`, designated and described. Blocking (reads metadata and thumbnails).
-/// The two steps of the composer, in the same order: the path is recorded as designated by the
-/// user (the way "Envoyer vers" does), described against the limits, then re-read from the disk
-/// as `send_draft` does for a draft; any file refused refuses the whole item.
+/// The files of a `send`, designated, checked against the limits and described in a single pass.
+/// Blocking (reads metadata and, when `with_thumbnails` is `true`, thumbnails). Any file refused
+/// refuses the whole item.
 pub fn prepare_files_blocking(
     registry: &PathRegistry,
     paths: &[String],
+    with_thumbnails: bool,
 ) -> Result<Vec<Attachment>, ErrorInfo> {
-    let described = ingest::designate_and_describe(registry, paths, 0, 0);
-    if let Some(r) = described.rejected.first() {
+    for p in paths {
+        registry.register_user_file(Path::new(p));
+    }
+    let check = ingest::check_paths(paths, 0, 0);
+    if let Some(r) = check.rejected.first() {
         return Err(refusal_info(r));
     }
-    ingest::validate_attachments(registry, &described.accepted).map_err(|e| app_error_info(&e))
+    paths
+        .iter()
+        .map(|p| {
+            let path = Path::new(p);
+            if !registry.is_sendable(path) {
+                return Err(app_error_info(&AppError::new("error.attachment_missing")));
+            }
+            crate::files::describe_with(path, with_thumbnails)
+                .map_err(|_| app_error_info(&AppError::new("error.attachment_missing")))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -317,8 +337,12 @@ mod tests {
         fn core_status(&self) -> CoreStatus {
             self.status.clone()
         }
-        async fn prepare_files(&self, paths: Vec<String>) -> Result<Vec<Attachment>, ErrorInfo> {
-            prepare_files_blocking(&self.registry, &paths)
+        async fn prepare_files(
+            &self,
+            paths: Vec<String>,
+            with_thumbnails: bool,
+        ) -> Result<Vec<Attachment>, ErrorInfo> {
+            prepare_files_blocking(&self.registry, &paths, with_thumbnails)
         }
         fn enqueue(&self, draft: ItemDraft) -> JobView {
             let view = JobView {

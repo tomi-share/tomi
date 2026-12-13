@@ -434,16 +434,6 @@ const RETRY_DELAYS: [Duration; 3] = [
     Duration::from_secs(4),
 ];
 
-/// The relay cannot be reached, or asks to wait, or the local database was busy: the session is
-/// still alive and the call can be made again.
-fn is_transient(e: &Failure) -> bool {
-    match e {
-        Failure::Network { .. } | Failure::Storage { .. } => true,
-        Failure::Relay { status, .. } => *status == 429 || *status >= 500,
-        _ => false,
-    }
-}
-
 /// Runs a blocking call of an exchange and calls it again after a transient failure, a few times,
 /// waiting 1 s, 2 s and 4 s on this (background) thread. Any other failure, the last transient one,
 /// and a cancellation (`cancelled`, read between two tries) are returned. `sleep` waits one slice.

@@ -263,7 +263,7 @@ impl DemoContacts {
 
     fn answer(&self, offer_id: &str, status: RequestStatus) -> Result<(), ContactFailure> {
         {
-            let mut all = self.requests.lock().unwrap_or_else(|p| p.into_inner());
+            let mut all = crate::lock(&self.requests);
             let r = all
                 .iter_mut()
                 .find(|r| r.offer_id == offer_id)
@@ -309,7 +309,7 @@ impl DemoContacts {
         let now = now_ms();
         let id = uuid::Uuid::new_v4().to_string();
         {
-            let mut offers = self.offers.lock().unwrap_or_else(|p| p.into_inner());
+            let mut offers = crate::lock(&self.offers);
             offers.insert(
                 0,
                 OutgoingOffer {
@@ -339,7 +339,7 @@ impl DemoContacts {
         peer: &str,
         f: impl FnOnce(&mut Contact) -> T,
     ) -> Result<T, ContactFailure> {
-        let mut all = self.contacts.lock().unwrap_or_else(|p| p.into_inner());
+        let mut all = crate::lock(&self.contacts);
         let c = all
             .iter_mut()
             .find(|c| c.peer_space_id == peer)
@@ -354,25 +354,13 @@ impl ContactsCore for DemoContacts {
         true
     }
     async fn list(&self) -> Result<Vec<Contact>, ContactFailure> {
-        Ok(self
-            .contacts
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone())
+        Ok(crate::lock(&self.contacts).clone())
     }
     async fn requests(&self) -> Result<Vec<ContactRequest>, ContactFailure> {
-        Ok(self
-            .requests
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone())
+        Ok(crate::lock(&self.requests).clone())
     }
     async fn outgoing_offers(&self) -> Result<Vec<OutgoingOffer>, ContactFailure> {
-        Ok(self
-            .offers
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone())
+        Ok(crate::lock(&self.offers).clone())
     }
     async fn presented_name(&self) -> Result<Option<String>, ContactFailure> {
         Ok(Some("Moi".into()))
@@ -412,10 +400,7 @@ impl ContactsCore for DemoContacts {
         self.with_contact(peer, |c| c.clone())
     }
     async fn recent(&self, limit: usize) -> Result<Vec<Contact>, ContactFailure> {
-        let mut used: Vec<Contact> = self
-            .contacts
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
+        let mut used: Vec<Contact> = crate::lock(&self.contacts)
             .iter()
             .filter(|c| c.last_used.is_some())
             .cloned()
@@ -448,10 +433,7 @@ impl ContactsCore for DemoContacts {
     }
     async fn remove(&self, peer: &str) -> Result<(), ContactFailure> {
         self.with_contact(peer, |_| ())?;
-        self.contacts
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .retain(|c| c.peer_space_id != peer);
+        crate::lock(&self.contacts).retain(|c| c.peer_space_id != peer);
         self.changed();
         Ok(())
     }
@@ -482,7 +464,7 @@ impl ContactsCore for DemoContacts {
     }
     async fn withdraw(&self, offer_id: &str) -> Result<(), ContactFailure> {
         {
-            let mut offers = self.offers.lock().unwrap_or_else(|p| p.into_inner());
+            let mut offers = crate::lock(&self.offers);
             let o = offers
                 .iter_mut()
                 .find(|o| o.offer_id == offer_id)
@@ -500,7 +482,7 @@ impl ContactsCore for DemoContacts {
     }
     async fn dismiss_offer(&self, offer_id: &str) -> Result<(), ContactFailure> {
         {
-            let mut offers = self.offers.lock().unwrap_or_else(|p| p.into_inner());
+            let mut offers = crate::lock(&self.offers);
             let at = offers
                 .iter()
                 .position(|o| o.offer_id == offer_id)
@@ -533,7 +515,7 @@ impl ContactsCore for DemoContacts {
     }
     async fn dismiss_request(&self, offer_id: &str) -> Result<(), ContactFailure> {
         {
-            let mut all = self.requests.lock().unwrap_or_else(|p| p.into_inner());
+            let mut all = crate::lock(&self.requests);
             let at = all
                 .iter()
                 .position(|r| r.offer_id == offer_id)

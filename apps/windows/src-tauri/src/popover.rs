@@ -11,6 +11,7 @@ use tauri::{
 };
 
 use crate::core_api::CoreStatus;
+use crate::lock;
 use crate::placement::{self, Area};
 use crate::state::AppState;
 
@@ -28,10 +29,6 @@ const TABS: &[&str] = &[
     "requests",
     "onboarding",
 ];
-
-fn lock<T>(m: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|p| p.into_inner())
-}
 
 pub fn remember_anchor(app: &AppHandle, anchor: Area) {
     *lock(&app.state::<AppState>().tray_anchor) = Some(anchor);

@@ -69,7 +69,7 @@ impl PathRegistry {
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.inner)
     }
 
     pub fn staging_dir(&self) -> &Path {

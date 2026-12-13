@@ -121,29 +121,50 @@ pub fn fold(text: &str) -> String {
     out
 }
 
+/// Whether `contact` answers the pre-folded query `words`, given its already-folded `petname`.
+fn matches_folded(folded_petname: &str, contact: &Contact, words: &[&str]) -> bool {
+    if words.is_empty() {
+        return true;
+    }
+    // Since each query word contains no whitespace, matching across `"{petname} {presented}"` is
+    // equivalent to each word appearing in either name. Skip folding `presented_name` when
+    // `petname` already matches every word or equals `presented_name`.
+    if words.iter().all(|w| folded_petname.contains(w)) {
+        return true;
+    }
+    if contact.presented_name == contact.petname {
+        return false;
+    }
+    let folded_presented = fold(&contact.presented_name);
+    words
+        .iter()
+        .all(|w| folded_petname.contains(w) || folded_presented.contains(w))
+}
+
 /// Whether `contact` answers the search: every word typed is found, in any order, in the name this
 /// person gave or the name the contact presents. A blank search matches everything.
+#[cfg(test)]
 pub fn matches(contact: &Contact, query: &str) -> bool {
     let folded = fold(query);
     let words: Vec<&str> = folded.split_whitespace().collect();
     if words.is_empty() {
         return true;
     }
-    let haystack = format!(
-        "{} {}",
-        fold(&contact.petname),
-        fold(&contact.presented_name)
-    );
-    words.iter().all(|w| haystack.contains(w))
+    matches_folded(&fold(&contact.petname), contact, &words)
+}
+
+fn letter_from_folded(folded: &str) -> String {
+    match folded.trim().chars().next() {
+        Some(c) if c.is_alphabetic() => c.to_uppercase().collect(),
+        _ => OTHER_SECTION.to_owned(),
+    }
 }
 
 /// The section a name belongs to: its first letter without accent, in upper case, or
 /// [`OTHER_SECTION`].
+#[cfg(test)]
 pub fn letter_of(name: &str) -> String {
-    match fold(name.trim()).chars().next() {
-        Some(c) if c.is_alphabetic() => c.to_uppercase().collect(),
-        _ => OTHER_SECTION.to_owned(),
-    }
+    letter_from_folded(&fold(name.trim()))
 }
 
 /// What the round avatar shows: the first character of the name, as it is written.
@@ -203,14 +224,15 @@ pub fn counts(contacts: &[Contact]) -> ContactCounts {
     }
 }
 
-/// The contacts that pass `filter` and the search, in the order of the list (by name, then by space
-/// id so that two equal names keep a stable place).
-pub fn filter_contacts<'a>(
+/// The contacts that pass `filter` and the search, paired with their folded `petname` (computed
+/// once per contact for matching, sorting, and letter grouping).
+pub(crate) fn filter_contacts_keyed<'a>(
     contacts: &'a [Contact],
     filter: ContactFilter,
     query: &str,
-) -> Vec<&'a Contact> {
-    // Folded names are computed once per contact, not once per comparison.
+) -> Vec<(String, &'a Contact)> {
+    let folded_query = fold(query);
+    let words: Vec<&str> = folded_query.split_whitespace().collect();
     let mut keyed: Vec<(String, &Contact)> = contacts
         .iter()
         .filter(|c| match filter {
@@ -218,15 +240,31 @@ pub fn filter_contacts<'a>(
             ContactFilter::Favourites => c.favourite,
             ContactFilter::ToVerify => needs_reverification(c),
         })
-        .filter(|c| matches(c, query))
-        .map(|c| (fold(&c.petname), c))
+        .filter_map(|c| {
+            let folded_petname = fold(&c.petname);
+            matches_folded(&folded_petname, c, &words).then_some((folded_petname, c))
+        })
         .collect();
     keyed.sort_by(|(fa, a), (fb, b)| {
         fa.cmp(fb)
             .then_with(|| a.petname.cmp(&b.petname))
             .then_with(|| a.peer_space_id.cmp(&b.peer_space_id))
     });
-    keyed.into_iter().map(|(_, c)| c).collect()
+    keyed
+}
+
+/// The contacts that pass `filter` and the search, in the order of the list (by name, then by space
+/// id so that two equal names keep a stable place).
+#[cfg(test)]
+pub fn filter_contacts<'a>(
+    contacts: &'a [Contact],
+    filter: ContactFilter,
+    query: &str,
+) -> Vec<&'a Contact> {
+    filter_contacts_keyed(contacts, filter, query)
+        .into_iter()
+        .map(|(_, c)| c)
+        .collect()
 }
 
 /// The contacts last sent to, most recent first.
@@ -288,16 +326,18 @@ pub struct ContactSection {
     pub contacts: Vec<ContactRow>,
 }
 
-/// `contacts` (already ordered) cut in letters; [`OTHER_SECTION`] last. Shared by the list and by the
-/// picker of a recipient.
-pub(crate) fn group_by_letter<'a>(contacts: &[&'a Contact]) -> Vec<(String, Vec<&'a Contact>)> {
+/// `contacts` (already ordered, with their folded `petname`) cut in letters; [`OTHER_SECTION`]
+/// last. Shared by the list and by the picker of a recipient.
+pub(crate) fn group_keyed_by_letter<'a>(
+    contacts: &[(String, &'a Contact)],
+) -> Vec<(String, Vec<&'a Contact>)> {
     let mut by_letter: BTreeMap<(bool, String), Vec<&'a Contact>> = BTreeMap::new();
-    for c in contacts {
-        let letter = letter_of(&c.petname);
+    for (folded, c) in contacts {
+        let letter = letter_from_folded(folded);
         by_letter
             .entry((letter == OTHER_SECTION, letter))
             .or_default()
-            .push(c);
+            .push(*c);
     }
     by_letter
         .into_iter()
@@ -305,9 +345,9 @@ pub(crate) fn group_by_letter<'a>(contacts: &[&'a Contact]) -> Vec<(String, Vec<
         .collect()
 }
 
-/// `contacts` (already ordered) cut in letters, as rows.
-fn sections(contacts: &[&Contact]) -> Vec<ContactSection> {
-    group_by_letter(contacts)
+/// `contacts` (already ordered, with their folded `petname`) cut in letters, as rows.
+fn sections(contacts: &[(String, &Contact)]) -> Vec<ContactSection> {
+    group_keyed_by_letter(contacts)
         .into_iter()
         .map(|(letter, contacts)| ContactSection {
             letter,
@@ -367,7 +407,7 @@ pub fn build_list(
     filter: ContactFilter,
     query: &str,
 ) -> ContactListView {
-    let shown = filter_contacts(contacts, filter, query);
+    let shown = filter_contacts_keyed(contacts, filter, query);
     let with_recents = filter == ContactFilter::All
         && query.trim().is_empty()
         && contacts.len() >= RECENTS_MIN_CONTACTS;

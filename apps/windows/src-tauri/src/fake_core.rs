@@ -120,10 +120,7 @@ impl FakeCore {
     /// Test hook: the relay removed a device on its own authority; the windows hear it.
     #[cfg(test)]
     pub fn relay_revokes(&self, revocation: RelayRevocation) {
-        self.relay_revocations
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .push(revocation);
+        crate::lock(&self.relay_revocations).push(revocation);
         self.emit(CoreEvent::Changed);
     }
 
@@ -134,7 +131,7 @@ impl FakeCore {
     }
 
     fn demo(&self) -> std::sync::MutexGuard<'_, DemoInvitation> {
-        self.invitation.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.invitation)
     }
 
     /// Tells the windows, after `after`, that the demo invitation moved on.
@@ -152,15 +149,15 @@ impl FakeCore {
     }
 
     fn this_lock(&self) -> std::sync::MutexGuard<'_, Device> {
-        self.this.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.this)
     }
 
     fn others_lock(&self) -> std::sync::MutexGuard<'_, Vec<Device>> {
-        self.others.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.others)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Item>> {
-        self.items.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.items)
     }
 
     fn emit(&self, e: CoreEvent) {
@@ -168,7 +165,7 @@ impl FakeCore {
     }
 
     fn is_erased_now(&self) -> bool {
-        self.dep.lock().unwrap_or_else(|p| p.into_inner()).erased
+        crate::lock(&self.dep).erased
     }
 
     fn purge_expired(&self) -> Vec<String> {
@@ -284,7 +281,7 @@ fn demo_others() -> Vec<Device> {
 }
 
 fn hostname() -> String {
-    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Ce PC".to_string())
+    crate::pairing::default_device_name()
 }
 
 /// The demo pairing screen at this moment of the script: the code, then a "Pixel 9" that shows
@@ -324,7 +321,7 @@ fn view_of(d: &DemoInvitation) -> PairingView {
 #[async_trait]
 impl TomiCore for FakeCore {
     fn status(&self) -> CoreStatus {
-        let sim = self.dep.lock().unwrap_or_else(|p| p.into_inner());
+        let sim = crate::lock(&self.dep);
         CoreStatus {
             paired: !sim.erased,
             space: sim.space_state(),
@@ -556,12 +553,7 @@ impl TomiCore for FakeCore {
     }
 
     fn take_relay_revocations(&self) -> Result<Vec<RelayRevocation>, CoreError> {
-        Ok(std::mem::take(
-            &mut *self
-                .relay_revocations
-                .lock()
-                .unwrap_or_else(|p| p.into_inner()),
-        ))
+        Ok(std::mem::take(&mut *crate::lock(&self.relay_revocations)))
     }
 
     async fn devices(&self) -> Result<Vec<Device>, CoreError> {

@@ -23,7 +23,7 @@ impl RelayNotices {
     /// Adds what the core just handed over. The same device removed the same way twice (a core
     /// that told it again after a restart) is kept once. Returns whether something is pending.
     pub fn push(&self, fresh: Vec<RelayRevocation>) -> bool {
-        let mut pending = self.pending.lock().unwrap_or_else(|p| p.into_inner());
+        let mut pending = crate::lock(&self.pending);
         for r in fresh {
             if !pending
                 .iter()
@@ -41,7 +41,7 @@ impl RelayNotices {
 
     /// Hands the pending notices over, once.
     pub fn take(&self) -> Vec<RelayRevocation> {
-        std::mem::take(&mut *self.pending.lock().unwrap_or_else(|p| p.into_inner()))
+        std::mem::take(&mut *crate::lock(&self.pending))
     }
 }
 
