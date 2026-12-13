@@ -227,8 +227,8 @@ class ShareViewModel(
     fun undo(onDone: () -> Unit) {
         val current = mutableState.value
         viewModelScope.launch {
-            if (current is ShareUiState.Sent && !cancelSucceeded(current.submission)) return@launch
-            if (current is ShareUiState.SentToContact && !contactCancelSucceeded(current.submission)) return@launch
+            if (current is ShareUiState.Sent && !cancelPending(ShareUiState.TooLate) { sendCoordinator.cancel(current.submission) }) return@launch
+            if (current is ShareUiState.SentToContact && !cancelPending(ShareUiState.TooLateContact) { contactOffers.cancel(current.submission) }) return@launch
             onDone()
         }
     }
@@ -239,12 +239,12 @@ class ShareViewModel(
         viewModelScope.launch {
             when (current) {
                 is ShareUiState.Sent -> {
-                    if (!cancelSucceeded(current.submission)) return@launch
+                    if (!cancelPending(ShareUiState.TooLate) { sendCoordinator.cancel(current.submission) }) return@launch
                     val sub = current.submission
                     mutableState.value = ShareUiState.Options(sub.parsed, sub.secret, sub.expiry, secretLocked = current.secretLocked)
                 }
                 is ShareUiState.SentToContact -> {
-                    if (!contactCancelSucceeded(current.submission)) return@launch
+                    if (!cancelPending(ShareUiState.TooLateContact) { contactOffers.cancel(current.submission) }) return@launch
                     mutableState.value = ShareUiState.Options(current.parsed, secret = false, expiry = current.expiry, recipient = current.recipient)
                 }
                 else -> Unit
@@ -252,10 +252,10 @@ class ShareViewModel(
         }
     }
 
-    /** Cancels the send; if the item already left (or the core failed) the state becomes [ShareUiState.TooLate] / [ShareUiState.Failed]. */
-    private suspend fun cancelSucceeded(submission: Submission): Boolean {
+    /** Cancels a queued send; if it already left (or failed), updates state to [tooLate] / [ShareUiState.Failed]. */
+    private suspend fun cancelPending(tooLate: ShareUiState, cancel: suspend () -> CancelOutcome): Boolean {
         val outcome = try {
-            sendCoordinator.cancel(submission)
+            cancel()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -263,24 +263,7 @@ class ShareViewModel(
             return false
         }
         if (outcome == CancelOutcome.TooLate) {
-            mutableState.value = ShareUiState.TooLate
-            return false
-        }
-        return true
-    }
-
-    /** Same for a send to a contact: after the undo window the offer is the core's, and the person takes it back from its card. */
-    private suspend fun contactCancelSucceeded(submission: ContactSubmission): Boolean {
-        val outcome = try {
-            contactOffers.cancel(submission)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            mutableState.value = ShareUiState.Failed
-            return false
-        }
-        if (outcome == CancelOutcome.TooLate) {
-            mutableState.value = ShareUiState.TooLateContact
+            mutableState.value = tooLate
             return false
         }
         return true

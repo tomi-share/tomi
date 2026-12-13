@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,6 +125,7 @@ import eu.shaffe.tomi.ui.theme.TomiFonts
 import eu.shaffe.tomi.ui.theme.TomiTheme
 
 /** Everything a card (or the toolbar of the detail screen) can ask the screen to do. */
+@Immutable
 class CardActions(
     /** A tap landed on the card, whatever it then does: marks an unread item read (never a hidden one, see the view model). */
     val onCardOpened: () -> Unit = {},
@@ -161,7 +163,31 @@ class CardActions(
     /** The relay supports "remove this file everywhere" (otherwise the rows only offer "from this device"). */
     val attachmentRemovalEverywhere: Boolean = false,
     val onRenderMode: (RenderMode) -> Unit = {},
-)
+) {
+    /** "+N" of a mosaic / "N autres fichiers": the detail, and a tap that opens the card counts as opening it. */
+    val openDetailAction: () -> Unit = {
+        onCardOpened()
+        onOpenDetail()
+    }
+
+    /** Opening an image from its thumbnail counts as opening the card (marks an unread item read, like a tap on the card). */
+    val openImageAction: (Int) -> Unit = { index ->
+        onCardOpened()
+        onOpenImage(index)
+    }
+
+    /** Same for any other file row (PDF...): opens it with the system viewer. */
+    val openFileAction: (Int) -> Unit = { slot ->
+        onCardOpened()
+        onOpenFile(slot)
+    }
+
+    /** Same for a code file row. */
+    val openCodeFileAction: (Int) -> Unit = { index ->
+        onCardOpened()
+        onOpenCodeFile(index)
+    }
+}
 
 private const val MASK = "••••••••••"
 
@@ -363,10 +389,7 @@ fun ItemCard(
                             }
                     }
                     if (showReadMore) {
-                        ReadMore(onClick = {
-                            actions.onCardOpened()
-                            actions.onOpenDetail()
-                        })
+                        ReadMore(onClick = actions.openDetailAction)
                     }
                     if (item.isReadable) CardFooter(item, localDeviceId, isOnline, expanded)
                 }
@@ -764,9 +787,9 @@ private fun SecretBody(
                 AttachmentList(
                     item.attachments, showThumbnails = false, expanded = expanded,
                     onAltBackground = true, moreAsButton = !showReadMore,
-                    onOpenImage = actions.openImageAction(), onOpenCodeFile = actions.openCodeFileAction(),
-                    onOpenFile = actions.openFileAction(),
-                    onOpenDetail = actions.openDetailAction(),
+                    onOpenImage = actions.openImageAction, onOpenCodeFile = actions.openCodeFileAction,
+                    onOpenFile = actions.openFileAction,
+                    onOpenDetail = actions.openDetailAction,
                     fileRowActions = actions.fileRowActionsFor(item, expanded),
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -932,9 +955,9 @@ private fun PlainBody(
         // Unread without a title: the names carry the weight the title would.
         emphasizeNames = unread && item.title == null,
         opensExternally = opensAttachment, moreAsButton = !showReadMore,
-        onOpenImage = actions.openImageAction(), onOpenCodeFile = actions.openCodeFileAction(),
-        onOpenFile = actions.openFileAction(),
-        onOpenDetail = actions.openDetailAction(),
+        onOpenImage = actions.openImageAction, onOpenCodeFile = actions.openCodeFileAction,
+        onOpenFile = actions.openFileAction,
+        onOpenDetail = actions.openDetailAction,
         fileRowActions = actions.fileRowActionsFor(item, expanded),
     )
 }
@@ -953,30 +976,6 @@ private fun CardActions.fileRowActionsFor(item: TomiItem, expanded: Boolean): Fi
     } else {
         null
     }
-
-/** "+N" of a mosaic / "N autres fichiers": the detail, and a tap that opens the card counts as opening it. */
-private fun CardActions.openDetailAction(): () -> Unit = {
-    onCardOpened()
-    onOpenDetail()
-}
-
-/** Opening an image from its thumbnail counts as opening the card (marks an unread item read, like a tap on the card). */
-private fun CardActions.openImageAction(): (Int) -> Unit = { index ->
-    onCardOpened()
-    onOpenImage(index)
-}
-
-/** Same for any other file row (PDF...): opens it with the system viewer. */
-private fun CardActions.openFileAction(): (Int) -> Unit = { slot ->
-    onCardOpened()
-    onOpenFile(slot)
-}
-
-/** Same for a code file row. */
-private fun CardActions.openCodeFileAction(): (Int) -> Unit = { index ->
-    onCardOpened()
-    onOpenCodeFile(index)
-}
 
 /** First lines of a text shown literally in a card (plain text, Markdown source, revealed secret): the card lays out no more. */
 private fun cardHead(text: String) = head(text, CARD_BUDGET.maxLines, CARD_BUDGET.maxChars)

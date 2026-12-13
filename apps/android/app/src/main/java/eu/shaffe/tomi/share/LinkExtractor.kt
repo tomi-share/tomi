@@ -24,6 +24,7 @@ object LinkExtractor {
     /** Validates scheme (http/https only) and host. */
     fun isValidHttpUrl(value: String): Boolean {
         if (value.length > MAX_URL_LENGTH) return false
+        if (!value.startsWith("http://", ignoreCase = true) && !value.startsWith("https://", ignoreCase = true)) return false
         return try {
             val uri = URI(value)
             (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) && !uri.host.isNullOrEmpty()

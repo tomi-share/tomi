@@ -88,16 +88,14 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.shaffe.tomi.R
 import eu.shaffe.tomi.core.TomiItem
 import eu.shaffe.tomi.security.AuthOutcome
+import eu.shaffe.tomi.ui.common.CloseWhenItemDeletedEffect
 import eu.shaffe.tomi.ui.common.TomiSnackbarHost
-import eu.shaffe.tomi.ui.common.FlagSecureEffect
-import eu.shaffe.tomi.ui.common.findActivity
 import eu.shaffe.tomi.ui.common.rememberAuthenticator
+import eu.shaffe.tomi.ui.common.rememberSecretViewerAccess
 import eu.shaffe.tomi.ui.common.screenContentPadding
 import eu.shaffe.tomi.ui.common.tomiContentInsets
 import eu.shaffe.tomi.ui.feed.FeedEventsEffect
@@ -136,29 +134,13 @@ fun CodeFileScreen(
     val snackbar = remember { SnackbarHostState() }
     FeedEventsEffect(viewModel, snackbar)
     val authenticator = rememberAuthenticator()
-    val currentOnBack by rememberUpdatedState(onBack)
 
-    val isSecret = item?.secret == true
-    var unlocked by remember { mutableStateOf(false) }
-    LaunchedEffect(item?.id, isSecret) {
-        val current = item
-        if (current == null || !current.secret) return@LaunchedEffect
-        unlocked = false
-        val allowed = viewModel.authorizeCodeScreen(current) { authenticator?.forFileView() ?: AuthOutcome.Unavailable }
-        if (allowed) unlocked = true else currentOnBack()
+    val unlocked = rememberSecretViewerAccess(item, onBack) { current ->
+        viewModel.authorizeCodeScreen(current) { authenticator?.forFileView() ?: AuthOutcome.Unavailable }
     }
 
     // Deleting the item from here closes the screen; an id that never existed shows the empty message.
-    var existed by remember { mutableStateOf(false) }
-    LaunchedEffect(item) {
-        if (item != null) existed = true else if (existed) currentOnBack()
-    }
-
-    FlagSecureEffect(enabled = isSecret)
-    val activity = LocalContext.current.findActivity()
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if (CodeGate.closesOnStop(item, activity?.isChangingConfigurations == true)) currentOnBack()
-    }
+    CloseWhenItemDeletedEffect(item, onBack)
 
     val wrap = state.codeWrapEnabled
     val content = CodeGate.content(item, loaded = state.loaded, unlocked = unlocked)
@@ -302,7 +284,7 @@ private fun FileTabs(files: List<CodeFile>, selected: Int, onSelect: (Int) -> Un
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        itemsIndexed(files) { index, file ->
+        itemsIndexed(files, key = { _, file -> file.slot }) { index, file ->
             FilterChip(
                 selected = index == selected,
                 onClick = { onSelect(index) },
@@ -414,6 +396,8 @@ private fun ReadyCode(
     val gutterOffset = gutterChars + GUTTER_GAP_CHARS
     val contentWidthPx = (gutterOffset + doc.maxLineLength + 3) * charPx
     val lineHeight = with(density) { codeStyle.lineHeight.toDp() }
+    val gutterWidthDp = with(density) { (gutterChars * charPx).toDp() }
+    val gutterGapDp = with(density) { (GUTTER_GAP_CHARS * charPx).toDp() }
 
     val endPaddingPx = with(density) { WRAP_END_PADDING.toPx() }
     val lineHeightPx = with(density) { codeStyle.lineHeight.toPx() }
@@ -515,7 +499,7 @@ private fun ReadyCode(
                                 textAlign = TextAlign.End,
                                 maxLines = 1,
                                 softWrap = false,
-                                modifier = Modifier.width(with(density) { (gutterChars * charPx).toDp() }),
+                                modifier = Modifier.width(gutterWidthDp),
                             )
                             Text(
                                 text,
@@ -525,7 +509,7 @@ private fun ReadyCode(
                                 softWrap = wrap,
                                 overflow = TextOverflow.Clip,
                                 modifier = (if (wrap) Modifier.weight(1f) else Modifier)
-                                    .padding(start = with(density) { (GUTTER_GAP_CHARS * charPx).toDp() }),
+                                    .padding(start = gutterGapDp),
                             )
                         }
                     }

@@ -20,3 +20,16 @@ suspend fun safeCore(onFailure: suspend () -> Unit = {}, block: suspend () -> Un
     onFailure()
     false
 }
+
+/** Same as [safeCore], returning the result of [block] or null on any non-cancellation failure. */
+suspend fun <T> safeCoreOrNull(block: suspend () -> T): T? = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
+
+/** The `content://` URI of the decrypted file of [slot] (decrypted on demand), or null when unavailable or on error. */
+suspend fun TomiCore.attachmentUriOrNull(itemId: String, slot: Int): String? =
+    safeCoreOrNull { attachmentUri(itemId, slot) }

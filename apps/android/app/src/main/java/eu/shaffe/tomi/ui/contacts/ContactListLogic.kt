@@ -52,14 +52,14 @@ data class ContactListModel(
     val matching: Int get() = sections.sumOf { it.contacts.size }
 
     /** The letters of the index rail, in order. */
-    val letters: List<String> get() = sections.map { it.letter }
+    val letters: List<String> by lazy { sections.map { it.letter } }
 
     /** The index rail is only worth its width on a long list. */
     val showsIndex: Boolean get() = sections.size >= ContactListLogic.INDEX_MIN_SECTIONS
 
     /** The lines of the list: "Recent" and its rows, then each letter and its rows. */
-    val entries: List<ContactListEntry>
-        get() = buildList {
+    val entries: List<ContactListEntry> by lazy {
+        buildList {
             if (recents.isNotEmpty()) {
                 add(ContactListEntry.RecentHeader)
                 recents.forEach { add(ContactListEntry.Row(it, inRecents = true)) }
@@ -69,9 +69,19 @@ data class ContactListModel(
                 section.contacts.forEach { add(ContactListEntry.Row(it, inRecents = false)) }
             }
         }
+    }
+
+    private val letterIndex: Map<String, Int> by lazy {
+        val list = entries
+        buildMap {
+            list.forEachIndexed { index, entry ->
+                if (entry is ContactListEntry.Letter) put(entry.letter, index)
+            }
+        }
+    }
 
     /** Where the header of [letter] stands in [entries], or null when that letter is not in the list. */
-    fun indexOfLetter(letter: String): Int? = entries.indexOfFirst { it is ContactListEntry.Letter && it.letter == letter }.takeIf { it >= 0 }
+    fun indexOfLetter(letter: String): Int? = letterIndex[letter]
 
     companion object {
         val Empty = ContactListModel(ContactCounts(0, 0, 0), emptyList(), emptyList())
@@ -116,16 +126,27 @@ object ContactListLogic {
         return out.toString()
     }
 
+    internal fun queryWords(query: String): List<String> =
+        fold(query).split(' ', '\t', '\n').filter { it.isNotEmpty() }
+
+    internal fun matchesWords(contact: Contact, words: List<String>, foldedPetname: String = fold(contact.petname)): Boolean {
+        if (words.isEmpty()) return true
+        val haystack = foldedPetname + " " + fold(contact.presentedName)
+        return words.all { haystack.contains(it) }
+    }
+
+    internal fun sortByName(contacts: List<Contact>): List<Contact> {
+        if (contacts.size <= 1) return contacts
+        val folded = HashMap<String, String>(contacts.size)
+        for (c in contacts) folded.putIfAbsent(c.petname, fold(c.petname))
+        return contacts.sortedWith(compareBy<Contact>({ folded.getValue(it.petname) }, { it.petname }, { it.peerSpaceId }))
+    }
+
     /**
      * Whether [contact] answers the search: every word typed is found, in any order, in the name this person gave or the name the contact
      * presents. A blank search matches everything.
      */
-    fun matches(contact: Contact, query: String): Boolean {
-        val words = fold(query).split(' ', '\t', '\n').filter { it.isNotEmpty() }
-        if (words.isEmpty()) return true
-        val haystack = fold(contact.petname) + " " + fold(contact.presentedName)
-        return words.all { haystack.contains(it) }
-    }
+    fun matches(contact: Contact, query: String): Boolean = matchesWords(contact, queryWords(query))
 
     /** "To verify again": the link is suspended, or the core says it needs a new verification. */
     fun needsReverification(contact: Contact): Boolean = contact.state == ContactLinkState.Suspended || contact.needsVerification
@@ -145,17 +166,21 @@ object ContactListLogic {
     )
 
     /** The contacts that pass [filter] and the search, in the order of the list (by name, then by space id so that two equal names keep a stable place). */
-    fun filter(contacts: List<Contact>, filter: ContactFilter, query: String): List<Contact> =
-        contacts
+    fun filter(contacts: List<Contact>, filter: ContactFilter, query: String): List<Contact> {
+        val words = queryWords(query)
+        val folded = HashMap<String, String>(contacts.size)
+        fun foldedName(petname: String): String = folded.getOrPut(petname) { fold(petname) }
+        return contacts
             .filter {
-                when (filter) {
+                val passesFilter = when (filter) {
                     ContactFilter.All -> true
                     ContactFilter.Favourites -> it.favourite
                     ContactFilter.ToVerify -> needsReverification(it)
                 }
+                passesFilter && (words.isEmpty() || matchesWords(it, words, foldedName(it.petname)))
             }
-            .filter { matches(it, query) }
-            .sortedWith(compareBy<Contact>({ fold(it.petname) }, { it.petname }, { it.peerSpaceId }))
+            .sortedWith(compareBy<Contact>({ foldedName(it.petname) }, { it.petname }, { it.peerSpaceId }))
+    }
 
     /** The section a name belongs to: its first letter without accent, in upper case, or [OTHER_SECTION]. */
     fun letterOf(name: String): String {

@@ -126,6 +126,7 @@ import eu.shaffe.tomi.ui.common.openHttpLink
 import eu.shaffe.tomi.ui.common.saveToDownloads
 import eu.shaffe.tomi.ui.common.rememberAuthenticator
 import eu.shaffe.tomi.ui.render.PreviewKind
+import eu.shaffe.tomi.ui.render.RenderMode
 import eu.shaffe.tomi.ui.render.RenderModes
 import eu.shaffe.tomi.ui.theme.TomiLogo
 import eu.shaffe.tomi.ui.theme.TomiTheme
@@ -250,9 +251,12 @@ fun FeedScreen(
                     }
                 }
 
+                val hasQueuedDelivery = remember(state.allItems, state.localDeviceId) {
+                    state.allItems.any { it.hasQueuedDelivery(state.localDeviceId) }
+                }
                 val logoHeader: @Composable (Modifier) -> Unit = { modifier ->
                     FeedHeader(
-                        offline = !state.isOnline && state.allItems.any { it.hasQueuedDelivery(state.localDeviceId) },
+                        offline = !state.isOnline && hasQueuedDelivery,
                         filter = state.filter,
                         onClearFilter = { viewModel.setFilter(FeedFilter.All) },
                         onShareHelp = onShareHelp,
@@ -297,7 +301,7 @@ fun FeedScreen(
                             archives = state.filter == FeedFilter.Archives && state.query.isBlank(),
                         )
                     } else {
-                        FeedList(state, viewModel, clearance.bottomPadding, 0.dp, onOpenItem, onOpenImage, onOpenCodeFile, sentOffers) { sendingItem = it }
+                        FeedList(state, viewModel, contactsAvailable, clearance.bottomPadding, 0.dp, onOpenItem, onOpenImage, onOpenCodeFile, sentOffers) { sendingItem = it }
                     }
                 } else {
                     // The header floats over the list, which starts below it (top padding): it slides away as the feed
@@ -305,7 +309,7 @@ fun FeedScreen(
                     // (spec/api-v1.md 7.9.2): only the logo row hides, the banner slides up to the top and stays there.
                     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                         FeedList(
-                            state, viewModel, clearance.bottomPadding,
+                            state, viewModel, contactsAvailable, clearance.bottomPadding,
                             with(density) { quickReturn.blockHeight.toDp() },
                             onOpenItem, onOpenImage, onOpenCodeFile,
                             sentOffers,
@@ -471,6 +475,7 @@ private fun TomiItem.cardContentType(): Int {
 private fun FeedList(
     state: FeedUiState,
     viewModel: FeedViewModel,
+    contactsAvailable: Boolean,
     bottomPadding: Dp,
     /** Space kept free at the top for a header floating over the list. */
     topPadding: Dp,
@@ -489,7 +494,7 @@ private fun FeedList(
     LaunchedEffect(listState) {
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling -> if (scrolling) openId = null }
     }
-    ReadWhenSeenEffect(listState, state.sections.pinned + state.sections.recent, viewModel)
+    ReadWhenSeenEffect(listState, state.items, viewModel)
     // Swipe to the left = archive (un-archive on an archived card), to the right = pin (unpin on a pinned one). A card has the side
     // it can use only: a pinned one swipes to the right alone, an archived one to the left alone.
     val swipeCard: @Composable (TomiItem, Modifier) -> Unit = { item, modifier ->
@@ -506,10 +511,18 @@ private fun FeedList(
             modifier = modifier,
         ) {
             ItemCardHost(
-                item, state, viewModel, expanded = false,
+                item = item,
+                localDeviceId = state.localDeviceId,
+                isOnline = state.isOnline,
+                revealed = item.id in state.revealedIds,
+                preferredRenderMode = state.preferredRenderMode,
+                viewModel = viewModel,
+                expanded = false,
                 onOpenDetail = { onOpenItem(item.id) },
                 onOpenImage = { index -> onOpenImage(item.id, index) },
                 onOpenCodeFile = { index -> onOpenCodeFile(item.id, index) },
+                contactsAvailable = contactsAvailable,
+                removalEverywhere = false,
                 onSendToContact = onSendToContact,
             )
         }
@@ -824,7 +837,7 @@ private fun FilterChips(selected: FeedFilter, onSelect: (FeedFilter) -> Unit) {
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(FeedFilter.entries) { filter ->
+        items(FeedFilter.entries, key = { it }) { filter ->
             FilterChip(
                 selected = filter == selected,
                 onClick = { onSelect(filter) },
@@ -907,6 +920,8 @@ fun rememberCardActions(
     onOpenImage: (slot: Int) -> Unit = {},
     onOpenCodeFile: (slot: Int) -> Unit = {},
     onSendToContact: (TomiItem) -> Unit = {},
+    contactsAvailable: Boolean = false,
+    removalEverywhere: Boolean = false,
 ): CardActions {
     val context = LocalContext.current
     val authenticator = rememberAuthenticator()
@@ -917,8 +932,6 @@ fun rememberCardActions(
     val currentOnOpenImage by rememberUpdatedState(onOpenImage)
     val currentOnOpenCodeFile by rememberUpdatedState(onOpenCodeFile)
     val currentOnSendToContact by rememberUpdatedState(onSendToContact)
-    val removalEverywhere by viewModel.attachmentRemovalEverywhere.collectAsStateWithLifecycle()
-    val contactsAvailable by viewModel.contactsAvailable.collectAsStateWithLifecycle()
     return remember(item, viewModel, authenticator, context, removalEverywhere, contactsAvailable) {
         val authenticate: suspend () -> AuthOutcome = { authenticator?.forSecret() ?: AuthOutcome.Unavailable }
         // Same gate as "Afficher" (same BiometricGate and 2-minute window), with its own prompt wording.
@@ -990,24 +1003,38 @@ fun rememberCardActions(
 @Composable
 fun ItemCardHost(
     item: TomiItem,
-    state: FeedUiState,
+    localDeviceId: String,
+    isOnline: Boolean,
+    revealed: Boolean,
+    preferredRenderMode: RenderMode?,
     viewModel: FeedViewModel,
     expanded: Boolean,
     onOpenDetail: () -> Unit,
     onOpenImage: (slot: Int) -> Unit = {},
     onOpenCodeFile: (slot: Int) -> Unit = {},
     showMenu: Boolean = true,
+    contactsAvailable: Boolean = false,
+    removalEverywhere: Boolean = false,
     onSendToContact: (TomiItem) -> Unit = {},
 ) {
     ItemCard(
         item = item,
-        localDeviceId = state.localDeviceId,
-        isOnline = state.isOnline,
-        revealed = item.id in state.revealedIds,
-        preferredMode = state.preferredRenderMode,
+        localDeviceId = localDeviceId,
+        isOnline = isOnline,
+        revealed = revealed,
+        preferredMode = preferredRenderMode,
         expanded = expanded,
         showMenu = showMenu,
-        actions = rememberCardActions(item, viewModel, onOpenDetail, onOpenImage, onOpenCodeFile, onSendToContact),
+        actions = rememberCardActions(
+            item = item,
+            viewModel = viewModel,
+            onOpenDetail = onOpenDetail,
+            onOpenImage = onOpenImage,
+            onOpenCodeFile = onOpenCodeFile,
+            onSendToContact = onSendToContact,
+            contactsAvailable = contactsAvailable,
+            removalEverywhere = removalEverywhere,
+        ),
     )
 }
 

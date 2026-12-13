@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import android.util.LruCache
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebResourceRequest
@@ -63,6 +64,7 @@ import eu.shaffe.tomi.ui.code.TomiCodeHighlightPlugin
 import eu.shaffe.tomi.ui.theme.CodePalette
 import eu.shaffe.tomi.ui.theme.TomiFonts
 import java.io.ByteArrayInputStream
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
 
 private val ALLOWED_LINK_SCHEMES = setOf("http", "https", "mailto", "tel")
@@ -84,6 +86,28 @@ internal fun openExternalLink(context: Context, uri: Uri) {
         // No app can handle it: ignore.
     }
 }
+
+/**
+ * Bounded cache of [MarkdownGuard.safeMarkdown] results for non-secret text (`selectable = true`).
+ * Avoids re-parsing the same card preview with the native library on every scroll back into view.
+ * Cleared by [clearMarkdownRenderCache] when the device leaves its space.
+ */
+private object SafeMarkdownCache {
+    private const val MAX_ENTRIES = 128
+    private val REFUSED = Any()
+    private val cache = LruCache<String, Any>(MAX_ENTRIES)
+
+    fun get(markdown: String): String? {
+        cache.get(markdown)?.let { return if (it === REFUSED) null else it as String }
+        val safe = MarkdownGuard.safeMarkdown(markdown, ::parseWithLibrary)
+        cache.put(markdown, safe ?: REFUSED)
+        return safe
+    }
+
+    fun clear() = cache.evictAll()
+}
+
+internal fun clearMarkdownRenderCache() = SafeMarkdownCache.clear()
 
 /** The library's markdown parser, for [MarkdownGuard]. Any failure (native library missing included) is "cannot parse". */
 internal fun parseWithLibrary(markdown: String): MarkdownASTNode? = try {
@@ -131,7 +155,9 @@ fun RichMarkdownView(
         }
     }
     val context = LocalContext.current
-    val safe = remember(markdown) { MarkdownGuard.safeMarkdown(markdown, ::parseWithLibrary) }
+    val safe = remember(markdown, selectable) {
+        if (selectable) SafeMarkdownCache.get(markdown) else MarkdownGuard.safeMarkdown(markdown, ::parseWithLibrary)
+    }
     val currentOnClipped by rememberUpdatedState(onClipped)
     if (safe == null) {
         Text(
@@ -200,7 +226,9 @@ private fun ChunkedMarkdown(parts: List<Chunk>, markdown: String, fallbackPlain:
     ProgressiveColumn(items.size, weight = { items[it].weight }, resetKey = markdown, modifier = modifier) { index ->
         when (val part = items[index]) {
             is MarkdownPart -> {
-                val safe = remember(part.markdown) { MarkdownGuard.safeMarkdown(part.markdown, ::parseWithLibrary) }
+                val safe = remember(part.markdown, selectable) {
+                    if (selectable) SafeMarkdownCache.get(part.markdown) else MarkdownGuard.safeMarkdown(part.markdown, ::parseWithLibrary)
+                }
                 if (safe == null) {
                     Text(
                         if (items.size == 1) fallbackPlain else part.markdown,
@@ -406,12 +434,16 @@ private fun HeightLimited(
     }
 }
 
+private val markdownStyleCache = ConcurrentHashMap<Pair<ColorScheme, Boolean>, MarkdownStyle>()
+
 /** Markdown style of Tomi: Material colours of the app, Inter text, JetBrains Mono code, and the charter palette for code colours. */
 @Composable
 private fun rememberTomiMarkdownStyle(): MarkdownStyle {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.surface.luminance() < 0.5f
-    return remember(scheme, dark) { tomiMarkdownStyle(scheme, CodePalette.of(dark)) }
+    return remember(scheme, dark) {
+        markdownStyleCache.computeIfAbsent(scheme to dark) { (s, d) -> tomiMarkdownStyle(s, CodePalette.of(d)) }
+    }
 }
 
 private fun tomiMarkdownStyle(scheme: ColorScheme, palette: CodePalette): MarkdownStyle =

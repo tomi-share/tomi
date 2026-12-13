@@ -55,13 +55,13 @@ object HtmlFlavour {
         "table", "pre", "code", "blockquote", "img", "hr",
     )
     private val LAYOUT_TAGS = setOf("p", "div", "br")
-    private val TAG_NAME = Regex("<([a-z0-9]+)")
+    private val TAG_NAME = Regex("<([A-Za-z0-9]+)")
     private const val LAYOUT_MIN_TAGS = 3
 
     fun richness(html: String): Richness {
         var layout = 0
-        for (match in TAG_NAME.findAll(html.lowercase(java.util.Locale.ROOT))) {
-            val name = match.groupValues[1]
+        for (match in TAG_NAME.findAll(html)) {
+            val name = match.groupValues[1].lowercase(java.util.Locale.ROOT)
             if (name in FORMATTING_TAGS) return Richness.Formatted
             if (name in LAYOUT_TAGS) layout++
         }
@@ -85,6 +85,7 @@ object HtmlText {
     private val BLOCK_BREAKS = Regex("(?i)<(br\\s*/?|/p|/div|/h[1-6]|/li|/tr)>")
     private val SCRIPT_STYLE = Regex("(?is)<(script|style)\\b.*?</\\1>")
     private val TAGS = Regex("<[^>]*>")
+    private val MULTI_NEWLINES = Regex("\n{3,}")
 
     fun toPlain(html: String): String {
         val noScripts = SCRIPT_STYLE.replace(html, "")
@@ -97,7 +98,7 @@ object HtmlText {
             .replace("&#39;", "'")
             .replace("&amp;", "&")
             .lines().joinToString("\n") { it.trim() }
-            .replace(Regex("\n{3,}"), "\n\n")
+            .replace(MULTI_NEWLINES, "\n\n")
             .trim()
     }
 }
