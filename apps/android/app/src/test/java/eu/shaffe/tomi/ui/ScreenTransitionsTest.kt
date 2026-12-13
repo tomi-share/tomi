@@ -1,6 +1,5 @@
 package eu.shaffe.tomi.ui
 
-import androidx.activity.BackEventCompat
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -32,11 +31,5 @@ class ScreenTransitionsTest {
     @Test
     fun `an unknown route falls back to the level motion`() {
         assertEquals(ScreenMotion.Level, motionBetween(null, Routes.FEED))
-    }
-
-    @Test
-    fun `a screen follows the finger away from the edge of the gesture`() {
-        assertEquals(1, gestureDirection(BackEventCompat.EDGE_LEFT))
-        assertEquals(-1, gestureDirection(BackEventCompat.EDGE_RIGHT))
     }
 }

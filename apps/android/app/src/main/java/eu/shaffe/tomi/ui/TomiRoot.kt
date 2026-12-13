@@ -14,9 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -105,13 +103,6 @@ internal object Routes {
     fun code(id: String, slot: Int) = "code/$id/$slot"
 }
 
-/** A destination whose content sits in a [ScreenFrame]. */
-private fun NavGraphBuilder.screen(
-    route: String,
-    arguments: List<NamedNavArgument> = emptyList(),
-    content: @Composable (NavBackStackEntry) -> Unit,
-) = composable(route, arguments) { entry -> ScreenFrame { content(entry) } }
-
 @Composable
 fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
     val container = LocalContext.current.appContainer()
@@ -166,16 +157,16 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
         exitTransition = transitions::exit,
         popEnterTransition = transitions::popEnter,
         popExitTransition = transitions::popExit,
-        predictivePopEnterTransition = { transitions.gestureEnter() },
-        predictivePopExitTransition = transitions::gestureExit,
+        predictivePopEnterTransition = { transitions.gestureEnter(this) },
+        predictivePopExitTransition = { transitions.gestureExit(this) },
     ) {
-        screen(Routes.WELCOME) {
+        composable(Routes.WELCOME) {
             WelcomeScreen(
                 onCreateSpace = { nav.navigate(Routes.CREATE) { launchSingleTop = true } },
                 onJoinSpace = { nav.navigate(Routes.PAIR) { launchSingleTop = true } },
             )
         }
-        screen(Routes.PAIR) { entry ->
+        composable(Routes.PAIR) { entry ->
             PairingScreen(
                 pairingViewModel,
                 onFinished = onSpaceReady,
@@ -184,7 +175,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onDemoEntered = { nav.navigate(Routes.FEED) { popUpTo(Routes.WELCOME) { inclusive = true } } },
             )
         }
-        screen(Routes.CREATE) { entry ->
+        composable(Routes.CREATE) { entry ->
             // Scoped to this destination: the token typed here is gone when the screen is left.
             val createSpaceViewModel = containerViewModel { CreateSpaceViewModel(it) }
             // A creation link (App Link): fills the relay and the key, submits nothing.
@@ -202,12 +193,12 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onFinished = onSpaceReady,
             )
         }
-        screen(Routes.INVITE) { entry ->
+        composable(Routes.INVITE) { entry ->
             // Scoped to this destination: leaving the screen, by any way, closes the invitation at the relay.
             val inviteViewModel = containerViewModel { InviteViewModel(it) }
             InviteScreen(inviteViewModel, onBack = back(entry))
         }
-        screen(Routes.ONBOARDING) { entry ->
+        composable(Routes.ONBOARDING) { entry ->
             OnboardingScreen(
                 // Opened from the menu of the feed (something is below it) rather than right after the pairing.
                 fromHelp = nav.previousBackStackEntry != null,
@@ -223,7 +214,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 },
             )
         }
-        screen(Routes.FEED) {
+        composable(Routes.FEED) {
             FeedScreen(
                 viewModel = feedViewModel,
                 onSend = { nav.navigate(Routes.SEND) { launchSingleTop = true } },
@@ -247,7 +238,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onSentBannerTimeout = sendViewModel::onBannerTimeout,
             )
         }
-        screen(Routes.SEND) { entry ->
+        composable(Routes.SEND) { entry ->
             SendScreen(
                 sendViewModel,
                 onBack = back(entry),
@@ -260,14 +251,14 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 },
             )
         }
-        screen(Routes.DEVICES) { entry ->
+        composable(Routes.DEVICES) { entry ->
             DevicesScreen(
                 devicesViewModel,
                 onBack = back(entry),
                 onAddDevice = { nav.navigate(Routes.INVITE) { launchSingleTop = true } },
             )
         }
-        screen(Routes.CONTACTS) {
+        composable(Routes.CONTACTS) {
             // Scoped to this destination: the search and the filter are gone when the list is left.
             val contactsViewModel = containerViewModel { ContactsViewModel(it.core.contacts) }
             ContactsScreen(
@@ -282,12 +273,12 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 },
             )
         }
-        screen(Routes.REQUESTS) {
+        composable(Routes.REQUESTS) {
             // Scoped to this destination: the ticked boxes and the open card are gone when the screen is left.
             val requestsViewModel = containerViewModel { RequestsViewModel(it.core.contacts) }
             RequestsScreen(requestsViewModel, onBack = { nav.popBackStack() })
         }
-        screen(Routes.CONTACT, arguments = listOf(navArgument("peer") { type = NavType.StringType })) { entry ->
+        composable(Routes.CONTACT, arguments = listOf(navArgument("peer") { type = NavType.StringType })) { entry ->
             val peer = entry.arguments?.getString("peer").orEmpty()
             val sheetViewModel = containerViewModel { ContactSheetViewModel(it.core.contacts, peer) }
             ContactSheetScreen(
@@ -307,7 +298,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 },
             )
         }
-        screen(
+        composable(
             Routes.ADD_CONTACT,
             arguments = listOf(navArgument("peer") { type = NavType.StringType; nullable = true; defaultValue = null }),
         ) { entry ->
@@ -337,13 +328,13 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 },
             )
         }
-        screen(Routes.PUSH) { entry ->
+        composable(Routes.PUSH) { entry ->
             PushSettingsScreen(container.push, onBack = back(entry))
         }
-        screen(Routes.UPDATES) {
+        composable(Routes.UPDATES) {
             container.updates?.let { UpdateSettingsScreen(it, onBack = { nav.popBackStack() }) }
         }
-        screen(Routes.ITEM, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+        composable(Routes.ITEM, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
             val itemId = entry.arguments?.getString("id").orEmpty()
             ItemDetailScreen(
                 itemId = itemId,
@@ -353,7 +344,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onOpenCodeFile = { slot -> nav.navigate(Routes.code(itemId, slot)) { launchSingleTop = true } },
             )
         }
-        screen(
+        composable(
             Routes.CODE,
             arguments = listOf(
                 navArgument("id") { type = NavType.StringType },
@@ -381,7 +372,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 },
             )
         }
-        screen(
+        composable(
             Routes.VIEWER,
             arguments = listOf(
                 navArgument("id") { type = NavType.StringType },
