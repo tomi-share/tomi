@@ -37,7 +37,7 @@ hex = "0.4"
 # --- runtime (feature `runtime`): local SQLite store, sync engine, transfers ---
 # `bundled` compiles SQLite from source: no system library (works for Windows MSVC and for
 # Android through the NDK; the Android system SQLite is not linkable from native code).
-rusqlite = { version = "0.43.0", features = ["bundled"], optional = true }
+rusqlite = { version = "0.44.0", features = ["bundled"], optional = true }
 # --- real transport (feature `http`): blocking HTTPS client + WebSocket doorbell ---
 # rustls with the `ring` provider and bundled webpki roots: no OpenSSL, no JNI verifier. `rustls-no-provider`, not `rustls`:
 # since ureq 3.6 the latter pulls aws-lc-rs (C, cmake and NASM, a second crypto stack to cross-compile); `ring` is handed to
