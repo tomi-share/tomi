@@ -28,9 +28,9 @@ use subtle::ConstantTimeEq;
 use crate::admin;
 use crate::admin_audit::{self, kind as audit};
 use crate::admin_web::{
-    authorize, b64_field, blocking, check_origin, clear_cookie_value, credentials, json_response,
-    no_content, read_json, session_cookie, short, throttle, AdminWeb, JournalKind, Taken, MAX_KEYS,
-    MAX_REFUSALS, STEPUP_TTL_MS,
+    authorize, b64_field, blocking, clear_cookie_value, credentials, find_credential_ct,
+    json_response, no_content, read_json, require_post_session, session_cookie, short, AdminWeb,
+    JournalKind, Taken, MAX_KEYS, MAX_REFUSALS, STEPUP_TTL_MS,
 };
 use crate::db::lock;
 use crate::error::{ApiError, Code};
@@ -478,9 +478,7 @@ pub async fn stepup_options(
     web: &AdminWeb,
     req: Request,
 ) -> Result<Response, ApiError> {
-    check_origin(web, req.headers())?;
-    let (session, _key) = identity(st, web, req.headers())?;
-    throttle(st, &req)?;
+    let (session, _key) = require_post_session(st, web, &req)?;
     let body = read_json(req).await?;
     let action = body.get("action").ok_or_else(|| bad("action"))?;
     let p = prepare(st, action).await?;
@@ -542,9 +540,7 @@ async fn refused(st: &AppState, web: &AdminWeb, session: &[u8; 32], why: &str) -
 
 /// `POST api/actions` `{action, assertion}`.
 pub async fn run_action(st: &AppState, web: &AdminWeb, req: Request) -> Result<Response, ApiError> {
-    check_origin(web, req.headers())?;
-    let (session, _session_key) = identity(st, web, req.headers())?;
-    throttle(st, &req)?;
+    let (session, _session_key) = require_post_session(st, web, &req)?;
     let body = read_json(req).await?;
     let action = body.get("action").ok_or_else(|| bad("action"))?;
     let assertion = body.get("assertion").ok_or_else(|| bad("assertion"))?;
@@ -574,15 +570,7 @@ pub async fn run_action(st: &AppState, web: &AdminWeb, req: Request) -> Result<R
     }
 
     let creds = credentials(st).await?;
-    let mut found = None;
-    for c in &creds {
-        if id.len() == c.credential_id.len()
-            && bool::from(id.as_slice().ct_eq(c.credential_id.as_slice()))
-        {
-            found = Some(c);
-        }
-    }
-    let Some(cred) = found else {
+    let Some(cred) = find_credential_ct(&creds, &id) else {
         return Err(refused(st, web, &session, "credential").await);
     };
     let needs_bound = under_device_key_policy(&p.resolved) && device_key_required(st).await?;
@@ -892,9 +880,7 @@ pub async fn set_space_quota(
     web: &AdminWeb,
     req: Request,
 ) -> Result<Response, ApiError> {
-    check_origin(web, req.headers())?;
-    let (_, session_key) = identity(st, web, req.headers())?;
-    throttle(st, &req)?;
+    let (_, session_key) = require_post_session(st, web, &req)?;
     let body = read_json(req).await?;
     let space = pick(st, body.get("space_id").and_then(Value::as_str))?;
     let value = body.get("value").cloned().ok_or_else(|| bad("value"))?;
@@ -907,7 +893,11 @@ pub async fn set_space_quota(
     if limit.is_some_and(|l| used > l) && !confirmed(&body) {
         return Err(confirmation_required(&[space.short_id()]));
     }
-    st.spaces.set_quota_override(&space.id, parsed)?;
+    let space_id = space.id;
+    blocking(st, move |st| {
+        st.spaces.set_quota_override(&space_id, parsed)
+    })
+    .await?;
     let now = st.now();
     let (jk, bytes) = match parsed {
         None => (JournalKind::SpaceQuotaDefault, None),
@@ -953,9 +943,7 @@ pub async fn cancel_invitations(
     web: &AdminWeb,
     req: Request,
 ) -> Result<Response, ApiError> {
-    check_origin(web, req.headers())?;
-    let (_, session_key) = identity(st, web, req.headers())?;
-    throttle(st, &req)?;
+    let (_, session_key) = require_post_session(st, web, &req)?;
     let n = blocking(st, |st| install::clear(st.spaces.routing())).await?;
     let now = st.now();
     let kept = admin_audit::record(st, audit::INVITATIONS_CANCELLED, None, Some(session_key)).await;
@@ -968,9 +956,7 @@ pub async fn cancel_invitations(
 
 /// `POST api/sessions/close-all`: closes every session, this one included.
 pub async fn close_all(st: &AppState, web: &AdminWeb, req: Request) -> Result<Response, ApiError> {
-    check_origin(web, req.headers())?;
-    let (_, session_key) = identity(st, web, req.headers())?;
-    throttle(st, &req)?;
+    let (_, session_key) = require_post_session(st, web, &req)?;
     web.close_all_sessions();
     let now = st.now();
     let kept = admin_audit::record(st, audit::SESSIONS_CLOSED, None, Some(session_key)).await;

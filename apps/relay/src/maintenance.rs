@@ -3,6 +3,7 @@
 //! the tests can run it at a chosen moment of the injected clock. Every pass runs on every
 //! space, one after the other; the counters of the report add up.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -74,6 +75,39 @@ async fn purge_receipts(st: &AppState, now: i64) -> u64 {
     }
 }
 
+struct LiveItem<'a> {
+    seq: i64,
+    sender: &'a str,
+    created_at: i64,
+    expires_at: i64,
+}
+
+/// Whether a live item is due for purge at `now` given its metadata, the active members, and the
+/// released timestamps for that item (`device_id -> released_at`).
+fn item_is_due(
+    item: LiveItem<'_>,
+    active: &[&DeviceRow],
+    released: impl Fn(&str) -> Option<i64>,
+    now: i64,
+    grace: i64,
+) -> bool {
+    if item.expires_at <= now {
+        return true;
+    }
+    // R: the active members, other than the sender, that were there before the item.
+    let mut latest = item.created_at;
+    for m in active {
+        if m.device_id == item.sender || m.joined_seq >= item.seq {
+            continue;
+        }
+        match released(&m.device_id) {
+            Some(t) => latest = latest.max(t),
+            None => return false,
+        }
+    }
+    now >= latest.saturating_add(grace)
+}
+
 /// Is the item due for purge at `now`? (a) its deadline passed, (c) every active member that
 /// was there before it has released it and the grace period has run.
 /// `devices` are the members of the space (`members()`), read by the caller once for a pass.
@@ -85,11 +119,12 @@ fn due(
     now: i64,
 ) -> ApiResult<bool> {
     let row: Option<(i64, String, i64, i64)> = tx
-        .query_row(
+        .prepare_cached(
             "SELECT seq, sender, created_at, expires_at FROM items WHERE item_id = ?1 AND purged_at IS NULL",
-            params![item_id.to_vec()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-        )
+        )?
+        .query_row(params![item_id.as_slice()], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
         .ok();
     let Some((seq, sender, created_at, expires_at)) = row else {
         return Ok(false);
@@ -98,26 +133,29 @@ fn due(
         return Ok(true);
     }
     let grace = i64::try_from(st.cfg.release_grace_secs.saturating_mul(1000)).unwrap_or(i64::MAX);
-    // R: the active members, other than the sender, that were there before the item.
-    let mut latest = created_at;
-    for m in devices {
-        if m.device_id == sender || !m.is_active(now, &st.cfg) || m.joined_seq >= seq {
-            continue;
-        }
-        let released: Option<i64> = tx
-            .query_row(
-                "SELECT released_at FROM receipts WHERE item_id = ?1 AND device_id = ?2",
-                params![item_id.to_vec(), m.device_id],
-                |r| r.get(0),
-            )
-            .ok()
-            .flatten();
-        match released {
-            Some(t) => latest = latest.max(t),
-            None => return Ok(false),
-        }
-    }
-    Ok(now >= latest.saturating_add(grace))
+    let active: Vec<&DeviceRow> = devices
+        .iter()
+        .filter(|m| m.is_active(now, &st.cfg))
+        .collect();
+    let mut stmt = tx.prepare_cached(
+        "SELECT device_id, released_at FROM receipts WHERE item_id = ?1 AND released_at IS NOT NULL",
+    )?;
+    let released: HashMap<String, i64> = stmt
+        .query_map(params![item_id.as_slice()], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .filter_map(Result::ok)
+        .collect();
+    Ok(item_is_due(
+        LiveItem {
+            seq,
+            sender: &sender,
+            created_at,
+            expires_at,
+        },
+        &active,
+        |dev| released.get(dev).copied(),
+        now,
+        grace,
+    ))
 }
 
 /// The pass that runs every `purge_interval_secs`, on every space.
@@ -145,26 +183,79 @@ pub async fn run_once(st: &AppState) -> Report {
 async fn purge_space(st: &AppState, space: &Arc<Space>, now: i64) -> Report {
     let mut report = Report::default();
 
-    // Items: whether each one is due is judged in a read (one snapshot, no write lock). Only the
-    // items found due are checked again and purged, each in its own write transaction: a pass
-    // that purges nothing writes nothing.
+    // Items: whether each one is due is judged in a read (one snapshot, no write lock) using two
+    // bulk queries (live items + released receipts). Only the items found due are checked again and
+    // purged, each in its own write transaction: a pass that purges nothing writes nothing.
     let judge = st.clone();
     let ids: Vec<[u8; 16]> = match space
         .db
         .read(move |tx| {
-            let mut s = tx.prepare("SELECT item_id FROM items WHERE purged_at IS NULL")?;
-            let all: Vec<[u8; 16]> = s
-                .query_map([], |r| r.get::<_, Vec<u8>>(0))?
+            let mut s = tx.prepare_cached(
+                "SELECT item_id, seq, sender, created_at, expires_at FROM items WHERE purged_at IS NULL",
+            )?;
+            let items: Vec<([u8; 16], i64, String, i64, i64)> = s
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, Vec<u8>>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, i64>(4)?,
+                    ))
+                })?
                 .filter_map(Result::ok)
-                .filter_map(|b| <[u8; 16]>::try_from(b.as_slice()).ok())
+                .filter_map(|(b, seq, sender, created, expires)| {
+                    <[u8; 16]>::try_from(b.as_slice())
+                        .ok()
+                        .map(|id| (id, seq, sender, created, expires))
+                })
                 .collect();
+            if items.is_empty() {
+                return Ok(Vec::new());
+            }
             let devices = members(tx)?;
+            let active: Vec<&DeviceRow> = devices
+                .iter()
+                .filter(|m| m.is_active(now, &judge.cfg))
+                .collect();
+            let mut rs = tx.prepare_cached(
+                "SELECT r.item_id, r.device_id, r.released_at
+                 FROM receipts r
+                 JOIN items i ON i.item_id = r.item_id
+                 WHERE i.purged_at IS NULL AND r.released_at IS NOT NULL",
+            )?;
+            let mut released: HashMap<[u8; 16], HashMap<String, i64>> = HashMap::new();
+            for row in rs
+                .query_map([], |r| {
+                    Ok((
+                        r.get::<_, Vec<u8>>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                })?
+                .filter_map(Result::ok)
+            {
+                if let Ok(id) = <[u8; 16]>::try_from(row.0.as_slice()) {
+                    released.entry(id).or_default().insert(row.1, row.2);
+                }
+            }
+            let grace =
+                i64::try_from(judge.cfg.release_grace_secs.saturating_mul(1000)).unwrap_or(i64::MAX);
             let mut due_ids = Vec::new();
-            for id in all {
-                // An item that cannot be judged here stays a candidate: it is judged again in
-                // its own write transaction, where a failure is logged. One bad row must not
-                // cost the whole pass.
-                if due(tx, &judge, &devices, &id, now).unwrap_or(true) {
+            for (id, seq, sender, created_at, expires_at) in items {
+                let item_releases = released.get(&id);
+                if item_is_due(
+                    LiveItem {
+                        seq,
+                        sender: &sender,
+                        created_at,
+                        expires_at,
+                    },
+                    &active,
+                    |dev| item_releases.and_then(|m| m.get(dev).copied()),
+                    now,
+                    grace,
+                ) {
                     due_ids.push(id);
                 }
             }
@@ -270,25 +361,25 @@ async fn purge_space(st: &AppState, space: &Arc<Space>, now: i64) -> Report {
                 "DELETE FROM sessions WHERE expires_at < ?1",
                 params![now.saturating_sub(SESSION_GRACE_MS)],
             )?;
-            let mut s = tx.prepare("SELECT channel_id FROM pairing_channels WHERE expires_at <= ?1")?;
+            let mut s = tx
+                .prepare_cached("DELETE FROM pairing_channels WHERE expires_at <= ?1 RETURNING channel_id")?;
             let mut channels: Vec<String> = s
                 .query_map(params![now], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
-            tx.execute("DELETE FROM pairing_channels WHERE expires_at <= ?1", params![now])?;
-            if let Ok(mut s) = tx.prepare("SELECT channel_id FROM contact_channels WHERE expires_at <= ?1") {
-                let more: Vec<String> = s.query_map(params![now], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+            if let Ok(mut s) = tx.prepare_cached(
+                "DELETE FROM contact_channels WHERE expires_at <= ?1 RETURNING channel_id",
+            ) {
+                let more: Vec<String> = s
+                    .query_map(params![now], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()?;
                 channels.extend(more);
-                tx.execute("DELETE FROM contact_channels WHERE expires_at <= ?1", params![now])?;
             }
-            let mut s = tx.prepare(
-                "SELECT blob_id FROM blobs WHERE item_id IS NULL AND transfer_id IS NULL AND last_activity <= ?1",
+            let mut s = tx.prepare_cached(
+                "DELETE FROM blobs WHERE item_id IS NULL AND transfer_id IS NULL AND last_activity <= ?1 RETURNING blob_id",
             )?;
             let orphans: Vec<Vec<u8>> = s
                 .query_map(params![now.saturating_sub(orphan_ttl)], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
-            for b in &orphans {
-                tx.execute("DELETE FROM blobs WHERE blob_id = ?1", params![b])?;
-            }
             Ok((channels, orphans))
         })
         .await;
@@ -298,7 +389,7 @@ async fn purge_space(st: &AppState, space: &Arc<Space>, now: i64) -> Report {
             .prune_sessions(now.saturating_sub(SESSION_GRACE_MS));
         st.spaces.remove_channels(&channels);
         report.channels_removed = channels.len() as u64;
-        report.blobs_collected = orphans.len() as u64;
+        report.blobs_collected += orphans.len() as u64;
         let ids: Vec<[u8; 16]> = orphans
             .iter()
             .filter_map(|b| <[u8; 16]>::try_from(b.as_slice()).ok())

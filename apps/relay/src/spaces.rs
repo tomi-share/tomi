@@ -40,15 +40,9 @@
 //! `map`, still in `index`. Every identifier of it routes to [`Route::Pending`], answered `503
 //! unavailable` (`1013` on a WebSocket), never like an unknown identifier: `401` and `409
 //! space_not_initialized` must not come out of a state that may still turn back into a whole
-//! space. A route is decided in one look under the three locks ([`Spaces::route_token`] and
-//! siblings), so no request sees a space that is in neither `map` nor `pending`.
-//!
-//! # Lock order
-//!
-//! `pending`, then `index`, then `map`; a function may skip any of them but never takes one of
-//! them while holding a later one. `unregister` (pending, map), `delete` step 6 (pending, index),
-//! `reinstate` (index alone, then pending, map), `attach` (index alone), `is_empty` (pending,
-//! map) and the `route_*` functions (pending, index, map) all keep it.
+//! space. `map`, `index` and `pending` live together behind one `RwLock<RoutingState>`, so
+//! every read lookup takes one shared lock with zero reader contention and never sees a space
+//! that is in neither `map` nor `pending`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -394,8 +388,86 @@ impl Index {
     }
 }
 
+/// Unified routing state: registered spaces, lookup index, and pending deletions behind one
+/// `RwLock`, so every read lookup takes a single shared read lock.
+#[derive(Default)]
+struct RoutingState {
+    map: BTreeMap<SpaceId, Arc<Space>>,
+    index: Index,
+    /// Spaces that are out of `map` because a deletion is under way, or because it failed
+    /// without deleting anything and the space could not be opened again. They are still in
+    /// `index` (their identifiers stay taken). A token of one of them is answered `503
+    /// unavailable`, and the relay does not count as empty while one is listed: none of that
+    /// can be mistaken for "your space is gone". Emptied by the end of the deletion, or by the
+    /// next start.
+    pending: BTreeSet<SpaceId>,
+}
+
+impl RoutingState {
+    fn decide(&self, owner: Option<SpaceId>) -> Route {
+        let Some(id) = owner else {
+            return Route::Unknown;
+        };
+        if self.pending.contains(&id) {
+            return Route::Pending;
+        }
+        // A stale entry of the index (a space that no longer exists) is an unknown identifier.
+        self.map
+            .get(&id)
+            .cloned()
+            .map_or(Route::Unknown, Route::Live)
+    }
+}
+
 fn plain<T>(r: std::sync::LockResult<T>) -> T {
     r.unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Reads a single `INTEGER` column from a 1-row (`id = 1`) optional panel-settings table.
+fn read_singleton_i64(tx: &Transaction, table: &str, col: &str) -> Result<Option<i64>, ApiError> {
+    let present: i64 = tx.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+        params![table],
+        |r| r.get(0),
+    )?;
+    if present == 0 {
+        return Ok(None);
+    }
+    Ok(tx
+        .query_row(
+            &format!("SELECT {col} FROM {table} WHERE id = 1"),
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()?)
+}
+
+/// Writes (`Some`) or clears (`None`) a single `INTEGER` column of a 1-row (`id = 1`) panel-settings
+/// table in `routing.db`.
+fn write_singleton_i64(
+    routing: &Db,
+    table: &str,
+    col: &str,
+    value: Option<i64>,
+    now: i64,
+) -> Result<(), ApiError> {
+    routing.write_sync(|tx| {
+        match value {
+            None => {
+                tx.execute(&format!("DELETE FROM {table} WHERE id = 1"), [])?;
+            }
+            Some(v) => {
+                tx.execute(
+                    &format!(
+                        "INSERT INTO {table} (id, {col}, updated_at) VALUES (1, ?1, ?2)
+                         ON CONFLICT(id) DO UPDATE SET {col} = ?1, updated_at = ?2"
+                    ),
+                    params![v, now],
+                )?;
+            }
+        }
+        Ok(Tx::Commit(()))
+    })
 }
 
 /// The registry lock, owned: it can move into a task that outlives the request (see
@@ -406,8 +478,7 @@ pub type RegistryGuard = tokio::sync::OwnedMutexGuard<()>;
 pub struct Spaces {
     data_dir: PathBuf,
     routing: Arc<Db>,
-    map: RwLock<BTreeMap<SpaceId, Arc<Space>>>,
-    index: Mutex<Index>,
+    state: RwLock<RoutingState>,
     /// Quota overrides of `admin quota` (`Some(None)`: explicitly no limit), mirrored in
     /// `routing.db`.
     overrides: Mutex<HashMap<SpaceId, Option<u64>>>,
@@ -427,15 +498,6 @@ pub struct Spaces {
     /// identifier that must stay unique relay-wide: a space, a device, a pairing channel; and by
     /// `admin reset`.
     registry: Arc<tokio::sync::Mutex<()>>,
-    /// Spaces that are out of `map` because a deletion is under way, or because it failed
-    /// without deleting anything and the space could not be opened again. They are still in
-    /// `index` (their identifiers stay taken). A token of one of them is answered `503
-    /// unavailable`, and the relay does not count as empty while one is listed: none of that
-    /// can be mistaken for "your space is gone". (Since §1.4 a client takes neither `401` nor
-    /// `409 space_not_initialized` for a proof, but a `503` is the honest answer while the state
-    /// is not known, and the relay must not count as empty, which would create a token.) Emptied
-    /// by the end of the deletion, or by the next start.
-    pending: Mutex<BTreeSet<SpaceId>>,
     /// Serialises the reservations of quota (see `Inner::reserve`).
     reserve: Mutex<()>,
     /// Serialises the operations that touch two spaces (`api-v1.md` §4.15.8).
@@ -602,14 +664,12 @@ impl Spaces {
         let spaces = Spaces {
             data_dir: data_dir.to_path_buf(),
             routing,
-            map: RwLock::new(BTreeMap::new()),
-            index: Mutex::new(Index::default()),
+            state: RwLock::new(RoutingState::default()),
             overrides: Mutex::new(HashMap::new()),
             default_quota: Mutex::new(None),
             unifiedpush_panel: Mutex::new(None),
             contacts_panel: Mutex::new(None),
             registry: Arc::new(tokio::sync::Mutex::new(())),
-            pending: Mutex::new(BTreeSet::new()),
             reserve: Mutex::new(()),
             contact: Mutex::new(()),
             warned: Mutex::new(HashMap::new()),
@@ -754,15 +814,12 @@ impl Spaces {
                     identity,
                 });
                 spaces
-                    .attach(&space)
+                    .attach_and_insert(space)
                     .map_err(|why| anyhow::anyhow!("routing conflict: {why}; refusing to start"))?;
-                plain(spaces.map.write()).insert(id, space);
             }
         }
         spaces.load_overrides()?;
-        spaces.load_default_quota()?;
-        spaces.load_unifiedpush_panel()?;
-        spaces.load_contacts_panel()?;
+        spaces.load_panel_settings()?;
         spaces.count_orphan_invitations()?;
         if !read_only {
             spaces.remove_trash();
@@ -822,11 +879,14 @@ impl Spaces {
         }
     }
 
-    fn attach(&self, space: &Space) -> Result<(), String> {
+    fn attach_and_insert(&self, space: Arc<Space>) -> Result<(), String> {
         let entries = read_entries(&space.db).map_err(|e| format!("{}: {e}", space.short_id()))?;
-        plain(self.index.lock())
+        let mut st = plain(self.state.write());
+        st.index
             .attach(space.id, &entries)
-            .map_err(|why| format!("{why} (space {})", space.short_id()))
+            .map_err(|why| format!("{why} (space {})", space.short_id()))?;
+        st.map.insert(space.id, space);
+        Ok(())
     }
 
     /// Reads the quota overrides into memory. The rows of spaces the start did not find stay in
@@ -863,60 +923,26 @@ impl Spaces {
         Ok(())
     }
 
-    /// Reads the default quota of the web panel from `routing.db`. An older database opened
-    /// read-only may lack the table: nothing was set.
-    fn load_default_quota(&self) -> anyhow::Result<()> {
-        let stored: Option<i64> = self
+    /// Reads the panel settings (`default_space_quota`, `push_settings`, `contacts_settings`)
+    /// from `routing.db` in one read transaction. An older database opened read-only may lack any
+    /// of these tables: nothing was set.
+    fn load_panel_settings(&self) -> anyhow::Result<()> {
+        let (quota, up, contacts) = self
             .routing
             .read_sync(|tx| {
-                let table: i64 = tx.query_row(
-                    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'default_space_quota'",
-                    [],
-                    |r| r.get(0),
-                )?;
-                if table == 0 {
-                    return Ok(None);
-                }
-                Ok(tx
-                    .query_row(
-                        "SELECT max_bytes FROM default_space_quota WHERE id = 1",
-                        [],
-                        |r| r.get::<_, i64>(0),
-                    )
-                    .optional()?)
+                Ok((
+                    read_singleton_i64(tx, "default_space_quota", "max_bytes")?,
+                    read_singleton_i64(tx, "push_settings", "unifiedpush")?,
+                    read_singleton_i64(tx, "contacts_settings", "enabled")?,
+                ))
             })
-            .map_err(|e| anyhow::anyhow!("cannot read the default quota: {e}"))?;
-        *plain(self.default_quota.lock()) = stored.map(|b| match u64::try_from(b) {
+            .map_err(|e| anyhow::anyhow!("cannot read the panel settings: {e}"))?;
+        *plain(self.default_quota.lock()) = quota.map(|b| match u64::try_from(b) {
             Ok(0) | Err(_) => None,
             Ok(n) => Some(n),
         });
-        Ok(())
-    }
-
-    /// Reads what the web panel set for UnifiedPush from `routing.db`. An older database opened
-    /// read-only may lack the table: nothing was set.
-    fn load_unifiedpush_panel(&self) -> anyhow::Result<()> {
-        let stored: Option<i64> = self
-            .routing
-            .read_sync(|tx| {
-                let table: i64 = tx.query_row(
-                    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'push_settings'",
-                    [],
-                    |r| r.get(0),
-                )?;
-                if table == 0 {
-                    return Ok(None);
-                }
-                Ok(tx
-                    .query_row(
-                        "SELECT unifiedpush FROM push_settings WHERE id = 1",
-                        [],
-                        |r| r.get::<_, i64>(0),
-                    )
-                    .optional()?)
-            })
-            .map_err(|e| anyhow::anyhow!("cannot read the push settings: {e}"))?;
-        *plain(self.unifiedpush_panel.lock()) = stored.map(|v| v != 0);
+        *plain(self.unifiedpush_panel.lock()) = up.map(|v| v != 0);
+        *plain(self.contacts_panel.lock()) = contacts.map(|v| v != 0);
         Ok(())
     }
 
@@ -930,49 +956,14 @@ impl Spaces {
     /// land in the database in one order and in memory in the other.
     pub fn set_unifiedpush_panel(&self, value: Option<bool>, now: i64) -> Result<(), ApiError> {
         let mut current = plain(self.unifiedpush_panel.lock());
-        self.routing.write_sync(|tx| {
-            match value {
-                None => {
-                    tx.execute("DELETE FROM push_settings WHERE id = 1", [])?;
-                }
-                Some(on) => {
-                    tx.execute(
-                        "INSERT INTO push_settings (id, unifiedpush, updated_at) VALUES (1, ?1, ?2)
-                         ON CONFLICT(id) DO UPDATE SET unifiedpush = ?1, updated_at = ?2",
-                        params![i64::from(on), now],
-                    )?;
-                }
-            }
-            Ok(Tx::Commit(()))
-        })?;
+        write_singleton_i64(
+            &self.routing,
+            "push_settings",
+            "unifiedpush",
+            value.map(i64::from),
+            now,
+        )?;
         *current = value;
-        Ok(())
-    }
-
-    /// Reads what the web panel set for contacts from `routing.db`. An older database opened
-    /// read-only may lack the table: nothing was set.
-    fn load_contacts_panel(&self) -> anyhow::Result<()> {
-        let stored: Option<i64> = self
-            .routing
-            .read_sync(|tx| {
-                let table: i64 = tx.query_row(
-                    "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'contacts_settings'",
-                    [],
-                    |r| r.get(0),
-                )?;
-                if table == 0 {
-                    return Ok(None);
-                }
-                Ok(tx
-                    .query_row(
-                        "SELECT enabled FROM contacts_settings WHERE id = 1",
-                        [],
-                        |r| r.get::<_, i64>(0),
-                    )
-                    .optional()?)
-            })
-            .map_err(|e| anyhow::anyhow!("cannot read the contacts settings: {e}"))?;
-        *plain(self.contacts_panel.lock()) = stored.map(|v| v != 0);
         Ok(())
     }
 
@@ -986,21 +977,13 @@ impl Spaces {
     /// [`Spaces::set_unifiedpush_panel`].
     pub fn set_contacts_panel(&self, value: Option<bool>, now: i64) -> Result<(), ApiError> {
         let mut current = plain(self.contacts_panel.lock());
-        self.routing.write_sync(|tx| {
-            match value {
-                None => {
-                    tx.execute("DELETE FROM contacts_settings WHERE id = 1", [])?;
-                }
-                Some(on) => {
-                    tx.execute(
-                        "INSERT INTO contacts_settings (id, enabled, updated_at) VALUES (1, ?1, ?2)
-                         ON CONFLICT(id) DO UPDATE SET enabled = ?1, updated_at = ?2",
-                        params![i64::from(on), now],
-                    )?;
-                }
-            }
-            Ok(Tx::Commit(()))
-        })?;
+        write_singleton_i64(
+            &self.routing,
+            "contacts_settings",
+            "enabled",
+            value.map(i64::from),
+            now,
+        )?;
         *current = value;
         Ok(())
     }
@@ -1020,76 +1003,50 @@ impl Spaces {
     /// space whose deletion is under way or failed (see `pending`) still counts: it may come
     /// back whole.
     pub fn is_empty(&self) -> bool {
-        // `pending` is locked while a space moves between it and `map` (always in this order),
-        // so this never looks at the two while a space is in neither.
-        let pending = plain(self.pending.lock());
-        pending.is_empty() && plain(self.map.read()).is_empty()
+        let st = plain(self.state.read());
+        st.pending.is_empty() && st.map.is_empty()
     }
 
     /// Whether the space is pending (deletion under way, or state unknown until the next start).
     pub fn is_pending(&self, id: &SpaceId) -> bool {
-        plain(self.pending.lock()).contains(id)
+        plain(self.state.read()).pending.contains(id)
     }
 
     /// How many spaces are pending (`admin status`, §8.7).
     pub fn pending_count(&self) -> usize {
-        plain(self.pending.lock()).len()
+        plain(self.state.read()).pending.len()
     }
 
-    /// Decides a route from the owner the index gives, with `pending` (and `index`, if the
-    /// caller looked in it) still locked: the three locks are held together, in their order.
-    fn decide(&self, pending: &BTreeSet<SpaceId>, owner: Option<SpaceId>) -> Route {
-        let Some(id) = owner else {
-            return Route::Unknown;
-        };
-        if pending.contains(&id) {
-            return Route::Pending;
-        }
-        // A stale entry of the index (a space that no longer exists) is an unknown identifier.
-        plain(self.map.read())
-            .get(&id)
-            .cloned()
-            .map_or(Route::Unknown, Route::Live)
-    }
-
-    /// Where a session token (`SHA-256` of the token) leads, in one look (`pending`, `index`,
-    /// `map`).
+    /// Where a session token (`SHA-256` of the token) leads, in one shared read lock.
     pub fn route_token(&self, token_hash: &[u8; 32]) -> Route {
-        let pending = plain(self.pending.lock());
-        let ix = plain(self.index.lock());
-        let owner = ix.sessions.get(token_hash).map(|(s, _)| *s);
-        self.decide(&pending, owner)
+        let st = plain(self.state.read());
+        st.decide(st.index.sessions.get(token_hash).map(|(s, _)| *s))
     }
 
-    /// Where a `device_id` leads (revoked devices included), in one look.
+    /// Where a `device_id` leads (revoked devices included), in one shared read lock.
     pub fn route_device(&self, device_id: &str) -> Route {
-        let pending = plain(self.pending.lock());
-        let ix = plain(self.index.lock());
-        let owner = ix.devices.get(device_id).copied();
-        self.decide(&pending, owner)
+        let st = plain(self.state.read());
+        st.decide(st.index.devices.get(device_id).copied())
     }
 
-    /// Where a pairing channel number leads, in one look.
+    /// Where a pairing channel number leads, in one shared read lock.
     pub fn route_channel(&self, channel_id: &str) -> Route {
-        let pending = plain(self.pending.lock());
-        let ix = plain(self.index.lock());
-        let owner = ix.channels.get(channel_id).copied();
-        self.decide(&pending, owner)
+        let st = plain(self.state.read());
+        st.decide(st.index.channels.get(channel_id).copied())
     }
 
-    /// The state of a space by its identifier, in one look (`pending`, `map`).
+    /// The state of a space by its identifier, in one shared read lock.
     pub fn route_space(&self, id: &SpaceId) -> Route {
-        let pending = plain(self.pending.lock());
-        self.decide(&pending, Some(*id))
+        plain(self.state.read()).decide(Some(*id))
     }
 
     /// The spaces, ordered by identifier.
     pub fn list(&self) -> Vec<Arc<Space>> {
-        plain(self.map.read()).values().cloned().collect()
+        plain(self.state.read()).map.values().cloned().collect()
     }
 
     pub fn get(&self, id: &SpaceId) -> Option<Arc<Space>> {
-        plain(self.map.read()).get(id).cloned()
+        plain(self.state.read()).map.get(id).cloned()
     }
 
     /// The space whose identifier starts with `prefix` (at least 8 characters).
@@ -1131,23 +1088,30 @@ impl Spaces {
 
     /// Whether the signing key is known to some space, active or revoked.
     pub fn key_known(&self, sign_pk: &[u8]) -> bool {
-        plain(self.index.lock()).keys.contains_key(sign_pk)
+        plain(self.state.read()).index.keys.contains_key(sign_pk)
     }
 
     /// Whether the device is known to some space (revoked ones included).
     pub fn device_known(&self, device_id: &str) -> bool {
-        plain(self.index.lock()).devices.contains_key(device_id)
+        plain(self.state.read())
+            .index
+            .devices
+            .contains_key(device_id)
     }
 
     /// Whether the pairing channel number is used by some space (even by a closed channel that
     /// has not expired yet).
     pub fn channel_taken(&self, channel_id: &str) -> bool {
-        plain(self.index.lock()).channels.contains_key(channel_id)
+        plain(self.state.read())
+            .index
+            .channels
+            .contains_key(channel_id)
     }
 
     /// The devices of a space, revoked ones included.
     pub fn devices_of(&self, id: &SpaceId) -> Vec<String> {
-        plain(self.index.lock())
+        plain(self.state.read())
+            .index
             .devices
             .iter()
             .filter(|(_, s)| *s == id)
@@ -1159,41 +1123,44 @@ impl Spaces {
 
     /// To call once the device is committed, with the registry locked.
     pub fn add_device(&self, device_id: &str, sign_pk: &[u8], space: SpaceId) {
-        let mut ix = plain(self.index.lock());
-        ix.devices.insert(device_id.to_owned(), space);
-        ix.keys.insert(sign_pk.to_vec(), space);
+        let mut st = plain(self.state.write());
+        st.index.devices.insert(device_id.to_owned(), space);
+        st.index.keys.insert(sign_pk.to_vec(), space);
     }
 
     /// To call once the session is committed, before the token is given out.
     pub fn add_session(&self, token_hash: [u8; 32], space: SpaceId, expires_at: i64) {
-        plain(self.index.lock())
+        plain(self.state.write())
+            .index
             .sessions
             .insert(token_hash, (space, expires_at));
     }
 
     pub fn remove_session(&self, token_hash: &[u8; 32]) {
-        plain(self.index.lock()).sessions.remove(token_hash);
+        plain(self.state.write()).index.sessions.remove(token_hash);
     }
 
     /// Forgets the sessions that expired before `before_ms` (the maintenance deletes their rows
     /// at the same moment).
     pub fn prune_sessions(&self, before_ms: i64) {
-        plain(self.index.lock())
+        plain(self.state.write())
+            .index
             .sessions
             .retain(|_, (_, expires_at)| *expires_at >= before_ms);
     }
 
     /// To call once the channel is committed, with the registry locked.
     pub fn add_channel(&self, channel_id: &str, space: SpaceId) {
-        plain(self.index.lock())
+        plain(self.state.write())
+            .index
             .channels
             .insert(channel_id.to_owned(), space);
     }
 
     pub fn remove_channels(&self, ids: &[String]) {
-        let mut ix = plain(self.index.lock());
+        let mut st = plain(self.state.write());
         for id in ids {
-            ix.channels.remove(id);
+            st.index.channels.remove(id);
         }
     }
 
@@ -1306,11 +1273,10 @@ impl Spaces {
             db: db.clone(),
             identity,
         });
-        if let Err(why) = self.attach(&space) {
+        if let Err(why) = self.attach_and_insert(space.clone()) {
             abandon(Some(&db));
             return Err(ApiError::internal(format!("routing conflict: {why}")));
         }
-        plain(self.map.write()).insert(id, space.clone());
         Ok((space, value))
     }
 
@@ -1319,10 +1285,10 @@ impl Spaces {
     /// [`Spaces::delete`] settles the outcome. Its identifiers stay in the index, its database
     /// is still open and its WebSockets stay open. For the holder of the registry lock.
     pub fn unregister(&self, id: &SpaceId) -> Option<Arc<Space>> {
-        let mut pending = plain(self.pending.lock());
-        let space = plain(self.map.write()).remove(id);
+        let mut st = plain(self.state.write());
+        let space = st.map.remove(id);
         if space.is_some() {
-            pending.insert(*id);
+            st.pending.insert(*id);
         }
         space
     }
@@ -1466,9 +1432,9 @@ impl Spaces {
 
         // 6. Its identifiers are free again.
         {
-            let mut pending = plain(self.pending.lock());
-            plain(self.index.lock()).detach(&space.id);
-            pending.remove(&space.id);
+            let mut st = plain(self.state.write());
+            st.index.detach(&space.id);
+            st.pending.remove(&space.id);
         }
         plain(self.overrides.lock()).remove(&space.id);
 
@@ -1593,7 +1559,7 @@ impl Spaces {
         // Without `SQLITE_OPEN_CREATE`: a file that vanishes right now is an error, never a new
         // empty database.
         let db = Db::open_existing(&file).context("cannot open the database again")?;
-        let space = db
+        let loaded = db
             .read_sync(|tx| store::space_row(tx))
             .map_err(|e| anyhow::anyhow!("cannot read the space: {e}"))
             .and_then(|row| match row {
@@ -1607,20 +1573,20 @@ impl Spaces {
                 _ => bail!("the database is not the one of the space"),
             })
             .and_then(|space| {
-                self.attach(&space)
-                    .map_err(|why| anyhow::anyhow!("routing conflict: {why}"))?;
-                Ok(space)
+                let entries = read_entries(&space.db)
+                    .map_err(|e| anyhow::anyhow!("routing conflict: {}: {e}", space.short_id()))?;
+                let mut st = plain(self.state.write());
+                st.index.attach(space.id, &entries).map_err(|why| {
+                    anyhow::anyhow!("routing conflict: {why} (space {})", space.short_id())
+                })?;
+                st.map.insert(old.id, space);
+                st.pending.remove(&old.id);
+                Ok(())
             });
-        let space = match space {
-            Ok(s) => s,
-            Err(e) => {
-                db.close();
-                return Err(e);
-            }
-        };
-        let mut pending = plain(self.pending.lock());
-        plain(self.map.write()).insert(old.id, space);
-        pending.remove(&old.id);
+        if let Err(e) = loaded {
+            db.close();
+            return Err(e);
+        }
         Ok(())
     }
 
@@ -1821,11 +1787,10 @@ impl Spaces {
             db: db.clone(),
             identity,
         });
-        if let Err(why) = self.attach(&space) {
+        if let Err(why) = self.attach_and_insert(space.clone()) {
             back(Some(&db));
             return Err(RestoreError::Conflict(why));
         }
-        plain(self.map.write()).insert(id, space.clone());
         if let Some(q) = row.quota {
             if let Err(e) = self.set_quota_override(&id, Some(q)) {
                 tracing::warn!(
@@ -1939,21 +1904,13 @@ impl Spaces {
         // Held across the write so that two changes cannot land in the database in one order and
         // in memory in the other.
         let mut current = plain(self.default_quota.lock());
-        self.routing.write_sync(|tx| {
-            match stored {
-                None => {
-                    tx.execute("DELETE FROM default_space_quota WHERE id = 1", [])?;
-                }
-                Some(max) => {
-                    tx.execute(
-                        "INSERT INTO default_space_quota (id, max_bytes, updated_at) VALUES (1, ?1, ?2)
-                         ON CONFLICT(id) DO UPDATE SET max_bytes = ?1, updated_at = ?2",
-                        params![max, now],
-                    )?;
-                }
-            }
-            Ok(Tx::Commit(()))
-        })?;
+        write_singleton_i64(
+            &self.routing,
+            "default_space_quota",
+            "max_bytes",
+            stored,
+            now,
+        )?;
         *current = value;
         Ok(())
     }
@@ -1996,19 +1953,28 @@ impl Spaces {
         Ok(())
     }
 
-    /// `used_bytes` of every space but `except`, summed. Never called from inside a database
-    /// closure: it takes the read connections of the other spaces one at a time.
+    /// `used_bytes` of every space but `except`, plus the inbox bytes of every space (this one
+    /// included: they are in nobody's `used_bytes` but in the relay total, `api-v1.md` §8.4),
+    /// summed in a single pass. Never called from inside a database closure: it takes the read
+    /// connections of the spaces one at a time.
     pub fn others_used(&self, except: Option<&SpaceId>) -> Result<u64, ApiError> {
         let mut total = 0u64;
         for s in self.list() {
             if Some(&s.id) == except {
-                continue;
+                let inbox =
+                    s.db.read_sync(|tx| Ok(crate::routes::contacts::inbox_bytes(tx)))
+                        .unwrap_or(0);
+                total = total.saturating_add(inbox);
+            } else {
+                let (used, inbox) = s.db.read_sync(|tx| {
+                    Ok((
+                        store::used_bytes(tx)?,
+                        crate::routes::contacts::inbox_bytes(tx),
+                    ))
+                })?;
+                total = total.saturating_add(used).saturating_add(inbox);
             }
-            total = total.saturating_add(s.db.read_sync(|tx| store::used_bytes(tx))?);
         }
-        // The inbox bytes of every space (this one included) are in nobody's `used_bytes` but in the
-        // relay total (`api-v1.md` §8.4).
-        total = total.saturating_add(self.inbox_total());
         Ok(total)
     }
 

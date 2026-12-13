@@ -5,8 +5,8 @@ use serde_json::{json, Map, Value};
 use subtle::ConstantTimeEq;
 
 use crate::config::Config;
-use crate::error::ApiError;
-use crate::gate::Dev;
+use crate::error::{ApiError, Code};
+use crate::gate::{ChanKind, Dev};
 use crate::wire::{b64_encode, ts_format};
 
 /// The single `space` row.
@@ -22,23 +22,22 @@ pub struct SpaceRow {
 
 /// The space row, if the space exists.
 pub fn space_row(conn: &Connection) -> Result<Option<SpaceRow>, ApiError> {
-    let r = conn
-        .query_row(
-            "SELECT space_id, created_at, key_epoch, rotation_required, retention_floor_seq, last_seq
-             FROM space WHERE id = 1",
-            [],
-            |r| {
-                let id: Vec<u8> = r.get(0)?;
-                Ok(SpaceRow {
-                    space_id: <[u8; 16]>::try_from(id.as_slice()).unwrap_or([0; 16]),
-                    created_at: r.get(1)?,
-                    key_epoch: u32::try_from(r.get::<_, i64>(2)?).unwrap_or(u32::MAX),
-                    rotation_required: r.get::<_, i64>(3)? != 0,
-                    retention_floor_seq: r.get(4)?,
-                    last_seq: r.get(5)?,
-                })
-            },
-        )
+    let mut st = conn.prepare_cached(
+        "SELECT space_id, created_at, key_epoch, rotation_required, retention_floor_seq, last_seq
+         FROM space WHERE id = 1",
+    )?;
+    let r = st
+        .query_row([], |r| {
+            let id: Vec<u8> = r.get(0)?;
+            Ok(SpaceRow {
+                space_id: <[u8; 16]>::try_from(id.as_slice()).unwrap_or([0; 16]),
+                created_at: r.get(1)?,
+                key_epoch: u32::try_from(r.get::<_, i64>(2)?).unwrap_or(u32::MAX),
+                rotation_required: r.get::<_, i64>(3)? != 0,
+                retention_floor_seq: r.get(4)?,
+                last_seq: r.get(5)?,
+            })
+        })
         .optional()?;
     Ok(r)
 }
@@ -64,21 +63,20 @@ pub fn require_space(conn: &Connection) -> Result<SpaceRow, ApiError> {
 /// finishes its write, as the gate (which judged the expiry once, when the request arrived)
 /// already lets it.
 pub fn require_caller(conn: &Connection, dev: &Dev) -> Result<(), ApiError> {
-    let row = conn
-        .query_row(
-            "SELECT s.device_id, s.revoked, d.revoked_at, d.sign_pk
-             FROM sessions s JOIN devices d ON d.device_id = s.device_id
-             WHERE s.token_hash = ?1",
-            params![dev.token_hash.to_vec()],
-            |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, i64>(1)?,
-                    r.get::<_, Option<i64>>(2)?,
-                    r.get::<_, Option<Vec<u8>>>(3)?,
-                ))
-            },
-        )
+    let mut st = conn.prepare_cached(
+        "SELECT s.device_id, s.revoked, d.revoked_at, d.sign_pk
+         FROM sessions s JOIN devices d ON d.device_id = s.device_id
+         WHERE s.token_hash = ?1",
+    )?;
+    let row = st
+        .query_row(params![dev.token_hash.as_slice()], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, Option<i64>>(2)?,
+                r.get::<_, Option<Vec<u8>>>(3)?,
+            ))
+        })
         .optional()?;
     let Some((device_id, session_revoked, revoked_at, sign_pk)) = row else {
         return Err(ApiError::unauthorized());
@@ -92,42 +90,32 @@ pub fn require_caller(conn: &Connection, dev: &Dev) -> Result<(), ApiError> {
     Ok(())
 }
 
-/// Whether `token_hash` is the hash of the pairing token the channel `channel_id` was claimed
-/// with. The channel must exist and not be past its deadline, like everywhere else (a channel
-/// that is `completed` or `closed` keeps its token until then). Read only, and the comparison
-/// takes the same time whatever the bytes: this tells the holder of the token of a channel
-/// from anybody else for the rate limits (`api-v1.md` §8.5); what the holder may do is for
-/// the routes of the channel to decide.
-pub fn pairing_token_matches(
+/// Whether `token_hash` is the hash of the token the channel `channel_id` was claimed with (for a
+/// pairing channel, §4.6, or a contact channel, §4.15.1). The channel must exist and not be past
+/// its deadline, like everywhere else (a channel that is `completed` or `closed` keeps its token
+/// until then). Read only, and the comparison takes the same time whatever the bytes: this tells
+/// the holder of the token of a channel from anybody else for the rate limits (`api-v1.md` §8.5);
+/// what the holder may do is for the routes of the channel to decide.
+pub fn channel_token_matches(
     conn: &Connection,
+    kind: ChanKind,
     channel_id: &str,
     token_hash: &[u8; 32],
     now_ms: i64,
 ) -> Result<bool, ApiError> {
-    let stored = conn
-        .query_row(
-            "SELECT token_hash FROM pairing_channels WHERE channel_id = ?1 AND expires_at > ?2",
-            params![channel_id, now_ms],
-            |r| r.get::<_, Option<Vec<u8>>>(0),
-        )
-        .optional()?
-        .flatten();
-    Ok(stored.is_some_and(|s| bool::from(s.as_slice().ct_eq(token_hash.as_slice()))))
-}
-
-/// [`pairing_token_matches`] for a contact channel (`api-v1.md` §4.15.1).
-pub fn contact_token_matches(
-    conn: &Connection,
-    channel_id: &str,
-    token_hash: &[u8; 32],
-    now_ms: i64,
-) -> Result<bool, ApiError> {
-    let stored = conn
-        .query_row(
-            "SELECT token_hash FROM contact_channels WHERE channel_id = ?1 AND expires_at > ?2",
-            params![channel_id, now_ms],
-            |r| r.get::<_, Option<Vec<u8>>>(0),
-        )
+    let sql = match kind {
+        ChanKind::Pairing => {
+            "SELECT token_hash FROM pairing_channels WHERE channel_id = ?1 AND expires_at > ?2"
+        }
+        ChanKind::Contact => {
+            "SELECT token_hash FROM contact_channels WHERE channel_id = ?1 AND expires_at > ?2"
+        }
+    };
+    let mut st = conn.prepare_cached(sql)?;
+    let stored = st
+        .query_row(params![channel_id, now_ms], |r| {
+            r.get::<_, Option<Vec<u8>>>(0)
+        })
         .optional()?
         .flatten();
     Ok(stored.is_some_and(|s| bool::from(s.as_slice().ct_eq(token_hash.as_slice()))))
@@ -136,11 +124,15 @@ pub fn contact_token_matches(
 /// Assigns the next `seq` (§8.2): strictly above every `seq` ever given and above the
 /// relay clock, so a restored backup never hands out a `seq` a client has already passed.
 pub fn next_seq(tx: &Connection, now_ms: i64) -> Result<i64, ApiError> {
-    let last: i64 = tx.query_row("SELECT last_seq FROM space WHERE id = 1", [], |r| r.get(0))?;
-    let max_event: i64 =
-        tx.query_row("SELECT COALESCE(MAX(seq), 0) FROM events", [], |r| r.get(0))?;
+    let last: i64 = tx
+        .prepare_cached("SELECT last_seq FROM space WHERE id = 1")?
+        .query_row([], |r| r.get(0))?;
+    let max_event: i64 = tx
+        .prepare_cached("SELECT COALESCE(MAX(seq), 0) FROM events")?
+        .query_row([], |r| r.get(0))?;
     let seq = last.max(max_event).max(now_ms - 1) + 1;
-    tx.execute("UPDATE space SET last_seq = ?1 WHERE id = 1", params![seq])?;
+    tx.prepare_cached("UPDATE space SET last_seq = ?1 WHERE id = 1")?
+        .execute(params![seq])?;
     Ok(seq)
 }
 
@@ -169,17 +161,17 @@ pub fn insert_event(
     item_id: Option<&[u8; 16]>,
     data: &Value,
 ) -> Result<(), ApiError> {
-    tx.execute(
+    tx.prepare_cached(
         "INSERT INTO events (seq, type, at, author, item_id, data) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![
-            seq,
-            kind,
-            now_ms,
-            author,
-            item_id.map(|i| i.to_vec()),
-            data.to_string()
-        ],
-    )?;
+    )?
+    .execute(params![
+        seq,
+        kind,
+        now_ms,
+        author,
+        item_id.map(|i| i.as_slice()),
+        data.to_string()
+    ])?;
     Ok(())
 }
 
@@ -205,12 +197,33 @@ pub struct DeviceRow {
     pub push: bool,
 }
 
+macro_rules! device_cols {
+    () => {
+        "device_id, name, platform, sign_pk, kx_pk, certificate, issuer_device_id, \
+         joined_seq, registered_at, last_seen_at, present_until, format_min, format_max, app_version, \
+         cursor_hint, revoked_at, \
+         EXISTS(SELECT 1 FROM push_registrations p WHERE p.device_id = devices.device_id)"
+    };
+}
+
 /// Column list matching [`DeviceRow::from_row`].
-pub const DEVICE_COLS: &str =
-    "device_id, name, platform, sign_pk, kx_pk, certificate, issuer_device_id, \
-     joined_seq, registered_at, last_seen_at, present_until, format_min, format_max, app_version, \
-     cursor_hint, revoked_at, \
-     EXISTS(SELECT 1 FROM push_registrations p WHERE p.device_id = devices.device_id)";
+pub const DEVICE_COLS: &str = device_cols!();
+
+const SQL_DEVICE_BY_ID: &str = concat!(
+    "SELECT ",
+    device_cols!(),
+    " FROM devices WHERE device_id = ?1"
+);
+const SQL_MEMBER_BY_SIGN_PK: &str = concat!(
+    "SELECT ",
+    device_cols!(),
+    " FROM devices WHERE sign_pk = ?1 AND revoked_at IS NULL"
+);
+const SQL_MEMBERS: &str = concat!(
+    "SELECT ",
+    device_cols!(),
+    " FROM devices WHERE revoked_at IS NULL ORDER BY registered_at, rowid"
+);
 
 impl DeviceRow {
     pub fn from_row(r: &Row<'_>) -> rusqlite::Result<Self> {
@@ -258,12 +271,9 @@ impl DeviceRow {
 
 /// A device by id (revoked ones included).
 pub fn device_by_id(conn: &Connection, device_id: &str) -> Result<Option<DeviceRow>, ApiError> {
-    let r = conn
-        .query_row(
-            &format!("SELECT {DEVICE_COLS} FROM devices WHERE device_id = ?1"),
-            params![device_id],
-            DeviceRow::from_row,
-        )
+    let mut st = conn.prepare_cached(SQL_DEVICE_BY_ID)?;
+    let r = st
+        .query_row(params![device_id], DeviceRow::from_row)
         .optional()?;
     Ok(r)
 }
@@ -275,25 +285,74 @@ pub fn member_by_id(conn: &Connection, device_id: &str) -> Result<Option<DeviceR
 
 /// A member by Ed25519 key.
 pub fn member_by_sign_pk(conn: &Connection, sign_pk: &[u8]) -> Result<Option<DeviceRow>, ApiError> {
-    let r = conn
-        .query_row(
-            &format!("SELECT {DEVICE_COLS} FROM devices WHERE sign_pk = ?1 AND revoked_at IS NULL"),
-            params![sign_pk],
-            DeviceRow::from_row,
-        )
+    let mut st = conn.prepare_cached(SQL_MEMBER_BY_SIGN_PK)?;
+    let r = st
+        .query_row(params![sign_pk], DeviceRow::from_row)
         .optional()?;
     Ok(r)
 }
 
 /// All members, oldest registration first.
 pub fn members(conn: &Connection) -> Result<Vec<DeviceRow>, ApiError> {
-    let mut st = conn.prepare(&format!(
-        "SELECT {DEVICE_COLS} FROM devices WHERE revoked_at IS NULL ORDER BY registered_at, rowid"
-    ))?;
+    let mut st = conn.prepare_cached(SQL_MEMBERS)?;
     let rows = st
         .query_map([], DeviceRow::from_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
+}
+
+/// Number of current non-revoked members.
+pub fn member_count(conn: &Connection) -> Result<usize, ApiError> {
+    let n: i64 = conn
+        .prepare_cached("SELECT count(*) FROM devices WHERE revoked_at IS NULL")?
+        .query_row([], |r| r.get(0))?;
+    Ok(usize::try_from(n).unwrap_or(0))
+}
+
+/// Checks that every blob in `blob_ids` exists, is owned by `owner`, is completely uploaded, is
+/// not attached to any item or transfer, and that their total size fits within `max_total`.
+/// Returns their sizes in the order of `blob_ids`.
+pub fn verify_unattached_blobs(
+    tx: &Connection,
+    owner: &str,
+    blob_ids: &[[u8; 16]],
+    max_total: u64,
+    incomplete_detail: &str,
+    attached_detail: &str,
+) -> Result<Vec<i64>, ApiError> {
+    let mut stmt = tx.prepare_cached(
+        "SELECT owner, size, complete, upload_offset, item_id IS NOT NULL OR transfer_id IS NOT NULL
+         FROM blobs WHERE blob_id = ?1",
+    )?;
+    let mut sizes = Vec::with_capacity(blob_ids.len());
+    let mut total: u64 = 0;
+    for b in blob_ids {
+        let row: Option<(String, i64, i64, i64, i64)> = stmt
+            .query_row(params![b.as_slice()], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })
+            .optional()?;
+        let Some((blob_owner, size, complete, offset, attached)) = row else {
+            return Err(ApiError::not_found());
+        };
+        if blob_owner != owner {
+            return Err(ApiError::not_found());
+        }
+        if complete == 0 {
+            return Err(ApiError::new(Code::BlobIncomplete)
+                .detail(incomplete_detail)
+                .with("upload_offset", offset));
+        }
+        if attached != 0 {
+            return Err(ApiError::new(Code::BlobAttached).detail(attached_detail));
+        }
+        total = total.saturating_add(u64::try_from(size).unwrap_or(0));
+        sizes.push(size);
+    }
+    if total > max_total {
+        return Err(ApiError::payload_too_large(max_total));
+    }
+    Ok(sizes)
 }
 
 /// `DeviceRecord` of §4.3. `full = false` gives the reduced form of `device_added` events.
@@ -341,19 +400,13 @@ pub fn device_record(d: &DeviceRow, now_ms: i64, cfg: &Config, full: bool) -> Va
 /// `used_bytes` (§8.4): live envelopes, item-state envelopes still in the log, and the
 /// declared size of every blob (complete or not, attached or not).
 pub fn used_bytes(conn: &Connection) -> Result<u64, ApiError> {
-    let items: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(envelope_size), 0) FROM items WHERE purged_at IS NULL",
-        [],
-        |r| r.get(0),
+    let mut st = conn.prepare_cached(
+        "SELECT (SELECT COALESCE(SUM(envelope_size), 0) FROM items WHERE purged_at IS NULL)
+              + (SELECT COALESCE(SUM(envelope_size), 0) FROM item_states)
+              + (SELECT COALESCE(SUM(size), 0) FROM blobs)",
     )?;
-    let states: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(envelope_size), 0) FROM item_states",
-        [],
-        |r| r.get(0),
-    )?;
-    let blobs: i64 =
-        conn.query_row("SELECT COALESCE(SUM(size), 0) FROM blobs", [], |r| r.get(0))?;
-    Ok(u64::try_from(items + states + blobs).unwrap_or(0))
+    let total: i64 = st.query_row([], |r| r.get(0))?;
+    Ok(u64::try_from(total).unwrap_or(0))
 }
 
 /// `Limits` object (§2.8 without `max_space_bytes`). `contacts`: whether contacts are on now

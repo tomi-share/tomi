@@ -2,6 +2,8 @@
 //! validation with the JSON pointer of each offending field. Unknown fields are ignored and
 //! `null` equals "absent".
 
+use std::collections::HashSet;
+
 use axum::body::Body;
 use axum::http::header::CONTENT_TYPE;
 use axum::http::request::Parts;
@@ -166,18 +168,33 @@ impl Obj {
         }
     }
 
-    pub fn string(&mut self, key: &str, required: bool) -> Option<String> {
-        match self.value(key) {
+    /// Borrows a string field without cloning (important for 1.5 MiB base64 envelopes/manifests).
+    fn str_ref(&mut self, key: &str, required: bool) -> Option<&str> {
+        match self.map.get(key).filter(|v| !v.is_null()) {
             None => {
-                self.required_missing(key, required);
+                if required {
+                    let field = format!("{}/{}", self.prefix, key);
+                    self.errors.push(FieldError {
+                        field,
+                        reason: "required".to_owned(),
+                    });
+                }
                 None
             }
-            Some(Value::String(s)) => Some(s.clone()),
+            Some(Value::String(s)) => Some(s.as_str()),
             Some(_) => {
-                self.error(key, "expected a string");
+                let field = format!("{}/{}", self.prefix, key);
+                self.errors.push(FieldError {
+                    field,
+                    reason: "expected a string".to_owned(),
+                });
                 None
             }
         }
+    }
+
+    pub fn string(&mut self, key: &str, required: bool) -> Option<String> {
+        self.str_ref(key, required).map(str::to_owned)
     }
 
     pub fn boolean(&mut self, key: &str, required: bool) -> Option<bool> {
@@ -216,8 +233,7 @@ impl Obj {
     }
 
     pub fn uuid(&mut self, key: &str, required: bool) -> Option<[u8; 16]> {
-        let s = self.string(key, required)?;
-        let r = wire::uuid_parse(&s);
+        let r = wire::uuid_parse(self.str_ref(key, required)?);
         if r.is_none() {
             self.error(key, "expected a lowercase hyphenated UUID");
         }
@@ -226,8 +242,7 @@ impl Obj {
 
     /// base64url, canonical, without padding.
     pub fn b64(&mut self, key: &str, required: bool) -> Option<Vec<u8>> {
-        let s = self.string(key, required)?;
-        let r = wire::b64_decode(&s);
+        let r = wire::b64_decode(self.str_ref(key, required)?);
         if r.is_none() {
             self.error(key, "expected base64url without padding");
         }
@@ -246,8 +261,7 @@ impl Obj {
     }
 
     pub fn timestamp(&mut self, key: &str, required: bool) -> Option<i64> {
-        let s = self.string(key, required)?;
-        let r = wire::ts_parse(&s);
+        let r = wire::ts_parse(self.str_ref(key, required)?);
         if r.is_none() {
             self.error(key, "expected YYYY-MM-DDTHH:MM:SS.mmmZ");
         }
@@ -255,9 +269,9 @@ impl Obj {
     }
 
     pub fn device_id(&mut self, key: &str, required: bool) -> Option<String> {
-        let s = self.string(key, required)?;
-        if wire::is_device_id(&s) {
-            Some(s)
+        let s = self.str_ref(key, required)?;
+        if wire::is_device_id(s) {
+            Some(s.to_owned())
         } else {
             self.error(key, "expected 32 lowercase hexadecimal characters");
             None
@@ -265,8 +279,7 @@ impl Obj {
     }
 
     pub fn name(&mut self, key: &str, required: bool) -> Option<String> {
-        let s = self.string(key, required)?;
-        let r = wire::clean_name(&s);
+        let r = wire::clean_name(self.str_ref(key, required)?);
         if r.is_none() {
             self.error(
                 key,
@@ -277,9 +290,9 @@ impl Obj {
     }
 
     pub fn platform(&mut self, key: &str, required: bool) -> Option<String> {
-        let s = self.string(key, required)?;
-        if wire::is_platform(&s) {
-            Some(s)
+        let s = self.str_ref(key, required)?;
+        if wire::is_platform(s) {
+            Some(s.to_owned())
         } else {
             self.error(key, "expected [a-z0-9-]{1,32}");
             None
@@ -287,9 +300,9 @@ impl Obj {
     }
 
     pub fn app_version(&mut self, key: &str, required: bool) -> Option<String> {
-        let s = self.string(key, required)?;
-        if wire::is_app_version(&s) {
-            Some(s)
+        let s = self.str_ref(key, required)?;
+        if wire::is_app_version(s) {
+            Some(s.to_owned())
         } else {
             self.error(key, "expected 1 to 32 printable ASCII characters");
             None
@@ -298,12 +311,12 @@ impl Obj {
 
     /// A list of canonical UUIDs without duplicates.
     pub fn uuid_list(&mut self, key: &str, required: bool, max: usize) -> Option<Vec<[u8; 16]>> {
-        let arr = match self.value(key) {
+        let arr = match self.map.get(key).filter(|v| !v.is_null()) {
             None => {
                 self.required_missing(key, required);
                 return None;
             }
-            Some(Value::Array(a)) => a.clone(),
+            Some(Value::Array(a)) => a,
             Some(_) => {
                 self.error(key, "expected an array");
                 return None;
@@ -314,30 +327,42 @@ impl Obj {
             return None;
         }
         let mut out: Vec<[u8; 16]> = Vec::with_capacity(arr.len());
-        for v in &arr {
+        let mut seen: HashSet<[u8; 16]> = HashSet::with_capacity(arr.len());
+        let mut err: Option<&'static str> = None;
+        for v in arr {
             match v.as_str().and_then(wire::uuid_parse) {
-                Some(u) if !out.contains(&u) => out.push(u),
+                Some(u) if seen.insert(u) => out.push(u),
                 Some(_) => {
-                    self.error(key, "duplicate element");
-                    return None;
+                    err = Some("duplicate element");
+                    break;
                 }
                 None => {
-                    self.error(key, "expected lowercase hyphenated UUIDs");
-                    return None;
+                    err = Some("expected lowercase hyphenated UUIDs");
+                    break;
                 }
             }
+        }
+        if let Some(reason) = err {
+            self.error(key, reason);
+            return None;
         }
         Some(out)
     }
 
-    /// A nested object (its errors carry the parent path).
+    /// A nested object (its errors carry the parent path). Takes ownership from the parent map.
     pub fn object(&mut self, key: &str, required: bool) -> Option<Obj> {
-        match self.value(key) {
+        match self.map.get(key).filter(|v| !v.is_null()) {
             None => {
                 self.required_missing(key, required);
                 None
             }
-            Some(Value::Object(m)) => Some(Obj::new(m.clone(), self.path(key))),
+            Some(Value::Object(_)) => {
+                let path = self.path(key);
+                match self.map.remove(key) {
+                    Some(Value::Object(m)) => Some(Obj::new(m, path)),
+                    _ => None,
+                }
+            }
             Some(_) => {
                 self.error(key, "expected an object");
                 None

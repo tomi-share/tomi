@@ -1,5 +1,7 @@
 //! Devices (`api-v1.md` §4.3), voluntary leave (§4.4), push registration and presence (§4.5).
 
+use std::sync::Arc;
+
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -19,14 +21,14 @@ use crate::wire;
 /// `GET /v1/devices`: the members (revocations are read from the log).
 pub async fn list(State(st): State<AppState>, req: Request) -> ApiResult<Response> {
     let (ctx, _body) = gate(&st, req, Gate::bearer(&[Rl::Device])).await?;
-    let (cfg, now) = (st.cfg.clone(), ctx.now);
+    let (stc, now) = (Arc::clone(&st), ctx.now);
     let list = ctx
         .space()?
         .db
         .read(move |tx| {
             Ok(members(tx)?
                 .iter()
-                .map(|d| device_record(d, now, &cfg, true))
+                .map(|d| device_record(d, now, &stc.cfg, true))
                 .collect::<Vec<_>>())
         })
         .await?;
@@ -50,19 +52,19 @@ pub async fn register(State(st): State<AppState>, req: Request) -> ApiResult<Res
     };
     let caller = ctx.dev()?.clone();
     let space = ctx.space()?.clone();
-    let (cfg, now) = (st.cfg.clone(), ctx.now);
+    let now = ctx.now;
     // The registration and its entry in the routing index are one unit that a client hanging up
     // must not cut in two: the write commits on its own thread whatever happens to this request,
     // and a device that is in the database but not in the index is refused at every sign-in
     // until the relay restarts. So the unit runs as its own task (dropping the request drops the
     // wait, not the task), like the deletion of a space.
-    let (st2, space2) = (st.clone(), space.clone());
+    let (st2, space2) = (Arc::clone(&st), space.clone());
     let record = tokio::spawn(async move {
     let (st, space) = (st2, space2);
     // A key and a `device_id` are unique across the relay: nobody else registers one between
     // the check below and the entry in the routing index.
     let registry = st.spaces.lock_registry().await;
-    let spaces = st.spaces.clone();
+    let stc = Arc::clone(&st);
     let (record, fx, new_device) = space
         .db
         .write(move |tx| {
@@ -113,14 +115,13 @@ pub async fn register(State(st): State<AppState>, req: Request) -> ApiResult<Res
                 params![device_id, subject],
                 |r| r.get(0),
             )?;
-            if known > 0 || spaces.device_known(&device_id) || spaces.key_known(subject) {
+            if known > 0 || stc.spaces.device_known(&device_id) || stc.spaces.key_known(subject) {
                 return Err(ApiError::new(Code::DeviceExists).detail("This device is already registered."));
             }
-            let count = i64::try_from(members(tx)?.len()).unwrap_or(i64::MAX);
-            if u64::try_from(count).unwrap_or(u64::MAX) >= cfg.max_devices {
+            if (store::member_count(tx)? as u64) >= stc.cfg.max_devices {
                 return Err(ApiError::new(Code::TooManyDevices)
                     .detail("The maximum number of devices is reached.")
-                    .with("max_devices", cfg.max_devices));
+                    .with("max_devices", stc.cfg.max_devices));
             }
             tx.execute(
                 "INSERT INTO devices (device_id, name, platform, sign_pk, kx_pk, certificate, issuer_device_id, joined_seq, registered_at)
@@ -144,7 +145,7 @@ pub async fn register(State(st): State<AppState>, req: Request) -> ApiResult<Res
                 "device_added",
                 Some(&caller.device_id),
                 None,
-                &json!({ "device": device_record(&row, now, &cfg, false) }),
+                &json!({ "device": device_record(&row, now, &stc.cfg, false) }),
             )?;
             tx.execute(
                 "UPDATE pairing_channels SET state = 'completed' WHERE channel_id = ?1",
@@ -162,7 +163,7 @@ pub async fn register(State(st): State<AppState>, req: Request) -> ApiResult<Res
                 targets,
             });
             Ok((
-                device_record(&row, now, &cfg, true),
+                device_record(&row, now, &stc.cfg, true),
                 fx,
                 (device_id, subject.clone()),
             ))
@@ -195,14 +196,14 @@ pub async fn rename(
     let caller = ctx.dev()?.clone();
     let author = caller.device_id.clone();
     let space = ctx.space()?.clone();
-    let (cfg, now) = (st.cfg.clone(), ctx.now);
+    let (stc, now) = (Arc::clone(&st), ctx.now);
     let (record, fx) = space
         .db
         .write(move |tx| {
             let mut fx = Effects::default();
             // Still a member, still this session (see `store::require_caller`).
             store::require_caller(tx, &caller)?;
-            let dev = member_by_id(tx, &target)?.ok_or_else(ApiError::not_found)?;
+            let mut dev = member_by_id(tx, &target)?.ok_or_else(ApiError::not_found)?;
             if dev.name != name {
                 tx.execute(
                     "UPDATE devices SET name = ?2 WHERE device_id = ?1",
@@ -226,9 +227,9 @@ pub async fn rename(
                     fcm: false,
                     targets,
                 });
+                dev.name = name;
             }
-            let fresh = member_by_id(tx, &target)?.ok_or_else(ApiError::not_found)?;
-            Ok((device_record(&fresh, now, &cfg, true), fx))
+            Ok((device_record(&dev, now, &stc.cfg, true), fx))
         })
         .await?;
     st.apply(&space, fx).await;
@@ -249,22 +250,18 @@ pub async fn leave(State(st): State<AppState>, req: Request) -> ApiResult<Respon
             // Read again in the transaction: a concurrent `DELETE /v1/me` of the same device may
             // have revoked it since the gate looked. It gets `403 revoked` (the proof that it
             // left, §4.4), never `401` nor `409 last_device`.
-            let revoked = |tx: &rusqlite::Transaction| -> ApiResult<ApiError> {
-                Ok(match device_by_id(tx, &me)? {
-                    Some(d) if d.revoked_at.is_some() => ApiError::revoked(d.revoked_at),
-                    _ => ApiError::unauthorized(),
-                })
-            };
-            if !device_by_id(tx, &me)?.is_some_and(|d| d.is_member()) {
-                return Err(revoked(tx)?);
+            match device_by_id(tx, &me)? {
+                None => return Err(ApiError::unauthorized()),
+                Some(d) if d.revoked_at.is_some() => return Err(ApiError::revoked(d.revoked_at)),
+                Some(_) => {}
             }
-            if members(tx)?.len() <= 1 {
+            if store::member_count(tx)? <= 1 {
                 return Err(ApiError::new(Code::LastDevice)
                     .detail("The last member cannot leave: delete the space (`DELETE /v1/space`) or use `tomi-relay admin reset`."));
             }
             let Some(seq) = revoke_device(tx, now, &me, Via::SelfLeave { by: &me }, &mut fx)?
             else {
-                return Err(revoked(tx)?);
+                return Err(ApiError::unauthorized());
             };
             tx.execute("UPDATE space SET rotation_required = 1 WHERE id = 1", [])?;
             Ok((seq, fx))

@@ -3,7 +3,7 @@
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::response::Response;
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 
 use super::json;
@@ -51,13 +51,15 @@ pub async fn list(State(st): State<AppState>, req: Request) -> ApiResult<Respons
     let limit = usize::try_from(limit).unwrap_or(100);
 
     let space = ctx.space()?.clone();
-    let page = space
+    let (page, current_hint) = space
         .db
         .read(move |tx| {
             let sp = store::require_space(tx)?;
             if after > sp.last_seq {
                 return Err(ApiError::new(Code::CursorAhead)
-                    .detail("The cursor is ahead of the log (the relay was restored from a backup).")
+                    .detail(
+                        "The cursor is ahead of the log (the relay was restored from a backup).",
+                    )
                     .with("head_seq", sp.last_seq));
             }
             // A new device does not see what precedes its arrival (§4.10).
@@ -67,7 +69,12 @@ pub async fn list(State(st): State<AppState>, req: Request) -> ApiResult<Respons
                     .detail("The cursor is older than the compaction horizon.")
                     .with("retention_floor_seq", sp.retention_floor_seq));
             }
-            let mut stmt = tx.prepare(
+            let current_hint: Option<i64> = tx
+                .prepare_cached("SELECT cursor_hint FROM devices WHERE device_id = ?1")?
+                .query_row(params![me], |r| r.get(0))
+                .optional()?
+                .flatten();
+            let mut stmt = tx.prepare_cached(
                 "SELECT e.seq, e.type, e.at, e.data, i.envelope, i.envelope_size, i.sender, r.ring
                  FROM events e
                  LEFT JOIN items i ON e.type = 'item' AND i.item_id = e.item_id
@@ -77,64 +84,85 @@ pub async fn list(State(st): State<AppState>, req: Request) -> ApiResult<Respons
                  LIMIT ?3",
             )?;
             let fetch = i64::try_from(limit + 1).unwrap_or(i64::MAX);
-            let rows = stmt
-                .query_map(params![from, me, fetch], |r| {
-                    Ok((
-                        r.get::<_, i64>(0)?,
-                        r.get::<_, String>(1)?,
-                        r.get::<_, i64>(2)?,
-                        r.get::<_, String>(3)?,
-                        r.get::<_, Option<Vec<u8>>>(4)?,
-                        r.get::<_, Option<i64>>(5)?,
-                        r.get::<_, Option<String>>(6)?,
-                        r.get::<_, Option<i64>>(7)?,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            let fetched = rows.len();
+            let mut rows = stmt.query(params![from, me, fetch])?;
             let mut events: Vec<Value> = Vec::new();
             let mut envelope_sum = 0i64;
-            for (seq, kind, at, data, envelope, size, sender, ring) in rows.into_iter().take(limit) {
-                let mut data: Value = serde_json::from_str(&data).map_err(|e| ApiError::internal(format!("event data: {e}")))?;
+            let mut has_more = false;
+            while let Some(r) = rows.next()? {
+                if events.len() == limit {
+                    has_more = true;
+                    break;
+                }
+                let seq: i64 = r.get(0)?;
+                let kind: String = r.get(1)?;
                 if kind == "item" {
-                    let size = size.unwrap_or(0);
+                    // Check the envelope budget BEFORE reading the envelope BLOB from SQLite.
+                    let size: i64 = r.get::<_, Option<i64>>(5)?.unwrap_or(0);
                     if !events.is_empty() && envelope_sum + size > PAGE_ENVELOPE_BYTES {
+                        has_more = true;
                         break;
                     }
                     envelope_sum += size;
-                    data["envelope"] = json!(envelope.as_deref().map(b64_encode).unwrap_or_default());
+                    let at: i64 = r.get(2)?;
+                    let data_str: String = r.get(3)?;
+                    let envelope: Option<Vec<u8>> = r.get(4)?;
+                    let sender: Option<String> = r.get(6)?;
+                    let ring: Option<i64> = r.get(7)?;
+                    let mut data: Value = serde_json::from_str(&data_str)
+                        .map_err(|e| ApiError::internal(format!("event data: {e}")))?;
+                    data["envelope"] =
+                        json!(envelope.as_deref().map(b64_encode).unwrap_or_default());
                     data["envelope_size"] = json!(size);
                     // `ring` is the decision for the reader; always false for the sender.
-                    data["ring"] = json!(ring == Some(1) && sender.as_deref() != Some(me.as_str()));
+                    data["ring"] =
+                        json!(ring == Some(1) && sender.as_deref() != Some(me.as_str()));
+                    events.push(
+                        json!({ "seq": seq, "type": kind, "at": ts_format(at), "data": data }),
+                    );
+                } else {
+                    let at: i64 = r.get(2)?;
+                    let data_str: String = r.get(3)?;
+                    let data: Value = serde_json::from_str(&data_str)
+                        .map_err(|e| ApiError::internal(format!("event data: {e}")))?;
+                    events.push(
+                        json!({ "seq": seq, "type": kind, "at": ts_format(at), "data": data }),
+                    );
                 }
-                events.push(json!({ "seq": seq, "type": kind, "at": ts_format(at), "data": data }));
             }
-            let has_more = events.len() < fetched;
             let next_after = if has_more {
-                events.last().and_then(|e| e["seq"].as_i64()).unwrap_or(sp.last_seq)
+                events
+                    .last()
+                    .and_then(|e| e["seq"].as_i64())
+                    .unwrap_or(sp.last_seq)
             } else {
                 sp.last_seq
             };
-            Ok(json!({
-                "events": events,
-                "head_seq": sp.last_seq,
-                "has_more": has_more,
-                "next_after": next_after,
-            }))
+            Ok((
+                json!({
+                    "events": events,
+                    "head_seq": sp.last_seq,
+                    "has_more": has_more,
+                    "next_after": next_after,
+                }),
+                current_hint,
+            ))
         })
         .await?;
 
     // The cursor is recorded as an indication for `admin devices` (never used for the purge).
-    let (me, hint) = (ctx.dev()?.device_id.clone(), after);
-    space
-        .db
-        .write(move |tx| {
-            tx.execute(
-                "UPDATE devices SET cursor_hint = ?2 WHERE device_id = ?1 AND (cursor_hint IS NULL OR cursor_hint != ?2)",
-                params![me, hint],
-            )?;
-            Ok(())
-        })
-        .await?;
+    // Skip the write transaction when the hint is already at `after`.
+    if current_hint != Some(after) {
+        let (me, hint) = (ctx.dev()?.device_id.clone(), after);
+        space
+            .db
+            .write(move |tx| {
+                tx.prepare_cached(
+                    "UPDATE devices SET cursor_hint = ?2 WHERE device_id = ?1 AND (cursor_hint IS NULL OR cursor_hint != ?2)",
+                )?
+                .execute(params![me, hint])?;
+                Ok(())
+            })
+            .await?;
+    }
     Ok(json(StatusCode::OK, page))
 }

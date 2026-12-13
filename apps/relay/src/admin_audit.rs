@@ -71,6 +71,15 @@ pub const PROTECTED: [&str; 12] = [
     kind::TRASH_EXPIRED,
 ];
 
+/// SQL that trims old and excess non-protected audit rows. Must list every entry of [`PROTECTED`].
+const TRIM_SQL: &str = "DELETE FROM admin_web_audit
+ WHERE at < ?1
+    OR id IN (SELECT id FROM admin_web_audit WHERE kind NOT IN (
+        'path_rotated','device_removed','space_deleted','invitation_created',
+        'invitations_replaced','passkey_added','passkey_removed','passkey_reset',
+        'policy_changed','trash_restored','trash_purged','trash_expired'
+    ) ORDER BY id DESC LIMIT -1 OFFSET ?2)";
+
 fn short(target: &str) -> String {
     target.chars().take(8).collect()
 }
@@ -84,25 +93,13 @@ pub fn record_tx(
     target: Option<&str>,
     key: Option<i64>,
 ) -> Result<i64, ApiError> {
-    tx.execute(
+    tx.prepare_cached(
         "INSERT INTO admin_web_audit (at, kind, target, key_num) VALUES (?1, ?2, ?3, ?4)",
-        params![now, kind, target.map(short), key],
-    )?;
+    )?
+    .execute(params![now, kind, target.map(short), key])?;
     let id = tx.last_insert_rowid();
-    let protected = PROTECTED
-        .iter()
-        .map(|k| format!("'{k}'"))
-        .collect::<Vec<_>>()
-        .join(",");
-    tx.execute(
-        &format!(
-            "DELETE FROM admin_web_audit
-             WHERE at < ?1
-                OR id IN (SELECT id FROM admin_web_audit WHERE kind NOT IN ({protected})
-                          ORDER BY id DESC LIMIT -1 OFFSET ?2)"
-        ),
-        params![now - MAX_AGE_MS, MAX_ROWS],
-    )?;
+    tx.prepare_cached(TRIM_SQL)?
+        .execute(params![now - MAX_AGE_MS, MAX_ROWS])?;
     Ok(id)
 }
 
@@ -169,4 +166,19 @@ pub fn list(conn: &Connection) -> Result<Vec<Value>, ApiError> {
             v
         })
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trim_sql_covers_every_protected_kind() {
+        for kind in PROTECTED {
+            assert!(
+                TRIM_SQL.contains(&format!("'{kind}'")),
+                "TRIM_SQL is missing protected kind {kind}"
+            );
+        }
+    }
 }

@@ -16,7 +16,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
 use crate::error::{ApiError, ApiResult, Code};
-use crate::gate::{gate, Auth, Gate, Rl};
+use crate::gate::{gate, Auth, Ctx, Gate, Rl};
 use crate::routes::blobs::{parse_range, Window};
 use crate::state::AppState;
 
@@ -84,7 +84,7 @@ fn resolve(root: &FsPath, rel: &str) -> Option<PathBuf> {
     (file.starts_with(&root) && file.is_file()).then_some(file)
 }
 
-async fn serve_file(st: &AppState, req: Request, target: Option<Target>) -> ApiResult<Response> {
+async fn gate_static(st: &AppState, req: Request) -> ApiResult<Ctx> {
     let g = Gate {
         ip: &[Rl::IpStatic],
         space: false,
@@ -92,6 +92,16 @@ async fn serve_file(st: &AppState, req: Request, target: Option<Target>) -> ApiR
         dev: &[],
     };
     let (ctx, _body) = gate(st, req, g).await?;
+    Ok(ctx)
+}
+
+async fn resolve_async(root: PathBuf, rel: String) -> ApiResult<Option<PathBuf>> {
+    tokio::task::spawn_blocking(move || resolve(&root, &rel))
+        .await
+        .map_err(|e| ApiError::internal(format!("blocking task: {e}")))
+}
+
+async fn serve_file(ctx: &Ctx, target: Option<Target>) -> ApiResult<Response> {
     let target = target.ok_or_else(ApiError::not_found)?;
     let file = target.file;
     let meta = tokio::fs::metadata(&file)
@@ -177,10 +187,12 @@ pub async fn updates(
     Path(rel): Path<String>,
     req: Request,
 ) -> ApiResult<Response> {
+    let ctx = gate_static(&st, req).await?;
     let target = if safe_relative(&rel) {
-        resolve(&public_dir(&st).join("updates"), &rel).map(|file| {
-            let latest = rel.rsplit('/').next() == Some("latest.json");
-            Target {
+        let latest = rel.rsplit('/').next() == Some("latest.json");
+        resolve_async(public_dir(&st).join("updates"), rel)
+            .await?
+            .map(|file| Target {
                 file,
                 cache: if latest {
                     "no-cache"
@@ -188,23 +200,25 @@ pub async fn updates(
                     "public, max-age=31536000, immutable"
                 },
                 page: false,
-            }
-        })
+            })
     } else {
         None
     };
-    serve_file(&st, req, target).await
+    serve_file(&ctx, target).await
 }
 
 /// `GET /.well-known/assetlinks.json`.
 pub async fn assetlinks(State(st): State<AppState>, req: Request) -> ApiResult<Response> {
+    let ctx = gate_static(&st, req).await?;
     let dir = public_dir(&st).join(".well-known");
-    let target = resolve(&dir, "assetlinks.json").map(|file| Target {
-        file,
-        cache: "no-cache",
-        page: false,
-    });
-    serve_file(&st, req, target).await
+    let target = resolve_async(dir, "assetlinks.json".to_owned())
+        .await?
+        .map(|file| Target {
+            file,
+            cache: "no-cache",
+            page: false,
+        });
+    serve_file(&ctx, target).await
 }
 
 /// The installation page of the binary, served when the operator has put none in
@@ -216,27 +230,21 @@ const INSTALL_PAGE: &str = include_str!("install.html");
 /// (`public/l/index.html`) or else the one of the binary. The fragment of a pairing link never
 /// reaches the server, and the page runs no script.
 pub async fn page(State(st): State<AppState>, req: Request) -> ApiResult<Response> {
+    let ctx = gate_static(&st, req).await?;
     let dir = public_dir(&st).join("l");
-    let Some(file) = resolve(&dir, "index.html") else {
-        return default_page(&st, req).await;
+    let Some(file) = resolve_async(dir, "index.html".to_owned()).await? else {
+        return Ok(default_page(&ctx));
     };
     let target = Target {
         file,
         cache: "no-cache",
         page: true,
     };
-    serve_file(&st, req, Some(target)).await
+    serve_file(&ctx, Some(target)).await
 }
 
-/// [`INSTALL_PAGE`], gated and with the headers of the page of the operator.
-async fn default_page(st: &AppState, req: Request) -> ApiResult<Response> {
-    let g = Gate {
-        ip: &[Rl::IpStatic],
-        space: false,
-        auth: Auth::None,
-        dev: &[],
-    };
-    let (ctx, _body) = gate(st, req, g).await?;
+/// [`INSTALL_PAGE`], with the headers of the page of the operator.
+fn default_page(ctx: &Ctx) -> Response {
     let mut resp = Response::new(if ctx.parts.method == Method::HEAD {
         Body::empty()
     } else {
@@ -251,7 +259,7 @@ async fn default_page(st: &AppState, req: Request) -> ApiResult<Response> {
     h.insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     h.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(CSP_PAGE));
     h.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
-    Ok(resp)
+    resp
 }
 
 #[cfg(test)]

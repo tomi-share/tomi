@@ -215,13 +215,12 @@ impl Ctx {
     }
 }
 
-/// `(scheme, credential)` of the `Authorization` header.
-fn credential(parts: &Parts) -> Option<(String, String)> {
+/// `(scheme, credential)` of the `Authorization` header (borrowed, no allocation).
+fn credential(parts: &Parts) -> Option<(&str, &str)> {
     let v = parts.headers.get(AUTHORIZATION)?.to_str().ok()?;
     let (scheme, cred) = v.split_once(' ')?;
     let cred = cred.trim();
-    (!cred.is_empty() && !cred.contains(' '))
-        .then(|| (scheme.to_ascii_lowercase(), cred.to_owned()))
+    (!cred.is_empty() && !cred.contains(' ')).then_some((scheme, cred))
 }
 
 /// What one read of the database says about a `Pairing` credential.
@@ -266,10 +265,7 @@ async fn look_at_token(
         (Some(sp), Some(id), Some(h)) => {
             let id = id.to_owned();
             sp.db
-                .read(move |tx| match kind {
-                    ChanKind::Pairing => store::pairing_token_matches(tx, &id, &h, now),
-                    ChanKind::Contact => store::contact_token_matches(tx, &id, &h, now),
-                })
+                .read(move |tx| store::channel_token_matches(tx, kind, &id, &h, now))
                 .await?
         }
         _ => false,
@@ -318,14 +314,15 @@ async fn gate_in(
     let ip = st.client_ip(&parts.headers, &parts.extensions);
     let now = st.now();
 
-    // (2) per-IP rate limits.
+    // (2) per-IP rate limits (compute `ip_key` lazily at most once per request).
+    let mut ip_k: Option<String> = None;
     for rl in g.ip {
-        let key = if matches!(*rl, Rl::GlobalClaim | Rl::GlobalContactClaim) {
-            "*".to_owned()
+        let key: &str = if matches!(*rl, Rl::GlobalClaim | Rl::GlobalContactClaim) {
+            "*"
         } else {
-            ip_key(ip)
+            ip_k.get_or_insert_with(|| ip_key(ip)).as_str()
         };
-        st.limiter.check(rl.name(), &key, rl.rate(&st.cfg))?;
+        st.limiter.check(rl.name(), key, rl.rate(&st.cfg))?;
     }
 
     let mut ctx = Ctx {
@@ -353,7 +350,7 @@ async fn gate_in(
             ctx.dev = Some(dev);
         }
         Auth::BearerOrPairing => match cred {
-            Some((scheme, token)) if scheme == "pairing" => {
+            Some((scheme, token)) if scheme.eq_ignore_ascii_case("pairing") => {
                 let hash = token
                     .starts_with(PAIRING_PREFIX)
                     .then(|| sha256(token.as_bytes()));
@@ -364,11 +361,9 @@ async fn gate_in(
                 // `Authorization: Pairing …` on the pairing routes. The token of the channel
                 // is not counted here (module documentation): it is counted at step 5.
                 if !seen.valid {
-                    st.limiter.check(
-                        Rl::IpPublic.name(),
-                        &ip_key(ctx.ip),
-                        Rl::IpPublic.rate(&st.cfg),
-                    )?;
+                    let key = ip_k.get_or_insert_with(|| ip_key(ctx.ip)).as_str();
+                    st.limiter
+                        .check(Rl::IpPublic.name(), key, Rl::IpPublic.rate(&st.cfg))?;
                 }
                 // (3) the relay hosts a space.
                 seen.space?;
@@ -412,7 +407,7 @@ async fn gate_in(
 /// Existence of a space, then the session, then the `last_seen_at` refresh.
 async fn bearer(
     st: &AppState,
-    cred: Option<(String, String)>,
+    cred: Option<(&str, &str)>,
     now: i64,
 ) -> Result<(Arc<Space>, Dev), ApiError> {
     // The relay must host a space before any credential is looked at.
@@ -422,20 +417,20 @@ async fn bearer(
     let Some((scheme, token)) = cred else {
         return Err(ApiError::unauthorized());
     };
-    if scheme != "bearer" {
+    if !scheme.eq_ignore_ascii_case("bearer") {
         return Err(ApiError::unauthorized());
     }
-    let (space, dev, _expires, last_seen) = lookup_session(st, &token, now).await?;
+    let (space, dev, _expires, last_seen) = lookup_session(st, token, now).await?;
     // `last_seen_at` is refreshed at most once a minute (§3.3).
     if last_seen.is_none_or(|t| now - t >= 60_000) {
         let id = dev.device_id.clone();
         space
             .db
             .write(move |tx| {
-                tx.execute(
+                tx.prepare_cached(
                     "UPDATE devices SET last_seen_at = ?1 WHERE device_id = ?2 AND revoked_at IS NULL",
-                    params![now, id],
-                )?;
+                )?
+                .execute(params![now, id])?;
                 Ok(())
             })
             .await?;
@@ -474,24 +469,23 @@ pub async fn lookup_session(
     let found = space
         .db
         .read(move |tx| {
-            let row = tx
-                .query_row(
-                    "SELECT s.device_id, s.expires_at, s.revoked, d.revoked_at, d.sign_pk, d.joined_seq, d.last_seen_at
-                     FROM sessions s JOIN devices d ON d.device_id = s.device_id
-                     WHERE s.token_hash = ?1",
-                    params![hash.to_vec()],
-                    |r| {
-                        Ok((
-                            r.get::<_, String>(0)?,
-                            r.get::<_, i64>(1)?,
-                            r.get::<_, i64>(2)?,
-                            r.get::<_, Option<i64>>(3)?,
-                            r.get::<_, Option<Vec<u8>>>(4)?,
-                            r.get::<_, i64>(5)?,
-                            r.get::<_, Option<i64>>(6)?,
-                        ))
-                    },
-                )
+            let mut stmt = tx.prepare_cached(
+                "SELECT s.device_id, s.expires_at, s.revoked, d.revoked_at, d.sign_pk, d.joined_seq, d.last_seen_at
+                 FROM sessions s JOIN devices d ON d.device_id = s.device_id
+                 WHERE s.token_hash = ?1",
+            )?;
+            let row = stmt
+                .query_row(params![hash.as_slice()], |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, i64>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, Option<i64>>(3)?,
+                        r.get::<_, Option<Vec<u8>>>(4)?,
+                        r.get::<_, i64>(5)?,
+                        r.get::<_, Option<i64>>(6)?,
+                    ))
+                })
                 .optional()?;
             Ok(row)
         })

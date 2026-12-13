@@ -6,37 +6,32 @@
 //! and never nests transactions (§4.15.8). The routes answer `404` like an unknown path while the
 //! feature is off.
 
-use std::collections::BTreeSet;
-use std::io::SeekFrom;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use axum::body::Body;
 use axum::extract::{Path, Request, State};
-use axum::http::header::{
-    ACCEPT_RANGES, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, RANGE,
-    TRANSFER_ENCODING,
-};
-use axum::http::{HeaderValue, Method, StatusCode};
+use axum::http::StatusCode;
 use axum::response::Response;
-use futures_util::StreamExt;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
-use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
-use tokio_util::io::ReaderStream;
+use sha2::{Digest, Sha256};
 use tomi_core::contacts::{MAX_OFFER_BLOBS, MAX_OFFER_FILES};
 use tomi_core::{encrypted_attachment_len, DeviceSet, MAX_PAYLOAD_LEN};
 
-use super::blobs::{parse_range, Window};
+use super::blobs::{
+    blob_status_json, finish_patch_response, offset_mismatch, parse_patch_body_headers,
+    parse_patch_offset, rollback_blob_part, serve_blob_range, stream_blob_part, BusyGuard,
+};
 use super::{empty, json};
 use crate::blobstore;
-use crate::db::{lock, Tx};
+use crate::db::Tx;
 use crate::error::{ApiError, ApiResult, Code};
 use crate::gate::{gate, Dev, Gate, Rl};
-use crate::input::{has_media_type, json_body};
+use crate::input::json_body;
 use crate::spaces::{Space, SpaceId};
 use crate::state::AppState;
 use crate::store;
-use crate::wire::{self, sha256, ts_format, uuid_format};
+use crate::wire::{self, ts_format, uuid_format};
 
 const LEASE_MAX_MS: i64 = 2 * 3_600_000;
 const CLOSED_WINDOW_MS: i64 = 48 * 3_600_000;
@@ -114,6 +109,13 @@ fn unlink(space: &Space, ids: &[[u8; 16]]) {
     for id in ids {
         let _ = std::fs::remove_file(inbox_path(space, id));
     }
+}
+
+async fn unlink_async(space: Arc<Space>, ids: Vec<[u8; 16]>) {
+    if ids.is_empty() {
+        return;
+    }
+    let _ = tokio::task::spawn_blocking(move || unlink(&space, &ids)).await;
 }
 
 struct LinkRow {
@@ -202,54 +204,41 @@ fn device_set_state_in(tx: &Connection) -> ApiResult<(u64, usize, BTreeSet<[u8; 
     Ok((n, rows.len(), capable))
 }
 
-/// Reservation status of an inbox blob (`BlobStatus`, §4.9, `expires_at` = end of the reservation).
-fn blob_status(
-    id: &[u8; 16],
-    size: i64,
-    offset: i64,
-    complete: bool,
-    attached: bool,
-    activity: i64,
-    ttl_secs: u64,
-) -> Value {
-    let mut v = json!({
-        "blob_id": uuid_format(id), "size": size, "upload_offset": offset,
-        "complete": complete, "attached": attached,
-    });
-    if !attached {
-        let ttl = i64::try_from(ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX);
-        v["expires_at"] = json!(ts_format(activity.saturating_add(ttl)));
-    }
-    v
-}
-
 fn inbox_full(scope: &str) -> ApiError {
     ApiError::new(Code::InboxFull)
         .detail("The inbox budget does not allow this reservation.")
         .with("scope", scope)
 }
 
-/// Sum over every space of what `sender` holds in inboxes: `(all, unattached)`.
-fn sender_totals(st: &AppState, sender: &SpaceId) -> ApiResult<(u64, u64)> {
-    let (mut all, mut loose) = (0u64, 0u64);
-    for s in st.spaces.list() {
-        let (a, l) = s.db.read_sync(|tx| {
-            let q = |sql: &str| -> ApiResult<u64> {
-                let n: i64 = tx.query_row(sql, params![sender.to_vec()], |r| r.get(0))?;
-                Ok(u64::try_from(n).unwrap_or(0))
-            };
-            Ok((
-                q("SELECT COALESCE(SUM(size), 0) FROM inbox_blobs WHERE sender_space = ?1")?,
-                q("SELECT COALESCE(SUM(size), 0) FROM inbox_blobs WHERE sender_space = ?1 AND offer_id IS NULL")?,
-            ))
-        })?;
-        all = all.saturating_add(a);
-        loose = loose.saturating_add(l);
-    }
-    Ok((all, loose))
+/// Reads `(space_used, inbox_all, sender_all, sender_unattached)` for one space in a single read
+/// transaction and SQL query.
+fn space_inbox_usage(space: &Space, sender: &SpaceId) -> ApiResult<(u64, u64, u64, u64)> {
+    space.db.read_sync(|tx| {
+        let mut st = tx.prepare_cached(
+            "SELECT
+                (SELECT COALESCE(SUM(envelope_size), 0) FROM items WHERE purged_at IS NULL)
+              + (SELECT COALESCE(SUM(envelope_size), 0) FROM item_states)
+              + (SELECT COALESCE(SUM(size), 0) FROM blobs),
+                COALESCE(SUM(size), 0),
+                COALESCE(SUM(CASE WHEN sender_space = ?1 THEN size ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN sender_space = ?1 AND offer_id IS NULL THEN size ELSE 0 END), 0)
+             FROM inbox_blobs",
+        )?;
+        let (used, inbox, s_all, s_loose): (i64, i64, i64, i64) =
+            st.query_row(params![sender.as_slice()], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })?;
+        Ok((
+            u64::try_from(used).unwrap_or(0),
+            u64::try_from(inbox).unwrap_or(0),
+            u64::try_from(s_all).unwrap_or(0),
+            u64::try_from(s_loose).unwrap_or(0),
+        ))
+    })
 }
 
-/// The five limits of `api-v1.md` §8.4 for `size` more reserved bytes, in order.
+/// The five limits of `api-v1.md` §8.4 for `size` more reserved bytes, in order, computed in a
+/// single pass over all spaces.
 fn check_inbox_budget(
     st: &AppState,
     recipient: &Space,
@@ -257,35 +246,48 @@ fn check_inbox_budget(
     size: u64,
 ) -> ApiResult<()> {
     let cfg = &st.cfg;
-    let (sender_all, sender_loose) = sender_totals(st, sender)?;
+    let mut spaces_used = 0u64;
+    let mut inbox_total = 0u64;
+    let mut sender_all = 0u64;
+    let mut sender_loose = 0u64;
+    let mut link = 0u64;
+    let mut recipient_total = 0u64;
+    let mut seen_recipient = false;
+    for s in st.spaces.list() {
+        let (used, inbox, s_all, s_loose) = space_inbox_usage(&s, sender)?;
+        spaces_used = spaces_used.saturating_add(used);
+        inbox_total = inbox_total.saturating_add(inbox);
+        sender_all = sender_all.saturating_add(s_all);
+        sender_loose = sender_loose.saturating_add(s_loose);
+        if s.id == recipient.id {
+            seen_recipient = true;
+            link = s_all;
+            recipient_total = inbox;
+        }
+    }
+    if !seen_recipient {
+        let (_, inbox, s_all, _) = space_inbox_usage(recipient, sender)?;
+        link = s_all;
+        recipient_total = inbox;
+    }
     if sender_loose.saturating_add(size) > cfg.contact_sender_unattached_bytes {
         return Err(inbox_full("unattached"));
     }
-    let link: u64 = recipient.db.read_sync(|tx| {
-        let n: i64 = tx.query_row(
-            "SELECT COALESCE(SUM(size), 0) FROM inbox_blobs WHERE sender_space = ?1",
-            params![sender.to_vec()],
-            |r| r.get(0),
-        )?;
-        Ok(u64::try_from(n).unwrap_or(0))
-    })?;
     if link.saturating_add(size) > cfg.contact_max_pending_bytes {
         return Err(inbox_full("link"));
     }
     if sender_all.saturating_add(size) > cfg.contact_sender_bytes {
         return Err(inbox_full("sender"));
     }
-    let recipient_total = recipient.db.read_sync(|tx| Ok(inbox_bytes(tx)))?;
     if recipient_total.saturating_add(size) > cfg.contact_inbox_bytes {
         return Err(inbox_full("recipient"));
     }
-    let inbox_total = st.spaces.inbox_total();
     if inbox_total.saturating_add(size) > cfg.contact_inbox_bytes_total {
         return Err(inbox_full("relay"));
     }
-    // The relay total and the disk (the same two limits as every reservation, §8.4).
-    let spaces_used = st.spaces.others_used(None)?;
-    if spaces_used.saturating_add(size) > cfg.max_relay_bytes
+    // The relay total (all spaces' `used_bytes` + every inbox) and the disk (§8.4).
+    let relay_used = spaces_used.saturating_add(inbox_total);
+    if relay_used.saturating_add(size) > cfg.max_relay_bytes
         || st.disk_free().saturating_sub(size) < cfg.min_free_disk_bytes
     {
         return Err(inbox_full("relay"));
@@ -352,21 +354,16 @@ pub async fn put_link(
                     }
                 }
                 // The peer's pending offers in my inbox are refused, their loose blobs dropped.
-                let mut s = tx.prepare("SELECT offer_id FROM inbox_offers WHERE sender_space = ?1 AND (state = 'pending' OR (state = 'claimed' AND (lease_until IS NULL OR lease_until <= ?2)))")?;
-                let ids: Vec<Vec<u8>> = s.query_map(params![peer.to_vec(), now], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                for id in &ids {
-                    close_offer(tx, id, "refused", now, &mut purge_mine)?;
-                    // My other devices dismiss the request; this one made the call.
-                    rings.extend(Ring::new(&me, id, crate::push::Urgency::Normal, Some(&dev.device_id)));
-                }
-                let mut s = tx.prepare("SELECT blob_id FROM inbox_blobs WHERE sender_space = ?1 AND offer_id IS NULL")?;
-                let loose: Vec<Vec<u8>> = s.query_map(params![peer.to_vec()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                for b in loose {
-                    tx.execute("DELETE FROM inbox_blobs WHERE blob_id = ?1", params![b])?;
-                    if let Ok(a) = <[u8; 16]>::try_from(b.as_slice()) {
-                        purge_mine.push(a);
-                    }
-                }
+                close_peer_offers_and_loose(
+                    tx,
+                    &me,
+                    &peer,
+                    "refused",
+                    now,
+                    Some(&dev.device_id),
+                    &mut purge_mine,
+                    &mut rings,
+                )?;
                 return Ok(Tx::Commit(()));
             }
             // Registering.
@@ -383,7 +380,7 @@ pub async fn put_link(
                     if same && generation <= l.generation {
                         // Idempotent.
                     } else if generation > l.generation {
-                        tx.execute("DELETE FROM contact_links WHERE peer_space = ?1", params![peer.to_vec()])?;
+                        tx.execute("DELETE FROM contact_links WHERE peer_space = ?1", params![peer.as_slice()])?;
                         insert_link(tx, &peer, &own, &other, generation, now)?;
                     } else {
                         return Err(ApiError::new(Code::LinkConflict)
@@ -399,20 +396,16 @@ pub async fn put_link(
             if let Some(other_space) = st.spaces.get(&peer) {
                 let mut purge_theirs: Vec<[u8; 16]> = Vec::new();
                 other_space.db.write_sync(|tx| {
-                    let mut s = tx.prepare("SELECT offer_id FROM inbox_offers WHERE sender_space = ?1 AND (state = 'pending' OR (state = 'claimed' AND (lease_until IS NULL OR lease_until <= ?2)))")?;
-                    let ids: Vec<Vec<u8>> = s.query_map(params![me.id.to_vec(), now], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                    for id in &ids {
-                        close_offer(tx, id, "withdrawn", now, &mut purge_theirs)?;
-                        rings.extend(Ring::new(&other_space, id, crate::push::Urgency::Normal, None));
-                    }
-                    let mut s = tx.prepare("SELECT blob_id FROM inbox_blobs WHERE sender_space = ?1 AND offer_id IS NULL")?;
-                    let loose: Vec<Vec<u8>> = s.query_map(params![me.id.to_vec()], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-                    for b in loose {
-                        tx.execute("DELETE FROM inbox_blobs WHERE blob_id = ?1", params![b])?;
-                        if let Ok(a) = <[u8; 16]>::try_from(b.as_slice()) {
-                            purge_theirs.push(a);
-                        }
-                    }
+                    close_peer_offers_and_loose(
+                        tx,
+                        &other_space,
+                        &me.id,
+                        "withdrawn",
+                        now,
+                        None,
+                        &mut purge_theirs,
+                        &mut rings,
+                    )?;
                     Ok(Tx::Commit(()))
                 })?;
                 unlink(&other_space, &purge_theirs);
@@ -449,9 +442,53 @@ fn insert_link(
     Ok(())
 }
 
+/// Closes all pending (or lapsed-lease) offers from `sender` in `tx` and deletes `sender`'s
+/// unattached inbox blobs, collecting blob ids to unlink and rings to send after the commit.
+#[allow(clippy::too_many_arguments)]
+fn close_peer_offers_and_loose(
+    tx: &Connection,
+    space: &Arc<Space>,
+    sender: &SpaceId,
+    state: &str,
+    now: i64,
+    except_device: Option<&str>,
+    purge: &mut Vec<[u8; 16]>,
+    rings: &mut Vec<Ring>,
+) -> ApiResult<()> {
+    let mut s = tx.prepare_cached(
+        "SELECT offer_id FROM inbox_offers
+         WHERE sender_space = ?1 AND (state = 'pending' OR (state = 'claimed' AND (lease_until IS NULL OR lease_until <= ?2)))",
+    )?;
+    let ids: Vec<Vec<u8>> = s
+        .query_map(params![sender.as_slice(), now], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for id in &ids {
+        close_offer(tx, id, state, now, purge)?;
+        rings.extend(Ring::new(
+            space,
+            id,
+            crate::push::Urgency::Normal,
+            except_device,
+        ));
+    }
+    let mut s = tx.prepare_cached(
+        "DELETE FROM inbox_blobs WHERE sender_space = ?1 AND offer_id IS NULL RETURNING blob_id",
+    )?;
+    let loose: Vec<Vec<u8>> = s
+        .query_map(params![sender.as_slice()], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for b in loose {
+        if let Ok(a) = <[u8; 16]>::try_from(b.as_slice()) {
+            purge.push(a);
+        }
+    }
+    Ok(())
+}
+
 /// Detaches and deletes the blobs of an offer; the ids are returned for the unlinking after the commit.
 fn purge_offer_blobs(tx: &Connection, offer_id: &[u8], out: &mut Vec<[u8; 16]>) -> ApiResult<()> {
-    let mut s = tx.prepare("SELECT blob_id FROM inbox_blobs WHERE offer_id = ?1")?;
+    let mut s =
+        tx.prepare_cached("DELETE FROM inbox_blobs WHERE offer_id = ?1 RETURNING blob_id")?;
     let ids: Vec<Vec<u8>> = s
         .query_map(params![offer_id], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
@@ -460,14 +497,8 @@ fn purge_offer_blobs(tx: &Connection, offer_id: &[u8], out: &mut Vec<[u8; 16]>) 
             out.push(a);
         }
     }
-    tx.execute(
-        "DELETE FROM inbox_blobs WHERE offer_id = ?1",
-        params![offer_id],
-    )?;
-    tx.execute(
-        "DELETE FROM inbox_message_blobs WHERE offer_id = ?1",
-        params![offer_id],
-    )?;
+    tx.prepare_cached("DELETE FROM inbox_message_blobs WHERE offer_id = ?1")?
+        .execute(params![offer_id])?;
     Ok(())
 }
 
@@ -744,7 +775,7 @@ pub async fn create_blob(
         let size_i = i64::try_from(size).unwrap_or(i64::MAX);
         if let Some((sender, old, off, complete, attached, activity)) = existing {
             if sender == me.id && old == size_i {
-                return Ok((StatusCode::OK, blob_status(&blob_id, old, off, complete != 0, attached != 0, activity, ttl)));
+                return Ok((StatusCode::OK, blob_status_json(&blob_id, old, off, complete != 0, attached != 0, activity, ttl)));
             }
             return Err(ApiError::new(Code::BlobIdConflict).detail("This blob_id is used by another blob."));
         }
@@ -753,11 +784,11 @@ pub async fn create_blob(
         other.db.write_sync(|tx| {
             tx.execute(
                 "INSERT INTO inbox_blobs (blob_id, sender_space, size, last_activity) VALUES (?1, ?2, ?3, ?4)",
-                params![blob_id.to_vec(), me.id.to_vec(), size_i, now],
+                params![blob_id.as_slice(), me.id.as_slice(), size_i, now],
             )?;
             Ok(Tx::Commit(()))
         })?;
-        Ok((StatusCode::CREATED, blob_status(&blob_id, size_i, 0, false, false, now, ttl)))
+        Ok((StatusCode::CREATED, blob_status_json(&blob_id, size_i, 0, false, false, now, ttl)))
     })
     .await?;
     Ok(json(status, v))
@@ -797,7 +828,7 @@ pub async fn blob_status_route(
         let other = active_peer(st, &me, &peer)?;
         let (size, off, complete, attached, activity) =
             sender_blob(&other, &me.id, &id)?.ok_or_else(ApiError::not_found)?;
-        Ok(blob_status(
+        Ok(blob_status_json(
             &id, size, off, complete, attached, activity, ttl,
         ))
     })
@@ -839,18 +870,6 @@ pub async fn delete_blob(
     Ok(empty(StatusCode::NO_CONTENT))
 }
 
-/// Marks a blob as being written (one part at a time).
-struct Busy<'a> {
-    set: &'a std::sync::Mutex<std::collections::HashSet<[u8; 16]>>,
-    id: [u8; 16],
-}
-
-impl Drop for Busy<'_> {
-    fn drop(&mut self) {
-        lock(self.set).remove(&self.id);
-    }
-}
-
 /// `PATCH /v1/contacts/links/{peer}/blobs/{blob_id}`: one part, copied to the file chunk by chunk.
 pub async fn patch_blob(
     State(st): State<AppState>,
@@ -859,195 +878,103 @@ pub async fn patch_blob(
 ) -> ApiResult<Response> {
     enabled(&st)?;
     let (ctx, body) = gate(&st, req, Gate::bearer(&[Rl::DeviceContactParts])).await?;
-    if !has_media_type(&ctx.parts, "application/octet-stream") {
-        return Err(ApiError::new(Code::UnsupportedMediaType)
-            .detail("Content-Type must be application/octet-stream."));
-    }
-    let chunked = ctx
-        .parts
-        .headers
-        .get(TRANSFER_ENCODING)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
-    let length = ctx
-        .parts
-        .headers
-        .get(CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().parse::<u64>().ok());
-    let (false, Some(length)) = (chunked, length) else {
-        return Err(
-            ApiError::new(Code::LengthRequired).detail("A Content-Length header is required.")
-        );
-    };
-    if length > st.cfg.max_upload_part_bytes {
-        return Err(ApiError::payload_too_large(st.cfg.max_upload_part_bytes));
-    }
+    let length = parse_patch_body_headers(&ctx.parts, st.cfg.max_upload_part_bytes)?;
     let (peer, id) = (parse_peer(&peer)?, parse_id(&blob, "/blob_id")?);
-    let offset = ctx
-        .parts
-        .headers
-        .get("upload-offset")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .filter(|n| *n <= wire::JSON_INT_MAX)
-        .ok_or_else(|| {
-            ApiError::field(
-                "/upload_offset",
-                "a non-negative Upload-Offset header is required",
-            )
-        })?;
-    if length == 0 {
-        return Err(ApiError::field(
-            "/content_length",
-            "a part must not be empty",
-        ));
-    }
+    let offset = parse_patch_offset(&ctx.parts, length)?;
     let (dev, me) = (ctx.dev()?.clone(), ctx.space()?.clone());
-    let (other, row) = {
-        let (st2, me2, dev2) = (st.clone(), me.clone(), dev.clone());
+    // Acquire the per-blob write guard BEFORE reading the offset, so no second part can race
+    // between the read and the file truncation.
+    let guard = BusyGuard::try_acquire(&st.blob_busy, id);
+    let free = guard.is_some();
+    let (other, size, current, path) = {
+        let (st2, me2, dev2) = (Arc::clone(&st), Arc::clone(&me), dev.clone());
         tokio::task::spawn_blocking(move || {
             caller_ok(&me2, &dev2)?;
             let other = active_peer(&st2, &me2, &peer)?;
-            let row = sender_blob(&other, &me2.id, &id)?;
-            Ok::<_, ApiError>((other, row))
+            let Some((size, current, complete, attached, _)) = sender_blob(&other, &me2.id, &id)?
+            else {
+                return Err(ApiError::not_found());
+            };
+            if complete || attached {
+                return Err(
+                    ApiError::new(Code::BlobAttached).detail("The blob is complete or attached.")
+                );
+            }
+            if i64::try_from(offset).ok() != Some(current) {
+                return Err(offset_mismatch(current));
+            }
+            if offset.saturating_add(length) > u64::try_from(size).unwrap_or(0) {
+                return Err(ApiError::payload_too_large(
+                    u64::try_from(size).unwrap_or(0),
+                ));
+            }
+            if !free {
+                return Err(offset_mismatch(current));
+            }
+            let path = ensure_inbox_parent(&other, &id).map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    ApiError::not_found()
+                } else {
+                    e.into()
+                }
+            })?;
+            Ok::<_, ApiError>((other, size, current, path))
         })
         .await
         .map_err(|e| ApiError::internal(format!("blocking task: {e}")))??
     };
-    let Some((size, current, complete, attached, _)) = row else {
-        return Err(ApiError::not_found());
-    };
-    if complete || attached {
-        return Err(ApiError::new(Code::BlobAttached).detail("The blob is complete or attached."));
-    }
-    let mismatch = |at: i64| {
-        ApiError::new(Code::UploadOffsetMismatch)
-            .detail("Upload-Offset differs from the bytes already received.")
-            .with("upload_offset", at)
-    };
-    if i64::try_from(offset).ok() != Some(current) {
-        return Err(mismatch(current));
-    }
-    if offset.saturating_add(length) > u64::try_from(size).unwrap_or(0) {
-        return Err(ApiError::payload_too_large(
-            u64::try_from(size).unwrap_or(0),
-        ));
-    }
-    if !lock(&st.blob_busy).insert(id) {
-        return Err(mismatch(current));
-    }
-    let _guard = Busy {
-        set: &st.blob_busy,
-        id,
-    };
-    // Another part may have finished between the read above and the lock: judge the offset again
-    // before anything is truncated.
-    match sender_blob(&other, &me.id, &id)? {
-        Some((_, now_at, false, false, _)) if now_at == current => {}
-        Some((_, now_at, ..)) => return Err(mismatch(now_at)),
-        None => return Err(ApiError::not_found()),
-    }
-    let path = ensure_inbox_parent(&other, &id).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            ApiError::not_found()
-        } else {
-            e.into()
-        }
-    })?;
-    let mut file = tokio::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .open(&path)
-        .await?;
-    file.set_len(offset).await?;
-    file.seek(SeekFrom::Start(offset)).await?;
-    let (mut written, mut failure) = (0u64, None::<ApiError>);
-    let mut stream = body.into_data_stream();
-    while let Some(chunk) = stream.next().await {
-        match chunk {
-            Ok(bytes) => {
-                written += bytes.len() as u64;
-                if written > length {
-                    failure = Some(ApiError::bad_request(
-                        "The body is longer than Content-Length.",
-                    ));
-                    break;
-                }
-                if let Err(e) = file.write_all(&bytes).await {
-                    failure = Some(e.into());
-                    break;
-                }
-            }
-            Err(_) => {
-                failure = Some(ApiError::bad_request(
-                    "The body ended before Content-Length.",
-                ));
-                break;
-            }
-        }
-    }
-    if failure.is_none() && written != length {
-        failure = Some(ApiError::bad_request(
-            "The body ended before Content-Length.",
-        ));
-    }
-    if failure.is_none() {
-        if let Err(e) = file.sync_data().await {
-            failure = Some(e.into());
-        }
-    }
-    if let Some(e) = failure {
-        let _ = file.set_len(offset).await;
-        return Err(e);
-    }
-    drop(file);
+    stream_blob_part(&path, offset, length, body).await?;
+
     let new_offset = offset + length;
     let finished = new_offset == u64::try_from(size).unwrap_or(0);
     let (now, new_i) = (ctx.now, i64::try_from(new_offset).unwrap_or(i64::MAX));
     let (other2, me_id) = (Arc::clone(&other), me.id);
-    let (me3, dev3) = (me.clone(), dev.clone());
+    let (me3, dev3) = (Arc::clone(&me), dev);
     let updated = tokio::task::spawn_blocking(move || {
         // The body may have taken minutes: the caller is judged again once the bytes are written.
         caller_ok(&me3, &dev3)?;
-        other2.db.write_sync(|tx| {
+        let (n, exists) = other2.db.write_sync(|tx| {
             let n = tx.execute(
                 "UPDATE inbox_blobs SET upload_offset = ?2, complete = ?3, last_activity = ?4
                  WHERE blob_id = ?1 AND sender_space = ?6 AND upload_offset = ?5 AND complete = 0",
                 params![
-                    id.to_vec(),
+                    id.as_slice(),
                     new_i,
                     i64::from(finished),
                     now,
                     current,
-                    me_id.to_vec()
+                    me_id.as_slice()
                 ],
             )?;
-            Ok(Tx::Commit(n))
-        })
+            let exists = n > 0
+                || tx
+                    .query_row(
+                        "SELECT 1 FROM inbox_blobs WHERE blob_id = ?1 AND sender_space = ?2",
+                        params![id.as_slice(), me_id.as_slice()],
+                        |_| Ok(()),
+                    )
+                    .optional()?
+                    .is_some();
+            Ok(Tx::Commit((n, exists)))
+        })?;
+        if n == 0 && !exists {
+            // The row vanished while the part was written (link removed, sweep): nothing counts that file.
+            unlink(&other2, &[id]);
+        }
+        Ok::<_, ApiError>((n, exists))
     })
     .await
-    .map_err(|e| ApiError::internal(format!("blocking task: {e}")))??;
+    .map_err(|e| ApiError::internal(format!("blocking task: {e}")))?;
     match updated {
-        1 => {}
-        0 if sender_blob(&other, &me.id, &id)?.is_none() => {
-            // The row vanished while the part was written (link removed, sweep): nothing counts that file.
-            unlink(&other, &[id]);
-            return Err(ApiError::not_found());
-        }
-        _ => return Err(mismatch(current)),
-    }
-    if finished {
-        if let Ok(f) = tokio::fs::File::open(&path).await {
-            let _ = f.sync_all().await;
+        Ok((1, _)) => {}
+        Ok((_, false)) => return Err(ApiError::not_found()),
+        Ok(_) => return Err(offset_mismatch(current)),
+        Err(e) => {
+            rollback_blob_part(&path, offset).await;
+            return Err(e);
         }
     }
-    let mut resp = empty(StatusCode::NO_CONTENT);
-    if let Ok(v) = HeaderValue::from_str(&new_offset.to_string()) {
-        resp.headers_mut().insert("upload-offset", v);
-    }
-    Ok(resp)
+    Ok(finish_patch_response(&path, new_offset, finished).await)
 }
 
 /// Header of a format-1 offer (`contacts-v1.md` §6.2): `(offer_id, sender_space, recipient_space, recipients)`.
@@ -1293,100 +1220,123 @@ pub async fn post_offer(
         // has become since (`api-v1.md` section 4.15.3).
         caller_ok(&me, &dev)?;
         let other = active_peer(st, &me, &peer)?;
-        let hash = {
+        let hash: [u8; 32] = {
             let mut sorted: Vec<[u8; 16]> = blob_ids.clone();
-            sorted.sort();
-            let mut m = envelope.clone();
+            sorted.sort_unstable();
+            let mut h = Sha256::new();
+            h.update(&envelope);
             for b in &sorted {
-                m.extend_from_slice(b);
+                h.update(b);
             }
-            sha256(&m)
+            h.finalize().into()
         };
-        let ids: BTreeSet<[u8; 16]> = blob_ids.iter().copied().collect();
-        if ids.len() != blob_ids.len() {
-            return Err(ApiError::field("/blob_ids", "duplicate blob ids"));
+        // Idempotence, device set, and blob checks in a single read transaction on `other.db`.
+        enum PreCheck {
+            Idempotent(i64, i64),
+            Ready(Vec<[u8; 32]>),
         }
-        // Idempotence first.
-        let known = other.db.read_sync(|tx| {
-            Ok(tx
-                .query_row(
+        let pre = other.db.read_sync(|tx| {
+            // Idempotence first.
+            let known = tx
+                .prepare_cached(
                     "SELECT sender_space, envelope_hash, created_at, expires_at FROM inbox_offers WHERE offer_id = ?1",
-                    params![offer_id.to_vec()],
-                    |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, Vec<u8>>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?)),
-                )
-                .optional()?)
+                )?
+                .query_row(params![offer_id.as_slice()], |r| {
+                    Ok((
+                        r.get::<_, Vec<u8>>(0)?,
+                        r.get::<_, Vec<u8>>(1)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
+                    ))
+                })
+                .optional()?;
+            if let Some((sender, h, created, expires)) = known {
+                if sender == me.id && h == hash {
+                    return Ok(PreCheck::Idempotent(created, expires));
+                }
+                return Err(ApiError::new(Code::OfferIdConflict)
+                    .detail("This offer_id is used by another offer."));
+            }
+            let (n, statements, capable) = device_set_state_in(tx)?;
+            if statements > 1 {
+                return Err(ApiError::new(Code::DeviceSetConflict)
+                    .detail("The recipient's device set is forked.")
+                    .with("n", n));
+            }
+            if capable.is_empty() {
+                return Err(ApiError::new(Code::RecipientNotCapable)
+                    .detail("The recipient has no device that can receive offers."));
+            }
+            let recipients = match read_offer_header(&envelope)? {
+                None => Vec::new(),
+                Some(h) => {
+                    let good = h.offer_id == offer_id
+                        && h.sender_space == me.id
+                        && h.recipient_space == other.id;
+                    if !good {
+                        return Err(ApiError::field(
+                            "/envelope",
+                            "the header does not match the request",
+                        ));
+                    }
+                    if h.recipients.iter().any(|r| !capable.contains(r)) {
+                        return Err(ApiError::new(Code::DeviceSetStale)
+                            .detail("The envelope is sealed to a device the recipient does not list.")
+                            .with("n", n));
+                    }
+                    h.recipients
+                }
+            };
+            // Blobs: reserved for this link by this sender, complete, attached to nothing. The message's
+            // is bounded like an item's payload, and is not counted with the files.
+            let mut blob_stmt = tx.prepare_cached(
+                "SELECT size, complete, offer_id IS NOT NULL FROM inbox_blobs WHERE blob_id = ?1 AND sender_space = ?2",
+            )?;
+            let mut total: u64 = 0;
+            for id in &blob_ids {
+                let row = blob_stmt
+                    .query_row(params![id.as_slice(), me.id.as_slice()], |r| {
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?))
+                    })
+                    .optional()?;
+                let Some((size, complete, attached)) = row else {
+                    return Err(ApiError::not_found());
+                };
+                if complete == 0 {
+                    return Err(ApiError::new(Code::BlobIncomplete)
+                        .detail("A blob is not completely uploaded."));
+                }
+                if attached != 0 {
+                    return Err(
+                        ApiError::new(Code::BlobAttached).detail("A blob is already attached.")
+                    );
+                }
+                let size = u64::try_from(size).unwrap_or(0);
+                if message_blob == Some(*id) {
+                    let max = encrypted_attachment_len(MAX_PAYLOAD_LEN as u64);
+                    if size > max {
+                        return Err(ApiError::payload_too_large(max));
+                    }
+                } else {
+                    total = total.saturating_add(size);
+                }
+            }
+            if total > max_item {
+                return Err(ApiError::payload_too_large(max_item));
+            }
+            Ok(PreCheck::Ready(recipients))
         })?;
-        if let Some((sender, h, created, expires)) = known {
-            if sender == me.id && h == hash {
+        let recipients = match pre {
+            PreCheck::Idempotent(created, expires) => {
                 return Ok((StatusCode::OK, offer_json(&offer_id, created, expires), None));
             }
-            return Err(ApiError::new(Code::OfferIdConflict).detail("This offer_id is used by another offer."));
-        }
-        let (n, statements, capable) = device_set_state(&other)?;
-        if statements > 1 {
-            return Err(ApiError::new(Code::DeviceSetConflict)
-                .detail("The recipient's device set is forked.")
-                .with("n", n));
-        }
-        if capable.is_empty() {
-            return Err(ApiError::new(Code::RecipientNotCapable)
-                .detail("The recipient has no device that can receive offers."));
-        }
-        let recipients = match read_offer_header(&envelope)? {
-            None => Vec::new(),
-            Some(h) => {
-                let good = h.offer_id == offer_id && h.sender_space == me.id && h.recipient_space == other.id;
-                if !good {
-                    return Err(ApiError::field("/envelope", "the header does not match the request"));
-                }
-                if h.recipients.iter().any(|r| !capable.contains(r)) {
-                    return Err(ApiError::new(Code::DeviceSetStale)
-                        .detail("The envelope is sealed to a device the recipient does not list.")
-                        .with("n", n));
-                }
-                h.recipients
-            }
+            PreCheck::Ready(recipients) => recipients,
         };
-        // Blobs: reserved for this link by this sender, complete, attached to nothing. The message's
-        // is bounded like an item's payload, and is not counted with the files.
-        let mut total: u64 = 0;
-        for id in &blob_ids {
-            let row = other.db.read_sync(|tx| {
-                Ok(tx
-                    .query_row(
-                        "SELECT size, complete, offer_id IS NOT NULL FROM inbox_blobs WHERE blob_id = ?1 AND sender_space = ?2",
-                        params![id.to_vec(), me.id.to_vec()],
-                        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?)),
-                    )
-                    .optional()?)
-            })?;
-            let Some((size, complete, attached)) = row else {
-                return Err(ApiError::not_found());
-            };
-            if complete == 0 {
-                return Err(ApiError::new(Code::BlobIncomplete).detail("A blob is not completely uploaded."));
-            }
-            if attached != 0 {
-                return Err(ApiError::new(Code::BlobAttached).detail("A blob is already attached."));
-            }
-            let size = u64::try_from(size).unwrap_or(0);
-            if message_blob == Some(*id) {
-                let max = encrypted_attachment_len(MAX_PAYLOAD_LEN as u64);
-                if size > max {
-                    return Err(ApiError::payload_too_large(max));
-                }
-            } else {
-                total = total.saturating_add(size);
-            }
-        }
-        if total > max_item {
-            return Err(ApiError::payload_too_large(max_item));
-        }
         let (created, expires) = (now, now.saturating_add(ttl_ms));
         other.db.write_sync(|tx| {
             let pending: i64 = tx.query_row(
                 "SELECT COUNT(*) FROM inbox_offers WHERE sender_space = ?1 AND state IN ('pending', 'claimed')",
-                params![me.id.to_vec()],
+                params![me.id.as_slice()],
                 |r| r.get(0),
             )?;
             if u64::try_from(pending).unwrap_or(u64::MAX) >= max_pending {
@@ -1399,20 +1349,22 @@ pub async fn post_offer(
                 "INSERT INTO inbox_offers (offer_id, sender_space, sender_device, envelope, envelope_hash, recipients, state, created_at, expires_at, seq)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'pending', ?7, ?8, ?9)",
                 params![
-                    offer_id.to_vec(), me.id.to_vec(), dev.device_id, envelope, hash.to_vec(),
+                    offer_id.as_slice(), me.id.as_slice(), dev.device_id, envelope, hash.as_slice(),
                     recipients.concat(), created, expires, seq
                 ],
             )?;
-            for id in &blob_ids {
-                tx.execute(
+            {
+                let mut upd = tx.prepare_cached(
                     "UPDATE inbox_blobs SET offer_id = ?2 WHERE blob_id = ?1",
-                    params![id.to_vec(), offer_id.to_vec()],
                 )?;
+                for id in &blob_ids {
+                    upd.execute(params![id.as_slice(), offer_id.as_slice()])?;
+                }
             }
             if let Some(m) = message_blob {
                 tx.execute(
                     "INSERT OR REPLACE INTO inbox_message_blobs (offer_id, blob_id) VALUES (?1, ?2)",
-                    params![offer_id.to_vec(), m.to_vec()],
+                    params![offer_id.as_slice(), m.as_slice()],
                 )?;
             }
             Ok(Tx::Commit(()))
@@ -1601,6 +1553,27 @@ pub async fn inbox(State(st): State<AppState>, req: Request) -> ApiResult<Respon
                     ))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
+            // Batch-load all blobs of open offers in one query (avoids N+1 per offer).
+            let mut blobs_by_offer: HashMap<Vec<u8>, Vec<Value>> = HashMap::new();
+            {
+                let mut bs = tx.prepare_cached(
+                    "SELECT b.offer_id, b.blob_id, b.size
+                     FROM inbox_blobs b
+                     JOIN inbox_offers o ON o.offer_id = b.offer_id
+                     WHERE o.state IN ('pending', 'claimed')
+                     ORDER BY b.offer_id, b.blob_id",
+                )?;
+                let mut brows = bs.query([])?;
+                while let Some(r) = brows.next()? {
+                    let oid: Vec<u8> = r.get(0)?;
+                    let bid: Vec<u8> = r.get(1)?;
+                    let size: i64 = r.get(2)?;
+                    blobs_by_offer
+                        .entry(oid)
+                        .or_default()
+                        .push(json!({ "blob_id": uuid_format(&bid), "size": size }));
+                }
+            }
             let (mut offers, mut closed, mut top) = (Vec::new(), Vec::new(), 0i64);
             for (id, sender, env, state, created, expires, claimer, lease, recips, closed_at, seq) in rows {
                 let row = OfferRow {
@@ -1612,18 +1585,24 @@ pub async fn inbox(State(st): State<AppState>, req: Request) -> ApiResult<Respon
                 }
                 top = top.max(seq);
                 match row.effective(now) {
-                    "pending" => offers.push(json!({
-                        "offer_id": uuid_format(&id), "sender_space_id": uuid_format(&sender), "envelope": wire::b64_encode(&env),
-                        "envelope_size": env.len(), "state": "pending", "claimed_by_me": false,
-                        "created_at": ts_format(created), "expires_at": ts_format(expires),
-                        "blobs": inbox_blob_list(tx, &id)?,
-                    })),
-                    "claimed" => offers.push(json!({
-                        "offer_id": uuid_format(&id), "sender_space_id": uuid_format(&sender), "envelope": wire::b64_encode(&env),
-                        "envelope_size": env.len(), "state": "claimed", "claimed_by_me": claimer.as_deref() == Some(dev.device_id.as_str()),
-                        "created_at": ts_format(created), "expires_at": ts_format(expires),
-                        "blobs": inbox_blob_list(tx, &id)?,
-                    })),
+                    "pending" => {
+                        let blobs = blobs_by_offer.remove(&id).unwrap_or_default();
+                        offers.push(json!({
+                            "offer_id": uuid_format(&id), "sender_space_id": uuid_format(&sender), "envelope": wire::b64_encode(&env),
+                            "envelope_size": env.len(), "state": "pending", "claimed_by_me": false,
+                            "created_at": ts_format(created), "expires_at": ts_format(expires),
+                            "blobs": blobs,
+                        }));
+                    }
+                    "claimed" => {
+                        let blobs = blobs_by_offer.remove(&id).unwrap_or_default();
+                        offers.push(json!({
+                            "offer_id": uuid_format(&id), "sender_space_id": uuid_format(&sender), "envelope": wire::b64_encode(&env),
+                            "envelope_size": env.len(), "state": "claimed", "claimed_by_me": claimer.as_deref() == Some(dev.device_id.as_str()),
+                            "created_at": ts_format(created), "expires_at": ts_format(expires),
+                            "blobs": blobs,
+                        }));
+                    }
                     other => {
                         let outcome = match other {
                             "accepted" => "accepted",
@@ -1641,15 +1620,6 @@ pub async fn inbox(State(st): State<AppState>, req: Request) -> ApiResult<Respon
         })
         .await?;
     Ok(json(StatusCode::OK, v))
-}
-
-fn inbox_blob_list(tx: &Connection, offer_id: &[u8]) -> ApiResult<Vec<Value>> {
-    let mut s =
-        tx.prepare("SELECT blob_id, size FROM inbox_blobs WHERE offer_id = ?1 ORDER BY blob_id")?;
-    let rows = s
-        .query_map(params![offer_id], |r| Ok(json!({ "blob_id": uuid_format(&r.get::<_, Vec<u8>>(0)?), "size": r.get::<_, i64>(1)? })))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows)
 }
 
 /// `GET|HEAD /v1/contacts/inbox/{offer_id}/blobs/{blob_id}`: only while the caller holds the live lease,
@@ -1682,7 +1652,7 @@ pub async fn download(
             let b = tx
                 .query_row(
                     "SELECT size, complete FROM inbox_blobs WHERE blob_id = ?1 AND offer_id = ?2",
-                    params![bid.to_vec(), oid.to_vec()],
+                    params![bid.as_slice(), oid.as_slice()],
                     |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)? != 0)),
                 )
                 .optional()?;
@@ -1695,55 +1665,7 @@ pub async fn download(
         );
     }
     let size = u64::try_from(size).unwrap_or(0);
-    let etag = format!("\"{}\"", uuid_format(&bid));
-    let header = |name: &str| {
-        ctx.parts
-            .headers
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned)
-    };
-    let honour = header("if-range").is_none_or(|v| v.trim() == etag);
-    let window = match header(RANGE.as_str()) {
-        Some(r) if honour => parse_range(&r, size),
-        _ => Window::Full,
-    };
-    let (status, start, end) = match window {
-        Window::Full => (StatusCode::OK, 0, size.saturating_sub(1)),
-        Window::Partial(a, b) => (StatusCode::PARTIAL_CONTENT, a, b),
-        Window::Unsatisfiable => {
-            return Err(ApiError::new(Code::RangeNotSatisfiable)
-                .detail("The Range header cannot be satisfied.")
-                .header(CONTENT_RANGE, &format!("bytes */{size}")));
-        }
-    };
-    let len = if size == 0 { 0 } else { end - start + 1 };
-    let body = if ctx.parts.method == Method::HEAD {
-        Body::empty()
-    } else {
-        let mut file = tokio::fs::File::open(inbox_path(&space, &bid)).await?;
-        file.seek(SeekFrom::Start(start)).await?;
-        Body::from_stream(ReaderStream::with_capacity(file.take(len), 64 * 1024))
-    };
-    let mut resp = Response::new(body);
-    *resp.status_mut() = status;
-    let h = resp.headers_mut();
-    h.insert(
-        CONTENT_TYPE,
-        HeaderValue::from_static("application/octet-stream"),
-    );
-    h.insert(CONTENT_LENGTH, HeaderValue::from(len));
-    h.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    h.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    if let Ok(v) = HeaderValue::from_str(&etag) {
-        h.insert(ETAG, v);
-    }
-    if status == StatusCode::PARTIAL_CONTENT {
-        if let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{end}/{size}")) {
-            h.insert(CONTENT_RANGE, v);
-        }
-    }
-    Ok(resp)
+    serve_blob_range(&ctx.parts, inbox_path(&space, &bid), &bid, size).await
 }
 
 /// `POST /v1/contacts/inbox/{offer_id}/claim`.
@@ -1888,7 +1810,7 @@ pub async fn commit(
             Ok((out, true))
         })
         .await?;
-    unlink(&space2, &purge);
+    unlink_async(Arc::clone(&space2), purge).await;
     // The other devices of the recipient dismiss the request; the one that imported it knows.
     if changed {
         ring_inbox(
@@ -1944,7 +1866,7 @@ pub async fn refuse(
             Ok((out, true))
         })
         .await?;
-    unlink(&space2, &purge);
+    unlink_async(space2, purge).await;
     if changed {
         ring_inbox(&st, &space, id, crate::push::Urgency::Normal, Some(&author)).await;
     }
@@ -1985,10 +1907,13 @@ pub fn sweep(st: &crate::state::Inner, space: &Arc<Space>, now: i64) -> (u64, Ve
         }
         changed.extend(ids.iter().cloned());
         // Reservations that no offer ever claimed.
-        let mut s = tx.prepare("SELECT blob_id FROM inbox_blobs WHERE offer_id IS NULL AND last_activity <= ?1")?;
-        let loose: Vec<Vec<u8>> = s.query_map(params![now.saturating_sub(ttl)], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        let mut s = tx.prepare_cached(
+            "DELETE FROM inbox_blobs WHERE offer_id IS NULL AND last_activity <= ?1 RETURNING blob_id",
+        )?;
+        let loose: Vec<Vec<u8>> = s
+            .query_map(params![now.saturating_sub(ttl)], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
         for b in loose {
-            tx.execute("DELETE FROM inbox_blobs WHERE blob_id = ?1", params![b])?;
             if let Ok(a) = <[u8; 16]>::try_from(b.as_slice()) {
                 purge.push(a);
             }
@@ -2035,25 +1960,23 @@ pub fn forget_space(spaces: &crate::spaces::Spaces, gone: &SpaceId) {
         let r = other.db.write_sync(|tx| {
             tx.execute(
                 "DELETE FROM contact_links WHERE peer_space = ?1",
-                params![gone.to_vec()],
+                params![gone.as_slice()],
             )?;
-            let mut s = tx.prepare("SELECT offer_id FROM inbox_offers WHERE sender_space = ?1")?;
-            let ids: Vec<Vec<u8>> = s
-                .query_map(params![gone.to_vec()], |r| r.get(0))?
-                .collect::<rusqlite::Result<_>>()?;
-            for id in &ids {
-                purge_offer_blobs(tx, id, &mut purge)?;
-            }
+            tx.execute(
+                "DELETE FROM inbox_message_blobs WHERE offer_id IN (SELECT offer_id FROM inbox_offers WHERE sender_space = ?1)",
+                params![gone.as_slice()],
+            )?;
             tx.execute(
                 "DELETE FROM inbox_offers WHERE sender_space = ?1",
-                params![gone.to_vec()],
+                params![gone.as_slice()],
             )?;
-            let mut s = tx.prepare("SELECT blob_id FROM inbox_blobs WHERE sender_space = ?1")?;
-            let loose: Vec<Vec<u8>> = s
-                .query_map(params![gone.to_vec()], |r| r.get(0))?
+            let mut s = tx.prepare_cached(
+                "DELETE FROM inbox_blobs WHERE sender_space = ?1 RETURNING blob_id",
+            )?;
+            let blobs: Vec<Vec<u8>> = s
+                .query_map(params![gone.as_slice()], |r| r.get(0))?
                 .collect::<rusqlite::Result<_>>()?;
-            for b in loose {
-                tx.execute("DELETE FROM inbox_blobs WHERE blob_id = ?1", params![b])?;
+            for b in blobs {
                 if let Ok(a) = <[u8; 16]>::try_from(b.as_slice()) {
                     purge.push(a);
                 }

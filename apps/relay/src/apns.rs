@@ -24,7 +24,7 @@ use ring::signature::{EcdsaKeyPair, KeyPair, ECDSA_P256_SHA256_FIXED_SIGNING};
 use serde_json::{json, Value};
 
 use crate::clock::Clock;
-use crate::fcm::{HttpPost, HttpReply};
+use crate::fcm::{pem_to_der, HttpPost, HttpReply};
 use crate::push::{PushError, PushSender, PushTarget, Urgency};
 use crate::wire::b64_encode;
 
@@ -152,19 +152,6 @@ impl ApnsCredentials {
     }
 }
 
-fn pem_to_der(pem: &str) -> Option<Vec<u8>> {
-    use base64::Engine as _;
-    let body: String = pem
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with("-----"))
-        .collect();
-    if body.is_empty() {
-        return None;
-    }
-    base64::engine::general_purpose::STANDARD.decode(body).ok()
-}
-
 /// The payload of §6.4. Constant for an urgency: nothing of the item, no identifier, no counter.
 pub fn payload(urgency: Urgency) -> Value {
     match urgency {
@@ -223,20 +210,22 @@ pub fn is_device_token(token: &str) -> bool {
 /// Maps an APNs answer to the relay's reaction (§6.4).
 pub fn classify(reply: &HttpReply) -> Result<(), PushError> {
     let retry_after = reply.retry_after.map(Duration::from_secs);
-    let reason = serde_json::from_slice::<Value>(&reply.body)
-        .ok()
-        .and_then(|v| v["reason"].as_str().map(str::to_owned))
-        .unwrap_or_default();
     match reply.status {
         200..=299 => Ok(()),
         // The token is no longer valid for this app.
         410 => Err(PushError::Unregistered),
-        400 if matches!(
-            reason.as_str(),
-            "BadDeviceToken" | "DeviceTokenNotForTopic" | "Unregistered"
-        ) =>
-        {
-            Err(PushError::Unregistered)
+        400 => {
+            let reason = serde_json::from_slice::<Value>(&reply.body)
+                .ok()
+                .and_then(|v| v["reason"].as_str().map(str::to_owned));
+            if matches!(
+                reason.as_deref(),
+                Some("BadDeviceToken" | "DeviceTokenNotForTopic" | "Unregistered")
+            ) {
+                Err(PushError::Unregistered)
+            } else {
+                Err(PushError::InvalidArgument)
+            }
         }
         // The provider token is refused (wrong key, key id or team; token too old or too recent).
         403 => Err(PushError::AuthFailure),

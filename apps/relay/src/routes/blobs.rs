@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::io::SeekFrom;
+use std::path::{Path as FsPath, PathBuf};
 
 use axum::body::Body;
 use axum::extract::{Path, Request, State};
@@ -10,6 +11,7 @@ use axum::http::header::{
     ACCEPT_RANGES, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG, RANGE,
     TRANSFER_ENCODING,
 };
+use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, StatusCode};
 use axum::response::Response;
 use futures_util::StreamExt;
@@ -28,15 +30,15 @@ use crate::state::{AppState, Effects};
 use crate::store::{self, check_quota};
 use crate::wire::{self, ts_format, uuid_format};
 
-/// BlobStatus of §4.9.
-fn status_json(
+/// BlobStatus of §4.9 (shared by space blobs and contact inbox blobs).
+pub(crate) fn blob_status_json(
     blob_id: &[u8; 16],
     size: i64,
     offset: i64,
     complete: bool,
     attached: bool,
     last_activity: i64,
-    orphan_ttl_secs: u64,
+    ttl_secs: u64,
 ) -> Value {
     let mut v = json!({
         "blob_id": uuid_format(blob_id),
@@ -46,7 +48,7 @@ fn status_json(
         "attached": attached,
     });
     if !attached {
-        let ttl = i64::try_from(orphan_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX);
+        let ttl = i64::try_from(ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX);
         v["expires_at"] = json!(ts_format(last_activity.saturating_add(ttl)));
     }
     v
@@ -78,7 +80,7 @@ pub async fn create(State(st): State<AppState>, req: Request) -> ApiResult<Respo
     let caller = ctx.dev()?.clone();
     let me = caller.device_id.clone();
     let space = ctx.space()?.clone();
-    let (cfg, now) = (st.cfg.clone(), ctx.now);
+    let (orphan_ttl, now) = (st.cfg.blob_orphan_ttl_secs, ctx.now);
     let (status, v) = st
         .reserve(&space, move |tx, budget| {
             // Still a member, still this session (see `store::require_caller`).
@@ -89,7 +91,7 @@ pub async fn create(State(st): State<AppState>, req: Request) -> ApiResult<Respo
                 .query_row(
                     "SELECT owner, size, upload_offset, complete, item_id IS NOT NULL OR transfer_id IS NOT NULL, last_activity
                      FROM blobs WHERE blob_id = ?1",
-                    params![blob_id.to_vec()],
+                    params![blob_id.as_slice()],
                     |r| {
                         Ok((
                             r.get::<_, String>(0)?,
@@ -106,7 +108,7 @@ pub async fn create(State(st): State<AppState>, req: Request) -> ApiResult<Respo
                 if owner == me && old_size == size {
                     return Ok((
                         StatusCode::OK,
-                        status_json(&blob_id, old_size, offset, complete != 0, attached != 0, activity, cfg.blob_orphan_ttl_secs),
+                        blob_status_json(&blob_id, old_size, offset, complete != 0, attached != 0, activity, orphan_ttl),
                     ));
                 }
                 return Err(ApiError::new(Code::BlobIdConflict).detail("This blob_id is used by another blob."));
@@ -114,11 +116,11 @@ pub async fn create(State(st): State<AppState>, req: Request) -> ApiResult<Respo
             check_quota(tx, budget, size.unsigned_abs())?;
             tx.execute(
                 "INSERT INTO blobs (blob_id, owner, size, last_activity) VALUES (?1, ?2, ?3, ?4)",
-                params![blob_id.to_vec(), me, size, now],
+                params![blob_id.as_slice(), me, size, now],
             )?;
             Ok((
                 StatusCode::CREATED,
-                status_json(&blob_id, size, 0, false, false, now, cfg.blob_orphan_ttl_secs),
+                blob_status_json(&blob_id, size, 0, false, false, now, orphan_ttl),
             ))
         })
         .await?;
@@ -158,16 +160,25 @@ pub async fn status(
             let Some((size, offset, complete, attached, activity)) = row else {
                 return Err(ApiError::not_found());
             };
-            Ok(status_json(&id, size, offset, complete != 0, attached != 0, activity, orphan_ttl))
+            Ok(blob_status_json(&id, size, offset, complete != 0, attached != 0, activity, orphan_ttl))
         })
         .await?;
     Ok(json(StatusCode::OK, v))
 }
 
 /// Marks a blob as being written; a second part for the same blob meanwhile is a mismatch.
-struct BusyGuard<'a> {
+pub(crate) struct BusyGuard<'a> {
     set: &'a std::sync::Mutex<HashSet<[u8; 16]>>,
     id: [u8; 16],
+}
+
+impl<'a> BusyGuard<'a> {
+    pub(crate) fn try_acquire(
+        set: &'a std::sync::Mutex<HashSet<[u8; 16]>>,
+        id: [u8; 16],
+    ) -> Option<Self> {
+        lock(set).insert(id).then_some(Self { set, id })
+    }
 }
 
 impl Drop for BusyGuard<'_> {
@@ -176,27 +187,24 @@ impl Drop for BusyGuard<'_> {
     }
 }
 
-/// `PATCH /v1/blobs/{blob_id}`: one part, copied from the body to the file chunk by chunk.
-/// The part is atomic: if the body breaks off, the file goes back to `Upload-Offset`.
-pub async fn patch(
-    State(st): State<AppState>,
-    Path(blob_id): Path<String>,
-    req: Request,
-) -> ApiResult<Response> {
-    let (ctx, body) = gate(&st, req, Gate::bearer(&[Rl::DeviceBlobParts])).await?;
-    // (6) type and size of the body.
-    if !has_media_type(&ctx.parts, "application/octet-stream") {
+pub(crate) fn offset_mismatch(at: i64) -> ApiError {
+    ApiError::new(Code::UploadOffsetMismatch)
+        .detail("Upload-Offset differs from the bytes already received.")
+        .with("upload_offset", at)
+}
+
+/// Step 6 of `PATCH` for a blob part: Content-Type, non-chunked Content-Length, and part size bound.
+pub(crate) fn parse_patch_body_headers(parts: &Parts, max_part: u64) -> ApiResult<u64> {
+    if !has_media_type(parts, "application/octet-stream") {
         return Err(ApiError::new(Code::UnsupportedMediaType)
             .detail("Content-Type must be application/octet-stream."));
     }
-    let chunked = ctx
-        .parts
+    let chunked = parts
         .headers
         .get(TRANSFER_ENCODING)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.to_ascii_lowercase().contains("chunked"));
-    let length = ctx
-        .parts
+    let length = parts
         .headers
         .get(CONTENT_LENGTH)
         .and_then(|v| v.to_str().ok())
@@ -206,13 +214,15 @@ pub async fn patch(
             ApiError::new(Code::LengthRequired).detail("A Content-Length header is required.")
         );
     };
-    if length > st.cfg.max_upload_part_bytes {
-        return Err(ApiError::payload_too_large(st.cfg.max_upload_part_bytes));
+    if length > max_part {
+        return Err(ApiError::payload_too_large(max_part));
     }
-    // (7) validation.
-    let id = parse_blob_id(&blob_id)?;
-    let offset = ctx
-        .parts
+    Ok(length)
+}
+
+/// Step 7 of `PATCH` for a blob part: `Upload-Offset` and non-empty `Content-Length`.
+pub(crate) fn parse_patch_offset(parts: &Parts, length: u64) -> ApiResult<u64> {
+    let offset = parts
         .headers
         .get("upload-offset")
         .and_then(|v| v.to_str().ok())
@@ -230,71 +240,22 @@ pub async fn patch(
             "a part must not be empty",
         ));
     }
-    // (8) business rules.
-    let caller = ctx.dev()?.clone();
-    let me = caller.device_id.clone();
-    let space = ctx.space()?.clone();
-    // One part of a blob at a time, and the offset is read *under* that guard: a part that read
-    // the offset before another one committed, and went on once that one was done, would cut
-    // the file back to its stale offset (`set_len` below) and lose bytes already counted.
-    let free = lock(&st.blob_busy).insert(id);
-    let _guard = free.then(|| BusyGuard {
-        set: &st.blob_busy,
-        id,
-    });
-    let row = space
-        .db
-        .read(move |tx| {
-            let r = tx
-                .query_row(
-                    "SELECT size, upload_offset, complete, item_id IS NOT NULL OR transfer_id IS NOT NULL
-                     FROM blobs WHERE blob_id = ?1 AND owner = ?2",
-                    params![id.to_vec(), me],
-                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?)),
-                )
-                .optional()?;
-            Ok(r)
-        })
-        .await?;
-    let Some((size, current, complete, attached)) = row else {
-        return Err(ApiError::not_found());
-    };
-    if complete != 0 || attached != 0 {
-        return Err(ApiError::new(Code::BlobAttached).detail("The blob is complete or attached."));
-    }
-    let mismatch = |at: i64| {
-        ApiError::new(Code::UploadOffsetMismatch)
-            .detail("Upload-Offset differs from the bytes already received.")
-            .with("upload_offset", at)
-    };
-    if i64::try_from(offset).ok() != Some(current) {
-        return Err(mismatch(current));
-    }
-    if offset.saturating_add(length) > u64::try_from(size).unwrap_or(0) {
-        return Err(ApiError::payload_too_large(
-            u64::try_from(size).unwrap_or(0),
-        ));
-    }
-    // Another part of this blob is being written.
-    if !free {
-        return Err(mismatch(current));
-    }
+    Ok(offset)
+}
 
-    // Stream the part to the file.
-    let path = blobstore::path(&space.dir, &id);
-    // A space deleted meanwhile (`admin reset`) has no directory any more: the blob is unknown.
-    blobstore::ensure_parent(&path).map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            ApiError::not_found()
-        } else {
-            e.into()
-        }
-    })?;
+/// Streams one blob part from `body` into `path` at `offset` (truncating any leftover tail first)
+/// and syncs its data. On any error, truncates the file back to `offset`.
+pub(crate) async fn stream_blob_part(
+    path: &FsPath,
+    offset: u64,
+    length: u64,
+    body: Body,
+) -> ApiResult<()> {
     let mut file = tokio::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(&path)
+        .open(path)
         .await?;
     // Whatever an earlier aborted part left behind is cut off first.
     file.set_len(offset).await?;
@@ -340,7 +301,106 @@ pub async fn patch(
         let _ = file.set_len(offset).await;
         return Err(e);
     }
-    drop(file);
+    Ok(())
+}
+
+/// Truncates a blob file back to `offset` asynchronously (when the post-write DB commit fails).
+pub(crate) async fn rollback_blob_part(path: &FsPath, offset: u64) {
+    if let Ok(f) = tokio::fs::OpenOptions::new().write(true).open(path).await {
+        let _ = f.set_len(offset).await;
+    }
+}
+
+/// Finalizes a successful blob part upload: flushes metadata if complete and builds `204` with
+/// `Upload-Offset`.
+pub(crate) async fn finish_patch_response(
+    path: &FsPath,
+    new_offset: u64,
+    finished: bool,
+) -> Response {
+    if finished {
+        // Flush everything to disk before the blob is reported complete (§4.9).
+        if let Ok(f) = tokio::fs::File::open(path).await {
+            let _ = f.sync_all().await;
+        }
+    }
+    let mut resp = empty(StatusCode::NO_CONTENT);
+    if let Ok(v) = HeaderValue::from_str(&new_offset.to_string()) {
+        resp.headers_mut().insert("upload-offset", v);
+    }
+    resp
+}
+
+/// `PATCH /v1/blobs/{blob_id}`: one part, copied from the body to the file chunk by chunk.
+/// The part is atomic: if the body breaks off, the file goes back to `Upload-Offset`.
+pub async fn patch(
+    State(st): State<AppState>,
+    Path(blob_id): Path<String>,
+    req: Request,
+) -> ApiResult<Response> {
+    let (ctx, body) = gate(&st, req, Gate::bearer(&[Rl::DeviceBlobParts])).await?;
+    // (6) type and size of the body.
+    let length = parse_patch_body_headers(&ctx.parts, st.cfg.max_upload_part_bytes)?;
+    // (7) validation.
+    let id = parse_blob_id(&blob_id)?;
+    let offset = parse_patch_offset(&ctx.parts, length)?;
+    // (8) business rules.
+    let caller = ctx.dev()?.clone();
+    let me = caller.device_id.clone();
+    let space = ctx.space()?.clone();
+    // One part of a blob at a time, and the offset is read *under* that guard: a part that read
+    // the offset before another one committed, and went on once that one was done, would cut
+    // the file back to its stale offset (`set_len` below) and lose bytes already counted.
+    let guard = BusyGuard::try_acquire(&st.blob_busy, id);
+    let free = guard.is_some();
+    let row = space
+        .db
+        .read(move |tx| {
+            let r = tx
+                .query_row(
+                    "SELECT size, upload_offset, complete, item_id IS NOT NULL OR transfer_id IS NOT NULL
+                     FROM blobs WHERE blob_id = ?1 AND owner = ?2",
+                    params![id.as_slice(), me],
+                    |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, i64>(3)?)),
+                )
+                .optional()?;
+            Ok(r)
+        })
+        .await?;
+    let Some((size, current, complete, attached)) = row else {
+        return Err(ApiError::not_found());
+    };
+    if complete != 0 || attached != 0 {
+        return Err(ApiError::new(Code::BlobAttached).detail("The blob is complete or attached."));
+    }
+    if i64::try_from(offset).ok() != Some(current) {
+        return Err(offset_mismatch(current));
+    }
+    if offset.saturating_add(length) > u64::try_from(size).unwrap_or(0) {
+        return Err(ApiError::payload_too_large(
+            u64::try_from(size).unwrap_or(0),
+        ));
+    }
+    // Another part of this blob is being written.
+    if !free {
+        return Err(offset_mismatch(current));
+    }
+
+    // Stream the part to the file.
+    let path = blobstore::path(&space.dir, &id);
+    // A space deleted meanwhile (`admin reset`) has no directory any more: the blob is unknown.
+    let p_ensure = path.clone();
+    tokio::task::spawn_blocking(move || blobstore::ensure_parent(&p_ensure))
+        .await
+        .map_err(|e| ApiError::internal(format!("blocking task: {e}")))?
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                ApiError::not_found()
+            } else {
+                e.into()
+            }
+        })?;
+    stream_blob_part(&path, offset, length, body).await?;
 
     let new_offset = offset + length;
     let finished = new_offset == u64::try_from(size).unwrap_or(0);
@@ -357,7 +417,7 @@ pub async fn patch(
                 "UPDATE blobs SET upload_offset = ?2, complete = ?3, last_activity = ?4
                  WHERE blob_id = ?1 AND upload_offset = ?5 AND complete = 0",
                 params![
-                    id_db.to_vec(),
+                    id_db.as_slice(),
                     new_offset_i,
                     i64::from(finished),
                     now,
@@ -369,7 +429,7 @@ pub async fn patch(
                 || tx
                     .query_row(
                         "SELECT 1 FROM blobs WHERE blob_id = ?1",
-                        params![id_db.to_vec()],
+                        params![id_db.as_slice()],
                         |_| Ok(()),
                     )
                     .optional()?
@@ -382,28 +442,17 @@ pub async fn patch(
         Ok((_, false)) => {
             // The row vanished while the part was being written (purge, reset): the file just
             // written is an orphan that no quota counts. Remove it.
-            blobstore::remove(&space.dir, &id);
+            let dir = space.dir.clone();
+            let _ = tokio::task::spawn_blocking(move || blobstore::remove(&dir, &id)).await;
             return Err(ApiError::not_found());
         }
-        Ok(_) => return Err(mismatch(current)),
+        Ok(_) => return Err(offset_mismatch(current)),
         Err(e) => {
-            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&path) {
-                let _ = f.set_len(offset);
-            }
+            rollback_blob_part(&path, offset).await;
             return Err(e);
         }
     }
-    if finished {
-        // Flush everything to disk before the blob is reported complete (§4.9).
-        if let Ok(f) = tokio::fs::File::open(&path).await {
-            let _ = f.sync_all().await;
-        }
-    }
-    let mut resp = empty(StatusCode::NO_CONTENT);
-    if let Ok(v) = HeaderValue::from_str(&new_offset.to_string()) {
-        resp.headers_mut().insert("upload-offset", v);
-    }
-    Ok(resp)
+    Ok(finish_patch_response(&path, new_offset, finished).await)
 }
 
 /// What a blob row says about who may read it.
@@ -505,6 +554,66 @@ pub fn parse_range(header: &str, size: u64) -> Window {
     }
 }
 
+/// Streams a complete blob file (or responds to `HEAD`) honouring `Range` and `If-Range`.
+/// Shared by space blobs (`GET /v1/blobs/{id}`) and contact inbox blobs.
+pub(crate) async fn serve_blob_range(
+    parts: &Parts,
+    path: PathBuf,
+    id: &[u8; 16],
+    size: u64,
+) -> ApiResult<Response> {
+    let etag = format!("\"{}\"", uuid_format(id));
+    let header = |name: &str| {
+        parts
+            .headers
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+    };
+    // `If-Range` with another validator: the whole blob is sent.
+    let honour_range = header("if-range").is_none_or(|v| v.trim() == etag);
+    let window = match header(RANGE.as_str()) {
+        Some(r) if honour_range => parse_range(&r, size),
+        _ => Window::Full,
+    };
+    let (status, start, end) = match window {
+        Window::Full => (StatusCode::OK, 0, size.saturating_sub(1)),
+        Window::Partial(a, b) => (StatusCode::PARTIAL_CONTENT, a, b),
+        Window::Unsatisfiable => {
+            return Err(ApiError::new(Code::RangeNotSatisfiable)
+                .detail("The Range header cannot be satisfied.")
+                .header(CONTENT_RANGE, &format!("bytes */{size}")));
+        }
+    };
+    let len = if size == 0 { 0 } else { end - start + 1 };
+    let body = if parts.method == Method::HEAD {
+        Body::empty()
+    } else {
+        let mut file = tokio::fs::File::open(path).await?;
+        file.seek(SeekFrom::Start(start)).await?;
+        Body::from_stream(ReaderStream::with_capacity(file.take(len), 64 * 1024))
+    };
+    let mut resp = Response::new(body);
+    *resp.status_mut() = status;
+    let h = resp.headers_mut();
+    h.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("application/octet-stream"),
+    );
+    h.insert(CONTENT_LENGTH, HeaderValue::from(len));
+    h.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    h.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if let Ok(v) = HeaderValue::from_str(&etag) {
+        h.insert(ETAG, v);
+    }
+    if status == StatusCode::PARTIAL_CONTENT {
+        if let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{end}/{size}")) {
+            h.insert(CONTENT_RANGE, v);
+        }
+    }
+    Ok(resp)
+}
+
 /// `GET` and `HEAD /v1/blobs/{blob_id}`.
 pub async fn download(
     State(st): State<AppState>,
@@ -529,57 +638,7 @@ pub async fn download(
             .with("upload_offset", access.offset));
     }
     let size = u64::try_from(access.size).unwrap_or(0);
-    let etag = format!("\"{}\"", uuid_format(&id));
-    let header = |name: &str| {
-        ctx.parts
-            .headers
-            .get(name)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned)
-    };
-    // `If-Range` with another validator: the whole blob is sent.
-    let honour_range = header("if-range").is_none_or(|v| v.trim() == etag);
-    let window = match header(RANGE.as_str()) {
-        Some(r) if honour_range => parse_range(&r, size),
-        _ => Window::Full,
-    };
-    let (status, start, end) = match window {
-        Window::Full => (StatusCode::OK, 0, size.saturating_sub(1)),
-        Window::Partial(a, b) => (StatusCode::PARTIAL_CONTENT, a, b),
-        Window::Unsatisfiable => {
-            let mut e = ApiError::new(Code::RangeNotSatisfiable)
-                .detail("The Range header cannot be satisfied.");
-            e = e.header(CONTENT_RANGE, &format!("bytes */{size}"));
-            return Err(e);
-        }
-    };
-    let len = if size == 0 { 0 } else { end - start + 1 };
-    let body = if ctx.parts.method == Method::HEAD {
-        Body::empty()
-    } else {
-        let mut file = tokio::fs::File::open(blobstore::path(&space.dir, &id)).await?;
-        file.seek(SeekFrom::Start(start)).await?;
-        Body::from_stream(ReaderStream::with_capacity(file.take(len), 64 * 1024))
-    };
-    let mut resp = Response::new(body);
-    *resp.status_mut() = status;
-    let h = resp.headers_mut();
-    h.insert(
-        CONTENT_TYPE,
-        HeaderValue::from_static("application/octet-stream"),
-    );
-    h.insert(CONTENT_LENGTH, HeaderValue::from(len));
-    h.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    h.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    if let Ok(v) = HeaderValue::from_str(&etag) {
-        h.insert(ETAG, v);
-    }
-    if status == StatusCode::PARTIAL_CONTENT {
-        if let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{end}/{size}")) {
-            h.insert(CONTENT_RANGE, v);
-        }
-    }
-    Ok(resp)
+    serve_blob_range(&ctx.parts, blobstore::path(&space.dir, &id), &id, size).await
 }
 
 /// `DELETE /v1/blobs/{blob_id}`: abandons an upload. Attached blobs go with their item or
