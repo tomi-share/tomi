@@ -101,7 +101,7 @@ struct ThrottleState {
 impl Throttle {
     /// Is the fallback locked at `now`? An expired lock is lifted (the count restarts).
     pub fn is_locked(&self, now: Instant) -> bool {
-        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = crate::lock(&self.state);
         match s.locked_until {
             Some(until) if now < until => true,
             Some(_) => {
@@ -115,7 +115,7 @@ impl Throttle {
 
     /// Records a wrong password; true when this locks the fallback.
     fn failed(&self, now: Instant) -> bool {
-        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = crate::lock(&self.state);
         s.failures += 1;
         if s.failures >= MAX_TRIES {
             s.locked_until = Some(now + LOCK_FOR);
@@ -126,7 +126,7 @@ impl Throttle {
     }
 
     fn succeeded(&self) {
-        let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let mut s = crate::lock(&self.state);
         s.failures = 0;
         s.locked_until = None;
     }

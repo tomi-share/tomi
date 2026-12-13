@@ -39,24 +39,34 @@ pub fn rows(available: bool, offers: &[OutgoingOffer], contacts: &[Contact]) -> 
     if !available {
         return Vec::new();
     }
+    let mut names: std::collections::HashMap<&str, &str> =
+        std::collections::HashMap::with_capacity(contacts.len());
+    for c in contacts {
+        names
+            .entry(c.peer_space_id.as_str())
+            .or_insert(c.petname.as_str());
+    }
     let mut sorted: Vec<&OutgoingOffer> = offers.iter().collect();
     sorted.sort_by_key(|o| std::cmp::Reverse(o.created_at));
     sorted
         .into_iter()
         .map(|o| SentOfferRow {
             card: OfferCard::of(o),
-            recipient_name: contacts
-                .iter()
-                .find(|c| c.peer_space_id == o.peer_space_id)
-                .map(|c| c.petname.clone()),
+            recipient_name: names.get(o.peer_space_id.as_str()).map(|s| (*s).to_owned()),
         })
         .collect()
 }
 
+/// Whether this feed filter and search can ever show the "Sent to contacts" section.
+pub fn accepts_feed(filter: ItemFilter, query: &str) -> bool {
+    filter == ItemFilter::All && query.trim().is_empty()
+}
+
 /// Whether the section is on screen: there is a card, and the feed is the whole feed (not filtered, not
 /// searched: the cards are not items, and a filter or a search is about items).
+#[cfg(test)]
 pub fn shows_section(filter: ItemFilter, query: &str, rows: &[SentOfferRow]) -> bool {
-    !rows.is_empty() && filter == ItemFilter::All && query.trim().is_empty()
+    !rows.is_empty() && accepts_feed(filter, query)
 }
 
 /// What the feed reads. Empty when the section is not on screen: a name is not sent to a window that
@@ -74,13 +84,11 @@ pub fn view(
     filter: ItemFilter,
     query: &str,
 ) -> SentOffersView {
-    let all = rows(available, offers, contacts);
+    if !available || !accepts_feed(filter, query) {
+        return SentOffersView { rows: Vec::new() };
+    }
     SentOffersView {
-        rows: if shows_section(filter, query, &all) {
-            all
-        } else {
-            Vec::new()
-        },
+        rows: rows(available, offers, contacts),
     }
 }
 

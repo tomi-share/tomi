@@ -73,11 +73,7 @@ impl OfferMessage {
     pub fn fits_payload(&self) -> bool {
         // The keys, the braces and `source_format`. Rounded up.
         const OVERHEAD: usize = 100;
-        let json_len = |s: &Option<String>| {
-            s.as_deref().map_or(0, |v| {
-                serde_json::to_string(v).map_or_else(|_| v.len() * 6 + 2, |j| j.len())
-            })
-        };
+        let json_len = |s: &Option<String>| s.as_deref().map_or(0, crate::limits::json_len);
         let text = json_len(&self.text) * if self.markdown { 2 } else { 1 };
         crate::limits::payload_fits(OVERHEAD + json_len(&self.title) + text + json_len(&self.url))
     }
@@ -136,7 +132,7 @@ pub fn offer_message(input: &crate::draft::DraftInput) -> AppResult<OfferMessage
 
 /// How a link was verified: face to face, or by a live call. A link takes the weaker of the two
 /// people's declarations.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum VerificationLevel {
     InPerson,
@@ -489,7 +485,7 @@ pub struct InboxReport {
 
 /// Where an accepted item came from. `petname` is what this person called the contact when they
 /// ACCEPTED: it does not follow a rename. Never present on a hidden item.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Provenance {
     pub peer_space_id: String,
@@ -540,11 +536,12 @@ pub fn offer_files(registry: &PathRegistry, declared: &[Attachment]) -> AppResul
     if declared.len() > MAX_OFFER_FILES {
         return Err(ContactFailure::TooLarge.into());
     }
-    let described =
-        ingest::validate_attachments(registry, declared).map_err(|e| match e.code.as_str() {
+    let described = ingest::validate_attachments_with(registry, declared, false).map_err(|e| {
+        match e.code.as_str() {
             "error.file_too_large" | "error.item_too_large" => ContactFailure::TooLarge,
             _ => ContactFailure::FileInvalid,
-        })?;
+        }
+    })?;
     described
         .into_iter()
         .map(|a| {

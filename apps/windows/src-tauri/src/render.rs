@@ -108,34 +108,68 @@ pub enum Rendered {
     Document { srcdoc: String },
 }
 
+fn starts_with_ignore_ascii_case(s: &str, prefix: &str) -> bool {
+    s.get(..prefix.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+}
+
 fn is_safe_data_image(value: &str) -> bool {
-    let v = value.trim_start().to_ascii_lowercase();
-    ["png", "jpeg", "jpg", "gif", "webp", "bmp"]
-        .iter()
-        .any(|t| v.starts_with(&format!("data:image/{t};base64,")))
+    const PREFIXES: &[&str] = &[
+        "data:image/png;base64,",
+        "data:image/jpeg;base64,",
+        "data:image/jpg;base64,",
+        "data:image/gif;base64,",
+        "data:image/webp;base64,",
+        "data:image/bmp;base64,",
+    ];
+    let v = value.trim_start();
+    PREFIXES.iter().any(|p| starts_with_ignore_ascii_case(v, p))
 }
 
 fn is_safe_href(value: &str) -> bool {
-    let v = value.trim_start().to_ascii_lowercase();
-    v.starts_with("http://")
-        || v.starts_with("https://")
-        || v.starts_with("mailto:")
+    let v = value.trim_start();
+    starts_with_ignore_ascii_case(v, "http://")
+        || starts_with_ignore_ascii_case(v, "https://")
+        || starts_with_ignore_ascii_case(v, "mailto:")
         || v.starts_with('#')
 }
 
-/// Sanitises an HTML fragment: no scripts, no event handlers, no inline styles,
-/// links limited to http/https/mailto, images limited to inline `data:` rasters.
-pub fn sanitize_html(input: &str) -> String {
+fn build_sanitizer() -> ammonia::Builder<'static> {
     let schemes: HashSet<&'static str> = ["http", "https", "mailto", "data"].into_iter().collect();
-    ammonia::Builder::default()
+    let mut builder = ammonia::Builder::default();
+    builder
         .url_schemes(schemes)
         .attribute_filter(|element, attribute, value| match (element, attribute) {
             ("img", "src") if !is_safe_data_image(value) => None,
             ("a", "href") if !is_safe_href(value) => None,
             _ => Some(Cow::Borrowed(value)),
-        })
-        .clean(input)
-        .to_string()
+        });
+    builder
+}
+
+/// Sanitises an HTML fragment: no scripts, no event handlers, no inline styles,
+/// links limited to http/https/mailto, images limited to inline `data:` rasters.
+pub fn sanitize_html(input: &str) -> String {
+    thread_local! {
+        static SANITIZER: ammonia::Builder<'static> = build_sanitizer();
+    }
+    SANITIZER.with(|builder| builder.clean(input).to_string())
+}
+
+enum EventBatch<'a> {
+    One(std::option::IntoIter<Event<'a>>),
+    Many(std::vec::IntoIter<Event<'a>>),
+}
+
+impl<'a> Iterator for EventBatch<'a> {
+    type Item = Event<'a>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::One(it) => it.next(),
+            Self::Many(it) => it.next(),
+        }
+    }
 }
 
 /// Markdown as people write it in a note or a chat, not as a typesetter reads it:
@@ -150,32 +184,37 @@ pub fn markdown_to_html(md: &str) -> String {
     let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     // Depth of the elements whose text is taken literally: a link, an image (its alt text), a code block.
     let mut literal = 0usize;
-    let events = Parser::new_ext(md, opts).flat_map(|event| -> Vec<Event<'_>> {
-        match event {
-            Event::SoftBreak => vec![Event::HardBreak],
-            Event::Start(Tag::Link { .. } | Tag::Image { .. } | Tag::CodeBlock(_)) => {
-                literal += 1;
-                vec![event]
-            }
-            Event::End(TagEnd::Link | TagEnd::Image | TagEnd::CodeBlock) => {
-                literal = literal.saturating_sub(1);
-                vec![event]
-            }
-            Event::Text(text) if literal == 0 => autolinked(&text),
-            other => vec![other],
+    let events = Parser::new_ext(md, opts).flat_map(|event| match event {
+        Event::SoftBreak => EventBatch::One(Some(Event::HardBreak).into_iter()),
+        Event::Start(Tag::Link { .. } | Tag::Image { .. } | Tag::CodeBlock(_)) => {
+            literal += 1;
+            EventBatch::One(Some(event).into_iter())
         }
+        Event::End(TagEnd::Link | TagEnd::Image | TagEnd::CodeBlock) => {
+            literal = literal.saturating_sub(1);
+            EventBatch::One(Some(event).into_iter())
+        }
+        Event::Text(text) if literal == 0 => autolink_event(text),
+        other => EventBatch::One(Some(other).into_iter()),
     });
-    let mut out = String::new();
+    let mut out = String::with_capacity(md.len());
     html::push_html(&mut out, events);
     out
 }
 
-/// A text with its bare links made links.
-fn autolinked(text: &str) -> Vec<Event<'static>> {
+/// A text event with its bare links made links; zero allocations when there is no link.
+fn autolink_event(text: CowStr<'_>) -> EventBatch<'_> {
+    if !text.contains("://") {
+        return EventBatch::One(Some(Event::Text(text)).into_iter());
+    }
+    let spans = crate::detect::url_spans(&text);
+    if spans.is_empty() {
+        return EventBatch::One(Some(Event::Text(text)).into_iter());
+    }
     let owned = |s: &str| CowStr::from(s.to_string());
-    let mut events = Vec::new();
+    let mut events = Vec::with_capacity(spans.len() * 4 + 1);
     let mut at = 0;
-    for span in crate::detect::url_spans(text) {
+    for span in spans {
         if span.start > at {
             events.push(Event::Text(owned(&text[at..span.start])));
         }
@@ -183,8 +222,8 @@ fn autolinked(text: &str) -> Vec<Event<'static>> {
         events.push(Event::Start(Tag::Link {
             link_type: LinkType::Autolink,
             dest_url: owned(url),
-            title: CowStr::from(""),
-            id: CowStr::from(""),
+            title: CowStr::Borrowed(""),
+            id: CowStr::Borrowed(""),
         }));
         events.push(Event::Text(owned(url)));
         events.push(Event::End(TagEnd::Link));
@@ -193,7 +232,7 @@ fn autolinked(text: &str) -> Vec<Event<'static>> {
     if at < text.len() {
         events.push(Event::Text(owned(&text[at..])));
     }
-    events
+    EventBatch::Many(events.into_iter())
 }
 
 /// Colours of the document, from `design/tomi/tokens.json` (text, brand, surface-alt, border).

@@ -18,6 +18,8 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
+use zeroize::Zeroizing;
+
 /// What to wipe: the value copied and the clipboard sequence number right after our
 /// own write (see `clipboard::clear_if_still`).
 #[derive(Clone)]
@@ -25,7 +27,7 @@ pub struct PendingClear {
     pub generation: u64,
     /// The item the copy came from, `None` when that item was consumed by the copy itself.
     pub item_id: Option<String>,
-    value: String,
+    value: Zeroizing<String>,
     pub seq: Option<u32>,
 }
 
@@ -55,7 +57,7 @@ pub struct ClipboardClears {
 
 impl ClipboardClears {
     fn lock(&self) -> MutexGuard<'_, Option<PendingClear>> {
-        self.pending.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.pending)
     }
 
     /// Records a fresh copy and returns its generation (strictly increasing). Any earlier
@@ -65,7 +67,7 @@ impl ClipboardClears {
         *self.lock() = Some(PendingClear {
             generation,
             item_id: item_id.map(str::to_string),
-            value: value.to_string(),
+            value: Zeroizing::new(value.to_string()),
             seq,
         });
         generation

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
+use zeroize::Zeroizing;
 
 use crate::clip_clears::PendingClear;
 use crate::detect::{self, ContentKind};
@@ -167,11 +168,11 @@ pub async fn copy_item(
     let sensitive = item.secret;
     // What the wipe compares the clipboard with. Empty for files and images: only the
     // clipboard sequence number identifies those.
-    let held: String;
+    let held: Zeroizing<String>;
     let seq = match item_kind(&item) {
         ContentKind::Image => {
             let path = attachment_paths(app, &item).await?.remove(0);
-            held = String::new();
+            held = Zeroizing::new(String::new());
             blocking(move || clipboard::set_image(&path, sensitive)).await??
         }
         ContentKind::File | ContentKind::Files => {
@@ -180,11 +181,11 @@ pub async fn copy_item(
                 .into_iter()
                 .map(|p| p.to_string_lossy().into_owned())
                 .collect();
-            held = String::new();
+            held = Zeroizing::new(String::new());
             blocking(move || clipboard::set_files(&paths, sensitive)).await??
         }
         ContentKind::Link => {
-            let url = item.url.clone().unwrap_or_default();
+            let url = Zeroizing::new(item.url.clone().unwrap_or_default());
             held = url.clone();
             blocking(move || clipboard::set_text(&url, sensitive)).await??
         }
@@ -196,6 +197,8 @@ pub async fn copy_item(
             let preferred = mode.or(app.state::<AppState>().settings().render_mode);
             let mode = render::resolve(&text, item.source_format, preferred);
             let (plain, html) = render::copy_payload(&text, item.source_format, mode);
+            let plain = Zeroizing::new(plain);
+            let html = html.map(Zeroizing::new);
             held = plain.clone();
             blocking(move || match html {
                 Some(h) => clipboard::set_rich(&plain, &h, sensitive),
@@ -216,12 +219,13 @@ pub async fn copy_item(
 }
 
 /// What "Copier" puts on the clipboard for a hidden item: its text, else its link.
-fn secret_value(item: &Item) -> Option<String> {
+fn secret_value(item: &Item) -> Option<Zeroizing<String>> {
     item.text
         .as_ref()
         .map(|t| t.plain.clone())
         .filter(|p| !p.is_empty())
         .or_else(|| item.url.clone())
+        .map(Zeroizing::new)
 }
 
 /// The item a sensitive copy is tied to, so that its removal wipes the clipboard. An item
@@ -237,7 +241,11 @@ fn clear_tie(item: &Item) -> Option<&str> {
 
 /// Copies the value of a hidden item: sensitive clipboard formats, wiped after 30 s if
 /// unchanged. The value never leaves Rust.
-async fn copy_secret_value(app: &AppHandle, item: &Item, value: String) -> AppResult<()> {
+async fn copy_secret_value(
+    app: &AppHandle,
+    item: &Item,
+    value: Zeroizing<String>,
+) -> AppResult<()> {
     let v = value.clone();
     let seq = blocking(move || clipboard::set_text(&v, true)).await??;
     schedule_clear(app, clear_tie(item), &value, seq);
@@ -424,7 +432,10 @@ pub async fn open_item(app: &AppHandle, id: &str, owner: Option<isize>) -> AppRe
                 .map_err(|_| AppError::new("error.open"))?;
         }
         (_, false) => {
-            let path = attachment_paths(app, &item).await?.remove(0);
+            let slot = item
+                .attachment_slot(0)
+                .ok_or_else(|| AppError::new("error.nothing_to_open"))?;
+            let path = attachment_path_of_slot(app, &item, slot).await?;
             let name = &item.attachments[0].name;
             if files::is_executable_name(name) || files::is_executable_name(&path_name(&path)) {
                 // A received program or script is never launched by a click inside

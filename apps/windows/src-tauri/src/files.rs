@@ -210,18 +210,32 @@ fn thumbnail_of<R: std::io::BufRead + std::io::Seek>(
     None
 }
 
+/// Builds `data:<mime>;base64,<bytes>` in a single allocation.
+pub fn encode_data_url(mime: &str, bytes: &[u8]) -> String {
+    let b64_len = base64::encoded_len(bytes.len(), true).unwrap_or(0);
+    let mut out = String::with_capacity(5 + mime.len() + 8 + b64_len);
+    out.push_str("data:");
+    out.push_str(mime);
+    out.push_str(";base64,");
+    base64::engine::general_purpose::STANDARD.encode_string(bytes, &mut out);
+    out
+}
+
 /// Thumbnail as a `data:` URL (PNG or JPEG), for image files only.
 pub fn thumbnail_data_url(path: &Path) -> Option<String> {
     let (bytes, mime) = thumbnail_bytes(path)?;
-    Some(format!(
-        "data:{mime};base64,{}",
-        base64::engine::general_purpose::STANDARD.encode(bytes)
-    ))
+    Some(encode_data_url(mime, &bytes))
 }
 
 /// Metadata of a local regular file as an attachment (thumbnail for images). Folders,
 /// devices and anything else that is not a file are refused.
 pub fn describe(path: &Path) -> std::io::Result<Attachment> {
+    describe_with(path, true)
+}
+
+/// Metadata of a local regular file as an attachment, building a thumbnail for images only when
+/// `with_thumbnail` is `true` (offers and hidden items never carry one).
+pub fn describe_with(path: &Path, with_thumbnail: bool) -> std::io::Result<Attachment> {
     let meta = std::fs::metadata(path)?;
     if !meta.is_file() {
         return Err(std::io::Error::new(
@@ -235,7 +249,7 @@ pub fn describe(path: &Path) -> std::io::Result<Attachment> {
         .map(sanitize_file_name)
         .unwrap_or_else(|| "fichier".to_string());
     let mime = guess_mime(&name);
-    let thumbnail = if mime.starts_with("image/") {
+    let thumbnail = if with_thumbnail && mime.starts_with("image/") {
         thumbnail_data_url(path)
     } else {
         None

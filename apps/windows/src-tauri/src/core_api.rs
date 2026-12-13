@@ -561,7 +561,7 @@ pub trait TomiCore: Send + Sync {
 
     /// First device: creates the space and becomes its first member (§10). The install token
     /// is used for this call and kept nowhere. `device_name` defaults to the computer name.
-    #[allow(dead_code)] // The app goes through the `_at` form; this one is for the tests.
+    #[cfg(test)]
     async fn pairing_create_space(
         &self,
         install_token: &str,
@@ -591,7 +591,7 @@ pub trait TomiCore: Send + Sync {
     /// A device that is not paired joins the space of the one that shows `code_or_link`: a
     /// typed code, a pasted link, or a `tomi-share://pair#` link (N0 to N2). The code is read
     /// locally first, so a typo consumes nothing.
-    #[allow(dead_code)] // The app goes through the `_at` form; this one is for the tests.
+    #[cfg(test)]
     async fn pairing_join(
         &self,
         code_or_link: &str,

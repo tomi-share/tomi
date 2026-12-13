@@ -58,7 +58,11 @@ impl CliHost for AppCliHost {
         }
     }
 
-    async fn prepare_files(&self, paths: Vec<String>) -> Result<Vec<Attachment>, ErrorInfo> {
+    async fn prepare_files(
+        &self,
+        paths: Vec<String>,
+        with_thumbnails: bool,
+    ) -> Result<Vec<Attachment>, ErrorInfo> {
         let internal = || {
             ErrorInfo::new(
                 tomi_cli_protocol::ErrorCode::Internal,
@@ -71,7 +75,7 @@ impl CliHost for AppCliHost {
             .ok_or_else(internal)?
             .paths
             .clone();
-        blocking(move || cli_api::prepare_files_blocking(&registry, &paths))
+        blocking(move || cli_api::prepare_files_blocking(&registry, &paths, with_thumbnails))
             .await
             .map_err(|_| internal())?
     }
@@ -134,7 +138,7 @@ impl CliServer {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Running> {
-        self.imp.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.imp)
     }
 }
 
@@ -386,6 +390,7 @@ mod imp {
             async fn prepare_files(
                 &self,
                 _paths: Vec<String>,
+                _with_thumbnails: bool,
             ) -> Result<Vec<Attachment>, ErrorInfo> {
                 Ok(Vec::new())
             }

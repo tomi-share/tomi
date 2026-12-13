@@ -72,6 +72,11 @@ use crate::state::AppState;
 
 type SetupResult = Result<(), Box<dyn std::error::Error>>;
 
+/// Acquires a mutex, recovering from poison (a panic elsewhere must not cascade).
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 pub fn run() {
     let app = tauri::Builder::default()
         // Must be first: a second launch (SendTo, tomi-share:// URL, autostart twice)
@@ -365,9 +370,7 @@ fn setup(app: &mut tauri::App) -> SetupResult {
     let departure = departure::LeaveFlow::new(
         core.clone(),
         auth.clone(),
-        Arc::new(departure_host::TauriHost {
-            app: handle.clone(),
-        }),
+        Arc::new(departure_host::TauriHost::new(handle.clone())),
         Arc::new(model::now_ms),
         Arc::new(|task| {
             tauri::async_runtime::spawn(task);

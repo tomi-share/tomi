@@ -2,11 +2,12 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicUsize};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 use serde::Serialize;
+use tauri::{AppHandle, Manager};
 
 use crate::add_contact::ContactFlow;
 use crate::clip_clears::ClipboardClears;
@@ -106,7 +107,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn settings(&self) -> MutexGuard<'_, Settings> {
-        self.settings.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.settings)
     }
 
     pub fn settings_snapshot(&self) -> Settings {
@@ -121,5 +122,29 @@ impl AppState {
         f(&mut s);
         s.save(&self.settings_path)?;
         Ok(s.clone())
+    }
+}
+
+/// Keeps the popover from hiding on focus loss (file dialog, drag-out, Windows Hello prompt).
+/// Released on every exit path, including cancellation and panics.
+pub struct BlurGuard {
+    app: AppHandle,
+}
+
+impl BlurGuard {
+    pub fn acquire(app: &AppHandle) -> Self {
+        app.state::<AppState>()
+            .suppress_blur
+            .fetch_add(1, Ordering::Relaxed);
+        Self { app: app.clone() }
+    }
+}
+
+impl Drop for BlurGuard {
+    fn drop(&mut self) {
+        self.app
+            .state::<AppState>()
+            .suppress_blur
+            .fetch_sub(1, Ordering::Relaxed);
     }
 }

@@ -30,8 +30,8 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -54,6 +54,7 @@ use crate::core_api::{
 };
 use crate::files;
 use crate::inactivity::{inactive_days, INACTIVE_AFTER_DAYS, LAST_SEEN_IS_FROM_RELAY};
+use crate::lock;
 use crate::model::{
     now_ms, Attachment, AttachmentRemoval, Delivery, DeliveryState, Device, DeviceRef, DeviceState,
     Item, ItemDraft, ReadPolicy, SourceFormat, TextBody, Transfer, TransferDirection,
@@ -114,6 +115,11 @@ pub struct RealCore {
     open_dir: PathBuf,
     tx: broadcast::Sender<CoreEvent>,
     changed: Arc<Notify>,
+    /// Set whenever the engine itself (or pairing provisioning) signals a change; cleared by the
+    /// bridge pass so housekeeping-only passes with an empty diff do not emit `CoreEvent::Changed`.
+    engine_notified: Arc<AtomicBool>,
+    /// Earliest `expires_at` (ms) among items in `snapshot`, or `i64::MAX` when none expires.
+    next_expiry: AtomicI64,
     /// The feed as the UI last saw it (`None` until the first pass, and again after an erasure):
     /// a keyed fingerprint of every item, not the item. The pass only needs to tell a new, a
     /// changed and a gone item apart, so no decrypted content (hidden items included) is kept
@@ -138,8 +144,13 @@ pub struct RealCore {
     exchange: contacts::ExchangeSlot,
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|p| p.into_inner())
+/// Runs a blocking core closure off the async worker threads and maps join panics to `Other`.
+async fn spawn_blocking_core<T: Send + 'static>(
+    f: impl FnOnce() -> Result<T, CoreError> + Send + 'static,
+) -> Result<T, CoreError> {
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|_| CoreError::Other("task".into()))?
 }
 
 /// The doorbell loop (`Engine::run_doorbell`) of this PC, with a stop flag **of its own per loop**.
@@ -176,7 +187,7 @@ impl Doorbell {
             return;
         }
         let flag = {
-            let mut state = lock(&self.state);
+            let mut state = crate::lock(&self.state);
             if state.closed || state.flag.is_some() {
                 return;
             }
@@ -199,7 +210,7 @@ impl Doorbell {
     /// A loop left (stopped, or the device is no longer provisioned): a later `spawn` may start
     /// another. A loop that was already replaced does not touch the state of its successor.
     fn ended(&self, flag: &Arc<AtomicBool>) {
-        let mut state = lock(&self.state);
+        let mut state = crate::lock(&self.state);
         if state.flag.as_ref().is_some_and(|f| Arc::ptr_eq(f, flag)) {
             state.flag = None;
         }
@@ -207,20 +218,20 @@ impl Doorbell {
 
     /// Stops the running loop with its own flag. A later `spawn` starts a new one.
     fn stop(&self) {
-        if let Some(flag) = lock(&self.state).flag.take() {
+        if let Some(flag) = crate::lock(&self.state).flag.take() {
             flag.store(true, Ordering::SeqCst);
         }
     }
 
     /// The app quits: stops the loop and refuses to start another.
     fn shutdown(&self) {
-        lock(&self.state).closed = true;
+        crate::lock(&self.state).closed = true;
         self.stop();
     }
 
     #[cfg(test)]
     fn running(&self) -> bool {
-        lock(&self.state).flag.is_some()
+        crate::lock(&self.state).flag.is_some()
     }
 }
 
@@ -255,7 +266,7 @@ struct GestureState {
 
 impl Gestures {
     fn begin(&self) {
-        let mut state = lock(&self.state);
+        let mut state = crate::lock(&self.state);
         state.in_flight += 1;
         // A request of an earlier gesture does not apply to this one.
         state.cancel_asked = false;
@@ -263,7 +274,7 @@ impl Gestures {
     }
 
     fn end(&self) {
-        let mut state = lock(&self.state);
+        let mut state = crate::lock(&self.state);
         state.in_flight = state.in_flight.saturating_sub(1);
         if state.in_flight == 0 {
             // A gesture that ended without ever writing a marker (it failed) leaves nothing to
@@ -275,14 +286,14 @@ impl Gestures {
 
     /// The cancel asked before the engine was even called, spent: the gesture then does nothing.
     fn take_cancel(&self) -> bool {
-        std::mem::take(&mut lock(&self.state).cancel_asked)
+        std::mem::take(&mut crate::lock(&self.state).cancel_asked)
     }
 
     /// "Annuler". `true` only if the departure is cancelled now, or a gesture is on its way to
     /// write its marker and will be cancelled the moment it does. The erasure (`wiping`) is never
     /// cancellable: the engine answers `false` and nothing is promised.
     fn cancel(&self, engine: &Engine) -> Result<bool, Failure> {
-        let mut state = lock(&self.state);
+        let mut state = crate::lock(&self.state);
         if engine.cancel_departure()? {
             state.cancel_asked = false;
             return Ok(true);
@@ -305,7 +316,7 @@ impl Gestures {
     /// The gesture's watcher: `true` once the marker exists (a request kept by [`Self::cancel`] is
     /// carried out first).
     fn marker_written(&self, engine: &Engine) -> bool {
-        let mut state = lock(&self.state);
+        let mut state = crate::lock(&self.state);
         if engine.departure().is_none() {
             return false;
         }
@@ -390,17 +401,26 @@ impl RealCore {
         let _ = std::fs::remove_dir_all(&demo_dir);
         let (tx, _) = broadcast::channel(256);
         let changed = Arc::new(Notify::new());
+        let engine_notified = Arc::new(AtomicBool::new(false));
         let hub = engine.clone().map(|e| Arc::new(UnifiedCore::new(e)));
         if let Some(h) = &hub {
             // On the real engine and on every demo entered later.
-            let n = changed.clone();
-            h.subscribe(Arc::new(move || n.notify_one()));
+            let (n, flag) = (changed.clone(), engine_notified.clone());
+            h.subscribe(Arc::new(move || {
+                flag.store(true, Ordering::Release);
+                n.notify_one();
+            }));
         }
         let stop = Arc::new(AtomicBool::new(false));
         let doorbell = Doorbell::new();
         let pairing = engine.as_ref().map(|e| {
             let on_change = tx.clone();
-            let (engine, doorbell, wake) = (e.clone(), doorbell.clone(), changed.clone());
+            let (engine, doorbell, wake, flag) = (
+                e.clone(),
+                doorbell.clone(),
+                changed.clone(),
+                engine_notified.clone(),
+            );
             PairingHost::new(
                 Arc::new(EnginePairing {
                     engine: e.clone(),
@@ -415,6 +435,7 @@ impl RealCore {
                     // stop flag of its own), and the feed is read again.
                     provisioned: Arc::new(move || {
                         doorbell.spawn(&engine);
+                        flag.store(true, Ordering::Release);
                         wake.notify_one();
                     }),
                 },
@@ -429,6 +450,8 @@ impl RealCore {
             open_dir,
             tx,
             changed,
+            engine_notified,
+            next_expiry: AtomicI64::new(i64::MAX),
             snapshot: Mutex::new(None),
             fingerprints: std::collections::hash_map::RandomState::new(),
             stop,
@@ -458,14 +481,16 @@ impl RealCore {
         self.start_doorbell();
     }
 
+    fn unavailable_err(&self) -> CoreError {
+        CoreError::Storage(
+            self.unavailable
+                .clone()
+                .unwrap_or_else(|| "unavailable".into()),
+        )
+    }
+
     fn host(&self) -> Result<Arc<PairingHost>, CoreError> {
-        self.pairing.clone().ok_or_else(|| {
-            CoreError::Storage(
-                self.unavailable
-                    .clone()
-                    .unwrap_or_else(|| "unavailable".into()),
-            )
-        })
+        self.pairing.clone().ok_or_else(|| self.unavailable_err())
     }
 
     /// The engine the calls go to: the demo's while a demo is entered, the real one otherwise.
@@ -474,13 +499,7 @@ impl RealCore {
     }
 
     fn engine_or_err(&self) -> Result<Arc<Engine>, CoreError> {
-        self.current().ok_or_else(|| {
-            CoreError::Storage(
-                self.unavailable
-                    .clone()
-                    .unwrap_or_else(|| "unavailable".into()),
-            )
-        })
+        self.current().ok_or_else(|| self.unavailable_err())
     }
 
     fn paired_engine(&self) -> Result<Arc<Engine>, CoreError> {
@@ -498,10 +517,7 @@ impl RealCore {
         f: impl FnOnce(&Engine) -> Result<T, Failure> + Send + 'static,
     ) -> Result<T, CoreError> {
         let engine = self.paired_engine()?;
-        tokio::task::spawn_blocking(move || f(&engine))
-            .await
-            .map_err(|_| CoreError::Other("task".into()))?
-            .map_err(map_failure)
+        spawn_blocking_core(move || f(&engine).map_err(map_failure)).await
     }
 
     /// [`call`](Self::call) for the departure calls that must also run on a device that is NOT
@@ -514,10 +530,7 @@ impl RealCore {
         f: impl FnOnce(&Engine) -> Result<T, Failure> + Send + 'static,
     ) -> Result<T, CoreError> {
         let engine = self.engine_or_err()?;
-        tokio::task::spawn_blocking(move || f(&engine))
-            .await
-            .map_err(|_| CoreError::Other("task".into()))?
-            .map_err(map_failure)
+        spawn_blocking_core(move || f(&engine).map_err(map_failure)).await
     }
 
     /// A gesture of the departure ("Se déconnecter", "Supprimer l'espace"): the engine writes
@@ -585,7 +598,8 @@ impl RealCore {
         }
         self.doorbell.stop();
         self.pairing_cancel();
-        *lock(&self.snapshot) = None;
+        *crate::lock(&self.snapshot) = None;
+        self.next_expiry.store(i64::MAX, Ordering::Release);
         if wipe_dir(&self.open_dir) > 0 {
             self.plaintext_dirty.store(true, Ordering::SeqCst);
         }
@@ -614,8 +628,9 @@ impl RealCore {
                 return;
             }
             tokio::time::sleep(pause).await;
+            let always_changed = self.engine_notified.swap(false, Ordering::AcqRel);
             let started = Instant::now();
-            self.emit_changes().await;
+            self.emit_changes_with(always_changed).await;
             // A pass reads and decrypts the whole feed: during a storm of changes (a
             // history import) the pause grows with the cost of a pass, so that the
             // bridge never takes more than about a third of a core.
@@ -624,21 +639,30 @@ impl RealCore {
     }
 
     async fn emit_changes(&self) {
+        self.emit_changes_with(true).await;
+    }
+
+    async fn emit_changes_with(&self, always_changed: bool) {
         let items = match self.list_items().await {
             Ok(items) => items,
             Err(CoreError::NotPaired) => {
                 // Erased (or not paired yet): no decrypted item may stay in memory, whichever pass
                 // of the bridge was still running when the erasure happened.
-                *lock(&self.snapshot) = None;
+                *crate::lock(&self.snapshot) = None;
+                self.next_expiry.store(i64::MAX, Ordering::Release);
                 return;
             }
             Err(_) => return,
         };
-        for event in self.diff(items) {
+        let events = self.diff(items);
+        if events.is_empty() && !always_changed {
+            return;
+        }
+        for event in events {
             if let CoreEvent::ItemRemoved(id) = &event {
                 // A deletion elsewhere, an expiry, a consumed item: no decrypted copy of
                 // it may stay on this disk.
-                self.remove_open_copies(id);
+                self.remove_open_copies(id).await;
             }
             let _ = self.tx.send(event);
         }
@@ -647,11 +671,17 @@ impl RealCore {
 
     /// What changed between the last feed the UI saw and `items`.
     fn diff(&self, items: Vec<Item>) -> Vec<CoreEvent> {
+        let next_expiry = items
+            .iter()
+            .filter_map(|i| i.expires_at)
+            .min()
+            .unwrap_or(i64::MAX);
+        self.next_expiry.store(next_expiry, Ordering::Release);
         let now: HashMap<String, u64> = items
             .iter()
             .map(|i| (i.id.clone(), self.fingerprint(i)))
             .collect();
-        let mut snapshot = lock(&self.snapshot);
+        let mut snapshot = crate::lock(&self.snapshot);
         let mut events = Vec::new();
         if let Some(before) = snapshot.as_ref() {
             for item in items {
@@ -670,12 +700,11 @@ impl RealCore {
     }
 
     /// A keyed 64-bit fingerprint of everything an item carries: two reads of the same item give
-    /// the same number, any change gives another one (up to a collision, 2^-64). The serialised
-    /// copy it is computed from is wiped as soon as it is hashed.
+    /// the same number, any change gives another one (up to a collision, 2^-64). Computed directly
+    /// over the fields with no heap allocation and no transient serialised copy of secrets.
     fn fingerprint(&self, item: &Item) -> u64 {
         use std::hash::BuildHasher;
-        let bytes = zeroize::Zeroizing::new(serde_json::to_vec(item).unwrap_or_default());
-        self.fingerprints.hash_one(bytes.as_slice())
+        self.fingerprints.hash_one(item)
     }
 
     /// Erases what has passed its expiration from the disk, and synchronises now and then
@@ -692,10 +721,12 @@ impl RealCore {
             count = count.wrapping_add(1);
             // Both fail harmlessly when unpaired, offline or blocked.
             let _ = self.call(|e| e.maintenance()).await;
-            // Local expiry erases items without the engine notifying: wake the bridge so the
-            // UI drops the expired cards (and their clipboard clears fire) without waiting for
-            // the next unrelated change.
-            self.changed.notify_one();
+            // Local expiry erases items without the engine notifying: wake the bridge only when
+            // at least one item has reached its expiration, so idle spaces do not decrypt the
+            // feed every minute.
+            if self.next_expiry.load(Ordering::Acquire) <= now_ms() {
+                self.changed.notify_one();
+            }
             if count.is_multiple_of(rounds_per_sync) {
                 let _ = self.call(|e| e.sync().map(|_| ())).await;
             }
@@ -717,25 +748,33 @@ impl RealCore {
     // ------------------------------------------------------------ decrypted copies
 
     /// The named decrypted copy of ONE attachment of an item (`{item_id}_{slot}`), once it was removed.
-    fn remove_open_copy(&self, item_id: &str, slot: u32) {
+    async fn remove_open_copy(&self, item_id: &str, slot: u32) {
         if !is_plain_id(item_id) {
             return;
         }
-        let _ = std::fs::remove_dir_all(self.open_dir.join(format!("{item_id}_{slot}")));
+        let path = self.open_dir.join(format!("{item_id}_{slot}"));
+        let _ = tokio::task::spawn_blocking(move || {
+            let _ = std::fs::remove_dir_all(path);
+        })
+        .await;
     }
 
-    fn remove_open_copies(&self, item_id: &str) {
+    async fn remove_open_copies(&self, item_id: &str) {
         if !is_plain_id(item_id) {
             return;
         }
-        if let Ok(entries) = std::fs::read_dir(&self.open_dir) {
-            let prefix = format!("{item_id}_");
-            for entry in entries.flatten() {
-                if entry.file_name().to_string_lossy().starts_with(&prefix) {
-                    let _ = std::fs::remove_dir_all(entry.path());
+        let open_dir = self.open_dir.clone();
+        let prefix = format!("{item_id}_");
+        let _ = tokio::task::spawn_blocking(move || {
+            if let Ok(entries) = std::fs::read_dir(&open_dir) {
+                for entry in entries.flatten() {
+                    if entry.file_name().to_string_lossy().starts_with(&prefix) {
+                        let _ = std::fs::remove_dir_all(entry.path());
+                    }
                 }
             }
-        }
+        })
+        .await;
     }
 }
 
@@ -785,12 +824,20 @@ fn open_engine(cfg: &RealCoreConfig) -> Result<(Engine, Arc<dyn RelayTransport>)
         .map_err(|e| e.code().to_string())?;
     // A default that is not a valid relay (a mistyped build variable) must not lock the app: the
     // PC then has no relay, like a release build, and asks for one.
-    let relay_url = cfg
-        .relay_url
-        .as_deref()
-        .filter(|u| HttpTransport::with_relay(Some(u)).is_ok());
-    let transport: Arc<dyn RelayTransport> =
-        Arc::new(HttpTransport::with_relay(relay_url).map_err(|e| e.code().to_string())?);
+    let (relay_url, transport) = match cfg.relay_url.as_deref() {
+        Some(u) => match HttpTransport::with_relay(Some(u)) {
+            Ok(t) => (Some(u), t),
+            Err(_) => (
+                None,
+                HttpTransport::with_relay(None).map_err(|e| e.code().to_string())?,
+            ),
+        },
+        None => (
+            None,
+            HttpTransport::with_relay(None).map_err(|e| e.code().to_string())?,
+        ),
+    };
+    let transport: Arc<dyn RelayTransport> = Arc::new(transport);
     let engine = Engine::open(
         EngineConfig {
             app_version: cfg.app_version.clone(),
@@ -847,6 +894,16 @@ pub(crate) fn map_failure(e: Failure) -> CoreError {
         // A pin time beyond 2^53 - 1 ms is refused to sign: the clock is wrong.
         e @ Failure::MalformedStatement { .. } => CoreError::Rejected(e.code().to_string()),
         other => CoreError::Other(other.code().to_string()),
+    }
+}
+
+/// The relay cannot be reached, or asks to wait, or the local database was busy: the operation
+/// can be retried while the session stays alive.
+pub(crate) fn is_transient(e: &Failure) -> bool {
+    match e {
+        Failure::Network { .. } | Failure::Storage { .. } => true,
+        Failure::Relay { status, .. } => *status == 429 || *status >= 500,
+        _ => false,
     }
 }
 
@@ -925,13 +982,7 @@ fn thumbnail_url(t: &Thumbnail) -> Option<String> {
         t.mime.as_str(),
         "image/png" | "image/jpeg" | "image/gif" | "image/webp" | "image/bmp"
     )
-    .then(|| {
-        format!(
-            "data:{};base64,{}",
-            t.mime,
-            base64::engine::general_purpose::STANDARD.encode(&t.data)
-        )
-    })
+    .then(|| files::encode_data_url(&t.mime, &t.data))
 }
 
 /// The reverse of [`thumbnail_url`], for the `data:image/png;base64,...` URLs the app
@@ -1320,7 +1371,7 @@ impl TomiCore for RealCore {
             .map(to_device)
             .unwrap_or_else(|| Device {
                 id: String::new(),
-                name: std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Ce PC".to_string()),
+                name: default_device_name(),
                 platform: "windows".into(),
                 last_seen: None,
                 this_device: true,
@@ -1363,9 +1414,7 @@ impl TomiCore for RealCore {
 
         report(0);
         let id = item_id.clone();
-        let queued = tokio::task::spawn_blocking(move || push(&engine, outgoing, &id))
-            .await
-            .map_err(|_| CoreError::Other("task".into()))??;
+        let queued = spawn_blocking_core(move || push(&engine, outgoing, &id)).await?;
         report(total);
         Ok(SendOutcome { item_id, queued })
     }
@@ -1390,7 +1439,7 @@ impl TomiCore for RealCore {
     async fn delete_local(&self, id: &str) -> Result<(), CoreError> {
         let wanted = id.to_string();
         self.call(move |e| e.delete_local(&wanted)).await?;
-        self.remove_open_copies(id);
+        self.remove_open_copies(id).await;
         self.flush_outbox();
         Ok(())
     }
@@ -1398,7 +1447,7 @@ impl TomiCore for RealCore {
     async fn delete_everywhere(&self, id: &str) -> Result<(), CoreError> {
         let wanted = id.to_string();
         self.call(move |e| e.delete_everywhere(&wanted)).await?;
-        self.remove_open_copies(id);
+        self.remove_open_copies(id).await;
         self.flush_outbox();
         Ok(())
     }
@@ -1419,12 +1468,12 @@ impl TomiCore for RealCore {
             .await?;
         match done {
             runtime::AttachmentRemoval::AttachmentRemoved => {
-                self.remove_open_copy(id, index);
+                self.remove_open_copy(id, index).await;
                 self.flush_outbox();
                 Ok(AttachmentRemoval::AttachmentRemoved)
             }
             runtime::AttachmentRemoval::ItemDeleted => {
-                self.remove_open_copies(id);
+                self.remove_open_copies(id).await;
                 self.flush_outbox();
                 Ok(AttachmentRemoval::ItemDeleted)
             }
@@ -1490,27 +1539,29 @@ impl TomiCore for RealCore {
 
     async fn revoke_device(&self, id: &str) -> Result<(), CoreError> {
         let engine = self.paired_engine()?;
-        // Never this PC: the core would renew the key without it and cut it off from its own
-        // space. Checked on the engine's own idea of "this device" before anything else; when
-        // that cannot be read, nothing is revoked.
-        let this = engine.local_device().map_err(map_failure)?;
-        if this.id.eq_ignore_ascii_case(id) {
-            return Err(CoreError::Rejected("revoke_self".into()));
-        }
-        // The id goes into the path of the request: only the shape of a device id gets through.
-        if !is_device_id(id) {
-            return Err(CoreError::Rejected("unknown_device".into()));
-        }
         let wanted = id.to_string();
         // Synchronises, then posts the rotation that renews the space key without the device
         // (retried once by the core when the key or the device list moved). All of it is
         // network calls made now: the outbox is not involved, and the synchronisation the core
         // starts with has already sent whatever it held.
-        tokio::task::spawn_blocking(move || engine.revoke_device(&wanted))
-            .await
-            .map_err(|_| CoreError::Other("task".into()))?
-            .map_err(map_failure)
-            .map_err(revoke_refusal)
+        spawn_blocking_core(move || {
+            // Never this PC: the core would renew the key without it and cut it off from its own
+            // space. Checked on the engine's own idea of "this device" before anything else; when
+            // that cannot be read, nothing is revoked.
+            let this = engine.local_device().map_err(map_failure)?;
+            if this.id.eq_ignore_ascii_case(&wanted) {
+                return Err(CoreError::Rejected("revoke_self".into()));
+            }
+            // The id goes into the path of the request: only the shape of a device id gets through.
+            if !is_device_id(&wanted) {
+                return Err(CoreError::Rejected("unknown_device".into()));
+            }
+            engine
+                .revoke_device(&wanted)
+                .map_err(map_failure)
+                .map_err(revoke_refusal)
+        })
+        .await
     }
 
     fn rotation_stalled(&self) -> bool {
@@ -1544,11 +1595,7 @@ impl TomiCore for RealCore {
             // A revoked device is gone from the space: it is not offered anything.
             .filter(|d| d.state != DeviceState::Revoked)
             .collect();
-        devices.sort_by(|a, b| {
-            b.this_device
-                .cmp(&a.this_device)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-        });
+        devices.sort_by_cached_key(|d| (!d.this_device, d.name.to_lowercase()));
         Ok(devices)
     }
 
@@ -1635,9 +1682,7 @@ impl TomiCore for RealCore {
             });
         }
         let host = self.host()?;
-        tokio::task::spawn_blocking(move || host.options(name))
-            .await
-            .map_err(|_| CoreError::Other("task".into()))
+        spawn_blocking_core(move || Ok(host.options(name))).await
     }
 
     fn pairing_view(&self) -> PairingView {
@@ -1660,9 +1705,7 @@ impl TomiCore for RealCore {
         // The install token is a secret: wiped from memory once used, never stored or logged.
         let token = Zeroizing::new(install_token.to_owned());
         let name = device_name.map_or_else(default_device_name, str::to_owned);
-        tokio::task::spawn_blocking(move || host.create_space_at(&token, &name, relay.as_deref()))
-            .await
-            .map_err(|_| CoreError::Other("task".into()))?
+        spawn_blocking_core(move || host.create_space_at(&token, &name, relay.as_deref())).await
     }
 
     async fn pairing_invite(&self) -> Result<PairingView, CoreError> {
@@ -1671,9 +1714,7 @@ impl TomiCore for RealCore {
             return Err(CoreError::Rejected("demo".into()));
         }
         let host = self.host()?;
-        tokio::task::spawn_blocking(move || host.start_invite())
-            .await
-            .map_err(|_| CoreError::Other("task".into()))?
+        spawn_blocking_core(move || host.start_invite()).await
     }
 
     async fn pairing_join_at(
@@ -1692,9 +1733,7 @@ impl TomiCore for RealCore {
         // The code is a secret too.
         let input = Zeroizing::new(code_or_link.to_owned());
         let name = device_name.map_or_else(default_device_name, str::to_owned);
-        tokio::task::spawn_blocking(move || host.start_join_at(&input, &name, relay.as_deref()))
-            .await
-            .map_err(|_| CoreError::Other("task".into()))?
+        spawn_blocking_core(move || host.start_join_at(&input, &name, relay.as_deref())).await
     }
 
     fn pairing_confirm(&self, import_history: bool) -> Result<(), CoreError> {
@@ -1731,13 +1770,12 @@ impl TomiCore for RealCore {
         }
         let engine = self.engine_or_err()?;
         let open_dir = self.open_dir.clone();
-        let result = tokio::task::spawn_blocking(move || {
+        let result = spawn_blocking_core(move || {
             let core = engine.purge_plaintext_cache();
             let own = wipe_dir(&open_dir);
-            (core, own)
+            Ok((core, own))
         })
-        .await
-        .map_err(|_| CoreError::Other("task".into()))?;
+        .await?;
         match result {
             (Ok(()), 0) => Ok(()),
             // A file is still open in another program: try again later.
@@ -1854,11 +1892,7 @@ impl TomiCore for RealCore {
 
     async fn enter_demo(&self) -> Result<(), CoreError> {
         let Some(hub) = self.hub.clone() else {
-            return Err(CoreError::Storage(
-                self.unavailable
-                    .clone()
-                    .unwrap_or_else(|| "unavailable".into()),
-            ));
+            return Err(self.unavailable_err());
         };
         // A pairing on screen stays bound to the real engine: it is finished or cancelled first.
         if !matches!(self.pairing_view(), PairingView::None) {
@@ -1873,10 +1907,10 @@ impl TomiCore for RealCore {
             start_paired: true,
         };
         // Writes the demo history (tens of MB): off the async threads.
-        tokio::task::spawn_blocking(move || hub.enter_demo(config))
-            .await
-            .map_err(|_| CoreError::Other("task".into()))?
-            .map_err(map_failure)?;
+        spawn_blocking_core(move || hub.enter_demo(config).map_err(map_failure)).await?;
+        *crate::lock(&self.snapshot) = None;
+        self.next_expiry.store(i64::MAX, Ordering::Release);
+        self.changed.notify_one();
         let _ = self.tx.send(CoreEvent::Changed);
         Ok(())
     }
@@ -2903,6 +2937,11 @@ mod tests {
         core.delete_local(&out.item_id).await.unwrap();
         core.emit_changes().await;
         assert!(matches!(rx.try_recv(), Ok(CoreEvent::ItemRemoved(id)) if id == out.item_id));
+        let _ = rx.try_recv();
+
+        // A housekeeping-only pass with nothing changed broadcasts nothing at all.
+        core.emit_changes_with(false).await;
+        assert!(rx.try_recv().is_err());
     }
 
     // ------------------------------------------------------------ the engine, end to end
@@ -3517,7 +3556,8 @@ mod tests {
             readable(Some("t"), Some("SECRET-EN-MEMOIRE"), true),
             ItemOrigin::Received,
         ));
-        *lock(&core.snapshot) = Some(HashMap::from([(item.id.clone(), core.fingerprint(&item))]));
+        *crate::lock(&core.snapshot) =
+            Some(HashMap::from([(item.id.clone(), core.fingerprint(&item))]));
         std::fs::create_dir_all(dir.join(OPEN_DIR).join("a_0")).unwrap();
         std::fs::write(dir.join(OPEN_DIR).join("a_0").join("f.txt"), b"x").unwrap();
         core.doorbell.spawn(core.engine.as_ref().unwrap());

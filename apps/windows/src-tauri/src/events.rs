@@ -4,7 +4,10 @@
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::broadcast::{error::RecvError, Receiver};
+use tokio::sync::broadcast::{
+    error::{RecvError, TryRecvError},
+    Receiver,
+};
 
 use crate::core_api::{CoreEvent, TomiCore};
 use crate::model::{Item, TransferPhase};
@@ -87,57 +90,128 @@ fn is_news(item: &Item) -> bool {
     !item.outgoing && !item.imported
 }
 
+/// Runs `notify::show` off the async worker threads (WinRT COM/UI calls may block).
+async fn show_toast(
+    content: notify::ToastContent,
+    tag: Option<String>,
+    on_action: impl Fn(Option<String>) + Send + 'static,
+) {
+    let _ = actions::blocking(move || notify::show(content, tag.as_deref(), on_action)).await;
+}
+
+#[derive(Default)]
+struct EventBatch {
+    news: Vec<Item>,
+    space_changed: bool,
+    pairing_changed: bool,
+    departure_changed: bool,
+    lagged: bool,
+}
+
+enum EventFlow {
+    Continue,
+    Closed,
+}
+
+async fn handle_event(
+    app: &AppHandle,
+    event: Result<CoreEvent, RecvError>,
+    batch: &mut EventBatch,
+) -> EventFlow {
+    match event {
+        Ok(CoreEvent::ItemAdded(item)) => {
+            if is_news(&item) {
+                batch.news.push(item);
+            }
+        }
+        // A removal inside a burst cancels any pending toast for that item and wipes its clipboard.
+        Ok(CoreEvent::ItemRemoved(id)) => {
+            batch.news.retain(|i| i.id != id);
+            item_removed(app, &id).await;
+        }
+        Ok(CoreEvent::ItemUpdated(item)) => item_updated(&item).await,
+        Ok(CoreEvent::Changed) => batch.space_changed = true,
+        Ok(CoreEvent::PairingChanged) => batch.pairing_changed = true,
+        Ok(CoreEvent::DepartureChanged) => batch.departure_changed = true,
+        // Dropped events may include an `ItemRemoved`: reconcile the clipboard clear. A
+        // pairing screen that missed its change reads the pairing again.
+        Err(RecvError::Lagged(_)) => {
+            batch.lagged = true;
+            batch.pairing_changed = true;
+            batch.departure_changed = true;
+        }
+        Err(RecvError::Closed) => return EventFlow::Closed,
+    }
+    EventFlow::Continue
+}
+
 pub async fn run(app: AppHandle, mut rx: Receiver<CoreEvent>) {
     remember_devices(&app).await;
     loop {
-        let mut batch: Vec<Item> = Vec::new();
-        match rx.recv().await {
-            Ok(CoreEvent::ItemAdded(item)) => {
-                if is_news(&item) {
-                    batch.push(item);
+        let first = rx.recv().await;
+        let mut batch = EventBatch::default();
+        if matches!(
+            handle_event(&app, first, &mut batch).await,
+            EventFlow::Closed
+        ) {
+            return;
+        }
+        // Coalesce consecutive already-queued events so one bridge pass becomes one refresh.
+        loop {
+            match rx.try_recv() {
+                Ok(ev) => {
+                    if matches!(
+                        handle_event(&app, Ok(ev), &mut batch).await,
+                        EventFlow::Closed
+                    ) {
+                        return;
+                    }
                 }
-                collect_burst(&app, &mut rx, &mut batch).await;
+                Err(TryRecvError::Lagged(n)) => {
+                    let _ = handle_event(&app, Err(RecvError::Lagged(n)), &mut batch).await;
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Closed) => return,
             }
-            Ok(CoreEvent::ItemRemoved(id)) => item_removed(&app, &id).await,
-            Ok(CoreEvent::Changed) => space_changed(&app).await,
-            Ok(CoreEvent::PairingChanged) => pairing_changed(&app),
-            Ok(CoreEvent::DepartureChanged) => departure_changed(&app),
-            Ok(CoreEvent::ItemUpdated(item)) => item_updated(&item).await,
-            // Dropped events may include an `ItemRemoved`: reconcile the clipboard clear. A
-            // pairing screen that missed its change reads the pairing again.
-            Err(RecvError::Lagged(_)) => {
-                pairing_changed(&app);
-                departure_changed(&app);
-                reconcile_after_lag(&app).await;
-            }
-            Err(RecvError::Closed) => return,
+        }
+        if !batch.news.is_empty()
+            && matches!(
+                collect_burst(&app, &mut rx, &mut batch).await,
+                EventFlow::Closed
+            )
+        {
+            return;
+        }
+        if batch.pairing_changed {
+            pairing_changed(&app);
+        }
+        if batch.departure_changed {
+            departure_changed(&app);
+        }
+        if batch.lagged {
+            reconcile_after_lag(&app).await;
+        }
+        if batch.space_changed {
+            space_changed(&app).await;
         }
         actions::refresh_badge(&app).await;
-        if !batch.is_empty() {
-            toast(&app, batch);
+        if !batch.news.is_empty() {
+            toast(&app, batch.news).await;
         }
     }
 }
 
-async fn collect_burst(app: &AppHandle, rx: &mut Receiver<CoreEvent>, batch: &mut Vec<Item>) {
+async fn collect_burst(
+    app: &AppHandle,
+    rx: &mut Receiver<CoreEvent>,
+    batch: &mut EventBatch,
+) -> EventFlow {
     while let Ok(next) = tokio::time::timeout(BURST_WINDOW, rx.recv()).await {
-        match next {
-            Ok(CoreEvent::ItemAdded(item)) if is_news(&item) => batch.push(item),
-            // A removal inside a burst is still a removal.
-            Ok(CoreEvent::ItemRemoved(id)) => item_removed(app, &id).await,
-            Ok(CoreEvent::Changed) => space_changed(app).await,
-            Ok(CoreEvent::PairingChanged) => pairing_changed(app),
-            Ok(CoreEvent::DepartureChanged) => departure_changed(app),
-            Ok(CoreEvent::ItemUpdated(item)) => item_updated(&item).await,
-            Ok(_) => {}
-            Err(RecvError::Lagged(_)) => {
-                pairing_changed(app);
-                departure_changed(app);
-                reconcile_after_lag(app).await;
-            }
-            Err(RecvError::Closed) => return,
+        if matches!(handle_event(app, next, batch).await, EventFlow::Closed) {
+            return EventFlow::Closed;
         }
     }
+    EventFlow::Continue
 }
 
 /// The pairing screen has something new: the windows read the pairing again. The view itself
@@ -176,7 +250,7 @@ async fn space_changed(app: &AppHandle) {
         return;
     };
     let fresh: Vec<_> = {
-        let mut seen = state.seen_offers.lock().unwrap_or_else(|p| p.into_inner());
+        let mut seen = crate::lock(&state.seen_offers);
         transfers
             .iter()
             .filter(|t| t.phase == TransferPhase::Offered)
@@ -186,9 +260,10 @@ async fn space_changed(app: &AppHandle) {
     };
     for peer in fresh {
         let handle = app.clone();
-        notify::show(notify::offer_toast(&peer), None, move |_| {
+        show_toast(notify::offer_toast(&peer), None, move |_| {
             popover::open_history(&handle, Some("devices"));
-        });
+        })
+        .await;
     }
 }
 
@@ -209,21 +284,17 @@ async fn follow_requests(app: &AppHandle, state: &AppState) {
     } else {
         Vec::new()
     };
-    let notice = state
-        .request_notifier
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .observe(available, &requests);
+    let notice = crate::lock(&state.request_notifier).observe(available, &requests);
     // Never kept longer than something waits for an answer.
     if notice.take_down {
         let _ = actions::blocking(|| notify::remove(notify::REQUESTS_TAG)).await;
     }
     if notice.announce {
-        announce_request(app);
+        announce_request(app).await;
     }
 }
 
-fn announce_request(app: &AppHandle) {
+async fn announce_request(app: &AppHandle) {
     let state = app.state::<AppState>();
     if !may_notify(state.core.as_ref()) || state.core.is_demo() || !state.settings().notifications {
         return;
@@ -235,13 +306,14 @@ fn announce_request(app: &AppHandle) {
     let handle = app.clone();
     // One fixed toast for all the requests, replaced by the next. A click opens the Requests screen through
     // the internal route of the window (never read from a link); no button: the answer is given there.
-    notify::show(
+    show_toast(
         notify::request_toast(),
-        Some(notify::REQUESTS_TAG),
+        Some(notify::REQUESTS_TAG.to_string()),
         move |_| {
             popover::open_history(&handle, Some("requests"));
         },
-    );
+    )
+    .await;
 }
 
 /// A change of the space may have brought a device the relay removed on its own authority: the
@@ -318,21 +390,19 @@ fn arrivals(
 /// user did not add shows up at once. Nothing in the demo space nor on a PC that has no space.
 async fn announce_new_devices(app: &AppHandle, core: &dyn TomiCore) {
     if !may_notify(core) || core.is_demo() {
-        *KNOWN_DEVICES.lock().unwrap_or_else(|p| p.into_inner()) = None;
+        *crate::lock(&KNOWN_DEVICES) = None;
         return;
     }
     let Ok(devices) = core.devices().await else {
         return;
     };
-    let fresh = arrivals(
-        &mut KNOWN_DEVICES.lock().unwrap_or_else(|p| p.into_inner()),
-        &devices,
-    );
+    let fresh = arrivals(&mut crate::lock(&KNOWN_DEVICES), &devices);
     for name in fresh {
         let handle = app.clone();
-        notify::show(notify::new_device_toast(&name), None, move |_| {
+        show_toast(notify::new_device_toast(&name), None, move |_| {
             popover::open_history(&handle, Some("devices"));
-        });
+        })
+        .await;
     }
 }
 
@@ -341,7 +411,7 @@ async fn remember_devices(app: &AppHandle) {
     let core = app.state::<AppState>().core.clone();
     if may_notify(core.as_ref()) && !core.is_demo() {
         if let Ok(devices) = core.devices().await {
-            *KNOWN_DEVICES.lock().unwrap_or_else(|p| p.into_inner()) = Some(
+            *crate::lock(&KNOWN_DEVICES) = Some(
                 devices
                     .into_iter()
                     .filter(|d| d.state == crate::model::DeviceState::Verified)
@@ -352,12 +422,28 @@ async fn remember_devices(app: &AppHandle) {
     }
 }
 
-/// Periodic refresh so that expired items disappear.
+/// Periodic expiry sweep for the debug-only in-memory `FakeCore` (`TOMI_DEMO=1`), which has no
+/// housekeeping task of its own: calling `list_items` purges expired items and emits `ItemRemoved`
+/// only when something actually expired (which `events::run` handles with clipboard wipe and
+/// `refresh_badge`). `RealCore` runs its own housekeeping and emits `ItemRemoved` directly, so
+/// idling never triggers a 60 s decryption pass or a spurious `"items-changed"`.
 pub async fn purge_loop(app: AppHandle) {
-    let mut tick = tokio::time::interval(PURGE_EVERY);
-    loop {
+    #[cfg(debug_assertions)]
+    {
+        let Some(fake) = app.state::<AppState>().fake.clone() else {
+            return;
+        };
+        let mut tick = tokio::time::interval(PURGE_EVERY);
+        // The first tick fires immediately; `setup` already refreshes the badge at launch.
         tick.tick().await;
-        actions::refresh_badge(&app).await;
+        loop {
+            tick.tick().await;
+            let _ = fake.list_items().await;
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        let _ = (app, PURGE_EVERY);
     }
 }
 
@@ -367,11 +453,11 @@ static LAST_PLAINTEXT_USE: std::sync::Mutex<Option<Instant>> = std::sync::Mutex:
 /// Records that a decrypted copy was just handed out: the minute of grace of
 /// [`plaintext_janitor`] counts from now, not from the last time a window was seen in use.
 pub fn note_plaintext_use() {
-    *LAST_PLAINTEXT_USE.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
+    *crate::lock(&LAST_PLAINTEXT_USE) = Some(Instant::now());
 }
 
 fn last_plaintext_use() -> Option<Instant> {
-    *LAST_PLAINTEXT_USE.lock().unwrap_or_else(|p| p.into_inner())
+    *crate::lock(&LAST_PLAINTEXT_USE)
 }
 
 /// The decrypted copies of attachments (opened, dragged out, copied as files) are kept
@@ -408,7 +494,7 @@ fn may_notify(core: &dyn TomiCore) -> bool {
     core.status().paired
 }
 
-fn toast(app: &AppHandle, batch: Vec<Item>) {
+async fn toast(app: &AppHandle, batch: Vec<Item>) {
     let state = app.state::<AppState>();
     if !may_notify(state.core.as_ref()) || !state.settings().notifications {
         return;
@@ -425,17 +511,20 @@ fn toast(app: &AppHandle, batch: Vec<Item>) {
     let handle = app.clone();
     if let [item] = batch.as_slice() {
         let id = item.id.clone();
+        let tag = item.id.clone();
         // Tagged with the id of the item: taken back when the item is deleted, expired or archived.
-        notify::show(notify::single_toast(item), Some(&item.id), move |action| {
+        show_toast(notify::single_toast(item), Some(tag), move |action| {
             let (app, id) = (handle.clone(), id.clone());
             tauri::async_runtime::spawn(async move {
                 actions::run_toast_action(&app, &id, action.as_deref()).await;
             });
-        });
+        })
+        .await;
     } else {
-        notify::show(notify::group_toast(batch.len()), None, move |_| {
+        show_toast(notify::group_toast(batch.len()), None, move |_| {
             popover::show_popover(&handle);
-        });
+        })
+        .await;
     }
 }
 

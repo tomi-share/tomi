@@ -48,7 +48,7 @@ impl SecretGate {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Option<Instant>> {
-        self.until.lock().unwrap_or_else(|p| p.into_inner())
+        crate::lock(&self.until)
     }
 
     fn is_open_at(&self, now: Instant) -> bool {
@@ -101,25 +101,23 @@ impl SecretGate {
 /// Windows Hello is on screen over a Tomi window: the popover must not hide under it (a file
 /// dialog's guard) nor stay in front of it (it is always on top). Released on every path.
 pub struct PromptGuard {
+    _blur: crate::state::BlurGuard,
     app: AppHandle,
 }
 
 impl PromptGuard {
     pub fn open(app: &AppHandle) -> Self {
-        app.state::<AppState>()
-            .suppress_blur
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let _blur = crate::state::BlurGuard::acquire(app);
         popover::set_on_top(app, false);
-        Self { app: app.clone() }
+        Self {
+            _blur,
+            app: app.clone(),
+        }
     }
 }
 
 impl Drop for PromptGuard {
     fn drop(&mut self) {
-        self.app
-            .state::<AppState>()
-            .suppress_blur
-            .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         popover::set_on_top(&self.app, true);
     }
 }
