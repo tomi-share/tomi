@@ -307,10 +307,6 @@ struct SendScreen: View {
         }
     }
 
-    /// Marker that password managers put on what they copy (nspasteboard.org convention), the iOS counterpart of
-    /// Android's `EXTRA_IS_SENSITIVE`.
-    static let concealedType = "org.nspasteboard.ConcealedType"
-
     /// Reads the clipboard for the draft, on the user's gesture: "Coller", Command-V on this screen (Mac), or taking
     /// the suggestion. The only other reading is the Mac's look at a copy made less than a minute ago, to offer it
     /// (`ClipboardWatcher`); iOS reads nothing before the gesture. Takes the text and, when the source gave some, the HTML of the first item; a copied
@@ -326,7 +322,7 @@ struct SendScreen: View {
         #else
         let board = UIPasteboard.general
         // The checks below do not read the clipboard (no prompt); then one read of what is there.
-        let concealed = board.contains(pasteboardTypes: [Self.concealedType])
+        let concealed = board.contains(pasteboardTypes: [SensitiveClipboard.concealedType])
         let hasHTML = board.contains(pasteboardTypes: [UTType.html.identifier])
         guard board.hasStrings || board.hasURLs || hasHTML else {
             model.onPasted(plain: nil, html: nil, concealed: false)

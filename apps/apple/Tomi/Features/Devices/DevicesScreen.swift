@@ -18,6 +18,12 @@ struct DevicesScreen: View {
 
     static let maxName = 40
 
+    private static let relativeFormatter: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter
+    }()
+
     var body: some View {
         let devices = core.state.devices
         ZStack(alignment: .bottom) {
@@ -130,9 +136,7 @@ struct DevicesScreen: View {
         if device.isThisDevice { parts.append(L10n.text("devices_this_device")) }
         parts.append(L10n.text(device.platform.labelKey))
         if let last = device.lastActivity {
-            let formatter = RelativeDateTimeFormatter()
-            formatter.unitsStyle = .full
-            parts.append(formatter.localizedString(for: last, relativeTo: Date()))
+            parts.append(Self.relativeFormatter.localizedString(for: last, relativeTo: Date()))
         }
         // The space does not vouch for this device (the relay lists it with a certificate that proves nothing): shown so
         // that it can be revoked, never announced as a newcomer.

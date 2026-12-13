@@ -7,8 +7,9 @@ import TomiKit
 @MainActor
 final class BiometricGate {
     let window = AuthWindow(nowMs: { MonotonicClock.nowMs() })
+    private var promptingCount = 0
     /// A system prompt is up (the Mac popover does not close behind it).
-    private(set) var isPrompting = false
+    var isPrompting: Bool { promptingCount > 0 }
     private let evaluate: @MainActor (String) async -> AuthOutcome
     private let evaluateStrong: @MainActor (String) async -> AuthOutcome
 
@@ -36,8 +37,8 @@ final class BiometricGate {
     /// neither the 2-minute window nor this success are remembered. `.unavailable` without enrolled biometrics.
     /// On the Mac, where biometrics may not exist or be locked out: then the password of the Mac (see `init`).
     func authenticateStrong(reason: String) async -> AuthOutcome {
-        isPrompting = true
-        defer { isPrompting = false }
+        promptingCount += 1
+        defer { promptingCount -= 1 }
         return await evaluateStrong(reason)
     }
 
@@ -46,15 +47,15 @@ final class BiometricGate {
     /// cannot be used to add a device without the owner.
     func authenticateFresh(reason: String) async -> AuthOutcome {
         // The Mac keeps its popover open behind the prompt only while it knows one is up.
-        isPrompting = true
-        defer { isPrompting = false }
+        promptingCount += 1
+        defer { promptingCount -= 1 }
         return await evaluate(reason)
     }
 
     func authenticate(reason: String) async -> AuthOutcome {
         if window.isValid { return .success }
-        isPrompting = true
-        defer { isPrompting = false }
+        promptingCount += 1
+        defer { promptingCount -= 1 }
         let outcome = await evaluate(reason)
         if case .success = outcome { window.markAuthenticated() }
         return outcome

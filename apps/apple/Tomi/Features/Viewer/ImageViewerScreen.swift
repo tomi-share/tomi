@@ -365,10 +365,13 @@ private struct ViewerPage: View {
         .onDisappear { state = .loading }
         .task(id: "\(itemId)#\(attachmentIndex)") {
             guard let url = await model.viewFile(itemId: itemId, attachmentIndex: attachmentIndex) else {
+                guard !Task.isCancelled else { return }
                 state = .failed
                 return
             }
+            guard !Task.isCancelled else { return }
             let image = await Task.detached(priority: .userInitiated) { FeedViewModel.loadImage(url) }.value
+            guard !Task.isCancelled else { return }
             state = image.map(State.ready) ?? .failed
         }
     }

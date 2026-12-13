@@ -333,7 +333,7 @@ struct FeedScreen: View {
         .accessibilityLabel(Text("action_more"))
     }
 
-    private func searchHeader(_ layout: ScreenLayout) -> some View {
+    private func searchHeader(_ layout: ScreenLayout, sections: FeedSections) -> some View {
         VStack(alignment: .leading, spacing: TomiSpace.s2) {
             HStack(spacing: TomiSpace.s2) {
                 Button {
@@ -369,7 +369,7 @@ struct FeedScreen: View {
                     }
                 }
             }
-            if let summary = searchSummary {
+            if let summary = searchSummary(sections) {
                 Text(summary).tomiText(.caption).foregroundStyle(TomiColor.textMuted)
             }
         }
@@ -380,11 +380,12 @@ struct FeedScreen: View {
 
     /// "2 résultats", with the note on the hidden items when one is among the results of a query; nothing without a
     /// query nor a filter (`FeedSearchDisplay`).
-    private var searchSummary: String? {
-        let results = model.visibleItems
+    private func searchSummary(_ sections: FeedSections) -> String? {
         guard FeedSearchDisplay.showsCounter(query: model.query, filter: model.filter) else { return nil }
-        let count = L10n.plural("search_results", results.count)
-        guard FeedSearchDisplay.showsMaskedNote(query: model.query, results: results) else { return count }
+        let count = L10n.plural("search_results", sections.pinned.count + sections.recent.count)
+        let hasMasked = FeedSearchDisplay.showsMaskedNote(query: model.query, results: sections.pinned)
+            || FeedSearchDisplay.showsMaskedNote(query: model.query, results: sections.recent)
+        guard hasMasked else { return count }
         return L10n.text("search_summary_with_note", count, L10n.text("search_masked_note"))
     }
 
@@ -402,7 +403,7 @@ struct FeedScreen: View {
             ScrollView {
                 VStack(spacing: 0) {
                     Group {
-                        if searching { searchHeader(layout) } else { header(layout) }
+                        if searching { searchHeader(layout, sections: sections) } else { header(layout) }
                     }
                     .id(Self.topId)
                     // Any demo (made-up data): said at all times, with the way out when it was entered from the real core.

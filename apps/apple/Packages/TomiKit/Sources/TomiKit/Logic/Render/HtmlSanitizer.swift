@@ -406,6 +406,16 @@ private func isHexDigit(_ c: Unicode.Scalar) -> Bool {
     isDigit(c) || (c.value >= 65 && c.value <= 70) || (c.value >= 97 && c.value <= 102)
 }
 
+private func digitValue(_ c: Unicode.Scalar, hex: Bool) -> UInt64? {
+    let v = c.value
+    if v >= 48 && v <= 57 { return UInt64(v - 48) }
+    if hex {
+        if v >= 65 && v <= 70 { return UInt64(v - 55) }
+        if v >= 97 && v <= 102 { return UInt64(v - 87) }
+    }
+    return nil
+}
+
 private func asciiLower(_ c: Unicode.Scalar) -> Unicode.Scalar {
     c.value >= 65 && c.value <= 90 ? Unicode.Scalar(c.value + 32)! : c
 }
@@ -461,8 +471,9 @@ private func decodeEntities(_ value: String) -> String {
             if hex { j += 1 }
             let start = j
             var number: UInt64 = 0
-            while j < s.count, hex ? isHexDigit(s[j]) : isDigit(s[j]) {
-                number = min(number * (hex ? 16 : 10) + UInt64(Int(String(s[j]), radix: hex ? 16 : 10) ?? 0), 0x110000)
+            let base: UInt64 = hex ? 16 : 10
+            while j < s.count, let digit = digitValue(s[j], hex: hex) {
+                number = min(number * base + digit, 0x110000)
                 j += 1
             }
             if j > start {
@@ -513,12 +524,15 @@ private func checkedURL(_ value: String, schemes: [String]) -> String? {
     return schemes.contains(where: { lower.hasPrefix($0) }) ? url : nil
 }
 
+private let dataImagePrefixes: [Scalars] = ["png", "jpeg", "jpg", "gif", "webp", "bmp", "avif"].map {
+    Array("data:image/\($0);base64,".unicodeScalars)
+}
+
 /// Only `data:image/<raster type>;base64,<base64>`: no SVG (it can carry script), no non-base64 payload.
 private func checkedDataImage(_ value: String) -> String? {
     guard let url = normalisedURL(value) else { return nil }
     let scalars = Array(url.unicodeScalars)
-    for type in ["png", "jpeg", "jpg", "gif", "webp", "bmp", "avif"] {
-        let prefix = Array("data:image/\(type);base64,".unicodeScalars)
+    for prefix in dataImagePrefixes {
         guard scalars.count > prefix.count, zip(scalars, prefix).allSatisfy({ asciiLower($0) == $1 }) else { continue }
         let payload = scalars[prefix.count...]
         let base64 = payload.allSatisfy { isAsciiLetter($0) || isDigit($0) || $0 == "+" || $0 == "/" || $0 == "=" }

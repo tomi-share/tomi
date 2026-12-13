@@ -364,17 +364,24 @@ private struct CodeReader: View {
     /// One line: its colours, the occurrences on top (the text keeps its colour on the highlight).
     private func lineText(_ line: Int, matches: [LineMatch]?) -> AttributedString {
         let raw = doc.line(line)
-        let units = Array(raw.utf16)
-        let cut = units.count > CodeLimits.maxDisplayLineChars
-        var limit = min(units.count, CodeLimits.maxDisplayLineChars)
-        // Never half a character: a cut on a high surrogate keeps the pair out.
-        if cut, limit > 0, UTF16.isLeadSurrogate(units[limit - 1]) { limit -= 1 }
-        let shownUnits = Array(units.prefix(limit))
-        let shown = (String(utf16CodeUnits: shownUnits, count: shownUnits.count)) + (cut ? "…" : "")
+        let rawUTF16Count = raw.utf16.count
+        let shown: String
+        let shownUTF16Count: Int
+        if rawUTF16Count <= CodeLimits.maxDisplayLineChars {
+            shown = raw
+            shownUTF16Count = rawUTF16Count
+        } else {
+            let units = Array(raw.utf16)
+            var limit = CodeLimits.maxDisplayLineChars
+            // Never half a character: a cut on a high surrogate keeps the pair out.
+            if limit > 0, UTF16.isLeadSurrogate(units[limit - 1]) { limit -= 1 }
+            shown = String(utf16CodeUnits: units, count: limit) + "…"
+            shownUTF16Count = limit
+        }
         var text = AttributedString(shown)
         // Columns of the line (UTF-16) → a range of the text shown; nil past the cut of a very long line.
         func range(_ startCol: Int, _ endCol: Int) -> Range<AttributedString.Index>? {
-            let end = min(endCol, shownUnits.count)
+            let end = min(endCol, shownUTF16Count)
             guard startCol >= 0, startCol < end else { return nil }
             guard let inString = Range(NSRange(location: startCol, length: end - startCol), in: shown) else { return nil }
             return Range(inString, in: text)

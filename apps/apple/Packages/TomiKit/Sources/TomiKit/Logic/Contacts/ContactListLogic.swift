@@ -144,13 +144,22 @@ public enum ContactListLogic {
         return String(out)
     }
 
-    /// Whether `contact` answers the search: every word typed is found, in any order, in the name this person gave or the name the
-    /// contact presents. A blank search matches everything.
-    public static func matches(_ contact: Contact, query: String) -> Bool {
-        let words = fold(query).components(separatedBy: CharacterSet(charactersIn: " \t\n")).filter { !$0.isEmpty }
+    private static let querySeparators = CharacterSet(charactersIn: " \t\n")
+
+    static func queryWords(_ query: String) -> [String] {
+        fold(query).components(separatedBy: querySeparators).filter { !$0.isEmpty }
+    }
+
+    static func matches(_ contact: Contact, words: [String]) -> Bool {
         if words.isEmpty { return true }
         let haystack = fold(contact.petname) + " " + fold(contact.presentedName)
         return words.allSatisfy { haystack.range(of: $0) != nil }
+    }
+
+    /// Whether `contact` answers the search: every word typed is found, in any order, in the name this person gave or the name the
+    /// contact presents. A blank search matches everything.
+    public static func matches(_ contact: Contact, query: String) -> Bool {
+        matches(contact, words: queryWords(query))
     }
 
     /// "To verify again": the link is suspended, or the core says it needs a new verification.
@@ -169,25 +178,18 @@ public enum ContactListLogic {
     }
 
     public static func counts(_ contacts: [Contact]) -> ContactCounts {
-        ContactCounts(
-            all: contacts.count,
-            favourites: contacts.filter(\.favourite).count,
-            toVerify: contacts.filter { needsReverification($0) }.count
-        )
+        var favourites = 0
+        var toVerify = 0
+        for contact in contacts {
+            if contact.favourite { favourites += 1 }
+            if needsReverification(contact) { toVerify += 1 }
+        }
+        return ContactCounts(all: contacts.count, favourites: favourites, toVerify: toVerify)
     }
 
-    /// The contacts that pass `filter` and the search, in the order of the list (by name, then by space id so that two equal names keep
-    /// a stable place).
-    public static func filter(_ contacts: [Contact], _ filter: ContactFilter, query: String) -> [Contact] {
+    /// Contacts ordered by folded petname, then exact petname, then space id for a stable order.
+    static func sortedByName(_ contacts: [Contact]) -> [Contact] {
         contacts
-            .filter {
-                switch filter {
-                case .all: true
-                case .favourites: $0.favourite
-                case .toVerify: needsReverification($0)
-                }
-            }
-            .filter { matches($0, query: query) }
             .map { (contact: $0, folded: fold($0.petname)) }
             .sorted { a, b in
                 if a.folded != b.folded { return a.folded < b.folded }
@@ -195,6 +197,21 @@ public enum ContactListLogic {
                 return a.contact.peerSpaceId < b.contact.peerSpaceId
             }
             .map(\.contact)
+    }
+
+    /// The contacts that pass `filter` and the search, in the order of the list (by name, then by space id so that two equal names keep
+    /// a stable place).
+    public static func filter(_ contacts: [Contact], _ filter: ContactFilter, query: String) -> [Contact] {
+        let words = queryWords(query)
+        let matching = contacts.filter { contact in
+            let passesFilter: Bool = switch filter {
+            case .all: true
+            case .favourites: contact.favourite
+            case .toVerify: needsReverification(contact)
+            }
+            return passesFilter && matches(contact, words: words)
+        }
+        return sortedByName(matching)
     }
 
     /// The section a name belongs to: its first letter without accent, in upper case, or `otherSection`.

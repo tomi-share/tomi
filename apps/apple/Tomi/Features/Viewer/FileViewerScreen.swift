@@ -202,6 +202,7 @@ struct FileViewerScreen: View {
         switch FilePreview.kind(attachment) {
         case .media:
             let playable = (try? await AVURLAsset(url: named).load(.isPlayable)) ?? false
+            guard !Task.isCancelled else { return }
             content = playable ? .media(named) : .elsewhere
         default:
             #if os(iOS)

@@ -13,23 +13,10 @@ struct ExpiryChips: View {
     var body: some View {
         FlowLayout(spacing: TomiSpace.s2) {
             ForEach(options, id: \.self) { choice in
-                TomiChip(LocalizedStringKey(choice.labelKey), icon: choice == selected ? .sent : nil, selected: choice == selected) {
+                TomiChip(LocalizedStringKey(choice.resourceKey), icon: choice == selected ? .sent : nil, selected: choice == selected) {
                     onSelect(choice)
                 }
             }
-        }
-    }
-}
-
-extension ExpiryChoice {
-    var labelKey: String {
-        switch self {
-        case .never: "expiry_never"
-        case .hour1: "expiry_hour1"
-        case .day1: "expiry_day1"
-        case .day7: "expiry_day7"
-        case .day30: "expiry_day30"
-        case .afterFirstRead: "expiry_after_read"
         }
     }
 }
