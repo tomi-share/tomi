@@ -30,7 +30,7 @@ coroutines = "1.11.0"
 unifiedpush = "3.3.6"
 # Firebase Cloud Messaging, `play` flavor only. The BOM fixes the versions of every Firebase library; only firebase-messaging is used.
 # 35.1.0 = October 2026.
-firebaseBom = "35.2.0"
+firebaseBom = "35.3.0"
 junit = "4.13.2"
 # org.json (JSON-java, public domain): unit tests only, android.jar has stubs. 20250517 = May 2025.
 json = "20260814"
