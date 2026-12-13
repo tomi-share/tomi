@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -65,6 +64,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.shaffe.tomi.R
+import eu.shaffe.tomi.ui.common.isReducedMotion
 import eu.shaffe.tomi.ui.theme.TomiTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -90,9 +90,6 @@ private fun performStrongTick(vibrator: Vibrator?) {
     if (vibrator == null || !vibrator.hasVibrator()) return
     vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK))
 }
-/** True when the system animation scale is 0 ("remove animations"): no animation, the row is removed at once. */
-private fun isReducedMotion(context: Context): Boolean =
-    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /**
  * Swipe to the LEFT on a card = [action] (archive, or un-archive on an archived card), and to the RIGHT = [pinAction] (pin, or unpin a
@@ -158,7 +155,7 @@ fun SwipeToArchive(
     val vibrator = remember(context) { systemVibrator(context) }
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    val reduceMotion = isReducedMotion(context)
+    val reduceMotion = remember(context) { isReducedMotion(context) }
     val hysteresisPx = with(density) { SwipeArchiveLogic.HYSTERESIS_DP.dp.toPx() }
     val actionsWidthPx = with(density) { SwipeArchiveLogic.ACTIONS_WIDTH_DP.dp.toPx() }
 
@@ -239,8 +236,15 @@ fun SwipeToArchive(
         }
     }
 
-    // The list tells whether this card may stay open (a single one at a time).
-    LaunchedEffect(zone) { currentOnOpenChange(zone != SwipeZone.Closed) }
+    // The list tells whether this card may stay open (a single one at a time). Skip the initial Closed state on mount.
+    var reportedOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(zone) {
+        val open = zone != SwipeZone.Closed
+        if (open != reportedOpen) {
+            reportedOpen = open
+            currentOnOpenChange(open)
+        }
+    }
     LaunchedEffect(keepOpen) {
         if (!keepOpen && zone != SwipeZone.Closed && !exiting) close()
     }
@@ -283,6 +287,7 @@ fun SwipeToArchive(
 
     val label = action?.let { endVisual?.label ?: stringResource(if (it == ArchiveAction.Archive) R.string.action_archive else R.string.action_unarchive) }
     val pinLabel = pinAction?.let { stringResource(if (it == PinAction.Pin) R.string.action_pin else R.string.action_unpin) }
+    val hasAnchors by remember(state) { derivedStateOf { !state.offset.isNaN() } }
     val showBackground by remember { derivedStateOf { SwipeArchiveLogic.magnitude(state.offset) > 0f } }
     /** The card is dragged to the right: the pill under it is the one of the pin. */
     val onStartSide by remember { derivedStateOf { SwipeArchiveLogic.isStartSide(state.offset) } }
@@ -312,7 +317,7 @@ fun SwipeToArchive(
                 state = state,
                 orientation = Orientation.Horizontal,
                 // Not before the anchors are known (the offset is NaN until then), not during the exit, not without an action.
-                enabled = (action != null || pinAction != null) && !exiting && !state.offset.isNaN(),
+                enabled = (action != null || pinAction != null) && !exiting && hasAnchors,
                 flingBehavior = fling,
             ),
         // TalkBack cannot swipe. Its actions are on the card itself (ItemCard): this wrapper is not a node TalkBack stops on, so
@@ -360,7 +365,7 @@ fun SwipeToArchive(
 }
 
 /** The icon and the label (for the accessibility services) of the pill of a swipe that is not an archive. */
-class SwipeVisual(val icon: ImageVector, val label: String)
+data class SwipeVisual(val icon: ImageVector, val label: String)
 
 /**
  * The `brand` pill with the action icon, in the zone revealed under the card. The whole pill enters from the right with a zoom and

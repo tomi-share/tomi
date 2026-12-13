@@ -77,6 +77,7 @@ import eu.shaffe.tomi.core.slotOf
 import eu.shaffe.tomi.ui.code.CodeFiles
 import eu.shaffe.tomi.ui.common.formatFileSize
 import eu.shaffe.tomi.ui.render.RenderedHeights
+import eu.shaffe.tomi.ui.render.clearMarkdownRenderCache
 import eu.shaffe.tomi.ui.theme.TomiFonts
 import eu.shaffe.tomi.ui.theme.TomiTheme
 
@@ -264,7 +265,7 @@ internal fun AttachmentList(
  * confirmation then says a device that displayed the file may have kept a copy). [canDownload]: "Télécharger" is offered (never for a
  * hidden item: no permanent clear copy outside the app). [onShare] / [onDownload] get the SLOT of the file.
  */
-internal class FileRowActions(
+internal data class FileRowActions(
     val everywhere: Boolean,
     val secret: Boolean,
     val canDownload: Boolean,
@@ -428,10 +429,11 @@ private object ThumbnailCache {
     fun clear() = decoded.evictAll()
 }
 
-/** Forgets what the cards keep in memory about the items (decoded thumbnails, laid out heights): the space was left. */
+/** Forgets what the cards keep in memory about the items (decoded thumbnails, laid out heights, parsed markdown): the space was left. */
 internal fun clearRenderCaches() {
     ThumbnailCache.clear()
     RenderedHeights.clear()
+    clearMarkdownRenderCache()
 }
 
 @Composable

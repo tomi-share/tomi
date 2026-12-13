@@ -179,7 +179,7 @@ private fun FilterChips(state: ContactsUiState, onSelect: (ContactFilter) -> Uni
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(ContactFilter.entries) { filter ->
+        items(ContactFilter.entries, key = { it }) { filter ->
             val selected = filter == state.filter
             val count = state.model.counts.of(filter)
             val name = stringResource(

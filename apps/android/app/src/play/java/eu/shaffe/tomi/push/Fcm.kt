@@ -32,7 +32,8 @@ class FcmProvider(private val context: Context) : PushProvider {
         messaging.isAutoInitEnabled = true
         messaging.token.addOnCompleteListener { task ->
             // A failed request (no network, Play services busy) is asked again at the next start or when the token changes.
-            val token = task.result?.takeIf { task.isSuccessful && it.isNotEmpty() } ?: return@addOnCompleteListener
+            if (!task.isSuccessful) return@addOnCompleteListener
+            val token = task.result?.takeIf { it.isNotEmpty() } ?: return@addOnCompleteListener
             (context.applicationContext as TomiApplication).withContainer { it.push.onAddress(PushService.Fcm, token) }
         }
     }

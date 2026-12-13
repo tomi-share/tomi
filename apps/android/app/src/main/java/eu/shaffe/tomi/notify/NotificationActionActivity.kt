@@ -14,6 +14,7 @@ import eu.shaffe.tomi.TomiApplication
 import eu.shaffe.tomi.R
 import eu.shaffe.tomi.core.ItemKind
 import eu.shaffe.tomi.core.TomiItem
+import eu.shaffe.tomi.core.attachmentUriOrNull
 import eu.shaffe.tomi.core.kind
 import eu.shaffe.tomi.core.safeCore
 import eu.shaffe.tomi.core.slotOf
@@ -152,15 +153,6 @@ class NotificationActionActivity : FragmentActivity() {
         markReadQuietly(item.id)
     }
 
-    /** The `content://` URI of the decrypted file of [slot] (the core decrypts it on demand), null when it is not available on this device. */
-    private suspend fun attachmentUriOrNull(itemId: String, slot: Int): String? = try {
-        container.core.attachmentUri(itemId, slot)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
-
     /**
      * "Save": every file of the item, on the explicit tap of the user, into the gallery (`Pictures/Tomi`) for an image item and into
      * `Downloads/Tomi` for the others, like the buttons of the detail do. Never for a hidden item (see [FileDownloads]). Marks the item read.
@@ -175,7 +167,7 @@ class NotificationActionActivity : FragmentActivity() {
         var unavailable = false
         var failed = false
         for (index in item.attachments.indices) {
-            val result = FileDownloads.download(item, item.attachments.slotOf(index), ::attachmentUriOrNull) { uri, attachment ->
+            val result = FileDownloads.download(item, item.attachments.slotOf(index), container.core::attachmentUriOrNull) { uri, attachment ->
                 if (toGallery) ImageExport.saveToGallery(applicationContext, uri, attachment) else saveToDownloads(applicationContext, uri, attachment)
             }
             when (result) {
@@ -204,7 +196,7 @@ class NotificationActionActivity : FragmentActivity() {
         val noGate: suspend () -> AuthOutcome = { AuthOutcome.Failed }
         val chooserTitle = getString(R.string.share_chooser_title)
         val opened = if (FileSharing.canShare(item)) {
-            when (val outcome = FileSharing.prepare(item, noGate, ::attachmentUriOrNull)) {
+            when (val outcome = FileSharing.prepare(item, noGate, container.core::attachmentUriOrNull)) {
                 is FileShareOutcome.Ready -> launchFileShare(this, outcome.files, chooserTitle, outcome.text)
                 else -> {
                     Toast.makeText(this, R.string.snackbar_file_unavailable, Toast.LENGTH_SHORT).show()
@@ -225,7 +217,7 @@ class NotificationActionActivity : FragmentActivity() {
 
     private suspend fun openFile(item: TomiItem) {
         // The first attachment, by its SLOT (it is not 0 once the item lost an attachment).
-        val uri = item.attachments.takeIf { it.isNotEmpty() }?.let { attachmentUriOrNull(item.id, it.slotOf(0)) }?.let(Uri::parse)
+        val uri = item.attachments.takeIf { it.isNotEmpty() }?.let { container.core.attachmentUriOrNull(item.id, it.slotOf(0)) }?.let(Uri::parse)
         if (uri == null) {
             openCard(item.id)
             return

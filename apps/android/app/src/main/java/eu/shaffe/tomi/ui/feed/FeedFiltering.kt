@@ -40,17 +40,17 @@ object FeedFiltering {
     fun matchesQuery(item: TomiItem, query: String): Boolean {
         val q = query.trim()
         if (q.isEmpty()) return true
-        val fields = buildList {
-            add(item.sourceDevice.name)
-            if (!item.secret) {
-                add(item.provenance?.petname)
-                add(item.title)
-                add(item.url)
-                add(item.text?.plain)
-                item.attachments.forEach { add(it.name) }
-            }
-        }
-        return fields.any { it?.contains(q, ignoreCase = true) == true }
+        return matchesTrimmedQuery(item, q)
+    }
+
+    private fun matchesTrimmedQuery(item: TomiItem, q: String): Boolean {
+        if (item.sourceDevice.name.contains(q, ignoreCase = true)) return true
+        if (item.secret) return false
+        return item.provenance?.petname?.contains(q, ignoreCase = true) == true ||
+            item.title?.contains(q, ignoreCase = true) == true ||
+            item.url?.contains(q, ignoreCase = true) == true ||
+            item.text?.plain?.contains(q, ignoreCase = true) == true ||
+            item.attachments.any { it.name.contains(q, ignoreCase = true) }
     }
 
     /**
@@ -59,9 +59,12 @@ object FeedFiltering {
      * [FeedFilter.Archives].
      */
     fun apply(items: List<TomiItem>, filter: FeedFilter, query: String): List<TomiItem> {
-        val searchingEverywhere = filter == FeedFilter.All && query.isNotBlank()
+        val trimmed = query.trim()
+        val hasQuery = trimmed.isNotEmpty()
+        val searchingEverywhere = filter == FeedFilter.All && hasQuery
         return items.filter { item ->
-            (matches(item, filter) || (searchingEverywhere && item.isShownAsArchived())) && matchesQuery(item, query)
+            (matches(item, filter) || (searchingEverywhere && item.isShownAsArchived())) &&
+                (!hasQuery || matchesTrimmedQuery(item, trimmed))
         }
     }
 }

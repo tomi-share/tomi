@@ -12,13 +12,17 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -139,9 +143,18 @@ class RealTomiCore(
     }
     override val departureRunning: StateFlow<Boolean> = departureRunningState.asStateFlow()
 
-    override val devices: Flow<List<Device>> = changes.onStart { emit(Unit) }.conflate().map { bridge.quick { readDevices() } }
+    private val sharingScope = scope + Dispatchers.Unconfined
+    private val sharing = SharingStarted.WhileSubscribed(stopTimeoutMillis = 0, replayExpirationMillis = 0)
 
-    override val items: Flow<List<TomiItem>> = changes.onStart { emit(Unit) }.conflate().map { bridge.quick { readItems() } }
+    override val devices: Flow<List<Device>> = changes.onStart { emit(Unit) }.conflate()
+        .map { bridge.quick { readDevices() } }
+        .distinctUntilChanged()
+        .shareIn(sharingScope, sharing, replay = 1)
+
+    override val items: Flow<List<TomiItem>> = changes.onStart { emit(Unit) }.conflate()
+        .map { bridge.quick { readItems() } }
+        .distinctUntilChanged()
+        .shareIn(sharingScope, sharing, replay = 1)
 
     override val contacts: ContactsCore get() = realContacts
 

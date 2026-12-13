@@ -24,27 +24,41 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+
+private val localizedFormatters = ConcurrentHashMap<Pair<Locale, String>, DateTimeFormatter>()
+private val shortTimeFormatters = ConcurrentHashMap<Locale, DateTimeFormatter>()
 
 /**
  * A date formatter for the language of the device, from a skeleton ("dMMM": day and short month, in the order and
- * with the punctuation that language wants).
+ * with the punctuation that language wants). Cached per `(locale, skeleton)`: `DateTimeFormatter` is immutable and thread-safe.
  */
 private fun localized(skeleton: String): DateTimeFormatter {
     val locale = Locale.getDefault()
-    return DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+    return localizedFormatters.computeIfAbsent(locale to skeleton) { (loc, skel) ->
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(loc, skel), loc)
+    }
+}
+
+private fun shortTimeFormatter(): DateTimeFormatter {
+    val locale = Locale.getDefault()
+    return shortTimeFormatters.computeIfAbsent(locale) { loc ->
+        DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(loc)
+    }
 }
 
 /** Compact timestamp: time today, "yesterday", otherwise the short date. */
 fun formatTimestamp(context: Context, instant: Instant, now: Instant = Instant.now()): String {
     val zone = ZoneId.systemDefault()
-    val date = instant.atZone(zone).toLocalDate()
+    val zoned = instant.atZone(zone)
+    val date = zoned.toLocalDate()
     val today = now.atZone(zone).toLocalDate()
     return when {
-        date == today -> DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.getDefault()).format(instant.atZone(zone))
+        date == today -> shortTimeFormatter().format(zoned)
         date == today.minusDays(1) -> context.getString(R.string.time_yesterday)
         // Items never expire by default: one of last year and one of this year must not both read "Nov 5".
-        date.year != today.year -> localized("dMMMy").format(instant.atZone(zone))
-        else -> localized("dMMM").format(instant.atZone(zone))
+        date.year != today.year -> localized("dMMMy").format(zoned)
+        else -> localized("dMMM").format(zoned)
     }
 }
 

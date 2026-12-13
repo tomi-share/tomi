@@ -49,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,6 +78,9 @@ import eu.shaffe.tomi.ui.common.ToolbarIconButton
 import eu.shaffe.tomi.ui.common.screenContentPadding
 import eu.shaffe.tomi.ui.common.tomiContentInsets
 import eu.shaffe.tomi.ui.theme.TomiTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Compose zone opened by the Quick Settings tile (and by `tomi-share://send`). The clipboard is read ONLY inside the
@@ -94,8 +98,13 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, onSent: () -> Unit 
     val contacts by viewModel.contactChoices.collectAsStateWithLifecycle()
     val rules = viewModel.recipientRules
 
+    val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        viewModel.onAttach(uris.map { readStreamMetadata(context, it) })
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        scope.launch {
+            val metadata = withContext(Dispatchers.IO) { uris.map { readStreamMetadata(context, it) } }
+            viewModel.onAttach(metadata)
+        }
     }
 
     viewModel.notice?.let { resId ->

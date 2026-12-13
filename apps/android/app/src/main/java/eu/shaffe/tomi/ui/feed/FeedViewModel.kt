@@ -9,7 +9,9 @@ import eu.shaffe.tomi.core.ContactFailure
 import eu.shaffe.tomi.core.RelayRevocation
 import eu.shaffe.tomi.core.TomiItem
 import eu.shaffe.tomi.core.ReadPolicy
+import eu.shaffe.tomi.core.attachmentUriOrNull
 import eu.shaffe.tomi.core.safeCore
+import eu.shaffe.tomi.core.safeCoreOrNull
 import eu.shaffe.tomi.core.shouldMarkReadWhenOpened
 import eu.shaffe.tomi.core.Attachment
 import eu.shaffe.tomi.core.AttachmentRemoval
@@ -42,6 +44,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -74,8 +78,6 @@ sealed interface FeedEvent {
 
     /** [action] was done on [itemId] by the swipe to the right. The banner says so and offers "Undo" ([FeedViewModel.undoPin]). */
     data class PinDone(val action: PinAction, val itemId: String) : FeedEvent
-
-    /** The relay alone removed [revocation]'s device from the space: a one-time, non-blocking notice. */
 
     /**
      * "Send to a contact" was tapped: nothing has left yet. The banner says so and offers "Undo" ([FeedViewModel.undoItemSend]) for
@@ -166,6 +168,12 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
     private val revealed = MutableStateFlow<Map<String, TomiItem>>(emptyMap())
     private val hideJobs = mutableMapOf<String, Job>()
 
+    /** True while at least one secret is currently shown in clear (drives root `FLAG_SECURE` without collecting [uiState]). */
+    val hasRevealedSecrets: StateFlow<Boolean> = revealed
+        .map { it.isNotEmpty() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
     private val eventChannel = Channel<FeedEvent>(Channel.BUFFERED)
     val events = eventChannel.receiveAsFlow()
 
@@ -179,15 +187,22 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
      */
     val relayRevocations: Flow<RelayRevocation> = core.relayRevocations
 
-    private val merged = combine(core.items, revealed) { items, revealedSnapshots ->
-        // An "after first read" secret leaves the core as soon as it is read; keep it on screen until it is hidden.
-        val missing = revealedSnapshots.values.filter { snapshot -> items.none { it.id == snapshot.id } }
-        (items + missing).sortedByDescending { it.createdAt }
-    }
-
     val uiState: StateFlow<FeedUiState> = combine(
-        merged, filter, query, revealed, combine(container.networkMonitor.isOnline, preferredMode, codeWrap) { o, m, w -> Triple(o, m, w) },
-    ) { items, f, q, rev, (online, mode, wrap) ->
+        core.items,
+        filter,
+        query,
+        revealed,
+        combine(container.networkMonitor.isOnline, preferredMode, codeWrap) { o, m, w -> Triple(o, m, w) },
+    ) { coreItems, f, q, rev, (online, mode, wrap) ->
+        // An "after first read" secret leaves the core as soon as it is read; keep it on screen until it is hidden.
+        val items = if (rev.isEmpty()) {
+            coreItems
+        } else {
+            val presentIds = HashSet<String>(coreItems.size)
+            coreItems.forEach { presentIds.add(it.id) }
+            val missing = rev.values.filter { it.id !in presentIds }
+            if (missing.isEmpty()) coreItems else (coreItems + missing).sortedByDescending { it.createdAt }
+        }
         val visible = FeedFiltering.apply(items, f, q)
         FeedUiState(
             items = visible,
@@ -388,7 +403,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
      */
     fun shareFiles(item: TomiItem, authenticate: suspend () -> AuthOutcome, launch: (files: List<SharedFile>, text: String?) -> Boolean) {
         viewModelScope.launch {
-            when (val outcome = FileSharing.prepare(item, authenticate) { id, slot -> attachmentUriOrNull(id, slot) }) {
+            when (val outcome = FileSharing.prepare(item, authenticate, core::attachmentUriOrNull)) {
                 is FileShareOutcome.Ready -> {
                     val opened = launch(outcome.files, outcome.text)
                     if (opened && (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead)) markReadQuietly(item.id)
@@ -407,7 +422,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
      */
     fun shareFile(item: TomiItem, slot: Int, authenticate: suspend () -> AuthOutcome, launch: (files: List<SharedFile>) -> Boolean) {
         viewModelScope.launch {
-            when (val outcome = FileSharing.prepareFile(item, slot, authenticate) { id, s -> attachmentUriOrNull(id, s) }) {
+            when (val outcome = FileSharing.prepareFile(item, slot, authenticate, core::attachmentUriOrNull)) {
                 is FileShareOutcome.Ready -> {
                     val opened = launch(outcome.files)
                     if (opened && (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead)) markReadQuietly(item.id)
@@ -427,7 +442,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
     fun downloadFile(item: TomiItem, slot: Int, write: suspend (uri: String, attachment: Attachment) -> Boolean) {
         if (!FileDownloads.canDownload(item)) return
         viewModelScope.launch {
-            when (FileDownloads.download(item, slot, { id, s -> attachmentUriOrNull(id, s) }, write)) {
+            when (FileDownloads.download(item, slot, core::attachmentUriOrNull, write)) {
                 FileDownloadResult.Done -> {
                     eventChannel.send(FeedEvent.FileDownloaded)
                     if (!item.read) markReadQuietly(item.id)
@@ -492,12 +507,11 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
     @Volatile
     private var pendingItemSend: PendingItemSend? = null
 
-    /** "Withdraw" on a sent offer (the recipient has not answered): the files leave the relay. Confirmed by the card. */
-    fun withdrawOffer(offerId: String) {
+    private fun launchOfferAction(successEvent: FeedEvent, block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                core.contacts.withdraw(offerId)
-                eventChannel.send(FeedEvent.OfferWithdrawn)
+                block()
+                eventChannel.send(successEvent)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -506,19 +520,11 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** "Withdraw" on a sent offer (the recipient has not answered): the files leave the relay. Confirmed by the card. */
+    fun withdrawOffer(offerId: String) = launchOfferAction(FeedEvent.OfferWithdrawn) { core.contacts.withdraw(offerId) }
+
     /** "Clear" on a finished sent offer: removed from this device's list only, the recipient's copy is never touched. Confirmed by the card. */
-    fun dismissOffer(offerId: String) {
-        viewModelScope.launch {
-            try {
-                core.contacts.dismissOffer(offerId)
-                eventChannel.send(FeedEvent.OfferCleared)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                eventChannel.send(FeedEvent.OfferFailed(ContactMessages.of(e)))
-            }
-        }
-    }
+    fun dismissOffer(offerId: String) = launchOfferAction(FeedEvent.OfferCleared) { core.contacts.dismissOffer(offerId) }
 
     /** Copies only the link of a composite item (text + url). Refused for a hidden item: its link goes through the gate of [copy]. */
     fun copyLink(item: TomiItem) {
@@ -543,7 +549,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
         }
         viewModelScope.launch {
             // The slot of the one attachment left: it is not 0 once the others were removed.
-            val uri = attachmentUriOrNull(item.id, item.attachments.slotOf(0))
+            val uri = core.attachmentUriOrNull(item.id, item.attachments.slotOf(0))
             if (uri == null || !launch(uri, attachment.mime)) onUnavailable()
         }
     }
@@ -573,20 +579,12 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
                     AuthOutcome.Cancelled, AuthOutcome.Failed -> return@launch
                 }
             }
-            val uri = attachmentUriOrNull(item.id, slot)
+            val uri = core.attachmentUriOrNull(item.id, slot)
             if (uri == null || !launch(uri, attachment.mime)) eventChannel.send(FeedEvent.FileUnavailable)
         }
     }
 
-    private val imageActions = ImageActions { itemId, slot -> attachmentUriOrNull(itemId, slot) }
-
-    private suspend fun attachmentUriOrNull(itemId: String, slot: Int): String? = try {
-        core.attachmentUri(itemId, slot)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
+    private val imageActions = ImageActions(core::attachmentUriOrNull)
 
     /**
      * Authentication to open the image viewer on [item] (hidden item only, same gate and 2-minute window as "Afficher").
@@ -712,13 +710,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
     /** Re-reads the capability (a field of the core, not the network). Called when a screen that offers the removal opens. */
     fun refreshAttachmentRemovalSupport() {
         viewModelScope.launch {
-            removalEverywhere.value = try {
-                core.supportsAttachmentRemoval()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                false
-            }
+            removalEverywhere.value = safeCoreOrNull { core.supportsAttachmentRemoval() } == true
         }
     }
 

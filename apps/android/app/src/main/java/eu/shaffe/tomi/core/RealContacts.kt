@@ -1,15 +1,20 @@
 package eu.shaffe.tomi.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.plus
 import uniffi.tomi_core.ContactThumbnailer
 import uniffi.tomi_core.FfiContactExchange
 import uniffi.tomi_core.FfiOfferDraft
@@ -77,11 +82,23 @@ internal class RealContacts(
     private val requestList = KeptList { native.listRequests().map { it.toDomain() } }
     private val outgoingList = KeptList { native.listOutgoingOffers(null).map { it.toDomain() } }
 
-    override val contacts: Flow<List<Contact>> = changes.onStart { emit(Unit) }.conflate().map { bridge.quick { contactList.get() } }
+    private val sharingScope = bridge.scope + Dispatchers.Unconfined
+    private val sharing = SharingStarted.WhileSubscribed(stopTimeoutMillis = 0, replayExpirationMillis = 0)
 
-    override val requests: Flow<List<ContactRequest>> = changes.onStart { emit(Unit) }.conflate().map { bridge.quick { requestList.get() } }
+    override val contacts: Flow<List<Contact>> = changes.onStart { emit(Unit) }.conflate()
+        .map { bridge.quick { contactList.get() } }
+        .distinctUntilChanged()
+        .shareIn(sharingScope, sharing, replay = 1)
 
-    override val outgoingOffers: Flow<List<OutgoingOffer>> = changes.onStart { emit(Unit) }.conflate().map { bridge.quick { outgoingList.get() } }
+    override val requests: Flow<List<ContactRequest>> = changes.onStart { emit(Unit) }.conflate()
+        .map { bridge.quick { requestList.get() } }
+        .distinctUntilChanged()
+        .shareIn(sharingScope, sharing, replay = 1)
+
+    override val outgoingOffers: Flow<List<OutgoingOffer>> = changes.onStart { emit(Unit) }.conflate()
+        .map { bridge.quick { outgoingList.get() } }
+        .distinctUntilChanged()
+        .shareIn(sharingScope, sharing, replay = 1)
 
     // --- Reads and short writes ------------------------------------------------------------------------------------------------
 

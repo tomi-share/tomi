@@ -187,13 +187,24 @@ object CodeDecoding {
 /** A text cut into lines, with offset ↔ (line, column) conversions. Lines are split on `\n` only (see [CodeDecoding.display]). */
 class CodeDocument(val text: String) {
     private val starts: IntArray
+    val maxLineLength: Int
 
     init {
         var count = 1
         for (c in text) if (c == '\n') count++
         starts = IntArray(count)
         var line = 1
-        for (i in text.indices) if (text[i] == '\n') starts[line++] = i + 1
+        var lineStart = 0
+        var max = 0
+        for (i in text.indices) {
+            if (text[i] == '\n') {
+                max = maxOf(max, i - lineStart)
+                lineStart = i + 1
+                starts[line++] = lineStart
+            }
+        }
+        max = maxOf(max, text.length - lineStart)
+        maxLineLength = minOf(max, CodeLimits.MAX_DISPLAY_LINE_CHARS)
     }
 
     val lineCount: Int get() = starts.size
@@ -218,13 +229,6 @@ class CodeDocument(val text: String) {
     }
 
     fun columnOf(offset: Int): Int = offset.coerceIn(0, text.length) - starts[lineOf(offset)]
-
-    val maxLineLength: Int
-        get() {
-            var max = 0
-            for (i in 0 until lineCount) max = maxOf(max, lineEnd(i) - starts[i])
-            return minOf(max, CodeLimits.MAX_DISPLAY_LINE_CHARS)
-        }
 }
 
 /** An occurrence of the search text: [start] inclusive, [end] exclusive, offsets in the display text. */

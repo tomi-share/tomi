@@ -22,7 +22,7 @@ import uniffi.tomi_core.TomiException
  * a panic of the core (`InternalException`) is an internal error, and a call on a session that the app already released is a cancelled
  * pairing.
  */
-internal class BlockingBridge(private val scope: CoroutineScope, private val io: CoroutineDispatcher) {
+internal class BlockingBridge(internal val scope: CoroutineScope, private val io: CoroutineDispatcher) {
     /** A short blocking call (one local read, one request): not interruptible, the caller is released when it ends. */
     suspend fun <T> quick(block: () -> T): T = withContext(io) { translating(block) }
 

@@ -1,7 +1,5 @@
 package eu.shaffe.tomi.ui.viewer
 
-import android.content.Context
-import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -95,16 +93,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.shaffe.tomi.R
 import eu.shaffe.tomi.core.TomiItem
 import eu.shaffe.tomi.security.AuthOutcome
+import eu.shaffe.tomi.ui.common.CloseWhenItemDeletedEffect
 import eu.shaffe.tomi.ui.common.TomiSnackbarHost
-import eu.shaffe.tomi.ui.common.FlagSecureEffect
 import eu.shaffe.tomi.ui.common.findActivity
+import eu.shaffe.tomi.ui.common.isReducedMotion
 import eu.shaffe.tomi.ui.common.rememberAuthenticator
+import eu.shaffe.tomi.ui.common.rememberSecretViewerAccess
 import eu.shaffe.tomi.ui.feed.DeleteLocalDialog
 import eu.shaffe.tomi.ui.feed.FeedEventsEffect
 import eu.shaffe.tomi.ui.feed.AttachmentRemovals
@@ -148,31 +146,14 @@ fun ImageViewerScreen(
     val authenticator = rememberAuthenticator()
     val currentOnBack by rememberUpdatedState(onBack)
 
-    val isSecret = item?.secret == true
-    var unlocked by remember { mutableStateOf(false) }
-    LaunchedEffect(item?.id, isSecret) {
-        val current = item
-        if (current == null || !current.secret) return@LaunchedEffect
-        unlocked = false
-        val allowed = viewModel.authorizeImageViewer(current) { authenticator?.forImageView() ?: AuthOutcome.Unavailable }
-        if (allowed) unlocked = true else currentOnBack()
+    val unlocked = rememberSecretViewerAccess(item, onBack) { current ->
+        viewModel.authorizeImageViewer(current) { authenticator?.forImageView() ?: AuthOutcome.Unavailable }
     }
 
     // Deleting the item from here closes the viewer; an id that never existed shows the empty message.
-    var existed by remember { mutableStateOf(false) }
-    LaunchedEffect(item) {
-        if (item != null) existed = true else if (existed) currentOnBack()
-    }
+    CloseWhenItemDeletedEffect(item, onBack)
     // The capability of the relay decides whether "Supprimer l'image partout" is offered.
     LaunchedEffect(viewModel) { viewModel.refreshAttachmentRemovalSupport() }
-
-    FlagSecureEffect(enabled = isSecret)
-    // A hidden image does not stay on screen when the app leaves it (like the revealed secrets of the feed). A rotation also
-    // stops the activity: the viewer then stays, and asks the gate again after the re-creation (instant inside the 2-minute window).
-    val activity = LocalContext.current.findActivity()
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        if (isSecret && activity?.isChangingConfigurations != true) currentOnBack()
-    }
 
     val content = ViewerGate.content(item, loaded = state.loaded, unlocked = unlocked)
     // The last image of the item was removed (here, or on another device): nothing is left to look at, the viewer closes.
@@ -372,10 +353,6 @@ private fun ViewerPages(
         )
     }
 }
-
-/** True when the system animation scale is 0 (Settings > Accessibility > Remove animations): no animated fades then. */
-private fun isReducedMotion(context: Context): Boolean =
-    Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** Height of the action bar, without the system navigation bar. */
 private val ViewerBarHeight = 72.dp

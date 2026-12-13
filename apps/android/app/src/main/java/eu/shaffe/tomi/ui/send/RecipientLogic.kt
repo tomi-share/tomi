@@ -5,6 +5,7 @@ import eu.shaffe.tomi.core.ContactLinkState
 import eu.shaffe.tomi.core.ContactsCore
 import eu.shaffe.tomi.share.ExpiryChoice
 import eu.shaffe.tomi.share.ExpiryPolicy
+import eu.shaffe.tomi.ui.contacts.ContactFilter
 import eu.shaffe.tomi.ui.contacts.ContactListLogic
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -94,8 +95,17 @@ data class PickerModel(val entries: List<PickerEntry>, val letters: List<String>
     /** The index rail is only worth its width on a long list. */
     val showsIndex: Boolean get() = letters.size >= ContactListLogic.INDEX_MIN_SECTIONS
 
+    private val letterIndex: Map<String, Int> by lazy {
+        val list = entries
+        buildMap {
+            list.forEachIndexed { index, entry ->
+                if (entry is PickerEntry.Letter) put(entry.letter, index)
+            }
+        }
+    }
+
     /** Where the header of [letter] stands, or null. */
-    fun indexOfLetter(letter: String): Int? = entries.indexOfFirst { it is PickerEntry.Letter && it.letter == letter }.takeIf { it >= 0 }
+    fun indexOfLetter(letter: String): Int? = letterIndex[letter]
 
     /** How many contacts match the search (a contact in several parts counts once). */
     val matching: Int get() = entries.filterIsInstance<PickerEntry.Row>().filter { it.part == PART_LETTER }.size
@@ -150,8 +160,7 @@ object RecipientLogic {
     /** The "All · N" chip is there when the row does not show everybody. */
     fun showsAllChip(contacts: List<Contact>, row: List<Contact>): Boolean = contacts.size > row.size
 
-    private fun byName(contacts: List<Contact>): List<Contact> =
-        contacts.sortedWith(compareBy<Contact>({ ContactListLogic.fold(it.petname) }, { it.petname }, { it.peerSpaceId }))
+    private fun byName(contacts: List<Contact>): List<Contact> = ContactListLogic.sortByName(contacts)
 
     fun availability(contact: Contact): ContactAvailability = when {
         contact.blocked -> ContactAvailability.Blocked
@@ -229,7 +238,7 @@ object RecipientLogic {
      */
     fun pickerModel(contacts: List<Contact>, query: String, myDevices: Boolean): PickerModel {
         val searching = query.isNotBlank()
-        val matching = byName(contacts.filter { ContactListLogic.matches(it, query) })
+        val matching = ContactListLogic.filter(contacts, ContactFilter.All, query)
         val sections = ContactListLogic.sections(matching)
         val entries = buildList {
             if (myDevices && !searching) add(PickerEntry.MyDevices)

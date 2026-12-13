@@ -131,13 +131,13 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
         if (wasPaired && !paired) onLeftSpace()
         wasPaired = paired
     }
-    val feedState by feedViewModel.uiState.collectAsStateWithLifecycle()
+    val hasRevealedSecrets by feedViewModel.hasRevealedSecrets.collectAsStateWithLifecycle()
     // A creation link waiting for the "create your space" screen to take it. Never submitted from here.
     var pendingSetup by remember { mutableStateOf<DeepLink.Setup?>(null) }
     val startDestination = remember { if (container.core.isPaired.value) Routes.FEED else Routes.WELCOME }
 
     // No screenshot or recording while any secret is shown in clear, and secrets are hidden again when the app leaves the screen.
-    FlagSecureEffect(enabled = feedState.revealedIds.isNotEmpty())
+    FlagSecureEffect(enabled = hasRevealedSecrets)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { feedViewModel.hideAll() }
 
     // The device is in a space (joined or created): onboarding the first time, then the feed. Leaves the pairing screens for good.
@@ -152,6 +152,19 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
     // with it, down to an empty app. Only the destination that is still on top of the stack goes back.
     fun onTop(entry: NavBackStackEntry): Boolean = nav.currentBackStackEntry?.id == entry.id
     fun back(entry: NavBackStackEntry): () -> Unit = { if (onTop(entry)) nav.popBackStack() }
+    fun openItemDetail(entry: NavBackStackEntry, fromRoute: String, itemId: String): () -> Unit = detail@{
+        if (!onTop(entry)) return@detail
+        // Coming from the detail of the same item: go back to it instead of stacking a second one.
+        val below = nav.previousBackStackEntry
+        if (below?.destination?.route == Routes.ITEM && below.arguments?.getString("id") == itemId) {
+            nav.popBackStack()
+        } else {
+            nav.navigate(Routes.item(itemId)) {
+                popUpTo(fromRoute) { inclusive = true }
+                launchSingleTop = true
+            }
+        }
+    }
 
     // The send screen that leaves because the item went out, rather than because it was closed: it leaves the other way.
     var sentEntryId by remember { mutableStateOf<String?>(null) }
@@ -366,19 +379,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 startSlot = entry.arguments?.getInt("slot") ?: 0,
                 viewModel = feedViewModel,
                 onBack = back(entry),
-                onOpenDetail = detail@{
-                    if (!onTop(entry)) return@detail
-                    // Coming from the detail of the same item: go back to it instead of stacking a second one.
-                    val below = nav.previousBackStackEntry
-                    if (below?.destination?.route == Routes.ITEM && below.arguments?.getString("id") == itemId) {
-                        nav.popBackStack()
-                    } else {
-                        nav.navigate(Routes.item(itemId)) {
-                            popUpTo(Routes.CODE) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                },
+                onOpenDetail = openItemDetail(entry, Routes.CODE, itemId),
             )
         }
         screen(
@@ -394,19 +395,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 startSlot = entry.arguments?.getInt("slot") ?: 0,
                 viewModel = feedViewModel,
                 onBack = back(entry),
-                onOpenDetail = detail@{
-                    if (!onTop(entry)) return@detail
-                    // Coming from the detail of the same item: go back to it instead of stacking a second one.
-                    val below = nav.previousBackStackEntry
-                    if (below?.destination?.route == Routes.ITEM && below.arguments?.getString("id") == itemId) {
-                        nav.popBackStack()
-                    } else {
-                        nav.navigate(Routes.item(itemId)) {
-                            popUpTo(Routes.VIEWER) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    }
-                },
+                onOpenDetail = openItemDetail(entry, Routes.VIEWER, itemId),
             )
         }
     }

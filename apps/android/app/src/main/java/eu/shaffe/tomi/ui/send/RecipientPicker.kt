@@ -61,14 +61,16 @@ import eu.shaffe.tomi.ui.theme.TomiTheme
 import kotlinx.coroutines.launch
 
 /** What the "Recipient" section of a send screen needs: who is chosen, who can be, and what the form says about it. */
-class RecipientSectionModel(
+data class RecipientSectionModel(
     val recipient: Recipient,
     val contacts: List<Contact>,
     /** The other devices of the space: the caption of "My devices" in the picker. */
     val deviceNames: List<String>,
     val rules: RecipientRules,
     val onSelect: (Recipient) -> Unit,
-)
+) {
+    override fun toString(): String = "RecipientSectionModel(<redacted>)"
+}
 
 /**
  * The "Recipient" section of the send screen and of the options sheet: a label, "My devices" (the default), up to three contacts, "All · N" for
@@ -82,7 +84,7 @@ fun RecipientSection(model: RecipientSectionModel, modifier: Modifier = Modifier
     if (!RecipientLogic.showsSection(model.contacts)) return
     var picking by remember { mutableStateOf(false) }
     val selectedPeer = (model.recipient as? Recipient.Contact)?.peer
-    val row = RecipientLogic.chipRow(model.contacts, selectedPeer)
+    val row = remember(model.contacts, selectedPeer) { RecipientLogic.chipRow(model.contacts, selectedPeer) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.recipient_label), style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -173,7 +175,7 @@ fun RecipientPicker(
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
-    val model = RecipientLogic.pickerModel(contacts, query, includeMyDevices)
+    val model = remember(contacts, query, includeMyDevices) { RecipientLogic.pickerModel(contacts, query, includeMyDevices) }
     val keyboard = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()

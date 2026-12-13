@@ -20,26 +20,49 @@ import java.io.IOException
  * the new file a free one (`name (1).ext`), so nothing is overwritten. It stays invisible to other apps (`IS_PENDING`) until the copy is
  * complete and is removed if it fails. Returns false on any failure.
  */
-suspend fun saveToDownloads(context: Context, uri: String, attachment: Attachment): Boolean = withContext(Dispatchers.IO) {
+suspend fun saveToDownloads(context: Context, uri: String, attachment: Attachment): Boolean =
+    saveToMediaStore(
+        context = context,
+        uri = uri,
+        collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+        displayName = FileDownloads.fileName(attachment.name),
+        mimeType = FileDownloads.mimeType(attachment.mime),
+        relativePath = FileDownloads.RELATIVE_PATH,
+    )
+
+/**
+ * Copies the file behind [uri] (`content://` only) into a MediaStore [collection] under [relativePath], keeping the entry
+ * `IS_PENDING` until the copy completes and removing it on failure or cancellation. Returns false on any failure.
+ */
+internal suspend fun saveToMediaStore(
+    context: Context,
+    uri: String,
+    collection: Uri,
+    displayName: String,
+    mimeType: String,
+    relativePath: String,
+): Boolean = withContext(Dispatchers.IO) {
     val source = Uri.parse(uri)
     if (source.scheme != "content") return@withContext false
     val resolver = context.contentResolver
     val pending = ContentValues().apply {
-        put(MediaStore.Downloads.DISPLAY_NAME, FileDownloads.fileName(attachment.name))
-        put(MediaStore.Downloads.MIME_TYPE, FileDownloads.mimeType(attachment.mime))
-        put(MediaStore.Downloads.RELATIVE_PATH, FileDownloads.RELATIVE_PATH)
-        put(MediaStore.Downloads.IS_PENDING, 1)
+        put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
+        put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+        put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
     }
     val target = try {
-        resolver.insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), pending)
+        resolver.insert(collection, pending)
     } catch (_: RuntimeException) {
         null
     } ?: return@withContext false
     try {
-        val input = resolver.openInputStream(source) ?: throw IOException("no stream")
-        val output = resolver.openOutputStream(target) ?: throw IOException("no output")
-        input.use { i -> output.use { o -> i.copyTo(o) } }
-        resolver.update(target, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+        (resolver.openInputStream(source) ?: throw IOException("no stream")).use { input ->
+            (resolver.openOutputStream(target) ?: throw IOException("no output")).use { output ->
+                input.copyTo(output)
+            }
+        }
+        resolver.update(target, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         true
     } catch (e: CancellationException) {
         resolver.delete(target, null, null)

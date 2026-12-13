@@ -7,7 +7,7 @@ import eu.shaffe.tomi.core.OutgoingOffer
  * A card of the "Sent to contacts" section: the offer and what this person calls the recipient now (null when that contact is not known any more).
  * The name is content: [toString] prints only the shape.
  */
-class SentOfferRow(val offer: OutgoingOffer, val recipientName: String?) {
+data class SentOfferRow(val offer: OutgoingOffer, val recipientName: String?) {
     override fun toString(): String = "SentOfferRow(offer=$offer)"
 }
 

@@ -62,6 +62,7 @@ import eu.shaffe.tomi.core.kind
 import eu.shaffe.tomi.share.FileDownloads
 import eu.shaffe.tomi.share.FileSharing
 import eu.shaffe.tomi.share.ItemSharing
+import eu.shaffe.tomi.ui.common.CloseWhenItemDeletedEffect
 import eu.shaffe.tomi.ui.common.TomiSnackbarHost
 import eu.shaffe.tomi.ui.contacts.LevelBadge
 import eu.shaffe.tomi.ui.common.TomiFloatingToolbar
@@ -93,15 +94,14 @@ fun ItemDetailScreen(
     onOpenCodeFile: (slot: Int) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val removalEverywhere by viewModel.attachmentRemovalEverywhere.collectAsStateWithLifecycle()
+    val contactsAvailable by viewModel.contactsAvailable.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     FeedEventsEffect(viewModel, snackbar)
     val item = state.allItems.firstOrNull { it.id == itemId }
 
     // Deleting the item from this screen closes it; an id that never existed keeps the "not found" message.
-    var existed by remember { mutableStateOf(false) }
-    LaunchedEffect(item) {
-        if (item != null) existed = true else if (existed) onBack()
-    }
+    CloseWhenItemDeletedEffect(item, onBack)
     // The capability of the relay decides whether a file row offers "Supprimer le fichier partout".
     LaunchedEffect(viewModel) { viewModel.refreshAttachmentRemovalSupport() }
     // "Hides again as soon as you leave the screen" (the hint under a revealed item): going back masks it, or its card in the feed
@@ -142,7 +142,15 @@ fun ItemDetailScreen(
                     )
                 }
             } else {
-                val actions = rememberCardActions(item, viewModel, onOpenDetail = {}, onOpenImage = onOpenImage, onOpenCodeFile = onOpenCodeFile)
+                val actions = rememberCardActions(
+                    item = item,
+                    viewModel = viewModel,
+                    onOpenDetail = {},
+                    onOpenImage = onOpenImage,
+                    onOpenCodeFile = onOpenCodeFile,
+                    contactsAvailable = contactsAvailable,
+                    removalEverywhere = removalEverywhere,
+                )
                 val revealed = item.id in state.revealedIds
                 Column(
                     Modifier

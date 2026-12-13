@@ -4,7 +4,6 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ComponentName
 import android.content.ContentResolver
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -15,9 +14,7 @@ import android.provider.MediaStore
 import androidx.exifinterface.media.ExifInterface
 import eu.shaffe.tomi.core.Attachment
 import eu.shaffe.tomi.share.ShareActivity
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import eu.shaffe.tomi.ui.common.saveToMediaStore
 import java.io.IOException
 import java.io.InputStream
 
@@ -102,34 +99,16 @@ object ImageExport {
      * permission needed on API 33+. The entry is invisible to other apps (`IS_PENDING`) until the copy is complete, and removed
      * if it fails. Returns false on any failure.
      */
-    suspend fun saveToGallery(context: Context, uri: String, attachment: Attachment): Boolean = withContext(Dispatchers.IO) {
-        val source = Uri.parse(uri)
-        if (source.scheme != "content" || !attachment.isImage) return@withContext false
-        val resolver = context.contentResolver
-        val pending = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, GalleryName.of(attachment.name, attachment.mime))
-            put(MediaStore.Images.Media.MIME_TYPE, attachment.mime)
-            put(MediaStore.Images.Media.RELATIVE_PATH, GALLERY_FOLDER)
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }
-        val target = try {
-            resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), pending)
-        } catch (_: RuntimeException) {
-            null
-        } ?: return@withContext false
-        try {
-            val input = resolver.openInputStream(source) ?: throw IOException("no stream")
-            val output = resolver.openOutputStream(target) ?: throw IOException("no output")
-            input.use { i -> output.use { o -> i.copyTo(o) } }
-            resolver.update(target, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-            true
-        } catch (e: CancellationException) {
-            resolver.delete(target, null, null)
-            throw e
-        } catch (_: Exception) {
-            resolver.delete(target, null, null)
-            false
-        }
+    suspend fun saveToGallery(context: Context, uri: String, attachment: Attachment): Boolean {
+        if (!attachment.isImage) return false
+        return saveToMediaStore(
+            context = context,
+            uri = uri,
+            collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+            displayName = GalleryName.of(attachment.name, attachment.mime),
+            mimeType = attachment.mime,
+            relativePath = GALLERY_FOLDER,
+        )
     }
 
     /**
