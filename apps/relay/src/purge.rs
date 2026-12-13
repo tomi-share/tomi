@@ -30,35 +30,29 @@ pub fn purge_item(
     let Some((None, envelope_size)) = state else {
         return Ok(None);
     };
-    let blob_bytes: i64 = tx.query_row(
-        "SELECT COALESCE(SUM(size), 0) FROM blobs WHERE item_id = ?1",
-        params![item_id.to_vec()],
-        |r| r.get(0),
-    )?;
-    let mut st = tx.prepare("SELECT blob_id FROM blobs WHERE item_id = ?1")?;
-    let ids: Vec<Vec<u8>> = st
-        .query_map(params![item_id.to_vec()], |r| r.get(0))?
+    let mut st =
+        tx.prepare_cached("DELETE FROM blobs WHERE item_id = ?1 RETURNING blob_id, size")?;
+    let rows: Vec<(Vec<u8>, i64)> = st
+        .query_map(params![item_id.as_slice()], |r| Ok((r.get(0)?, r.get(1)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    for id in ids {
+    let mut blob_bytes = 0i64;
+    for (id, size) in rows {
+        blob_bytes = blob_bytes.saturating_add(size);
         if let Ok(b) = <[u8; 16]>::try_from(id.as_slice()) {
             fx.unlink_blobs.push(b);
         }
     }
     tx.execute(
-        "DELETE FROM blobs WHERE item_id = ?1",
-        params![item_id.to_vec()],
-    )?;
-    tx.execute(
         "UPDATE items SET envelope = NULL, purged_at = ?2 WHERE item_id = ?1",
-        params![item_id.to_vec(), now],
+        params![item_id.as_slice(), now],
     )?;
     tx.execute(
         "DELETE FROM events WHERE item_id = ?1 AND type = 'item'",
-        params![item_id.to_vec()],
+        params![item_id.as_slice()],
     )?;
     tx.execute(
         "DELETE FROM item_rings WHERE item_id = ?1",
-        params![item_id.to_vec()],
+        params![item_id.as_slice()],
     )?;
     Ok(Some(u64::try_from(envelope_size + blob_bytes).unwrap_or(0)))
 }
@@ -84,9 +78,9 @@ pub fn close_transfer(
     let Some((from, to, None)) = row else {
         return Ok(false);
     };
-    let mut st = tx.prepare("SELECT blob_id FROM blobs WHERE transfer_id = ?1")?;
+    let mut st = tx.prepare_cached("DELETE FROM blobs WHERE transfer_id = ?1 RETURNING blob_id")?;
     let ids: Vec<Vec<u8>> = st
-        .query_map(params![transfer_id.to_vec()], |r| r.get(0))?
+        .query_map(params![transfer_id.as_slice()], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
     for id in ids {
         if let Ok(b) = <[u8; 16]>::try_from(id.as_slice()) {
@@ -94,12 +88,8 @@ pub fn close_transfer(
         }
     }
     tx.execute(
-        "DELETE FROM blobs WHERE transfer_id = ?1",
-        params![transfer_id.to_vec()],
-    )?;
-    tx.execute(
         "UPDATE transfers SET closed_at = ?2, outcome = ?3 WHERE transfer_id = ?1",
-        params![transfer_id.to_vec(), now, outcome],
+        params![transfer_id.as_slice(), now, outcome],
     )?;
     let seq = add_event(
         tx,

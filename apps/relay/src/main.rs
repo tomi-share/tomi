@@ -288,7 +288,11 @@ async fn administer(config: Option<PathBuf>, cmd: AdminCommand) -> u8 {
         },
         AdminCommand::Revoke { target, space } => Cmd::Revoke { target, space },
         AdminCommand::Reset { space, confirm } => Cmd::Reset {
-            confirm: confirm.or_else(ask_confirmation),
+            confirm: confirm.or_else(|| {
+                ask_confirmation(
+                    "This deletes a whole space. Retype the first 8 characters of its id (see `admin spaces`): ",
+                )
+            }),
             space,
         },
         AdminCommand::Trash { json, action } => match action {
@@ -307,7 +311,11 @@ async fn administer(config: Option<PathBuf>, cmd: AdminCommand) -> u8 {
             Some(TrashSub::Purge { space, confirm }) => Cmd::Trash {
                 action: TrashAction::Purge,
                 space,
-                confirm: confirm.or_else(ask_purge_confirmation),
+                confirm: confirm.or_else(|| {
+                    ask_confirmation(
+                        "This deletes a space of the trash for good. Retype the first 8 characters of its id (see `admin trash`): ",
+                    )
+                }),
                 json: false,
             },
         },
@@ -325,7 +333,11 @@ async fn administer(config: Option<PathBuf>, cmd: AdminCommand) -> u8 {
                     WebAction::Policy { space_deletion }
                 }
                 (_, Some(WebSub::Reset { confirm })) => WebAction::Reset {
-                    confirm: confirm.or_else(ask_web_confirmation),
+                    confirm: confirm.or_else(|| {
+                        ask_confirmation(
+                            "This removes the passkey of the web panel and closes its sessions. Retype the first 8 characters of the panel path (see `admin web`): ",
+                        )
+                    }),
                 },
                 (true, None) => WebAction::RotatePath,
                 (false, None) => WebAction::Show,
@@ -363,26 +375,8 @@ async fn administer(config: Option<PathBuf>, cmd: AdminCommand) -> u8 {
     print(&admin::run(&state, cmd).await)
 }
 
-fn ask_confirmation() -> Option<String> {
-    eprint!("This deletes a whole space. Retype the first 8 characters of its id (see `admin spaces`): ");
-    let _ = std::io::stderr().flush();
-    let mut line = String::new();
-    std::io::stdin().lock().read_line(&mut line).ok()?;
-    let t = line.trim().to_owned();
-    (!t.is_empty()).then_some(t)
-}
-
-fn ask_purge_confirmation() -> Option<String> {
-    eprint!("This deletes a space of the trash for good. Retype the first 8 characters of its id (see `admin trash`): ");
-    let _ = std::io::stderr().flush();
-    let mut line = String::new();
-    std::io::stdin().lock().read_line(&mut line).ok()?;
-    let t = line.trim().to_owned();
-    (!t.is_empty()).then_some(t)
-}
-
-fn ask_web_confirmation() -> Option<String> {
-    eprint!("This removes the passkey of the web panel and closes its sessions. Retype the first 8 characters of the panel path (see `admin web`): ");
+fn ask_confirmation(prompt: &str) -> Option<String> {
+    eprint!("{prompt}");
     let _ = std::io::stderr().flush();
     let mut line = String::new();
     std::io::stdin().lock().read_line(&mut line).ok()?;

@@ -49,6 +49,11 @@ pub struct Inner {
     pub lock_file: Mutex<Option<std::fs::File>>,
 }
 
+/// Cached client IP placed in request extensions by `middleware::outer` so `gate` and `admin_web`
+/// do not re-parse `X-Forwarded-For`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ClientIp(pub IpAddr);
+
 /// Cheap handle on [`Inner`].
 pub type AppState = Arc<Inner>;
 
@@ -132,6 +137,9 @@ impl Inner {
     /// Address of the caller: the TCP peer, or the client announced by a trusted proxy in
     /// `X-Forwarded-For` (read from the right, skipping trusted hops, §8.5).
     pub fn client_ip(&self, headers: &HeaderMap, extensions: &Extensions) -> IpAddr {
+        if let Some(cached) = extensions.get::<ClientIp>() {
+            return cached.0;
+        }
         let peer = extensions
             .get::<ConnectInfo<SocketAddr>>()
             .map_or(IpAddr::V4(Ipv4Addr::LOCALHOST), |c| c.0.ip())

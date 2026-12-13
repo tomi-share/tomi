@@ -454,6 +454,12 @@ CREATE TABLE IF NOT EXISTS inbox_blobs (
   offer_id      BLOB,
   last_activity INTEGER NOT NULL
 ) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS inbox_blobs_offer
+  ON inbox_blobs (offer_id) WHERE offer_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS inbox_blobs_sender
+  ON inbox_blobs (sender_space);
+CREATE INDEX IF NOT EXISTS inbox_blobs_orphan
+  ON inbox_blobs (last_activity) WHERE offer_id IS NULL;
 CREATE TABLE IF NOT EXISTS inbox_offers (
   offer_id      BLOB PRIMARY KEY,
   sender_space  BLOB NOT NULL,
@@ -770,8 +776,24 @@ impl Db {
         f: impl FnOnce(&Transaction) -> Result<R, ApiError>,
     ) -> Result<R, ApiError> {
         self.check_fault()?;
-        let i = self.next_reader.fetch_add(1, Ordering::Relaxed) % self.readers.len();
-        let mut guard = lock(&self.readers[i]);
+        let n = self.readers.len();
+        let start = self.next_reader.fetch_add(1, Ordering::Relaxed) % n;
+        let mut probed = None;
+        for offset in 0..n {
+            let idx = (start + offset) % n;
+            match self.readers[idx].try_lock() {
+                Ok(g) => {
+                    probed = Some(g);
+                    break;
+                }
+                Err(std::sync::TryLockError::Poisoned(p)) => {
+                    probed = Some(p.into_inner());
+                    break;
+                }
+                Err(std::sync::TryLockError::WouldBlock) => {}
+            }
+        }
+        let mut guard = probed.unwrap_or_else(|| lock(&self.readers[start]));
         let conn = guard.as_mut().ok_or_else(ApiError::unavailable)?;
         let tx = conn.transaction()?;
         f(&tx)

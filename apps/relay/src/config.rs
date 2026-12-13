@@ -382,6 +382,16 @@ impl Config {
             ("rl_device_transfers", self.rl_device_transfers),
             ("rl_device_blob_parts", self.rl_device_blob_parts),
             ("rl_pairing_poll", self.rl_pairing_poll),
+            (
+                "rl_device_contact_channels",
+                self.rl_device_contact_channels,
+            ),
+            ("rl_ip_contact_claim", self.rl_ip_contact_claim),
+            ("rl_global_contact_claim", self.rl_global_contact_claim),
+            ("rl_device_contact_links", self.rl_device_contact_links),
+            ("rl_device_contact_blobs", self.rl_device_contact_blobs),
+            ("rl_device_contact_offers", self.rl_device_contact_offers),
+            ("rl_device_contact_parts", self.rl_device_contact_parts),
         ] {
             if !(rate.per_minute.is_finite() && rate.per_minute > 0.0) || rate.burst == 0 {
                 return Err(ConfigError::Invalid(format!(

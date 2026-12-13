@@ -2,6 +2,9 @@
 //! relay for one other member. The relay sees blobs, sizes, the two devices and a signed
 //! manifest; it holds no key and has no notion of partial inclusion.
 
+use std::collections::HashSet;
+use std::sync::Arc;
+
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -46,7 +49,7 @@ pub async fn post(State(st): State<AppState>, req: Request) -> ApiResult<Respons
     };
     let dev = ctx.dev()?.clone();
     let space = ctx.space()?.clone();
-    let (cfg, now) = (st.cfg.clone(), ctx.now);
+    let (stc, now) = (Arc::clone(&st), ctx.now);
     let (status, v, fx) = st
         .reserve(&space, move |tx, budget| {
             let mut fx = Effects::default();
@@ -60,7 +63,7 @@ pub async fn post(State(st): State<AppState>, req: Request) -> ApiResult<Respons
             let existing: Option<ExistingTransfer> = tx
                 .query_row(
                     "SELECT from_device, manifest, blob_set_hash, seq, expires_at FROM transfers WHERE transfer_id = ?1",
-                    params![transfer_id.to_vec()],
+                    params![transfer_id.as_slice()],
                     |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
                 )
                 .optional()?;
@@ -96,45 +99,23 @@ pub async fn post(State(st): State<AppState>, req: Request) -> ApiResult<Respons
             if as_of < recipient.joined_seq || as_of > sp.last_seq {
                 return Err(bad("as_of_seq is outside [joined_seq of the recipient, head_seq]"));
             }
+            let blob_set: HashSet<[u8; 16]> = blob_ids.iter().copied().collect();
             for part in &m.parts {
                 let id = wire::uuid_parse(&part.blob_id).ok_or_else(|| bad("invalid part id"))?;
-                if !blob_ids.contains(&id) {
+                if !blob_set.contains(&id) {
                     return Err(bad("a part of the manifest is missing from blob_ids"));
                 }
             }
 
             // 3. The blobs: mine, complete, free; the total within the limit.
-            let mut sizes: Vec<i64> = Vec::with_capacity(blob_ids.len());
-            let mut total: u64 = 0;
-            for b in &blob_ids {
-                let row: Option<(String, i64, i64, i64, bool)> = tx
-                    .query_row(
-                        "SELECT owner, size, complete, upload_offset, item_id IS NOT NULL OR transfer_id IS NOT NULL
-                         FROM blobs WHERE blob_id = ?1",
-                        params![b.to_vec()],
-                        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, i64>(4)? != 0)),
-                    )
-                    .optional()?;
-                let Some((owner, size, complete, offset, attached)) = row else {
-                    return Err(ApiError::not_found());
-                };
-                if owner != dev.device_id {
-                    return Err(ApiError::not_found());
-                }
-                if complete == 0 {
-                    return Err(ApiError::new(Code::BlobIncomplete)
-                        .detail("A blob of the transfer is not completely uploaded.")
-                        .with("upload_offset", offset));
-                }
-                if attached {
-                    return Err(ApiError::new(Code::BlobAttached).detail("A blob of the transfer is already attached."));
-                }
-                total = total.saturating_add(u64::try_from(size).unwrap_or(0));
-                sizes.push(size);
-            }
-            if total > cfg.max_transfer_bytes {
-                return Err(ApiError::payload_too_large(cfg.max_transfer_bytes));
-            }
+            let sizes = store::verify_unattached_blobs(
+                tx,
+                &dev.device_id,
+                &blob_ids,
+                stc.cfg.max_transfer_bytes,
+                "A blob of the transfer is not completely uploaded.",
+                "A blob of the transfer is already attached.",
+            )?;
 
             // 4. Too many transfers already open towards this recipient.
             let open: i64 = tx.query_row(
@@ -142,22 +123,22 @@ pub async fn post(State(st): State<AppState>, req: Request) -> ApiResult<Respons
                 params![recipient.device_id, now],
                 |r| r.get(0),
             )?;
-            if u64::try_from(open).unwrap_or(u64::MAX) >= cfg.transfer_max_open {
+            if u64::try_from(open).unwrap_or(u64::MAX) >= stc.cfg.transfer_max_open {
                 return Err(ApiError::new(Code::TransferLimit)
                     .detail("Too many transfers are open towards this device.")
-                    .with("transfer_max_open", cfg.transfer_max_open));
+                    .with("transfer_max_open", stc.cfg.transfer_max_open));
             }
 
             // 5. The row itself must fit (the blobs have been counted since their creation).
             check_quota(tx, budget, manifest.len() as u64)?;
 
-            let expires_at = now.saturating_add(i64::try_from(cfg.transfer_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX));
+            let expires_at = now.saturating_add(i64::try_from(stc.cfg.transfer_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX));
             let seq = next_seq(tx, now)?;
             tx.execute(
                 "INSERT INTO transfers (transfer_id, from_device, to_device, manifest, blob_set_hash, as_of_seq, seq, created_at, expires_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
                 params![
-                    transfer_id.to_vec(),
+                    transfer_id.as_slice(),
                     dev.device_id,
                     recipient.device_id,
                     manifest,
@@ -168,11 +149,13 @@ pub async fn post(State(st): State<AppState>, req: Request) -> ApiResult<Respons
                     expires_at
                 ],
             )?;
-            for (pos, b) in blob_ids.iter().enumerate() {
-                tx.execute(
+            {
+                let mut blob_stmt = tx.prepare_cached(
                     "UPDATE blobs SET transfer_id = ?2, pos = ?3 WHERE blob_id = ?1",
-                    params![b.to_vec(), transfer_id.to_vec(), pos as i64],
                 )?;
+                for (pos, b) in blob_ids.iter().enumerate() {
+                    blob_stmt.execute(params![b.as_slice(), transfer_id.as_slice(), pos as i64])?;
+                }
             }
             insert_event(
                 tx,

@@ -1,6 +1,7 @@
 //! `GET /`, `GET /healthz`, `GET /v1/hello`, `POST /v1/space`, `GET /v1/space`,
 //! `DELETE /v1/space`, `POST /v1/space/receipt`.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Body;
@@ -18,7 +19,7 @@ use crate::gate::{gate, Auth, Gate, Rl};
 use crate::input::json_body;
 use crate::spaces::{DeleteOutcome, Route};
 use crate::state::AppState;
-use crate::store::{self, add_event, device_by_id, device_record, members};
+use crate::store::{self, add_event, device_by_id, device_record};
 use crate::wire::{ts_format, uuid_format};
 use crate::{install, wire};
 
@@ -104,15 +105,14 @@ pub async fn healthz(State(st): State<AppState>, req: Request) -> ApiResult<Resp
     let _ = gate(&st, req, g).await?;
     let mut dbs = vec![st.spaces.routing().clone()];
     dbs.extend(st.spaces.list().into_iter().map(|s| s.db.clone()));
-    let probe = async move {
+    let probe = tokio::task::spawn_blocking(move || {
         for db in dbs {
-            db.read(|tx| Ok(tx.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))?))
-                .await?;
+            db.read_sync(|tx| Ok(tx.query_row("SELECT 1", [], |r| r.get::<_, i64>(0))?))?;
         }
         Ok::<(), ApiError>(())
-    };
+    });
     match tokio::time::timeout(Duration::from_secs(2), probe).await {
-        Ok(Ok(())) => Ok(json(StatusCode::OK, json!({ "status": "ok" }))),
+        Ok(Ok(Ok(()))) => Ok(json(StatusCode::OK, json!({ "status": "ok" }))),
         _ => Ok(json(
             StatusCode::SERVICE_UNAVAILABLE,
             json!({ "status": "unavailable" }),
@@ -150,12 +150,12 @@ pub async fn get_space(State(st): State<AppState>, req: Request) -> ApiResult<Re
     let (ctx, _body) = gate(&st, req, Gate::bearer(&[Rl::Device])).await?;
     let space = ctx.space()?.clone();
     let budget = st.budget(&space).await?;
-    let cfg = st.cfg.clone();
+    let stc = Arc::clone(&st);
     let features = st.features();
     let now = ctx.now;
     let v = space
         .db
-        .read(move |tx| store::space_state(tx, &cfg, now, &budget, &features))
+        .read(move |tx| store::space_state(tx, &stc.cfg, now, &budget, &features))
         .await?;
     Ok(json(StatusCode::OK, v))
 }
@@ -239,7 +239,7 @@ pub async fn delete_space(State(st): State<AppState>, req: Request) -> ApiResult
                 }
                 Some(_) => {}
             }
-            if members(tx)?.len() != 1 {
+            if store::member_count(tx)? != 1 {
                 return Err(ApiError::new(Code::NotLastDevice).detail(
                     "Other devices are still in the space: they must leave or be revoked first.",
                 ));
@@ -353,10 +353,10 @@ pub async fn post_space(State(st): State<AppState>, req: Request) -> ApiResult<R
     // Creation, device registration and channel creation are one at a time: they check and
     // then insert identifiers that must stay unique across the whole relay.
     let _registry = st.spaces.lock_registry().await;
-    let spaces = st.spaces.clone();
-    let cfg = st.cfg.clone();
+    let stc = Arc::clone(&st);
     let now = ctx.now;
     let created = tokio::task::spawn_blocking(move || {
+        let spaces = &stc.spaces;
         // 1. Some invitation designates the token; if it already created a space, that is
         // `space_exists`, for any `space_id` (a founder whose `201` was lost, or a second device).
         match install::state(spaces.routing(), &token)? {
@@ -397,7 +397,9 @@ pub async fn post_space(State(st): State<AppState>, req: Request) -> ApiResult<R
                 .detail("This installation token has already created a space."));
         };
         let made = spaces.create(space_id, |tx| {
-            create_space(tx, &cfg, now, space_id, &name, &platform, &cert, &founder)
+            create_space(
+                tx, &stc.cfg, now, space_id, &name, &platform, &cert, &founder,
+            )
         });
         match made {
             // The registry has indexed the founder (device and key) with the space.

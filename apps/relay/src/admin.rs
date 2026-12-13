@@ -235,16 +235,13 @@ fn push_configured(st: &AppState, provider: &str) -> bool {
 }
 
 /// Health of one service: `ok`, `auth_error`, `degraded` or `unknown`.
-fn provider_health(st: &AppState, provider: &str, recorded: Option<HealthRow>) -> Value {
+/// `fcm_creds_ok`: whether the configured FCM service-account file loaded cleanly (checked off the
+/// async runtime by the caller).
+fn provider_health(provider: &str, fcm_creds_ok: bool, recorded: Option<HealthRow>) -> Value {
     // A service account that cannot be loaded is an authentication problem, whatever the
     // database remembers. (An APNs key that cannot be read is recorded at start, `app.rs`.)
-    if provider == HEALTH_FCM {
-        if let Some(file) = &st.cfg.fcm_service_account_file {
-            if let Err(e) = FcmCredentials::load(file, st.cfg.fcm_project_id.as_deref()) {
-                tracing::debug!("admin: service account check failed ({e})");
-                return json!({ "state": "auth_error", "last_error": { "class": "invalid_service_account" } });
-            }
-        }
+    if provider == HEALTH_FCM && !fcm_creds_ok {
+        return json!({ "state": "auth_error", "last_error": { "class": "invalid_service_account" } });
     }
     match recorded {
         None => json!({ "state": "unknown" }),
@@ -321,6 +318,22 @@ async fn push_state(st: &AppState) -> Result<Value, ApiError> {
             Ok((rows, unregistered))
         })
         .await?;
+    let fcm_creds_ok = if let Some(file) = st.cfg.fcm_service_account_file.clone() {
+        let project = st.cfg.fcm_project_id.clone();
+        tokio::task::spawn_blocking(
+            move || match FcmCredentials::load(&file, project.as_deref()) {
+                Ok(_) => true,
+                Err(e) => {
+                    tracing::debug!("admin: service account check failed ({e})");
+                    false
+                }
+            },
+        )
+        .await
+        .unwrap_or(false)
+    } else {
+        true
+    };
     let mut providers = serde_json::Map::new();
     for provider in HEALTH_KEYS {
         if push_configured(st, provider) {
@@ -328,7 +341,10 @@ async fn push_state(st: &AppState) -> Result<Value, ApiError> {
                 .iter()
                 .find(|(p, _)| p == provider)
                 .map(|(_, row)| row.clone());
-            providers.insert(provider.to_owned(), provider_health(st, provider, recorded));
+            providers.insert(
+                provider.to_owned(),
+                provider_health(provider, fcm_creds_ok, recorded),
+            );
         }
     }
     let states: Vec<(&str, &str)> = providers
@@ -389,7 +405,11 @@ pub(crate) async fn relay_status(st: &AppState) -> Result<Value, ApiError> {
         used = used.saturating_add(s.db.read(|tx| store::used_bytes(tx)).await?);
     }
     let fcm = push_state(st).await?;
-    let invitations = install::list(st.spaces.routing())?.len();
+    let routing = Arc::clone(st.spaces.routing());
+    let invitations = tokio::task::spawn_blocking(move || install::list(&routing))
+        .await
+        .map_err(|e| ApiError::internal(format!("blocking task: {e}")))??
+        .len();
     Ok(json!({
         "relay_version": env!("CARGO_PKG_VERSION"),
         "spaces": all.len(),
@@ -439,17 +459,22 @@ pub(crate) fn push_settings_json(st: &AppState) -> Value {
     })
 }
 
-/// Reads the `unifiedpush` of a request of the web panel: `true`, `false`, or `null` (forget what
-/// the panel set: back to the configuration). Anything else is refused with a generic message that
-/// does not repeat the value.
-pub(crate) fn parse_unifiedpush(body: &Value) -> Result<Option<bool>, ApiError> {
-    match body.get("unifiedpush") {
+/// Reads a nullable boolean field (`true`, `false`, or `null` for the configured value) from a
+/// web panel request body, refusing anything else with a generic message that never echoes it.
+pub(crate) fn parse_optional_bool(body: &Value, field: &str) -> Result<Option<bool>, ApiError> {
+    match body.get(field) {
         Some(Value::Null) => Ok(None),
         Some(Value::Bool(b)) => Ok(Some(*b)),
-        _ => Err(ApiError::bad_request(
-            "unifiedpush is true, false or null (the configured value).",
-        )),
+        _ => Err(ApiError::bad_request(format!(
+            "{field} is true, false or null (the configured value)."
+        ))),
     }
+}
+
+/// Reads the `unifiedpush` of a request of the web panel: `true`, `false`, or `null` (forget what
+/// the panel set: back to the configuration).
+pub(crate) fn parse_unifiedpush(body: &Value) -> Result<Option<bool>, ApiError> {
+    parse_optional_bool(body, "unifiedpush")
 }
 
 /// Switches UnifiedPush from the web panel (`None`: back to the configuration). Applies at once:
@@ -499,16 +524,9 @@ pub(crate) fn contacts_settings_json(st: &AppState) -> Value {
 }
 
 /// Reads the `contacts` of a request of the web panel: `true`, `false`, or `null` (forget what
-/// the panel set: back to the configuration). Anything else is refused with a generic message that
-/// does not repeat the value.
+/// the panel set: back to the configuration).
 pub(crate) fn parse_contacts(body: &Value) -> Result<Option<bool>, ApiError> {
-    match body.get("contacts") {
-        Some(Value::Null) => Ok(None),
-        Some(Value::Bool(b)) => Ok(Some(*b)),
-        _ => Err(ApiError::bad_request(
-            "contacts is true, false or null (the configured value).",
-        )),
-    }
+    parse_optional_bool(body, "contacts")
 }
 
 /// Switches contacts from the web panel (`None`: back to the configuration). Applies at once: the
@@ -624,7 +642,6 @@ async fn status_relay(st: &AppState, as_json: bool) -> Output {
 /// `status --space`: one space.
 async fn status_space(st: &AppState, space: &Arc<Space>, as_json: bool) -> Output {
     let now = st.now();
-    let cfg = st.cfg.clone();
     let gathered = space
         .db
         .read(move |tx| {
@@ -646,7 +663,7 @@ async fn status_space(st: &AppState, space: &Arc<Space>, as_json: bool) -> Outpu
         Ok(v) => v,
         Err(e) => return Output::from_error(&e),
     };
-    let active = all.iter().filter(|d| d.is_active(now, &cfg)).count();
+    let active = all.iter().filter(|d| d.is_active(now, &st.cfg)).count();
     let present = all.iter().filter(|d| d.is_present(now)).count();
     let free = st.disk_free();
     let id = space.text_id();
@@ -719,16 +736,16 @@ fn count(tx: &rusqlite::Connection, sql: &str) -> Result<i64, ApiError> {
 /// key rotation is pending. Counts, sizes and dates: metadata only, nothing the relay would have to
 /// decrypt.
 pub(crate) async fn space_rows(st: &AppState) -> Result<Vec<Value>, ApiError> {
-    let (now, cfg) = (st.now(), st.cfg.clone());
+    let now = st.now();
     let mut rows: Vec<Value> = Vec::new();
     for s in st.spaces.list() {
-        let c = cfg.clone();
+        let stc = Arc::clone(st);
         let f =
             s.db.read(move |tx| {
                 let all = members(tx)?;
                 Ok(SpaceFigures {
                     members: all.len(),
-                    active: all.iter().filter(|d| d.is_active(now, &c)).count(),
+                    active: all.iter().filter(|d| d.is_active(now, &stc.cfg)).count(),
                     present: all.iter().filter(|d| d.is_present(now)).count(),
                     used: store::used_bytes(tx)?,
                     last_activity: all.iter().filter_map(|d| d.last_seen_at).max(),
@@ -747,7 +764,7 @@ pub(crate) async fn space_rows(st: &AppState) -> Result<Vec<Value>, ApiError> {
             "present": f.present,
             "last_activity_at": f.last_activity.map(ts_format),
             "used_bytes": f.used,
-            "max_bytes": st.spaces.space_max(&s.id, &cfg),
+            "max_bytes": st.spaces.space_max(&s.id, &st.cfg),
             // `space`: an override of `admin quota`; `default`: the default quota of the relay
             // (see `default_space_quota` of `status --json`; `max_bytes: null` = no limit).
             "quota_source": st.spaces.quota_source(&s.id),
@@ -794,7 +811,7 @@ async fn spaces(st: &AppState, as_json: bool) -> Output {
 /// The member devices of a space (`devices`, and the web panel): metadata only, never a key
 /// other than the short fingerprint of the signing key.
 pub(crate) async fn device_rows(st: &AppState, space: &Space) -> Result<Vec<Value>, ApiError> {
-    let (now, cfg) = (st.now(), st.cfg.clone());
+    let now = st.now();
     let all = space.db.read(|tx| members(tx)).await?;
     Ok(all
         .iter()
@@ -812,7 +829,7 @@ pub(crate) async fn device_rows(st: &AppState, space: &Space) -> Result<Vec<Valu
                 "format_max": d.format_max,
                 "last_seen_at": d.last_seen_at.map(ts_format),
                 "registered_at": ts_format(d.registered_at),
-                "active": d.is_active(now, &cfg),
+                "active": d.is_active(now, &st.cfg),
                 "present": d.is_present(now),
                 "push": d.push,
                 "cursor": d.cursor_hint,

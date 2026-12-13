@@ -24,9 +24,9 @@ pub fn ip_key(ip: IpAddr) -> String {
     }
 }
 
-/// Whether a table key (`name|caller`) is a counter shared by all callers (caller `*`).
+/// Whether a caller key is a counter shared by all callers (`*`).
 fn is_global(key: &str) -> bool {
-    key.ends_with("|*")
+    key == "*"
 }
 
 /// One counter. It carries its own rate, so that the cleanup judges it by that rate, not by the
@@ -47,9 +47,15 @@ impl Bucket {
 }
 
 struct Table {
-    buckets: HashMap<String, Bucket>,
+    buckets: HashMap<&'static str, HashMap<String, Bucket>>,
     /// Earliest time of the next sweep of idle buckets.
     next_sweep_ms: i64,
+}
+
+impl Table {
+    fn total_len(&self) -> usize {
+        self.buckets.values().map(HashMap::len).sum()
+    }
 }
 
 /// A set of buckets keyed by (limit name, caller).
@@ -81,21 +87,27 @@ impl Limiter {
 
     /// Takes one token from the bucket `name` of `key`, or answers `429 rate_limited` with
     /// the time to wait.
-    pub fn check(&self, name: &str, key: &str, rate: Rate) -> Result<(), ApiError> {
+    pub fn check(&self, name: &'static str, key: &str, rate: Rate) -> Result<(), ApiError> {
         let now = self.clock.now_ms();
         let capacity = f64::from(rate.burst.max(1));
         let per_ms = rate.per_minute.max(0.0) / 60_000.0;
         let mut table = lock(&self.table);
-        let k = format!("{name}|{key}");
-        if !table.buckets.contains_key(&k) {
+        let b = if let Some(b) = table.buckets.get_mut(name).and_then(|m| m.get_mut(key)) {
+            b
+        } else {
             Self::make_room(&mut table, now);
-        }
-        let b = table.buckets.entry(k).or_insert(Bucket {
-            tokens: capacity,
-            last_ms: now,
-            capacity,
-            per_ms,
-        });
+            table
+                .buckets
+                .entry(name)
+                .or_default()
+                .entry(key.to_owned())
+                .or_insert(Bucket {
+                    tokens: capacity,
+                    last_ms: now,
+                    capacity,
+                    per_ms,
+                })
+        };
         b.capacity = capacity;
         b.per_ms = per_ms;
         let elapsed = (now - b.last_ms).max(0) as f64;
@@ -116,11 +128,13 @@ impl Limiter {
 
     /// Called before a new bucket is inserted: bounds the table.
     fn make_room(table: &mut Table, now: i64) {
-        if table.buckets.len() > GC_THRESHOLD && now >= table.next_sweep_ms {
-            table.buckets.retain(|_, b| !b.is_full_at(now));
+        if table.total_len() > GC_THRESHOLD && now >= table.next_sweep_ms {
+            for inner in table.buckets.values_mut() {
+                inner.retain(|_, b| !b.is_full_at(now));
+            }
             table.next_sweep_ms = now + SWEEP_EVERY_MS;
         }
-        if table.buckets.len() >= MAX_BUCKETS {
+        if table.total_len() >= MAX_BUCKETS {
             // Evict the least recently used quarter, the global counters excepted: they hold
             // a limit shared by all callers (`GlobalClaim`, `admin-web-all`), and evicting one
             // would give everybody a fresh budget. Residual: the caller key of an IPv6 address
@@ -129,7 +143,8 @@ impl Limiter {
             // bucket. Bounded memory is preferred over that.
             let mut ages: Vec<i64> = table
                 .buckets
-                .iter()
+                .values()
+                .flat_map(HashMap::iter)
                 .filter(|(k, _)| !is_global(k))
                 .map(|(_, b)| b.last_ms)
                 .collect();
@@ -140,20 +155,22 @@ impl Limiter {
             let (_, threshold, _) = ages.select_nth_unstable(cut);
             let threshold = *threshold;
             let mut budget = cut + 1;
-            table.buckets.retain(|k, b| {
-                if !is_global(k) && b.last_ms <= threshold && budget > 0 {
-                    budget -= 1;
-                    false
-                } else {
-                    true
-                }
-            });
+            for inner in table.buckets.values_mut() {
+                inner.retain(|k, b| {
+                    if !is_global(k) && b.last_ms <= threshold && budget > 0 {
+                        budget -= 1;
+                        false
+                    } else {
+                        true
+                    }
+                });
+            }
         }
     }
 
     #[cfg(test)]
     fn len(&self) -> usize {
-        lock(&self.table).buckets.len()
+        lock(&self.table).total_len()
     }
 }
 

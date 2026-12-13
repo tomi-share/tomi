@@ -4,6 +4,8 @@
 //! `device_id` that designates none is answered like an unknown device of a one-space relay:
 //! a challenge as usual (nothing is stored, it could not be used), `unauthorized` for a session.
 
+use std::sync::Arc;
+
 use axum::extract::{Request, State};
 use axum::http::StatusCode;
 use axum::response::Response;
@@ -209,11 +211,11 @@ pub async fn session(State(st): State<AppState>, req: Request) -> ApiResult<Resp
     };
     let token_bytes = random_bytes::<32>().map_err(ApiError::internal)?;
     let token = format!("{SESSION_PREFIX}{}", b64_encode(&token_bytes));
-    let cfg = st.cfg.clone();
+    let stc = Arc::clone(&st);
     let features = st.features();
     let now = ctx.now;
     let expires_at = now.saturating_add(
-        i64::try_from(cfg.session_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX),
+        i64::try_from(st.cfg.session_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX),
     );
     let budget = st.budget(&space).await?;
     let token_hash = sha256(token.as_bytes());
@@ -224,7 +226,7 @@ pub async fn session(State(st): State<AppState>, req: Request) -> ApiResult<Resp
         .write_with(move |tx| {
             open_session(
                 tx,
-                &cfg,
+                &stc.cfg,
                 &budget,
                 &features,
                 now,

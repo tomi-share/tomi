@@ -1,10 +1,13 @@
 //! Items (`api-v1.md` §4.8): the envelope the relay stores and forwards without reading it.
 
+use std::sync::Arc;
+
 use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use tomi_core::{read_item_state_header, AttachmentTombstone, CoreError, Tombstone};
 
 use super::json;
@@ -15,14 +18,17 @@ use crate::purge::purge_item;
 use crate::push::Urgency;
 use crate::state::{AppState, Effects, Target, WakeEvent};
 use crate::store::{self, add_event, check_quota, insert_event, members, next_seq};
-use crate::wire::{self, b64_encode, sha256, sha256_parts, ts_format, uuid_format};
+use crate::wire::{self, b64_encode, sha256, ts_format, uuid_format};
 
 /// Hash of a set of blob ids, order independent (idempotence, §4.8).
 pub fn blob_set_hash(ids: &[[u8; 16]]) -> [u8; 32] {
     let mut sorted = ids.to_vec();
     sorted.sort_unstable();
-    let parts: Vec<&[u8]> = sorted.iter().map(<[u8; 16]>::as_slice).collect();
-    sha256_parts(&parts)
+    let mut h = Sha256::new();
+    for id in &sorted {
+        h.update(id);
+    }
+    h.finalize().into()
 }
 
 /// The recipients of a new item and whether each one rings (§6.1): everybody rings when
@@ -91,7 +97,7 @@ pub async fn post(State(st): State<AppState>, req: Request) -> ApiResult<Respons
     let caller = ctx.dev()?.clone();
     let me = caller.device_id.clone();
     let space = ctx.space()?.clone();
-    let (cfg, now) = (st.cfg.clone(), ctx.now);
+    let (stc, now) = (Arc::clone(&st), ctx.now);
 
     let (status, response, fx) = st
         .reserve(&space, move |tx, budget| {
@@ -107,7 +113,7 @@ pub async fn post(State(st): State<AppState>, req: Request) -> ApiResult<Respons
                 .query_row(
                     "SELECT seq, sender, created_at, expires_at, key_epoch, envelope_hash, blob_set_hash, purged_at
                      FROM items WHERE item_id = ?1",
-                    params![item_id.to_vec()],
+                    params![item_id.as_slice()],
                     |r| {
                         Ok((
                             r.get::<_, i64>(0)?,
@@ -149,7 +155,7 @@ pub async fn post(State(st): State<AppState>, req: Request) -> ApiResult<Respons
                     .detail("expires_at is in the past.")
                     .with("server_time", ts_format(now)));
             }
-            let horizon = now.saturating_add(i64::try_from(cfg.max_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX));
+            let horizon = now.saturating_add(i64::try_from(stc.cfg.max_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX));
             if expires_at > horizon {
                 return Err(ApiError::field("/expires_at", "beyond now + max_ttl_secs"));
             }
@@ -163,79 +169,56 @@ pub async fn post(State(st): State<AppState>, req: Request) -> ApiResult<Respons
             }
 
             // Blobs: mine, complete, not attached; total size within the item limit.
-            let mut blobs: Vec<(String, i64)> = Vec::with_capacity(blob_ids.len());
-            let mut total: u64 = 0;
-            for b in &blob_ids {
-                let row = tx
-                    .query_row(
-                        "SELECT owner, size, complete, upload_offset, item_id IS NOT NULL OR transfer_id IS NOT NULL
-                         FROM blobs WHERE blob_id = ?1",
-                        params![b.to_vec()],
-                        |r| {
-                            Ok((
-                                r.get::<_, String>(0)?,
-                                r.get::<_, i64>(1)?,
-                                r.get::<_, i64>(2)?,
-                                r.get::<_, i64>(3)?,
-                                r.get::<_, i64>(4)?,
-                            ))
-                        },
-                    )
-                    .optional()?;
-                let Some((owner, size, complete, offset, attached)) = row else {
-                    return Err(ApiError::not_found());
-                };
-                if owner != me {
-                    return Err(ApiError::not_found());
-                }
-                if complete == 0 {
-                    return Err(ApiError::new(Code::BlobIncomplete)
-                        .detail("A referenced blob is not completely uploaded.")
-                        .with("upload_offset", offset));
-                }
-                if attached != 0 {
-                    return Err(ApiError::new(Code::BlobAttached).detail("A referenced blob is already attached."));
-                }
-                total = total.saturating_add(u64::try_from(size).unwrap_or(0));
-                blobs.push((uuid_format(b), size));
-            }
-            if total > cfg.max_item_blob_bytes {
-                return Err(ApiError::payload_too_large(cfg.max_item_blob_bytes));
-            }
+            let sizes = store::verify_unattached_blobs(
+                tx,
+                &me,
+                &blob_ids,
+                stc.cfg.max_item_blob_bytes,
+                "A referenced blob is not completely uploaded.",
+                "A referenced blob is already attached.",
+            )?;
             check_quota(tx, budget, envelope.len() as u64)?;
 
             // Write: item, rings, blobs, event.
             let rings = ring_decisions(tx, &me, now)?;
             let seq = next_seq(tx, now)?;
-            tx.execute(
+            tx.prepare_cached(
                 "INSERT INTO items (item_id, seq, sender, created_at, expires_at, key_epoch, envelope, envelope_size, envelope_hash, blob_set_hash)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                params![
-                    item_id.to_vec(),
-                    seq,
-                    me,
-                    now,
-                    expires_at,
-                    key_epoch,
-                    envelope,
-                    envelope.len() as i64,
-                    env_hash,
-                    set_hash
-                ],
-            )?;
-            for (dev, ring) in &rings {
-                tx.execute(
+            )?
+            .execute(params![
+                item_id.as_slice(),
+                seq,
+                me,
+                now,
+                expires_at,
+                key_epoch,
+                envelope,
+                envelope.len() as i64,
+                env_hash,
+                set_hash
+            ])?;
+            {
+                let mut ring_stmt = tx.prepare_cached(
                     "INSERT INTO item_rings (item_id, device_id, ring) VALUES (?1, ?2, ?3)",
-                    params![item_id.to_vec(), dev, i64::from(*ring)],
                 )?;
+                for (dev, ring) in &rings {
+                    ring_stmt.execute(params![item_id.as_slice(), dev, i64::from(*ring)])?;
+                }
             }
-            for (pos, b) in blob_ids.iter().enumerate() {
-                tx.execute(
+            {
+                let mut blob_stmt = tx.prepare_cached(
                     "UPDATE blobs SET item_id = ?2, pos = ?3 WHERE blob_id = ?1",
-                    params![b.to_vec(), item_id.to_vec(), pos as i64],
                 )?;
+                for (pos, b) in blob_ids.iter().enumerate() {
+                    blob_stmt.execute(params![b.as_slice(), item_id.as_slice(), pos as i64])?;
+                }
             }
-            let blob_list: Vec<Value> = blobs.iter().map(|(id, size)| json!({ "blob_id": id, "size": size })).collect();
+            let blob_list: Vec<Value> = blob_ids
+                .iter()
+                .zip(sizes)
+                .map(|(id, size)| json!({ "blob_id": uuid_format(id), "size": size }))
+                .collect();
             insert_event(
                 tx,
                 seq,

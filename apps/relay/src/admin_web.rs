@@ -715,9 +715,31 @@ pub struct AdminWeb {
     journal: Mutex<VecDeque<JournalEntry>>,
 }
 
+/// What a single lookup of a live session returns: its hash, the passkey that opened it, and
+/// its idle/absolute deadlines.
+pub(crate) struct SessionInfo {
+    pub hash: [u8; 32],
+    pub key_num: i64,
+    pub idle_ends_at: i64,
+    pub absolute_ends_at: i64,
+}
 fn session_hash(token: &str) -> Option<[u8; 32]> {
     let raw = b64_decode(token)?;
     (raw.len() == 32).then(|| sha256(&raw))
+}
+
+/// Finds a stored credential matching `id` by comparing every entry in constant time.
+pub(crate) fn find_credential_ct<'a>(
+    creds: &'a [StoredCredential],
+    id: &[u8],
+) -> Option<&'a StoredCredential> {
+    let mut found = None;
+    for c in creds {
+        if id.len() == c.credential_id.len() && bool::from(id.ct_eq(c.credential_id.as_slice())) {
+            found = Some(c);
+        }
+    }
+    found
 }
 
 impl AdminWeb {
@@ -998,15 +1020,9 @@ impl AdminWeb {
         Ok(b64_encode(&raw))
     }
 
-    /// Does `token` designate a live session? If so the activity is recorded. Every session is
-    /// compared in constant time.
-    fn session_valid(&self, token: &str, now: i64) -> bool {
-        self.session_deadlines(token, now).is_some()
-    }
-
-    /// Like [`Self::session_valid`] (the activity is recorded), and says when the session ends:
-    /// `(idle, absolute)`, the end for inactivity counted from now and the end of the 8 hours.
-    fn session_deadlines(&self, token: &str, now: i64) -> Option<(i64, i64)> {
+    /// Looks up a live session in one lock acquisition, records activity, and returns its hash,
+    /// passkey number, and deadlines. Every session is compared in constant time.
+    pub(crate) fn session_info(&self, token: &str, now: i64) -> Option<SessionInfo> {
         let hash = session_hash(token)?;
         let mut list = lock(&self.sessions);
         list.retain(|s| Self::alive(s, now));
@@ -1018,18 +1034,24 @@ impl AdminWeb {
         }
         let s = &mut list[found?];
         s.last_ms = now;
-        Some((now + IDLE_TTL_MS, s.created_ms + ABSOLUTE_TTL_MS))
+        Some(SessionInfo {
+            hash: s.hash,
+            key_num: s.key_num,
+            idle_ends_at: now + IDLE_TTL_MS,
+            absolute_ends_at: s.created_ms + ABSOLUTE_TTL_MS,
+        })
+    }
+
+    /// Does `token` designate a live session? If so the activity is recorded. Every session is
+    /// compared in constant time.
+    fn session_valid(&self, token: &str, now: i64) -> bool {
+        self.session_info(token, now).is_some()
     }
 
     /// The hash that designates a live session, and the number of the passkey that opened it.
     pub(crate) fn session_identity(&self, token: &str, now: i64) -> Option<([u8; 32], i64)> {
-        let hash = session_hash(token)?;
-        self.session_deadlines(token, now)?;
-        let list = lock(&self.sessions);
-        let s = list
-            .iter()
-            .find(|s| bool::from(s.hash.as_slice().ct_eq(hash.as_slice())))?;
-        Some((s.hash, s.key_num))
+        self.session_info(token, now)
+            .map(|info| (info.hash, info.key_num))
     }
 
     /// The live sessions other than `hash`.
@@ -1140,19 +1162,11 @@ fn asset(body: &'static str, content_type: &'static str) -> Response {
 }
 
 pub(crate) fn json_response(status: StatusCode, v: &Value) -> Response {
-    let mut r = Response::new(Body::from(serde_json::to_vec(v).unwrap_or_default()));
-    *r.status_mut() = status;
-    r.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
-    r
+    crate::routes::json(status, v.clone())
 }
 
 pub(crate) fn no_content() -> Response {
-    let mut r = Response::new(Body::empty());
-    *r.status_mut() = StatusCode::NO_CONTENT;
-    r
+    crate::routes::empty(StatusCode::NO_CONTENT)
 }
 
 async fn handle(
@@ -1224,9 +1238,7 @@ async fn handle(
             ))
         }
         ("POST", "api/quota") => {
-            check_origin(web, req.headers())?;
-            let (_, session_key) = crate::admin_actions::identity(st, web, req.headers())?;
-            throttle(st, &req)?;
+            let (_, session_key) = require_post_session(st, web, &req)?;
             set_default_quota(st, web, req, session_key).await
         }
         ("GET", "api/push") => {
@@ -1237,9 +1249,7 @@ async fn handle(
             ))
         }
         ("POST", "api/push") => {
-            check_origin(web, req.headers())?;
-            let (_, session_key) = crate::admin_actions::identity(st, web, req.headers())?;
-            throttle(st, &req)?;
+            let (_, session_key) = require_post_session(st, web, &req)?;
             set_push(st, web, req, session_key).await
         }
         ("GET", "api/contacts") => {
@@ -1250,9 +1260,7 @@ async fn handle(
             ))
         }
         ("POST", "api/contacts") => {
-            check_origin(web, req.headers())?;
-            let (_, session_key) = crate::admin_actions::identity(st, web, req.headers())?;
-            throttle(st, &req)?;
+            let (_, session_key) = require_post_session(st, web, &req)?;
             set_contacts(st, web, req, session_key).await
         }
         ("GET", "api/about") => about(st, web, req.headers()),
@@ -1328,6 +1336,18 @@ pub(crate) fn throttle(st: &AppState, req: &Request) -> Result<(), ApiError> {
     st.limiter
         .check("admin-web", &crate::ratelimit::ip_key(ip), SENSITIVE)?;
     st.limiter.check("admin-web-all", "*", ALL_CALLERS)
+}
+
+/// Checks `Origin` + `X-Tomi-Admin`, verifies the live session, and applies panel throttling.
+pub(crate) fn require_post_session(
+    st: &AppState,
+    web: &AdminWeb,
+    req: &Request,
+) -> Result<([u8; 32], i64), ApiError> {
+    check_origin(web, req.headers())?;
+    let id = crate::admin_actions::identity(st, web, req.headers())?;
+    throttle(st, req)?;
+    Ok(id)
 }
 
 pub(crate) async fn read_json(req: Request) -> Result<Value, ApiError> {
@@ -1513,16 +1533,7 @@ async fn login_finish(st: &AppState, web: &AdminWeb, req: Request) -> Result<Res
     let challenge = webauthn::claimed_challenge(&client_data)
         .and_then(|c| web.take_challenge(Ceremony::Login, &c, now))
         .ok_or_else(|| refuse("challenge"))?;
-    // Every stored key is compared, in constant time, whether or not an earlier one matched.
-    let mut found = None;
-    for c in &all {
-        if id.len() == c.credential_id.len()
-            && bool::from(id.as_slice().ct_eq(c.credential_id.as_slice()))
-        {
-            found = Some(c);
-        }
-    }
-    let Some(credential) = found else {
+    let Some(credential) = find_credential_ct(&all, &id) else {
         return Err(refuse("credential"));
     };
     let expected = Expected {
@@ -1623,12 +1634,10 @@ pub(crate) fn short(space_id: &str) -> &str {
 fn about(st: &AppState, web: &AdminWeb, headers: &HeaderMap) -> Result<Response, ApiError> {
     let now = st.now();
     let token = session_cookie(headers).ok_or_else(ApiError::unauthorized)?;
-    let (idle, absolute) = web
-        .session_deadlines(&token, now)
+    let info = web
+        .session_info(&token, now)
         .ok_or_else(ApiError::unauthorized)?;
-    let (hash, _) = web
-        .session_identity(&token, now)
-        .ok_or_else(ApiError::unauthorized)?;
+    let (idle, absolute, hash) = (info.idle_ends_at, info.absolute_ends_at, info.hash);
     let c = &st.cfg;
     let fmt = crate::wire::ts_format;
     Ok(json_response(

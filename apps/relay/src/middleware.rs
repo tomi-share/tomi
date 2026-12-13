@@ -11,7 +11,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 use crate::error::{ApiError, Code, DeviceSlot, ErrorCode, REQUEST_DEVICE, REQUEST_ID};
-use crate::state::AppState;
+use crate::state::{AppState, ClientIp};
 use crate::wire::is_platform;
 
 /// Response extension that replaces the route label of the access log. The web panel sets a
@@ -25,11 +25,12 @@ pub const API_VERSIONS: [u32; 1] = [1];
 /// `/v<N>/...` with a canonical integer `N`.
 fn path_version(path: &str) -> Option<u64> {
     let rest = path.strip_prefix("/v")?;
-    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    let len = rest.bytes().take_while(u8::is_ascii_digit).count();
+    let digits = &rest[..len];
     if digits.is_empty() || (digits.len() > 1 && digits.starts_with('0')) {
         return None;
     }
-    let after = &rest[digits.len()..];
+    let after = &rest[len..];
     (after.is_empty() || after.starts_with('/')).then(|| digits.parse().ok())?
 }
 
@@ -55,20 +56,15 @@ fn is_security_event(code: &str) -> bool {
 }
 
 /// Outermost layer.
-pub async fn outer(State(st): State<AppState>, req: Request, next: Next) -> Response {
+pub async fn outer(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
     let id = uuid::Uuid::new_v4();
     let started = Instant::now();
     let method = req.method().clone();
-    let path = req.uri().path().to_owned();
-    let route = req
-        .extensions()
-        .get::<MatchedPath>()
-        .map_or_else(|| "-".to_owned(), |m| m.as_str().to_owned());
+    let matched = req.extensions().get::<MatchedPath>().cloned();
     let ip = st.client_ip(req.headers(), req.extensions());
-    let user_agent: String = req
-        .headers()
-        .get(USER_AGENT)
-        .and_then(|v| v.to_str().ok())
+    req.extensions_mut().insert(ClientIp(ip));
+    let raw_ua = req.headers().get(USER_AGENT).and_then(|v| v.to_str().ok());
+    let user_agent: String = raw_ua
         .map(|s| s.chars().take(64).collect())
         .unwrap_or_default();
     let req_bytes: u64 = req
@@ -80,13 +76,12 @@ pub async fn outer(State(st): State<AppState>, req: Request, next: Next) -> Resp
 
     // The API answers carry credentials (the session token of `auth/session`) and the
     // metadata of a space: no cache, no sniffing (see below).
+    let path = req.uri().path();
     let is_api = path == "/v1" || path.starts_with("/v1/");
-    let public_url = st.cfg.public_url.clone();
-    let ua_for_update = req
-        .headers()
-        .get(USER_AGENT)
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_owned);
+    // (1) version of the API in the path (computed lazily only for retired versions).
+    let retired_url = path_version(path)
+        .filter(|&n| n < u64::from(API_VERSIONS[0]))
+        .map(|_| update_url(&st.cfg.public_url, raw_ua));
 
     let device_slot: DeviceSlot = DeviceSlot::default();
     let slot = device_slot.clone();
@@ -94,14 +89,10 @@ pub async fn outer(State(st): State<AppState>, req: Request, next: Next) -> Resp
         .scope(
             id,
             REQUEST_DEVICE.scope(slot, async move {
-                // (1) version of the API in the path.
-                if let Some(n) = path_version(&path) {
-                    if n < u64::from(API_VERSIONS[0]) {
-                        let url = update_url(&public_url, ua_for_update.as_deref());
-                        return ApiError::update_required(None, &url, true)
-                            .detail("This API version is no longer served.")
-                            .into_response();
-                    }
+                if let Some(url) = retired_url {
+                    return ApiError::update_required(None, &url, true)
+                        .detail("This API version is no longer served.")
+                        .into_response();
                 }
                 let mut resp = next.run(req).await;
                 // The router answers an unsupported method with an empty 405.
@@ -119,7 +110,8 @@ pub async fn outer(State(st): State<AppState>, req: Request, next: Next) -> Resp
         )
         .await;
 
-    if let Ok(v) = HeaderValue::from_str(&id.hyphenated().to_string()) {
+    let mut id_buf = [0u8; 36];
+    if let Ok(v) = HeaderValue::from_str(id.hyphenated().encode_lower(&mut id_buf)) {
         resp.headers_mut().insert("x-request-id", v);
     }
     // Every answer of `/v1/*`, errors included: a cache or a proxy must never keep the token of
@@ -132,7 +124,9 @@ pub async fn outer(State(st): State<AppState>, req: Request, next: Next) -> Resp
     let route = resp
         .extensions()
         .get::<RouteLabel>()
-        .map_or(route, |l| l.0.to_owned());
+        .map(|l| l.0)
+        .or_else(|| matched.as_ref().map(MatchedPath::as_str))
+        .unwrap_or("-");
     let status = resp.status().as_u16();
     let code = resp.extensions().get::<ErrorCode>().map(|c| c.0);
     let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);

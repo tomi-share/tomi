@@ -16,12 +16,81 @@ use subtle::ConstantTimeEq;
 use tokio::time::Instant;
 
 use super::{empty, json};
+use crate::config::Config;
 use crate::error::{ApiError, ApiResult, Code};
-use crate::gate::{gate, gate_channel, Auth, Gate, Rl, PAIRING_PREFIX};
+use crate::gate::{
+    gate, gate_channel, gate_contact_channel, Auth, ChanKind, Gate, Rl, PAIRING_PREFIX,
+};
 use crate::input::{json_body, query_uint};
 use crate::state::AppState;
 use crate::store;
 use crate::wire::{b64_encode, random_bytes, sha256, ts_format};
+
+/// Parameterisation of the two identical rendezvous channel families: pairing channels (§4.6)
+/// and contact channels (§4.15.1). Each has its own tables, open-channel limit and rate limits;
+/// channel numbers are one relay-wide pool.
+pub(crate) struct ChannelSpec {
+    kind: ChanKind,
+    requires_contacts: bool,
+    create_rl: &'static [Rl],
+    claim_rl: &'static [Rl],
+    sql_load: &'static str,
+    sql_count_open: &'static str,
+    sql_exists: &'static str,
+    sql_insert_chan: &'static str,
+    sql_claim: &'static str,
+    sql_count_mine: &'static str,
+    sql_next_idx: &'static str,
+    sql_insert_msg: &'static str,
+    sql_select_msgs: &'static str,
+    sql_close_chan: &'static str,
+    sql_delete_msgs: &'static str,
+}
+
+impl ChannelSpec {
+    fn max_open(&self, cfg: &Config) -> u64 {
+        match self.kind {
+            ChanKind::Pairing => cfg.pairing_max_open,
+            ChanKind::Contact => cfg.contact_channels_max_open,
+        }
+    }
+}
+
+pub(crate) const PAIRING_SPEC: ChannelSpec = ChannelSpec {
+    kind: ChanKind::Pairing,
+    requires_contacts: false,
+    create_rl: &[Rl::Device, Rl::DevicePairing],
+    claim_rl: &[Rl::IpPublic, Rl::IpClaim, Rl::GlobalClaim],
+    sql_load: "SELECT creator, state, token_hash, expires_at FROM pairing_channels WHERE channel_id = ?1",
+    sql_count_open: "SELECT count(*) FROM pairing_channels WHERE state IN ('open', 'claimed') AND expires_at > ?1",
+    sql_exists: "SELECT count(*) FROM pairing_channels WHERE channel_id = ?1",
+    sql_insert_chan: "INSERT INTO pairing_channels (channel_id, creator, state, created_at, expires_at) VALUES (?1, ?2, 'open', ?3, ?4)",
+    sql_claim: "UPDATE pairing_channels SET state = 'claimed', token_hash = ?2, expires_at = ?3 WHERE channel_id = ?1",
+    sql_count_mine: "SELECT count(*) FROM pairing_messages WHERE channel_id = ?1 AND side = ?2",
+    sql_next_idx: "SELECT COALESCE(MAX(idx), 0) + 1 FROM pairing_messages WHERE channel_id = ?1",
+    sql_insert_msg: "INSERT INTO pairing_messages (channel_id, idx, side, body) VALUES (?1, ?2, ?3, ?4)",
+    sql_select_msgs: "SELECT idx, body FROM pairing_messages WHERE channel_id = ?1 AND side = ?2 AND idx > ?3 ORDER BY idx",
+    sql_close_chan: "UPDATE pairing_channels SET state = 'closed' WHERE channel_id = ?1",
+    sql_delete_msgs: "DELETE FROM pairing_messages WHERE channel_id = ?1",
+};
+
+pub(crate) const CONTACT_SPEC: ChannelSpec = ChannelSpec {
+    kind: ChanKind::Contact,
+    requires_contacts: true,
+    create_rl: &[Rl::Device, Rl::DeviceContactChannels],
+    claim_rl: &[Rl::IpPublic, Rl::IpContactClaim, Rl::GlobalContactClaim],
+    sql_load: "SELECT creator, state, token_hash, expires_at FROM contact_channels WHERE channel_id = ?1",
+    sql_count_open: "SELECT count(*) FROM contact_channels WHERE state IN ('open', 'claimed') AND expires_at > ?1",
+    sql_exists: "SELECT count(*) FROM contact_channels WHERE channel_id = ?1",
+    sql_insert_chan: "INSERT INTO contact_channels (channel_id, creator, state, created_at, expires_at) VALUES (?1, ?2, 'open', ?3, ?4)",
+    sql_claim: "UPDATE contact_channels SET state = 'claimed', token_hash = ?2, expires_at = ?3 WHERE channel_id = ?1",
+    sql_count_mine: "SELECT count(*) FROM contact_messages WHERE channel_id = ?1 AND side = ?2",
+    sql_next_idx: "SELECT COALESCE(MAX(idx), 0) + 1 FROM contact_messages WHERE channel_id = ?1",
+    sql_insert_msg: "INSERT INTO contact_messages (channel_id, idx, side, body) VALUES (?1, ?2, ?3, ?4)",
+    sql_select_msgs: "SELECT idx, body FROM contact_messages WHERE channel_id = ?1 AND side = ?2 AND idx > ?3 ORDER BY idx",
+    sql_close_chan: "UPDATE contact_channels SET state = 'closed' WHERE channel_id = ?1",
+    sql_delete_msgs: "DELETE FROM contact_messages WHERE channel_id = ?1",
+};
 
 /// One row of `pairing_channels`.
 struct Chan {
@@ -70,20 +139,22 @@ fn check_id(id: &str) -> ApiResult<()> {
 }
 
 /// The channel, unless it is unknown or past its deadline.
-fn load(tx: &Connection, id: &str, now: i64) -> ApiResult<Option<Chan>> {
+fn load(
+    tx: &Connection,
+    spec: &'static ChannelSpec,
+    id: &str,
+    now: i64,
+) -> ApiResult<Option<Chan>> {
     let c = tx
-        .query_row(
-            "SELECT creator, state, token_hash, expires_at FROM pairing_channels WHERE channel_id = ?1",
-            params![id],
-            |r| {
-                Ok(Chan {
-                    creator: r.get(0)?,
-                    state: r.get(1)?,
-                    token_hash: r.get(2)?,
-                    expires_at: r.get(3)?,
-                })
-            },
-        )
+        .prepare_cached(spec.sql_load)?
+        .query_row(params![id], |r| {
+            Ok(Chan {
+                creator: r.get(0)?,
+                state: r.get(1)?,
+                token_hash: r.get(2)?,
+                expires_at: r.get(3)?,
+            })
+        })
         .optional()?;
     Ok(c.filter(|c| c.expires_at > now))
 }
@@ -92,15 +163,39 @@ fn ttl_ms(st: &AppState) -> i64 {
     i64::try_from(st.cfg.pairing_ttl_secs.saturating_mul(1000)).unwrap_or(i64::MAX)
 }
 
+async fn gate_for(
+    st: &AppState,
+    req: Request,
+    g: Gate,
+    spec: &'static ChannelSpec,
+    channel_id: &str,
+) -> Result<(crate::gate::Ctx, axum::body::Body), ApiError> {
+    match spec.kind {
+        ChanKind::Pairing => gate_channel(st, req, g, channel_id).await,
+        ChanKind::Contact => gate_contact_channel(st, req, g, channel_id).await,
+    }
+}
+
 /// `POST /v1/pairing/channels` (inviting device).
 pub async fn create(State(st): State<AppState>, req: Request) -> ApiResult<Response> {
-    let (ctx, body) = gate(&st, req, Gate::bearer(&[Rl::Device, Rl::DevicePairing])).await?;
+    create_with(&st, req, &PAIRING_SPEC).await
+}
+
+pub(crate) async fn create_with(
+    st: &AppState,
+    req: Request,
+    spec: &'static ChannelSpec,
+) -> ApiResult<Response> {
+    if spec.requires_contacts && !st.contacts_on() {
+        return Err(ApiError::not_found());
+    }
+    let (ctx, body) = gate(st, req, Gate::bearer(spec.create_rl)).await?;
     let o = json_body(&ctx.parts, body, st.cfg.max_json_body_bytes, false).await?;
     o.finish()?;
     let caller = ctx.dev()?.clone();
     let me = caller.device_id.clone();
     let space = ctx.space()?.clone();
-    let (now, max_open, ttl) = (ctx.now, st.cfg.pairing_max_open, ttl_ms(&st));
+    let (now, max_open, ttl) = (ctx.now, spec.max_open(&st.cfg), ttl_ms(st));
     // The number is unique across the relay: nobody else takes one between the check below and
     // the entry in the routing index.
     let registry = st.spaces.lock_registry().await;
@@ -110,34 +205,28 @@ pub async fn create(State(st): State<AppState>, req: Request) -> ApiResult<Respo
         .write(move |tx| {
             // Still a member, still this session (see `store::require_caller`).
             store::require_caller(tx, &caller)?;
-            let open: i64 = tx.query_row(
-                "SELECT count(*) FROM pairing_channels WHERE state IN ('open', 'claimed') AND expires_at > ?1",
-                params![now],
-                |r| r.get(0),
-            )?;
+            let open: i64 = tx
+                .prepare_cached(spec.sql_count_open)?
+                .query_row(params![now], |r| r.get(0))?;
             if u64::try_from(open).unwrap_or(u64::MAX) >= max_open {
-                return Err(ApiError::new(Code::ChannelLimit).detail("Too many pairing channels are open."));
+                return Err(
+                    ApiError::new(Code::ChannelLimit).detail("Too many pairing channels are open.")
+                );
             }
             // A random number in 1..=9999 that no channel of the relay uses (no modulo bias).
             let limit = (u32::MAX / 9999) * 9999;
+            let mut exists_stmt = tx.prepare_cached(spec.sql_exists)?;
             for _ in 0..200 {
                 let r = u32::from_be_bytes(random_bytes::<4>().map_err(ApiError::internal)?);
                 if r >= limit {
                     continue;
                 }
                 let id = (1 + r % 9999).to_string();
-                let taken: i64 = tx.query_row(
-                    "SELECT count(*) FROM pairing_channels WHERE channel_id = ?1",
-                    params![id],
-                    |r| r.get(0),
-                )?;
+                let taken: i64 = exists_stmt.query_row(params![id], |r| r.get(0))?;
                 if taken == 0 && !spaces.channel_taken(&id) {
                     let expires = now.saturating_add(ttl);
-                    tx.execute(
-                        "INSERT INTO pairing_channels (channel_id, creator, state, created_at, expires_at)
-                         VALUES (?1, ?2, 'open', ?3, ?4)",
-                        params![id, me, now, expires],
-                    )?;
+                    tx.prepare_cached(spec.sql_insert_chan)?
+                        .execute(params![id, me, now, expires])?;
                     return Ok((id, expires));
                 }
             }
@@ -159,13 +248,25 @@ pub async fn claim(
     Path(channel_id): Path<String>,
     req: Request,
 ) -> ApiResult<Response> {
+    claim_with(&st, channel_id, req, &PAIRING_SPEC).await
+}
+
+pub(crate) async fn claim_with(
+    st: &AppState,
+    channel_id: String,
+    req: Request,
+    spec: &'static ChannelSpec,
+) -> ApiResult<Response> {
+    if spec.requires_contacts && !st.contacts_on() {
+        return Err(ApiError::not_found());
+    }
     let g = Gate {
-        ip: &[Rl::IpPublic, Rl::IpClaim, Rl::GlobalClaim],
+        ip: spec.claim_rl,
         space: true,
         auth: Auth::None,
         dev: &[],
     };
-    let (ctx, body) = gate(&st, req, g).await?;
+    let (ctx, body) = gate(st, req, g).await?;
     let o = json_body(&ctx.parts, body, st.cfg.max_json_body_bytes, false).await?;
     o.finish()?;
     check_id(&channel_id)?;
@@ -181,24 +282,27 @@ pub async fn claim(
         crate::spaces::Route::Pending => return Err(ApiError::pending()),
         crate::spaces::Route::Unknown => return Err(ApiError::not_found()),
     };
-    let (now, ttl) = (ctx.now, ttl_ms(&st));
+    let (now, ttl) = (ctx.now, ttl_ms(st));
     let id = channel_id.clone();
     let expires = space
         .db
         .write(move |tx| {
-            let ch = load(tx, &id, now)?.ok_or_else(ApiError::not_found)?;
+            let ch = load(tx, spec, &id, now)?.ok_or_else(ApiError::not_found)?;
             match ch.state.as_str() {
                 "open" => {}
                 "claimed" => {
-                    return Err(ApiError::new(Code::ChannelClaimed).detail("The channel has already been joined."))
+                    return Err(ApiError::new(Code::ChannelClaimed)
+                        .detail("The channel has already been joined."))
                 }
-                _ => return Err(ApiError::new(Code::ChannelClosed).detail("The channel is finished.")),
+                _ => {
+                    return Err(
+                        ApiError::new(Code::ChannelClosed).detail("The channel is finished.")
+                    )
+                }
             }
             let expires = now.saturating_add(ttl);
-            tx.execute(
-                "UPDATE pairing_channels SET state = 'claimed', token_hash = ?2, expires_at = ?3 WHERE channel_id = ?1",
-                params![id, hash.to_vec(), expires],
-            )?;
+            tx.prepare_cached(spec.sql_claim)?
+                .execute(params![id, hash.as_slice(), expires])?;
             Ok(expires)
         })
         .await?;
@@ -215,13 +319,25 @@ pub async fn post_message(
     Path(channel_id): Path<String>,
     req: Request,
 ) -> ApiResult<Response> {
+    post_message_with(&st, channel_id, req, &PAIRING_SPEC).await
+}
+
+pub(crate) async fn post_message_with(
+    st: &AppState,
+    channel_id: String,
+    req: Request,
+    spec: &'static ChannelSpec,
+) -> ApiResult<Response> {
+    if spec.requires_contacts && !st.contacts_on() {
+        return Err(ApiError::not_found());
+    }
     let g = Gate {
         ip: &[],
         space: true,
         auth: Auth::BearerOrPairing,
         dev: &[Rl::Device],
     };
-    let (ctx, body) = gate_channel(&st, req, g, &channel_id).await?;
+    let (ctx, body) = gate_for(st, req, g, spec, &channel_id).await?;
     let mut o = json_body(&ctx.parts, body, st.cfg.max_json_body_bytes, true).await?;
     let data = o.b64("body", true);
     if let Some(d) = &data {
@@ -250,28 +366,28 @@ pub async fn post_message(
             if let Some(d) = &dev {
                 store::require_caller(tx, d)?;
             }
-            let ch = load(tx, &id, now)?.ok_or_else(ApiError::not_found)?;
+            let ch = load(tx, spec, &id, now)?.ok_or_else(ApiError::not_found)?;
             let side = side_of_parts(dev.as_ref().map(|d| d.device_id.as_str()), pairing, &ch)?;
             if matches!(ch.state.as_str(), "completed" | "closed") {
                 return Err(ApiError::new(Code::ChannelClosed).detail("The channel is finished."));
             }
-            let mine: i64 = tx.query_row(
-                "SELECT count(*) FROM pairing_messages WHERE channel_id = ?1 AND side = ?2",
-                params![id, side.name()],
-                |r| r.get(0),
-            )?;
+            let mine: i64 = tx
+                .prepare_cached(spec.sql_count_mine)?
+                .query_row(params![id, side.name()], |r| r.get(0))?;
             if u64::try_from(mine).unwrap_or(u64::MAX) >= max_messages {
-                return Err(ApiError::new(Code::ChannelLimit).detail("Too many messages on this channel."));
+                return Err(
+                    ApiError::new(Code::ChannelLimit).detail("Too many messages on this channel.")
+                );
             }
-            let next: i64 = tx.query_row(
-                "SELECT COALESCE(MAX(idx), 0) + 1 FROM pairing_messages WHERE channel_id = ?1",
-                params![id],
-                |r| r.get(0),
-            )?;
-            tx.execute(
-                "INSERT INTO pairing_messages (channel_id, idx, side, body) VALUES (?1, ?2, ?3, ?4)",
-                params![id, next, side.name(), data],
-            )?;
+            let next: i64 = tx
+                .prepare_cached(spec.sql_next_idx)?
+                .query_row(params![id], |r| r.get(0))?;
+            tx.prepare_cached(spec.sql_insert_msg)?.execute(params![
+                id,
+                next,
+                side.name(),
+                data
+            ])?;
             Ok(next)
         })
         .await?;
@@ -307,17 +423,16 @@ struct Snapshot {
 
 fn snapshot(
     tx: &Connection,
+    spec: &'static ChannelSpec,
     id: &str,
     now: i64,
     who: (Option<&str>, Option<[u8; 32]>),
     after: i64,
 ) -> ApiResult<Snapshot> {
-    let ch = load(tx, id, now)?.ok_or_else(ApiError::not_found)?;
+    let ch = load(tx, spec, id, now)?.ok_or_else(ApiError::not_found)?;
     let side = side_of_parts(who.0, who.1, &ch)?;
     let from = side.other();
-    let mut st = tx.prepare(
-        "SELECT idx, body FROM pairing_messages WHERE channel_id = ?1 AND side = ?2 AND idx > ?3 ORDER BY idx",
-    )?;
+    let mut st = tx.prepare_cached(spec.sql_select_msgs)?;
     let messages = st
         .query_map(params![id, from.name(), after], |r| {
             Ok((r.get(0)?, from.name(), r.get(1)?))
@@ -340,13 +455,25 @@ pub async fn get_messages(
     Path(channel_id): Path<String>,
     req: Request,
 ) -> ApiResult<Response> {
+    get_messages_with(&st, channel_id, req, &PAIRING_SPEC).await
+}
+
+pub(crate) async fn get_messages_with(
+    st: &AppState,
+    channel_id: String,
+    req: Request,
+    spec: &'static ChannelSpec,
+) -> ApiResult<Response> {
+    if spec.requires_contacts && !st.contacts_on() {
+        return Err(ApiError::not_found());
+    }
     let g = Gate {
         ip: &[],
         space: true,
         auth: Auth::BearerOrPairing,
         dev: &[Rl::Device],
     };
-    let (ctx, _body) = gate_channel(&st, req, g, &channel_id).await?;
+    let (ctx, _body) = gate_for(st, req, g, spec, &channel_id).await?;
     let mut errs = Vec::new();
     let after = query_uint(&ctx.parts, "after", 0, u64::MAX).unwrap_or_else(|e| {
         errs.push(e);
@@ -381,7 +508,7 @@ pub async fn get_messages(
         let now = st.now();
         let snap = space
             .db
-            .read(move |tx| snapshot(tx, &id, now, (dev.as_deref(), who_pairing), after))
+            .read(move |tx| snapshot(tx, spec, &id, now, (dev.as_deref(), who_pairing), after))
             .await?;
         if !limited {
             // One token per poll request, per channel and side.
@@ -419,13 +546,25 @@ pub async fn close(
     Path(channel_id): Path<String>,
     req: Request,
 ) -> ApiResult<Response> {
+    close_with(&st, channel_id, req, &PAIRING_SPEC).await
+}
+
+pub(crate) async fn close_with(
+    st: &AppState,
+    channel_id: String,
+    req: Request,
+    spec: &'static ChannelSpec,
+) -> ApiResult<Response> {
+    if spec.requires_contacts && !st.contacts_on() {
+        return Err(ApiError::not_found());
+    }
     let g = Gate {
         ip: &[],
         space: true,
         auth: Auth::BearerOrPairing,
         dev: &[Rl::Device],
     };
-    let (ctx, _body) = gate_channel(&st, req, g, &channel_id).await?;
+    let (ctx, _body) = gate_for(st, req, g, spec, &channel_id).await?;
     check_id(&channel_id)?;
     // No space for this channel number: an unknown channel.
     let space = ctx.space.clone().ok_or_else(ApiError::not_found)?;
@@ -442,16 +581,12 @@ pub async fn close(
             if let Some(d) = &dev {
                 store::require_caller(tx, d)?;
             }
-            let ch = load(tx, &id, now)?.ok_or_else(ApiError::not_found)?;
+            let ch = load(tx, spec, &id, now)?.ok_or_else(ApiError::not_found)?;
             side_of_parts(dev.as_ref().map(|d| d.device_id.as_str()), pairing, &ch)?;
-            tx.execute(
-                "UPDATE pairing_channels SET state = 'closed' WHERE channel_id = ?1",
-                params![id],
-            )?;
-            tx.execute(
-                "DELETE FROM pairing_messages WHERE channel_id = ?1",
-                params![id],
-            )?;
+            tx.prepare_cached(spec.sql_close_chan)?
+                .execute(params![id])?;
+            tx.prepare_cached(spec.sql_delete_msgs)?
+                .execute(params![id])?;
             Ok(())
         })
         .await?;

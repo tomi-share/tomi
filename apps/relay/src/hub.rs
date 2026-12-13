@@ -150,7 +150,7 @@ impl Hub {
     }
 
     async fn close_list(list: Vec<Conn>, code: u16, reason: &'static str) {
-        let mut acks = Vec::new();
+        let mut acks = Vec::with_capacity(list.len());
         for c in list {
             let (ack, wait) = oneshot::channel();
             if c.tx
@@ -164,8 +164,10 @@ impl Hub {
                 acks.push(wait);
             }
         }
-        for wait in acks {
-            let _ = tokio::time::timeout(Duration::from_secs(2), wait).await;
+        if !acks.is_empty() {
+            let _ =
+                tokio::time::timeout(Duration::from_secs(2), futures_util::future::join_all(acks))
+                    .await;
         }
     }
 }
