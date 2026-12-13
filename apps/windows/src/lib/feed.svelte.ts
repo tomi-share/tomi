@@ -15,6 +15,7 @@ import {
 } from "./api";
 import { errorMessage, msg, relayNoticeText } from "./i18n";
 import { archiveAction, type ArchiveAction } from "./itemLogic";
+import { clearRenderCache } from "./RichText.svelte";
 
 /** A hidden value shown on screen goes back to "Masqué" after this long, or when the window loses focus. */
 const REVEAL_MS = 15_000;
@@ -25,6 +26,10 @@ const FOCUS_GRACE_STEP_MS = 100;
 const UNDO_MS = 5_000;
 /** Cards seen at about the same time are read together after this delay. */
 const SEEN_BATCH_MS = 300;
+/** Debounce for non-empty search typing; clearing the query refreshes immediately. */
+const SEARCH_DEBOUNCE_MS = 120;
+/** Coalescing window for bursty backend events (`items-changed`, `contacts-changed`). */
+const EVENT_COALESCE_MS = 40;
 /** A sentence about a device removed by the relay stays long enough to be read. */
 const RELAY_NOTICE_MS = 9_000;
 
@@ -97,8 +102,11 @@ class Feed {
 
   /** The feed as displayed: the items of the core plus the ones kept on screen. */
   visible = $derived.by(() => {
+    const heldValues = Object.values(this.held);
+    if (heldValues.length === 0) return this.items;
     const ids = new Set(this.items.map((i) => i.id));
-    const kept = Object.values(this.held).filter((i) => !ids.has(i.id));
+    const kept = heldValues.filter((i) => !ids.has(i.id));
+    if (kept.length === 0) return this.items;
     return [...kept, ...this.items].sort((a, b) => b.createdAt - a.createdAt);
   });
 
@@ -110,23 +118,83 @@ class Feed {
    * (spec/archive-contract.md section 3); the core already filters, this keeps a stale item out.
    */
   sections = $derived.by(() => {
-    const pinned = this.visible
-      .filter((i) => i.pinned)
-      .sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || b.createdAt - a.createdAt);
     const withArchived = this.filter === "archives" || this.query.trim() !== "";
-    const recent = this.visible.filter((i) => !i.pinned && (withArchived || !i.archived));
+    const pinned: ItemView[] = [];
+    const recent: ItemView[] = [];
+    for (const item of this.visible) {
+      if (item.pinned) pinned.push(item);
+      else if (withArchived || !item.archived) recent.push(item);
+    }
+    if (pinned.length > 1) {
+      pinned.sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0) || b.createdAt - a.createdAt);
+    }
     return { pinned, recent };
   });
 
   #seq = 0;
   #sentSeq = 0;
+  #refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  #refreshInFlight: Promise<void> | null = null;
+  #refreshKey = "";
+  #refreshDirty = false;
+  #sentTimer: ReturnType<typeof setTimeout> | undefined;
+  #sentInFlight: Promise<void> | null = null;
+  #sentKey = "";
+  #sentDirty = false;
+  #queryTimer: ReturnType<typeof setTimeout> | undefined;
   #revealTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #flashTimer: ReturnType<typeof setTimeout> | undefined;
   #focusTimer: ReturnType<typeof setTimeout> | undefined;
   #seenQueue = new Set<string>();
   #seenTimer: ReturnType<typeof setTimeout> | undefined;
 
-  async refresh(): Promise<void> {
+  #scheduleRefresh(): void {
+    this.#refreshTimer ??= setTimeout(() => {
+      this.#refreshTimer = undefined;
+      void this.refresh();
+    }, EVENT_COALESCE_MS);
+  }
+
+  #scheduleRefreshSent(): void {
+    this.#sentTimer ??= setTimeout(() => {
+      this.#sentTimer = undefined;
+      void this.refreshSent();
+    }, EVENT_COALESCE_MS);
+  }
+
+  refresh(): Promise<void> {
+    clearTimeout(this.#refreshTimer);
+    this.#refreshTimer = undefined;
+    clearTimeout(this.#sentTimer);
+    this.#sentTimer = undefined;
+    const key = `${this.filter}\0${this.query}`;
+    if (this.#refreshInFlight && this.#refreshKey === key) {
+      this.#refreshDirty = true;
+      return this.#refreshInFlight;
+    }
+    this.#refreshKey = key;
+    this.#refreshDirty = false;
+    const run = Promise.all([
+      this.#refreshItems(),
+      this.refreshDetail(),
+      this.refreshSent(),
+    ]).then(
+      () => undefined,
+      () => undefined,
+    ).finally(() => {
+      if (this.#refreshInFlight === run) {
+        this.#refreshInFlight = null;
+        if (this.#refreshDirty) {
+          this.#refreshDirty = false;
+          void this.refresh();
+        }
+      }
+    });
+    this.#refreshInFlight = run;
+    return run;
+  }
+
+  async #refreshItems(): Promise<void> {
     const seq = ++this.#seq;
     try {
       const items = await api.listItems(this.filter, this.query);
@@ -134,15 +202,36 @@ class Feed {
       this.items = items;
       this.unread = items.filter((i) => !i.read && !i.outgoing).length;
       this.loaded = true;
-      await this.refreshDetail();
     } catch (e) {
-      this.fail(e);
+      if (seq === this.#seq) this.fail(e);
     }
-    await this.refreshSent();
   }
 
   /** The cards of "Sent to contacts" and whether the contacts are offered. A failed read keeps what is on screen. */
-  async refreshSent(): Promise<void> {
+  refreshSent(): Promise<void> {
+    clearTimeout(this.#sentTimer);
+    this.#sentTimer = undefined;
+    const key = `${this.filter}\0${this.query}`;
+    if (this.#sentInFlight && this.#sentKey === key) {
+      this.#sentDirty = true;
+      return this.#sentInFlight;
+    }
+    this.#sentKey = key;
+    this.#sentDirty = false;
+    const run = this.#doRefreshSent().finally(() => {
+      if (this.#sentInFlight === run) {
+        this.#sentInFlight = null;
+        if (this.#sentDirty) {
+          this.#sentDirty = false;
+          void this.refreshSent();
+        }
+      }
+    });
+    this.#sentInFlight = run;
+    return run;
+  }
+
+  async #doRefreshSent(): Promise<void> {
     const seq = ++this.#sentSeq;
     try {
       const [view, available] = await Promise.all([
@@ -182,7 +271,7 @@ class Feed {
     const ids = [...this.#seenQueue];
     this.#seenQueue.clear();
     this.#seenTimer = undefined;
-    for (const id of ids) await api.markRead(id).catch(() => {});
+    await Promise.allSettled(ids.map((id) => api.markRead(id)));
   }
 
   /** The window is the one the user looks at, and no screen or dialog covers the feed. */
@@ -333,6 +422,9 @@ class Feed {
    * secret, a card kept after a read-once, an open detail or a viewer.
    */
   #forgetEverything(): void {
+    clearTimeout(this.#queryTimer);
+    this.#queryTimer = undefined;
+    clearRenderCache();
     this.hideAllValues();
     this.held = {};
     this.items = [];
@@ -345,6 +437,8 @@ class Feed {
   }
 
   setFilter(f: ItemFilter): void {
+    clearTimeout(this.#queryTimer);
+    this.#queryTimer = undefined;
     this.filter = f;
     // A card kept on screen belongs to the view it was revealed in.
     this.held = {};
@@ -354,7 +448,16 @@ class Feed {
   setQuery(q: string): void {
     this.query = q;
     this.held = {};
-    void this.refresh();
+    clearTimeout(this.#queryTimer);
+    this.#queryTimer = undefined;
+    if (q === "") {
+      void this.refresh();
+    } else {
+      this.#queryTimer = setTimeout(() => {
+        this.#queryTimer = undefined;
+        void this.refresh();
+      }, SEARCH_DEBOUNCE_MS);
+    }
   }
 
   /**
@@ -493,13 +596,15 @@ class Feed {
   /** Subscribes to the Rust events. Returns the cleanup function. */
   async start(): Promise<() => void> {
     const unlisten = await Promise.all([
-      events.itemsChanged(() => void this.refresh()),
+      events.itemsChanged(() => this.#scheduleRefresh()),
       events.spaceChanged(() => void this.refreshStatus()),
-      events.contactsChanged(() => void this.refreshSent()),
+      events.contactsChanged(() => this.#scheduleRefreshSent()),
       events.relayRevocations(() => void this.takeRelayNotices()),
       events.sessionLocked(() => this.hideAllValues()),
       events.jobChanged((job) => this.#upsertJob(job)),
       events.focusItem((id) => {
+        clearTimeout(this.#queryTimer);
+        this.#queryTimer = undefined;
         this.filter = "all";
         this.query = "";
         this.held = {};
@@ -518,10 +623,11 @@ class Feed {
       if (document.activeElement?.tagName === "IFRAME") {
         // Focus moving into a text preview (an <iframe>) is not the window being left, but the
         // parent will not get another `blur` when the window really loses focus afterwards:
-        // watch for it, so that a revealed secret is hidden at once.
+        // watch for it only while a secret is actually revealed on screen.
+        if (Object.keys(this.revealed).length === 0) return;
         stopWatching();
         watchFocus = setInterval(() => {
-          if (!document.hasFocus()) {
+          if (!document.hasFocus() || Object.keys(this.revealed).length === 0) {
             stopWatching();
             this.hideAllValues();
           }
@@ -538,12 +644,19 @@ class Feed {
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
-    this.jobs = await api.activeJobs().catch(() => []);
-    await Promise.all([this.refresh(), this.refreshStatus()]);
+    const [jobs] = await Promise.all([
+      api.activeJobs().catch(() => [] as JobView[]),
+      this.refresh(),
+      this.refreshStatus(),
+    ]);
+    this.jobs = jobs;
     void this.takeRelayNotices();
     return () => {
       unlisten.forEach((u) => u());
       stopWatching();
+      clearTimeout(this.#refreshTimer);
+      clearTimeout(this.#sentTimer);
+      clearTimeout(this.#queryTimer);
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);

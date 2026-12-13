@@ -3,6 +3,7 @@
   import { api, type AppError } from "../api";
   import { errorMessage, format, msg } from "../i18n";
   import { relayShown, relayUrlOf } from "./relay";
+  import RelayField from "./RelayField.svelte";
 
   /**
    * First device: creates the space with the install token of the relay
@@ -92,38 +93,6 @@
   }
 </script>
 
-{#snippet relayField()}
-  <div class="field">
-    <label for="pair-create-relay">{msg.pairing.relayLabel}</label>
-    <input
-      id="pair-create-relay"
-      class="mono"
-      type="text"
-      bind:value={relay}
-      placeholder={msg.pairing.relayPlaceholder}
-      autocomplete="off"
-      autocapitalize="off"
-      spellcheck="false"
-      disabled={busy}
-      required={needsRelay}
-      oninput={() => {
-        relayPasted = false;
-        relayRead = false;
-      }}
-      onkeydown={(e) => e.key === "Enter" && submit()}
-    />
-    <span class="muted small">
-      {#if relayRead}
-        {msg.pairing.relayFromLink}
-      {:else if needsRelay}
-        {msg.pairing.relayHintRequired}
-      {:else}
-        {msg.pairing.relayHint}
-      {/if}
-    </span>
-  </div>
-{/snippet}
-
 <div class="form">
   <h3>{msg.pairing.createTitle}</h3>
   {#if initialToken !== ""}
@@ -158,14 +127,19 @@
     <span class="muted small">{msg.pairing.tokenHint}</span>
   </div>
 
-  {#if needsRelay}
-    {@render relayField()}
-  {:else}
-    <details bind:open={otherOpen}>
-      <summary>{msg.pairing.relayOther}</summary>
-      {@render relayField()}
-    </details>
-  {/if}
+  <RelayField
+    id="pair-create-relay"
+    bind:value={relay}
+    bind:open={otherOpen}
+    {needsRelay}
+    fromLink={relayRead}
+    disabled={busy}
+    onedit={() => {
+      relayPasted = false;
+      relayRead = false;
+    }}
+    onsubmit={submit}
+  />
 
   <div class="field">
     <label for="pair-create-name">{msg.pairing.deviceName}</label>
@@ -239,13 +213,6 @@
   }
   .warn {
     color: var(--muted);
-  }
-  details {
-    align-self: stretch;
-  }
-  summary {
-    cursor: pointer;
-    margin-bottom: 6px;
   }
   progress {
     width: 100%;

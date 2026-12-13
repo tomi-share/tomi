@@ -390,13 +390,6 @@ progress::-webkit-progress-value {
   overflow-y: auto;
 }
 
-/* ---- surfaces ---- */
-.card-surface {
-  background: var(--surface);
-  border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-md);
-}
-
 /* Thin scrollbars that follow the theme. */
 * {
   scrollbar-width: thin;

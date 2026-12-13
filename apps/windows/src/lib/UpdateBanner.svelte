@@ -8,8 +8,10 @@
   // in a real space, only while it is off, only once; "Pas maintenant" or "Activer" both answer it for good).
   // Whether it may show follows the space (paired, demo), so the state is read again when that changes.
   $effect(() => {
-    void feed.status?.paired;
-    void feed.status?.space;
+    const status = feed.status;
+    if (status === null) return;
+    void status.paired;
+    void status.space;
     void feed.demo;
     void update.refresh();
   });

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { api } from "./api";
-  import Dialog from "./Dialog.svelte";
+  import DeleteItemDialog from "./DeleteItemDialog.svelte";
   import { feed } from "./feed.svelte";
   import { format, formatDateTime, formatPreciseDateTime, msg } from "./i18n";
   import Icon from "./Icon.svelte";
-  import { copyItem, deleteItem, openItem, saveItem } from "./itemActions";
-  import { canArchive, consumedButShown, deliverySummary, itemActionFlags } from "./itemLogic";
+  import { copyItem, deleteItem, formatDeliveryStatus, itemKindLabel, openItem, saveItem } from "./itemActions";
+  import { canArchive, consumedButShown, itemActionFlags } from "./itemLogic";
   import ItemCard from "./ItemCard.svelte";
 
   /**
@@ -49,12 +49,11 @@
   /** Read once and already erased in the core, still shown: only "Masquer" makes sense. */
   const gone = $derived(item ? consumedButShown(item, revealed) : false);
 
-  function close() {
+  function close(focusId: string | null = feed.detailId) {
     // Back on the card the detail was opened from, so that the keyboard keeps its place in the
-    // list (a caller that knows better, after an archive or a delete, focuses its own next).
-    const id = feed.detailId;
+    // list (a caller that knows better, after an archive or a delete, passes its own next).
     feed.closeDetail();
-    void feed.focusCard(id);
+    void feed.focusCard(focusId);
   }
 
   /** Archive / unarchive, then back to the list (the banner "Archivé · Annuler" is shown there). */
@@ -68,8 +67,7 @@
 
   /** Back to the list, the keyboard on the card that takes the place of the item. */
   function backToList(next: string | null) {
-    close();
-    void feed.focusCard(next);
+    close(next);
   }
 
   /** Pinning an archived item unarchives it: it leaves the archives, so back to the list too. */
@@ -86,9 +84,10 @@
     confirmDelete = false;
     if (!item || deleting) return;
     const id = item.id;
+    const next = feed.neighborOf(id);
     deleting = true;
     try {
-      if ((await deleteItem(item, scope)) && feed.detailId === id) close();
+      if ((await deleteItem(item, scope)) && feed.detailId === id) close(next);
     } finally {
       deleting = false;
     }
@@ -194,32 +193,14 @@
   const rows = $derived.by(() => {
     const i = item;
     if (!i) return [];
-    const type = i.unreadable
-      ? msg.card.unreadableShort
-      : i.secret
-        ? msg.card.secret
-        : msg.kinds[i.kind];
+    const type = itemKindLabel(i);
     const expiry =
       i.readPolicy === "afterFirstRead"
         ? msg.detail.meta.afterRead
         : i.expiresAt !== null
           ? formatDateTime(i.expiresAt)
           : msg.detail.meta.never;
-    const s = deliverySummary(i);
-    const status =
-      s.state === "received"
-        ? msg.detail.meta.received
-        : s.state === "queued"
-          ? msg.card.status.queued
-          : s.state === "failed"
-            ? msg.card.status.failed
-            : s.state === "sent"
-              ? msg.card.status.sent
-              : s.state === "delivered"
-                ? s.delivered === s.total
-                  ? msg.card.status.deliveredAll
-                  : format(msg.card.status.deliveredSome, { delivered: s.delivered, total: s.total })
-                : format(msg.card.status.expired, { delivered: s.delivered, devices: s.devices.join(", ") });
+    const status = formatDeliveryStatus(i, { includeComplete: true, includeReceived: true })?.text ?? "";
     return [
       { key: msg.detail.meta.type, value: type, pin: false },
       { key: msg.detail.meta.sentAt, value: formatPreciseDateTime(i.createdAt), pin: false },
@@ -251,7 +232,7 @@
       type="button"
       title="{msg.detail.back} ({msg.detail.keys.back})"
       aria-label={msg.detail.back}
-      onclick={close}
+      onclick={() => close()}
     >
       <Icon name="arrow_back" size={24} />
     </button>
@@ -378,13 +359,10 @@
 </div>
 
 {#if confirmDelete && item}
-  <Dialog
-    title={msg.detail.deleteTitle}
-    message={item.secret ? msg.detail.deleteSecretMessage : msg.detail.deleteMessage}
-    secondaryLabel={msg.card.deleteLocal}
-    onsecondary={() => void remove("local")}
-    confirmLabel={msg.card.deleteEverywhere}
-    onconfirm={() => void remove("everywhere")}
+  <DeleteItemDialog
+    secret={item.secret}
+    onlocal={() => void remove("local")}
+    oneverywhere={() => void remove("everywhere")}
     oncancel={() => (confirmDelete = false)}
   />
 {/if}

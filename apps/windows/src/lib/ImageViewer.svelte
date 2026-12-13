@@ -1,11 +1,12 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import { focusOnMount } from "./actions";
   import { api, asAppError, type ItemView } from "./api";
   import Dialog from "./Dialog.svelte";
   import { feed } from "./feed.svelte";
   import { errorMessage, format, msg } from "./i18n";
   import Icon from "./Icon.svelte";
-  import { removeAttachment } from "./itemActions";
+  import { removeAttachment, saveItem } from "./itemActions";
   import { canRemoveAttachment, isImage } from "./itemLogic";
   import Menu, { type MenuEntry } from "./Menu.svelte";
 
@@ -42,9 +43,10 @@
   let scale = $state(1);
   let tx = $state(0);
   let ty = $state(0);
-  let root: HTMLElement | undefined = $state();
   let stage: HTMLElement | undefined = $state();
   let drag: { x: number; y: number; tx: number; ty: number } | null = null;
+  let lastSnapshot: string | null = null;
+  let wasListed = false;
 
   function imagesOf(view: ItemView): Entry[] {
     return view.attachments
@@ -52,17 +54,28 @@
       .map((a) => ({ slot: a.slot, name: a.name }));
   }
 
+  function snapshotOf(view: ItemView): string {
+    const imgs = view.attachments
+      .filter((a) => isImage(a))
+      .map((a) => `${a.slot}:${a.available ? 1 : 0}:${a.name}`)
+      .join("|");
+    return `${view.unreadable ? 1 : 0}:${canRemoveAttachment(view) ? 1 : 0}:${imgs}`;
+  }
+
   async function open(itemId: string, slot: number) {
     status = "loading";
     try {
       const view = await api.itemView(itemId);
+      if (feed.viewer?.itemId !== itemId) return;
       item = view;
+      lastSnapshot = snapshotOf(view);
+      wasListed = feed.items.some((i) => i.id === itemId);
       entries = imagesOf(view);
       if (entries.length === 0) throw { code: "error.nothing_to_open", params: {} };
       position = Math.max(0, entries.findIndex((e) => e.slot === slot));
       await load(itemId);
     } catch (e) {
-      fail(e);
+      if (feed.viewer?.itemId === itemId) fail(e);
     }
   }
 
@@ -81,6 +94,7 @@
     }
     if (feed.viewer?.itemId !== itemId) return;
     item = view;
+    lastSnapshot = snapshotOf(view);
     const list = imagesOf(view);
     if (list.length === 0) return close();
     const shown = entries[position]?.slot;
@@ -95,12 +109,22 @@
     await load(itemId);
   }
 
-  // The feed follows the core's events: an item changed elsewhere reaches the viewer through it.
+  // The feed follows the core's events: only resync when the viewed item actually changed or disappeared.
   $effect(() => {
-    void feed.items;
+    const list = feed.items;
     untrack(() => {
       const t = target;
-      if (t && entries.length > 0 && !removing) void resync(t.itemId);
+      if (!t || entries.length === 0 || removing) return;
+      const listed = list.find((i) => i.id === t.itemId);
+      if (!listed) {
+        if (wasListed) {
+          wasListed = false;
+          void resync(t.itemId);
+        }
+        return;
+      }
+      wasListed = true;
+      if (snapshotOf(listed) !== lastSnapshot) void resync(t.itemId);
     });
   });
 
@@ -238,14 +262,8 @@
     void removeSlot(slot ?? undefined, true);
   }
 
-  async function save() {
-    if (!target) return;
-    try {
-      const r = await api.saveItem(target.itemId);
-      feed.say(format(msg.card.saved, { dir: r.dir }));
-    } catch (e) {
-      feed.fail(e);
-    }
+  function save() {
+    if (target) void saveItem({ id: target.itemId });
   }
 
   function onKey(e: KeyboardEvent) {
@@ -268,10 +286,6 @@
     }
   }
 
-  $effect(() => {
-    root?.focus();
-  });
-
   // The wheel must not scroll anything behind the viewer: listen non-passively.
   $effect(() => {
     const node = stage;
@@ -282,7 +296,7 @@
 </script>
 
 <div
-  bind:this={root}
+  use:focusOnMount
   class="viewer"
   role="dialog"
   aria-modal="true"

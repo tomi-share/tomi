@@ -3,6 +3,7 @@
   import { api, type AppError, type InputRead } from "../api";
   import { errorMessage, msg } from "../i18n";
   import { relayUrlOf } from "./relay";
+  import RelayField from "./RelayField.svelte";
 
   /**
    * Where the code of the other device is typed or pasted (spec/pairing-v1.md §4.4): a short
@@ -163,38 +164,6 @@
   }
 </script>
 
-{#snippet relayField()}
-  <div class="field">
-    <label for="pair-relay">{msg.pairing.relayLabel}</label>
-    <input
-      id="pair-relay"
-      class="mono"
-      type="text"
-      bind:value={relay}
-      placeholder={msg.pairing.relayPlaceholder}
-      autocomplete="off"
-      autocapitalize="off"
-      spellcheck="false"
-      disabled={busy}
-      required={needsRelay}
-      oninput={() => {
-        relayPasted = false;
-        relayRead = false;
-      }}
-      onkeydown={(e) => e.key === "Enter" && submit()}
-    />
-    <span class="muted small">
-      {#if relayRead}
-        {msg.pairing.relayFromLink}
-      {:else if needsRelay}
-        {msg.pairing.relayHintRequired}
-      {:else}
-        {msg.pairing.relayHint}
-      {/if}
-    </span>
-  </div>
-{/snippet}
-
 <div class="form">
   <h3>{msg.pairing.joinTitle}</h3>
   {#if fromLink}
@@ -239,14 +208,19 @@
     </div>
   {/if}
 
-  {#if needsRelay}
-    {@render relayField()}
-  {:else}
-    <details bind:open={otherOpen}>
-      <summary>{msg.pairing.relayOther}</summary>
-      {@render relayField()}
-    </details>
-  {/if}
+  <RelayField
+    id="pair-relay"
+    bind:value={relay}
+    bind:open={otherOpen}
+    {needsRelay}
+    fromLink={relayRead}
+    disabled={busy}
+    onedit={() => {
+      relayPasted = false;
+      relayRead = false;
+    }}
+    onsubmit={submit}
+  />
 
   <div class="field">
     <label for="pair-name">{msg.pairing.deviceName}</label>
@@ -298,13 +272,6 @@
   }
   .error {
     color: var(--error);
-  }
-  details {
-    align-self: stretch;
-  }
-  summary {
-    cursor: pointer;
-    margin-bottom: 6px;
   }
   .codebox {
     position: relative;

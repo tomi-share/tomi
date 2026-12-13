@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { api, asAppError, events, type Device, type Transfer } from "../lib/api";
+  import { api, asAppError, events, listenAll, type Device, type Transfer } from "../lib/api";
   import Dialog from "../lib/Dialog.svelte";
   import { feed } from "../lib/feed.svelte";
   import Icon from "../lib/Icon.svelte";
@@ -48,13 +48,7 @@
 
   onMount(() => {
     void load();
-    let gone = false;
-    let unlisten: (() => void) | undefined;
-    events.spaceChanged(() => void load()).then((u) => (gone ? u() : (unlisten = u)));
-    return () => {
-      gone = true;
-      unlisten?.();
-    };
+    return listenAll([events.spaceChanged(() => void load())]);
   });
 
   async function sendHistory(deviceId: string) {

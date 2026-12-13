@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { api, events, type ItemFilter } from "../lib/api";
+  import { api, events } from "../lib/api";
   import Composer from "../lib/Composer.svelte";
   import DepartureBanner from "../lib/DepartureBanner.svelte";
   import FeedList from "../lib/FeedList.svelte";
+  import FilterChips from "../lib/FilterChips.svelte";
   import Icon from "../lib/Icon.svelte";
   import JobBar from "../lib/JobBar.svelte";
   import Logo from "../lib/Logo.svelte";
@@ -13,8 +14,6 @@
   import { focusOnMount } from "../lib/actions";
   import { feed } from "../lib/feed.svelte";
   import { msg, plural } from "../lib/i18n";
-
-  const FILTERS: ItemFilter[] = ["all", "links", "text", "files", "secrets", "archives"];
 
   let composer: Composer | undefined = $state();
   let pinned = $state(false);
@@ -50,28 +49,28 @@
   }
 
   onMount(() => {
-    let stop: (() => void) | undefined;
     let gone = false;
-    const unlisten: Array<() => void> = [];
+    const cleanups: Array<() => void> = [];
     void (async () => {
-      stop = await feed.start();
-      if (gone) stop();
-      unlisten.push(
-        await events.popoverShown(async () => {
+      const settled = await Promise.all([
+        feed.start(),
+        events.popoverShown(async () => {
           // Fetch what waits on the relay; the feed follows through the events.
           void api.syncNow().catch(() => {});
-          void loadPending();
-          await feed.refresh();
+          await Promise.all([loadPending(), feed.refresh()]);
           await tick();
           composer?.focus();
           await consumePrefill();
         }),
-        await events.prefillAvailable(() => void consumePrefill()),
-        await events.spaceChanged(() => void loadPending()),
-      );
-      if (gone) unlisten.forEach((u) => u());
-      await consumePrefill();
-      void loadPending();
+        events.prefillAvailable(() => void consumePrefill()),
+        events.spaceChanged(() => void loadPending()),
+      ]);
+      if (gone) {
+        settled.forEach((u) => u());
+        return;
+      }
+      cleanups.push(...settled);
+      await Promise.all([consumePrefill(), loadPending()]);
     })();
 
     const onKey = (e: KeyboardEvent) => {
@@ -80,8 +79,8 @@
     window.addEventListener("keydown", onKey);
     return () => {
       gone = true;
-      stop?.();
-      unlisten.forEach((u) => u());
+      cleanups.forEach((u) => u());
+      cleanups.length = 0;
       window.removeEventListener("keydown", onKey);
     };
   });
@@ -156,19 +155,7 @@
       />
     {/if}
 
-    <div class="row filters" role="group" aria-label={msg.filtersLabel}>
-      {#each FILTERS as f (f)}
-        <button
-          class="chip"
-          class:secret={f === "secrets"}
-          aria-pressed={feed.filter === f}
-          onclick={() => feed.setFilter(f)}
-        >
-          {#if f === "secrets"}<Icon name="visibility_off" size={16} />{:else if f === "archives"}<Icon name="archive" size={16} />{/if}
-          {msg.filters[f]}
-        </button>
-      {/each}
-    </div>
+    <FilterChips />
 
     <section class="list">
       <FeedList />
@@ -211,10 +198,6 @@
   .body > :global(*),
   .list > :global(*) {
     flex-shrink: 0;
-  }
-  .filters {
-    flex-wrap: wrap;
-    gap: var(--space-2);
   }
   .list {
     display: flex;

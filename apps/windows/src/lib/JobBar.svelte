@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { api, type JobView } from "./api";
   import { feed } from "./feed.svelte";
   import Icon from "./Icon.svelte";
@@ -13,14 +14,39 @@
     return () => clearInterval(t);
   });
 
-  // A finished job disappears by itself.
+  // A finished job disappears by itself; per-job timers ensure concurrent uploads ticking progress
+  // never reset another finished toast's dismiss countdown.
+  const dismissTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
   $effect(() => {
-    const done = feed.jobs.filter((j) => j.state === "done" || j.state === "queued" || j.state === "offered");
-    // "Enregistré : il partira dès que le réseau revient" is longer to read.
-    const timers = done.map((j) =>
-      setTimeout(() => feed.dropJob(j.id), j.state === "queued" ? 6000 : 2500),
-    );
-    return () => timers.forEach(clearTimeout);
+    const activeDone = new Set<string>();
+    for (const j of feed.jobs) {
+      if (j.state !== "done" && j.state !== "queued" && j.state !== "offered") continue;
+      activeDone.add(j.id);
+      if (!dismissTimers.has(j.id)) {
+        const id = j.id;
+        // "Enregistré : il partira dès que le réseau revient" is longer to read.
+        const delay = j.state === "queued" ? 6000 : 2500;
+        dismissTimers.set(
+          id,
+          setTimeout(() => {
+            dismissTimers.delete(id);
+            feed.dropJob(id);
+          }, delay),
+        );
+      }
+    }
+    for (const [id, timer] of dismissTimers) {
+      if (!activeDone.has(id)) {
+        clearTimeout(timer);
+        dismissTimers.delete(id);
+      }
+    }
+  });
+
+  onDestroy(() => {
+    for (const timer of dismissTimers.values()) clearTimeout(timer);
+    dismissTimers.clear();
   });
 
   function seconds(job: JobView): number {

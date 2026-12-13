@@ -1,8 +1,41 @@
+<script lang="ts" module>
+  import type { RenderedItem } from "./api";
+
+  const RENDER_CACHE_MAX = 64;
+  const renderCache = new Map<string, RenderedItem>();
+
+  function getCachedRender(key: string): RenderedItem | undefined {
+    const hit = renderCache.get(key);
+    if (hit !== undefined) {
+      renderCache.delete(key);
+      renderCache.set(key, hit);
+    }
+    return hit;
+  }
+
+  function setCachedRender(key: string, value: RenderedItem): void {
+    if (renderCache.has(key)) {
+      renderCache.delete(key);
+    } else if (renderCache.size >= RENDER_CACHE_MAX) {
+      const oldest = renderCache.keys().next().value;
+      if (oldest !== undefined) renderCache.delete(oldest);
+    }
+    renderCache.set(key, value);
+  }
+
+  /** Drops every cached rendering (called when leaving or erasing the space). */
+  export function clearRenderCache(): void {
+    renderCache.clear();
+  }
+</script>
+
 <script lang="ts">
-  import { api, type RenderedItem, type ItemView } from "./api";
+  import { observeResize } from "./actions";
+  import { api, type ItemView } from "./api";
   import { feed } from "./feed.svelte";
   import { msg } from "./i18n";
-  import { linkParts } from "./linkify";
+  import LinkifiedText from "./LinkifiedText.svelte";
+  import SafeDocFrame, { estimateDocHeight } from "./SafeDocFrame.svelte";
   import { theme } from "./theme.svelte";
 
   /**
@@ -28,29 +61,6 @@
 
   let rendered = $state<RenderedItem | null>(null);
   let box: HTMLElement | undefined = $state();
-  let docReady = $state(false);
-  // The frame is destroyed when the text goes back to the source: the next one starts hidden again.
-  $effect(() => {
-    if (rendered?.rendered.kind !== "document") docReady = false;
-  });
-
-  /**
-   * A second `load` for the same document means the frame went somewhere else (a link followed
-   * from the keyboard: a sandboxed frame can still navigate itself): it is made again from the
-   * document, never left on another page.
-   */
-  let frameGen = $state(0);
-  let loadedDoc: string | null = null;
-  function onDocLoad(srcdoc: string) {
-    if (docReady && loadedDoc === srcdoc) {
-      docReady = false;
-      loadedDoc = null;
-      frameGen += 1;
-      return;
-    }
-    loadedDoc = srcdoc;
-    docReady = true;
-  }
 
   /** A card of a plain text needs no round trip: the preview is the text. */
   const needsRender = $derived(expanded || item.hasMarkdown || item.rich);
@@ -60,19 +70,31 @@
   // Memoised on the id: a refresh of the feed hands over a new object for the same item, and
   // the document must not be built again (nor flash) for that.
   const itemId = $derived(item.id);
+  const isSecret = $derived(item.secret);
 
   $effect(() => {
     const id = itemId;
+    const secret = isSecret;
     const mode = feed.preferredMode ?? undefined;
     const dark = theme.dark;
     if (!needsRender) {
       rendered = null;
       return;
     }
+    // Golden rule 3: never cache secrets.
+    const cacheKey = secret ? null : `${id}\0${mode ?? ""}\0${dark ? 1 : 0}`;
+    if (cacheKey !== null) {
+      const hit = getCachedRender(cacheKey);
+      if (hit) {
+        rendered = hit;
+        return;
+      }
+    }
     let stale = false;
     api
       .renderItem(id, mode, dark)
       .then((r) => {
+        if (cacheKey !== null) setCachedRender(cacheKey, r);
         if (!stale) rendered = r;
       })
       .catch((e) => feed.fail(e));
@@ -81,13 +103,9 @@
     };
   });
 
-  /** A rough height for the sandboxed document: its content cannot be measured from outside. */
-  const docHeight = $derived.by(() => {
-    const cap = expanded ? DETAIL_DOC_HEIGHT : CARD_DOC_HEIGHT;
-    const text = item.preview ?? "";
-    const lines = text.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 60)), 0);
-    return Math.min(cap, Math.max(64, lines * 30 + 24));
-  });
+  const docHeight = $derived(
+    estimateDocHeight(item.preview ?? "", expanded ? DETAIL_DOC_HEIGHT : CARD_DOC_HEIGHT, 64, 30, 24),
+  );
   const docCut = $derived(!expanded && (item.previewTruncated || docHeight >= CARD_DOC_HEIGHT));
 
   // Plain text and Markdown source are clamped by CSS: the DOM says whether something was cut.
@@ -99,32 +117,22 @@
   }
 
   $effect(() => {
-    // Re-measured when the text, the mode or the width changes.
     void rendered;
     void item.preview;
+    void docCut;
     measure();
+  });
+
+  // Keep one resize subscription bound only to `box` and `!expanded`.
+  $effect(() => {
     if (!box || expanded) return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(box);
-    return () => ro.disconnect();
+    return observeResize(box, measure);
   });
 
   const shownMode = $derived(rendered?.mode ?? "preview");
-
-  /**
-   * A plain text with the links written in it made clickable (the Markdown source stays literal).
-   * The click never navigates the page: the address goes to Rust, which opens http(s) only, in
-   * the browser of the PC.
-   */
-  const plainParts = $derived(
-    linkParts(rendered?.rendered.kind === "plain" ? rendered.rendered.text : (item.preview ?? "")),
+  const plainText = $derived(
+    rendered?.rendered.kind === "plain" ? rendered.rendered.text : (item.preview ?? ""),
   );
-  function openLink(e: MouseEvent, url: string | undefined) {
-    e.preventDefault();
-    // The card under the text has its own click (open, read more).
-    e.stopPropagation();
-    if (url) api.openLink(url).catch((err) => feed.fail(err));
-  }
 </script>
 
 <div class="rich">
@@ -145,19 +153,7 @@
   {/if}
 
   {#if rendered?.rendered.kind === "document"}
-    {@const srcdoc = rendered.rendered.srcdoc}
-    <!-- Shown once loaded (`ready`): no flash of the initial blank document while the srcdoc loads. -->
-    {#key frameGen}
-      <iframe
-        class="doc"
-        class:ready={docReady}
-        onload={() => onDocLoad(srcdoc)}
-        sandbox="allow-popups"
-        title={msg.card.details}
-        {srcdoc}
-        style:height="{docHeight}px"
-      ></iframe>
-    {/key}
+    <SafeDocFrame srcdoc={rendered.rendered.srcdoc} height={docHeight} />
   {:else if rendered?.rendered.kind === "plain" && shownMode === "source"}
     <pre
       bind:this={box}
@@ -169,11 +165,7 @@
       bind:this={box}
       class="plain selectable"
       class:clamped={!expanded}
-      style:--lines={PLAIN_LINES}>{#each plainParts as part, i (i)}{#if part.url}<a
-            class="link"
-            href={part.url}
-            onclick={(e) => openLink(e, part.url)}>{part.text}</a
-          >{:else}{part.text}{/if}{/each}</div>
+      style:--lines={PLAIN_LINES}><LinkifiedText text={plainText} /></div>
   {/if}
 </div>
 
@@ -216,11 +208,6 @@
     font-size: var(--fs-body);
     line-height: var(--lh-body);
   }
-  .link {
-    color: var(--brand);
-    text-decoration: underline;
-    cursor: pointer;
-  }
   .source {
     font-size: 13px;
     line-height: 19px;
@@ -234,18 +221,5 @@
     -webkit-line-clamp: var(--lines);
     line-clamp: var(--lines);
     overflow: hidden;
-  }
-  .doc {
-    width: 100%;
-    border: 0;
-    background: transparent;
-    /* Same scheme as the page (inherited, so `dark` in dark mode) and as the document inside
-       (`wrap_document`): when the two differ, Chromium paints the frame with an opaque canvas,
-       and a fresh frame first shows its white about:blank. */
-    color-scheme: inherit;
-    opacity: 0;
-  }
-  .doc.ready {
-    opacity: 1;
   }
 </style>

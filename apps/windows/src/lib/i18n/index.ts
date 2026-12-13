@@ -2,25 +2,11 @@
 // the languages of the system, and the helpers that format with it (plurals, dates, sizes). English is the
 // reference and the fallback: a language the app does not have shows English.
 //
-// To add a language: write `<lang>.ts` exporting a `Dictionary`, and add it to `LOCALES` below.
+// To add a language: write `<lang>.ts` exporting a `Dictionary`, and add it to `LOCALE_LOADERS` below.
 // Strings produced on the Rust side (tray, toasts, Windows Hello prompts) live in `src-tauri/src/strings.rs`.
 
 import type { AppError } from "../api";
-import { en } from "./en";
-import { de } from "./de";
-import { es } from "./es";
-import { fr } from "./fr";
-import { hi } from "./hi";
-import { id } from "./id";
-import { it } from "./it";
-import { ja } from "./ja";
-import { ko } from "./ko";
-import { nl } from "./nl";
-import { pl } from "./pl";
-import { pt } from "./pt";
-import { ru } from "./ru";
-import { tr } from "./tr";
-import { zh } from "./zh";
+import type { en } from "./en";
 
 /** The forms a count can take. Every language has `other`; English and French only add `one`. */
 export type PluralForms = {
@@ -43,10 +29,26 @@ type Widen<T> = T extends { one: string; other: string }
 /** What every language implements: the shape of the English dictionary. */
 export type Dictionary = Widen<typeof en>;
 
-/** The languages of the app, by BCP 47 tag. The key order is the order shown wherever they are listed. */
-export const LOCALES = { en, de, es, fr, hi, id, it, ja, ko, nl, pl, pt, ru, tr, zh } satisfies Record<string, Dictionary>;
+/** The languages of the app, by BCP 47 tag. Only the active locale chunk is loaded at runtime. */
+const LOCALE_LOADERS = {
+  en: () => import("./en").then((m) => m.en),
+  de: () => import("./de").then((m) => m.de),
+  es: () => import("./es").then((m) => m.es),
+  fr: () => import("./fr").then((m) => m.fr),
+  hi: () => import("./hi").then((m) => m.hi),
+  id: () => import("./id").then((m) => m.id),
+  it: () => import("./it").then((m) => m.it),
+  ja: () => import("./ja").then((m) => m.ja),
+  ko: () => import("./ko").then((m) => m.ko),
+  nl: () => import("./nl").then((m) => m.nl),
+  pl: () => import("./pl").then((m) => m.pl),
+  pt: () => import("./pt").then((m) => m.pt),
+  ru: () => import("./ru").then((m) => m.ru),
+  tr: () => import("./tr").then((m) => m.tr),
+  zh: () => import("./zh").then((m) => m.zh),
+} satisfies Record<string, () => Promise<Dictionary>>;
 
-export type Locale = keyof typeof LOCALES;
+export type Locale = keyof typeof LOCALE_LOADERS;
 
 export const FALLBACK: Locale = "en";
 
@@ -72,10 +74,10 @@ function systemLanguages(): readonly string[] {
 }
 
 /** The language of this run (the webview follows the display language of Windows). */
-export const locale: Locale = pickLocale(systemLanguages(), Object.keys(LOCALES) as Locale[], FALLBACK);
+export const locale: Locale = pickLocale(systemLanguages(), Object.keys(LOCALE_LOADERS) as Locale[], FALLBACK);
 
 /** Every string shown in the webview, in the language of this run. */
-export const msg: Dictionary = LOCALES[locale];
+export const msg: Dictionary = await LOCALE_LOADERS[locale]();
 
 /** `format("from {device}", { device: "Pixel" })` */
 export function format(template: string, params: Record<string, unknown> = {}): string {

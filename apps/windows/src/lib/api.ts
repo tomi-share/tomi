@@ -820,7 +820,6 @@ export const api = {
   /** A link written in a plain text: http(s) only, opened in the browser of the PC. */
   openLink: (url: string) => invoke<void>("open_link", { url }),
   saveItem: (id: string) => invoke<{ dir: string; paths: string[] }>("save_item", { id }),
-  revealInFolder: (path: string) => invoke<void>("reveal_in_folder", { path }),
   deleteItem: (id: string, scope: "local" | "everywhere") =>
     invoke<void>("delete_item", { id, scope }),
   /**
@@ -1094,3 +1093,28 @@ export const events = {
   notice: (cb: (err: AppError) => void): Promise<UnlistenFn> =>
     listen<AppError>("notice", (e) => cb(asAppError(e.payload))),
 };
+
+/**
+ * Registers one or more async teardown-returning setups (`events.*`, `store.start()`, ...) and
+ * returns a synchronous cleanup function safe to return from `onMount`. If the component unmounts
+ * before a setup resolves, its cleanup runs as soon as it settles.
+ */
+export function listenAll(promises: Iterable<Promise<() => void>>): () => void {
+  let gone = false;
+  const stops: Array<() => void> = [];
+  for (const p of promises) {
+    void p.then(
+      (stop) => {
+        if (gone) stop();
+        else stops.push(stop);
+      },
+      () => {},
+    );
+  }
+  return () => {
+    if (gone) return;
+    gone = true;
+    for (const stop of stops) stop();
+    stops.length = 0;
+  };
+}

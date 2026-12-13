@@ -194,7 +194,7 @@
           oncut={(e) => e.preventDefault()}
           oncontextmenu={(e) => e.preventDefault()}
         >
-          {#each codeLines as line (line)}<div>{line}</div>{/each}
+          {#each codeLines as line, i (i)}<div>{line}</div>{/each}
         </div>
       {/if}
       <div class="row">
