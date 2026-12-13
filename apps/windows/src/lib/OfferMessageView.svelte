@@ -1,8 +1,8 @@
 <script lang="ts">
   import { api, type OfferMessage } from "./api";
   import { feed } from "./feed.svelte";
-  import { msg } from "./i18n";
-  import { linkParts } from "./linkify";
+  import LinkifiedText from "./LinkifiedText.svelte";
+  import SafeDocFrame, { estimateDocHeight } from "./SafeDocFrame.svelte";
   import { theme } from "./theme.svelte";
 
   /**
@@ -16,13 +16,11 @@
   const DOC_MAX_HEIGHT = 420;
 
   let srcdoc = $state<string | null>(null);
-  let docReady = $state(false);
 
   $effect(() => {
     const text = message.text;
     const dark = theme.dark;
     srcdoc = null;
-    docReady = false;
     if (!text || !message.markdown) return;
     let stale = false;
     api
@@ -36,28 +34,7 @@
     };
   });
 
-  /** A rough height for the frame: its content cannot be measured from outside. */
-  const docHeight = $derived.by(() => {
-    const text = message.text ?? "";
-    const lines = text.split("\n").reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 60)), 0);
-    return Math.min(DOC_MAX_HEIGHT, Math.max(48, lines * 26 + 16));
-  });
-
-  /** A second load of the same document: the frame went elsewhere (a link followed from the keyboard). */
-  let frameGen = $state(0);
-  let loaded: string | null = null;
-  function onDocLoad(doc: string) {
-    if (docReady && loaded === doc) {
-      docReady = false;
-      loaded = null;
-      frameGen += 1;
-      return;
-    }
-    loaded = doc;
-    docReady = true;
-  }
-
-  const plainParts = $derived(message.text && !message.markdown ? linkParts(message.text) : []);
+  const docHeight = $derived(estimateDocHeight(message.text ?? "", DOC_MAX_HEIGHT, 48, 26, 16));
 
   function open(e: MouseEvent, url: string | undefined) {
     e.preventDefault();
@@ -74,25 +51,10 @@
   {#if message.text}
     {#if message.markdown}
       {#if srcdoc}
-        {@const doc = srcdoc}
-        {#key frameGen}
-          <iframe
-            class="doc"
-            class:ready={docReady}
-            onload={() => onDocLoad(doc)}
-            sandbox="allow-popups"
-            title={msg.card.details}
-            srcdoc={doc}
-            style:height="{docHeight}px"
-          ></iframe>
-        {/key}
+        <SafeDocFrame {srcdoc} height={docHeight} />
       {/if}
     {:else}
-      <p class="plain selectable">{#each plainParts as part, i (i)}{#if part.url}<a
-            class="link"
-            href={part.url}
-            onclick={(e) => open(e, part.url)}>{part.text}</a
-          >{:else}{part.text}{/if}{/each}</p>
+      <p class="plain selectable"><LinkifiedText text={message.text} /></p>
     {/if}
   {/if}
 </div>
@@ -122,20 +84,5 @@
     overflow-wrap: anywhere;
     font-size: var(--fs-body);
     line-height: var(--lh-body);
-  }
-  .link {
-    color: var(--brand);
-    text-decoration: underline;
-    cursor: pointer;
-  }
-  .doc {
-    width: 100%;
-    border: 0;
-    background: transparent;
-    color-scheme: inherit;
-    opacity: 0;
-  }
-  .doc.ready {
-    opacity: 1;
   }
 </style>

@@ -20,6 +20,10 @@ import { feed } from "./feed.svelte";
 
 /** The 20 digits go back to hidden after this long on screen, even if nothing else hides them. */
 const CODE_MS = 60_000;
+/** Debounce for non-empty search typing; clearing the query refreshes immediately. */
+const SEARCH_DEBOUNCE_MS = 120;
+/** Coalescing window for bursty backend events (`contacts-changed`, `space-changed`). */
+const EVENT_COALESCE_MS = 40;
 
 class ContactsStore {
   /** `null` until the core has answered once. */
@@ -59,8 +63,19 @@ class ContactsStore {
   #sheetSeq = 0;
   #wasPresent = false;
   #codeTimer: ReturnType<typeof setTimeout> | undefined;
+  #queryTimer: ReturnType<typeof setTimeout> | undefined;
+  #reloadTimer: ReturnType<typeof setTimeout> | undefined;
+  #reloadInFlight: Promise<void> | null = null;
+  #reloadDirty = false;
   #readers = 0;
   #stops: Array<() => void> = [];
+
+  #scheduleReload(): void {
+    this.#reloadTimer ??= setTimeout(() => {
+      this.#reloadTimer = undefined;
+      void this.reload();
+    }, EVENT_COALESCE_MS);
+  }
 
   /**
    * Starts listening (changes of the contacts and of the space, the window leaving the focus, the
@@ -68,14 +83,14 @@ class ContactsStore {
    * function stops it.
    */
   async start(): Promise<() => void> {
-    this.#readers += 1;
-    if (this.#readers === 1) {
+    const first = (this.#readers += 1) === 1;
+    if (first) {
       const onBlur = () => this.hideCode();
       window.addEventListener("blur", onBlur);
       this.#stops = [() => window.removeEventListener("blur", onBlur)];
       const stops = await Promise.all([
-        events.contactsChanged(() => void this.reload()),
-        events.spaceChanged(() => void this.reload()),
+        events.contactsChanged(() => this.#scheduleReload()),
+        events.spaceChanged(() => this.#scheduleReload()),
         events.contactsAddChanged(() => void this.refreshAdd()),
         // A lock ends the exchange in Rust too (the code on screen does not survive it): the screen goes.
         events.sessionLocked(() => {
@@ -83,6 +98,10 @@ class ContactsStore {
           void this.closeAdd();
         }),
       ]);
+      if (this.#readers === 0) {
+        stops.forEach((s) => s());
+        return () => {};
+      }
       this.#stops.push(...stops);
     }
     await this.reload();
@@ -92,6 +111,10 @@ class ContactsStore {
       done = true;
       this.#readers -= 1;
       if (this.#readers === 0) {
+        clearTimeout(this.#queryTimer);
+        this.#queryTimer = undefined;
+        clearTimeout(this.#reloadTimer);
+        this.#reloadTimer = undefined;
         this.#stops.forEach((s) => s());
         this.#stops = [];
         this.hideCode();
@@ -103,10 +126,32 @@ class ContactsStore {
   }
 
   /** The list and the open page again. A failed read keeps what is on screen. */
-  async reload(): Promise<void> {
-    await this.refresh();
-    await this.loadSheet();
-    await this.refreshRequests();
+  reload(): Promise<void> {
+    clearTimeout(this.#reloadTimer);
+    this.#reloadTimer = undefined;
+    if (this.#reloadInFlight) {
+      this.#reloadDirty = true;
+      return this.#reloadInFlight;
+    }
+    this.#reloadDirty = false;
+    const run = Promise.all([
+      this.refresh(),
+      this.loadSheet(),
+      this.refreshRequests(),
+    ]).then(
+      () => undefined,
+      () => undefined,
+    ).finally(() => {
+      if (this.#reloadInFlight === run) {
+        this.#reloadInFlight = null;
+        if (this.#reloadDirty) {
+          this.#reloadDirty = false;
+          void this.reload();
+        }
+      }
+    });
+    this.#reloadInFlight = run;
+    return run;
   }
 
   async refresh(): Promise<void> {
@@ -126,13 +171,24 @@ class ContactsStore {
   }
 
   setFilter(f: ContactFilter): void {
+    clearTimeout(this.#queryTimer);
+    this.#queryTimer = undefined;
     this.filter = f;
     void this.refresh();
   }
 
   setQuery(q: string): void {
     this.query = q;
-    void this.refresh();
+    clearTimeout(this.#queryTimer);
+    this.#queryTimer = undefined;
+    if (q === "") {
+      void this.refresh();
+    } else {
+      this.#queryTimer = setTimeout(() => {
+        this.#queryTimer = undefined;
+        void this.refresh();
+      }, SEARCH_DEBOUNCE_MS);
+    }
   }
 
   async select(peer: string): Promise<void> {

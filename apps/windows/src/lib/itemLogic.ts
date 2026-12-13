@@ -23,12 +23,12 @@ export interface CardOverflow {
 }
 export const NO_OVERFLOW: CardOverflow = { title: false, body: false };
 
-/** Only http(s) links are opened (the core and `open_item` check again). */
+/** Only http(s) links with a host are opened (the core and `open_item` check again). */
 export function isHttpUrl(url: string | null): boolean {
   if (!url) return false;
   try {
     const u = new URL(url);
-    return u.protocol === "http:" || u.protocol === "https:";
+    return (u.protocol === "http:" || u.protocol === "https:") && u.hostname !== "";
   } catch {
     return false;
   }

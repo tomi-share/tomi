@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import type { RefusalReason } from "./api";
   import Dialog from "./Dialog.svelte";
   import { departure } from "./departure.svelte";
@@ -13,9 +12,17 @@
   const ui = $derived(departure.snap?.ui ?? null);
   let now = $state(Date.now());
 
-  onMount(() => {
-    const tick = setInterval(() => (now = Date.now()), 250);
-    return () => clearInterval(tick);
+  // Schedule a single one-shot timer only while a departure dialog is visible and still waiting to arm.
+  $effect(() => {
+    const armedAt = departure.screen !== "hidden" ? (ui?.armedAtMs ?? null) : null;
+    if (armedAt === null) return;
+    now = Date.now();
+    const wait = armedAt - now;
+    if (wait <= 0) return;
+    const t = setTimeout(() => {
+      now = Date.now();
+    }, wait + 16);
+    return () => clearTimeout(t);
   });
 
   const armed = $derived(ui?.armedAtMs != null && now >= ui.armedAtMs);

@@ -6,6 +6,7 @@
   import ContactSheetView from "../lib/ContactSheetView.svelte";
   import { contacts } from "../lib/contacts.svelte";
   import Icon from "../lib/Icon.svelte";
+  import SearchField from "../lib/SearchField.svelte";
   import { format, msg, plural } from "../lib/i18n";
 
   /**
@@ -136,26 +137,21 @@
         <Icon name="add" size={20} />
         {msg.contacts.addButton}
       </button>
-      <div class="search">
-        <span class="search-icon"><Icon name="search" size={20} /></span>
-        <input
-          type="search"
-          bind:this={search}
-          placeholder={msg.contacts.searchPlaceholder}
-          aria-label={msg.contacts.searchPlaceholder}
-          value={contacts.query}
-          oninput={(e) => contacts.setQuery(e.currentTarget.value)}
-          onkeydown={(e) => {
-            if (e.key === "Escape" && contacts.query !== "") {
-              e.preventDefault();
-              contacts.setQuery("");
-            } else if (e.key === "ArrowDown") {
-              e.preventDefault();
-              rows()[0]?.focus();
-            }
-          }}
-        />
-      </div>
+      <SearchField
+        bind:input={search}
+        placeholder={msg.contacts.searchPlaceholder}
+        value={contacts.query}
+        oninput={(q) => contacts.setQuery(q)}
+        onkeydown={(e) => {
+          if (e.key === "Escape" && contacts.query !== "") {
+            e.preventDefault();
+            contacts.setQuery("");
+          } else if (e.key === "ArrowDown") {
+            e.preventDefault();
+            rows()[0]?.focus();
+          }
+        }}
+      />
       <div class="row filters" role="group" aria-label={msg.filtersLabel}>
         {#each FILTERS as f (f)}
           <button class="chip" aria-pressed={contacts.filter === f} onclick={() => contacts.setFilter(f)}>
@@ -247,22 +243,6 @@
   }
   button.add {
     align-self: flex-start;
-  }
-  .search {
-    position: relative;
-  }
-  .search-icon {
-    position: absolute;
-    left: var(--space-2);
-    top: 50%;
-    transform: translateY(-50%);
-    display: inline-flex;
-    color: var(--muted);
-    pointer-events: none;
-  }
-  .search input {
-    padding-left: 36px;
-    border-radius: var(--radius-full);
   }
   .filters {
     flex-wrap: wrap;

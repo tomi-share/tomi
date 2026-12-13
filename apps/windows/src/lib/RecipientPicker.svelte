@@ -1,9 +1,18 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { api, events, type ContactAvailability, type PickerContact, type PickerEntry, type PickerModel } from "./api";
-  import { feed } from "./feed.svelte";
+  import {
+    api,
+    events,
+    listenAll,
+    type ContactAvailability,
+    type PickerContact,
+    type PickerEntry,
+    type PickerModel,
+  } from "./api";
   import Icon from "./Icon.svelte";
   import { format, msg, plural } from "./i18n";
+  import Modal from "./Modal.svelte";
+  import SearchField from "./SearchField.svelte";
 
   /**
    * The picker of a recipient: a search field and a listbox (My devices when the composer opens it, the
@@ -36,7 +45,7 @@
   let active = $state<string | null>(null);
   let search: HTMLInputElement | undefined = $state();
   let list: HTMLElement | undefined = $state();
-  const uid = Math.random().toString(36).slice(2, 8);
+  const uid = $props.id();
   let seq = 0;
 
   /** The lines that can be picked, in order. */
@@ -52,7 +61,7 @@
       const next = await api.recipientPicker(query, myDevices);
       if (mine !== seq) return; // a newer search is in flight
       model = next;
-      if (!next.entries.some((e) => e.key === active)) active = pickable[0]?.key ?? null;
+      if (!pickable.some((e) => e.key === active)) active = pickable[0]?.key ?? null;
     } catch {
       // Not paired, store unavailable...: the picker keeps what it showed.
     }
@@ -67,15 +76,7 @@
   onMount(() => {
     void load();
     search?.focus();
-    let stop: (() => void) | undefined;
-    let gone = false;
-    events.contactsChanged(() => void load()).then((u) => (gone ? u() : (stop = u)));
-    if (modal) feed.overlays += 1;
-    return () => {
-      gone = true;
-      stop?.();
-      if (modal) feed.overlays -= 1;
-    };
+    return listenAll([events.contactsChanged(() => void load())]);
   });
 
   // The first line that can be picked is the active one, until the keys say otherwise.
@@ -181,21 +182,16 @@
 
 {#snippet body()}
   <div class="picker">
-    <div class="field">
-      <span class="search-icon"><Icon name="search" size={20} /></span>
-      <input
-        type="search"
-        bind:this={search}
-        value={query}
-        placeholder={plural(msg.contacts.recipientSearch, model?.total ?? 0)}
-        aria-label={plural(msg.contacts.recipientSearch, model?.total ?? 0)}
-        aria-controls="list-{uid}"
-        aria-activedescendant={active ? `opt-${uid}-${active}` : undefined}
-        autocomplete="off"
-        oninput={(e) => setQuery(e.currentTarget.value)}
-        onkeydown={onKey}
-      />
-    </div>
+    <SearchField
+      bind:input={search}
+      value={query}
+      placeholder={plural(msg.contacts.recipientSearch, model?.total ?? 0)}
+      ariaControls="list-{uid}"
+      ariaActivedescendant={active ? `opt-${uid}-${active}` : undefined}
+      autocomplete="off"
+      oninput={setQuery}
+      onkeydown={onKey}
+    />
     <div class="listwrap">
       <div
         id="list-{uid}"
@@ -253,55 +249,18 @@
 {/snippet}
 
 {#if modal}
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <div class="scrim" role="presentation" onclick={onclose}>
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <div
-      class="dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-label={msg.contacts.recipientPickerTitle}
-      tabindex="-1"
-      onclick={(e) => e.stopPropagation()}
-    >
-      <h2>{msg.contacts.recipientPickerTitle}</h2>
-      {@render body()}
-      <div class="actions">
-        <button class="ghost" type="button" onclick={onclose}>{msg.common.cancel}</button>
-      </div>
+  <Modal ariaLabel={msg.contacts.recipientPickerTitle} compact scroll={false} {onclose}>
+    <h2>{msg.contacts.recipientPickerTitle}</h2>
+    {@render body()}
+    <div class="actions">
+      <button class="ghost" type="button" onclick={onclose}>{msg.common.cancel}</button>
     </div>
-  </div>
+  </Modal>
 {:else}
   {@render body()}
 {/if}
 
 <style>
-  .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    display: grid;
-    place-items: center;
-    padding: var(--space-4);
-    background: color-mix(in srgb, var(--bg) 55%, transparent);
-    backdrop-filter: blur(1px);
-  }
-  .dialog {
-    width: min(360px, 100%);
-    max-height: 100%;
-    overflow: hidden;
-    padding: var(--space-4);
-    background: var(--surface);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: 0 8px 32px color-mix(in srgb, var(--text) 24%, transparent);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-  .dialog:focus {
-    outline: none;
-  }
   h2 {
     margin: 0;
   }
@@ -314,22 +273,6 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
-  }
-  .field {
-    position: relative;
-  }
-  .search-icon {
-    position: absolute;
-    left: var(--space-2);
-    top: 50%;
-    transform: translateY(-50%);
-    display: inline-flex;
-    color: var(--muted);
-    pointer-events: none;
-  }
-  .field input {
-    padding-left: 36px;
-    border-radius: var(--radius-full);
   }
   .listwrap {
     min-height: 0;

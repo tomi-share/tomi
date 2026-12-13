@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { focusOnMount } from "./actions";
   import { api, asAppError, type ItemView } from "./api";
   import { feed } from "./feed.svelte";
   import { errorMessage, format, msg, plural } from "./i18n";
@@ -25,6 +26,7 @@
   const MAX_MATCHES = 5000;
   const MAX_LINE_CHARS = 4000;
   const CHUNK = 100;
+  const UTF8_ENCODER = new TextEncoder();
 
   interface CodeEntry {
     /** Slot of the attachment in its item (what Rust is asked for), never its position. */
@@ -44,7 +46,7 @@
   interface Seg {
     t: string;
     kind?: TokenKind;
-    hit?: "match" | "current";
+    hitIdx?: number;
   }
 
   let target = $derived(feed.code);
@@ -85,13 +87,14 @@
     status = "loading";
     try {
       const view: ItemView = await api.itemView(itemId);
+      if (feed.code?.itemId !== itemId) return;
       // By SLOT: the position in the list changes once a file is removed.
       entries = view.attachments.filter((a) => isCodeFile(a)).map((a) => ({ slot: a.slot, name: a.name }));
       if (entries.length === 0) throw { code: "error.nothing_to_open", params: {} };
       position = Math.max(0, entries.findIndex((e) => e.slot === attachmentSlot));
       await load(itemId);
     } catch (e) {
-      fail(e);
+      if (feed.code?.itemId === itemId) fail(e);
     }
   }
 
@@ -105,9 +108,9 @@
     current = 0;
     try {
       const file = await api.readCodeFile(itemId, entries[position].slot);
-      // Another tab was chosen meanwhile: its text must not be replaced by this one ("Copy
-      // file" would copy the other file).
-      if (seq !== loadSeq) return;
+      // Another tab was chosen or the viewer closed meanwhile: its text must not be replaced by
+      // this one ("Copy file" would copy the other file).
+      if (seq !== loadSeq || feed.code?.itemId !== itemId) return;
       original = file.text;
       // Same display text as Android: uniform line ends, tabs as 4 spaces.
       const display = file.text.replace(/\r\n?/g, "\n").replaceAll("\t", "    ");
@@ -115,7 +118,7 @@
       colour(display, file.name);
       status = "ready";
     } catch (e) {
-      if (seq === loadSeq) fail(e);
+      if (seq === loadSeq && feed.code?.itemId === itemId) fail(e);
     }
   }
 
@@ -132,7 +135,11 @@
       notice = msg.code.noColoursLanguage;
       return;
     }
-    if (lines.length > HIGHLIGHT_MAX_LINES || new TextEncoder().encode(display).length > HIGHLIGHT_MAX_BYTES) {
+    if (
+      lines.length > HIGHLIGHT_MAX_LINES ||
+      display.length > HIGHLIGHT_MAX_BYTES ||
+      (display.length * 3 > HIGHLIGHT_MAX_BYTES && UTF8_ENCODER.encode(display).length > HIGHLIGHT_MAX_BYTES)
+    ) {
       notice = msg.code.noColoursSize;
       return;
     }
@@ -247,34 +254,41 @@
 
   // ---- rendering
 
-  /** The pieces of one line: coloured runs and search matches, merged. */
+  /** The pieces of one line: coloured runs and search matches, merged in linear O(|r| + |m|) time. */
   function segments(i: number): Seg[] | null {
-    const text = lines[i].length > MAX_LINE_CHARS ? lines[i].slice(0, MAX_LINE_CHARS) + "…" : lines[i];
+    const raw = lines[i];
+    const text = raw.length > MAX_LINE_CHARS ? raw.slice(0, MAX_LINE_CHARS) + "…" : raw;
     const r = runs.get(i);
     const m = hitsByLine.get(i);
     if (!r && !m) return null;
-    const cuts = new Set<number>([0, text.length]);
-    for (const x of r ?? []) {
-      cuts.add(Math.min(x.s, text.length));
-      cuts.add(Math.min(x.e, text.length));
-    }
-    for (const x of m ?? []) {
-      cuts.add(Math.min(x.s, text.length));
-      cuts.add(Math.min(x.e, text.length));
-    }
-    const points = [...cuts].sort((a, b) => a - b);
+    const len = text.length;
     const out: Seg[] = [];
-    for (let k = 0; k + 1 < points.length; k++) {
-      const a = points[k];
-      const b = points[k + 1];
-      if (b <= a) continue;
-      const kind = r?.find((x) => x.s <= a && a < x.e)?.kind;
-      const hit = m?.find((x) => x.s <= a && a < x.e);
+    let pos = 0;
+    let ri = 0;
+    let mi = 0;
+    while (pos < len) {
+      while (r && ri < r.length && r[ri].e <= pos) ri++;
+      while (m && mi < m.length && m[mi].e <= pos) mi++;
+      const curR = r && ri < r.length && r[ri].s < len ? r[ri] : undefined;
+      const curM = m && mi < m.length && m[mi].s < len ? m[mi] : undefined;
+      const inR = curR !== undefined && curR.s <= pos;
+      const inM = curM !== undefined && curM.s <= pos;
+      let next = len;
+      if (curR) {
+        const bound = inR ? curR.e : curR.s;
+        if (bound < next) next = bound;
+      }
+      if (curM) {
+        const bound = inM ? curM.e : curM.s;
+        if (bound < next) next = bound;
+      }
+      if (next <= pos) break;
       out.push({
-        t: text.slice(a, b),
-        kind,
-        hit: hit ? (hit.idx === current ? "current" : "match") : undefined,
+        t: text.slice(pos, next),
+        kind: inR ? curR.kind : undefined,
+        hitIdx: inM ? curM.idx : undefined,
       });
+      pos = next;
     }
     return out;
   }
@@ -309,14 +323,11 @@
       void go(e.shiftKey ? -1 : 1);
     }
   }
-
-  $effect(() => {
-    root?.focus();
-  });
 </script>
 
 <div
   bind:this={root}
+  use:focusOnMount
   class="screen"
   role="dialog"
   aria-modal="true"
@@ -410,9 +421,9 @@
               <span class="code selectable"
                 >{#if segs}{#each segs as s, j (j)}<span
                       class={s.kind ? `tok-${s.kind}` : undefined}
-                      class:hit={s.hit === "match"}
-                      class:hit-current={s.hit === "current"}
-                      data-current={s.hit === "current" ? "" : undefined}>{s.t}</span
+                      class:hit={s.hitIdx !== undefined && s.hitIdx !== current}
+                      class:hit-current={s.hitIdx !== undefined && s.hitIdx === current}
+                      data-current={s.hitIdx !== undefined && s.hitIdx === current ? "" : undefined}>{s.t}</span
                     >{/each}{:else}{line.length > MAX_LINE_CHARS ? line.slice(0, MAX_LINE_CHARS) + "…" : line}{/if}</span
               >
             </div>

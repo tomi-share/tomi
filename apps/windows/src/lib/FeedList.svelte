@@ -17,12 +17,14 @@
   const showCounter = $derived(searching || feed.filter !== "all");
   /** Only the boolean `secret` is read, never a title or a content (golden rule 3). */
   const showMaskedNote = $derived(
-    searching && [...feed.sections.pinned, ...feed.sections.recent].some((i) => i.secret),
+    searching &&
+      (feed.sections.pinned.some((i) => i.secret) || feed.sections.recent.some((i) => i.secret)),
   );
+  const flat = $derived(searching ? [...feed.sections.pinned, ...feed.sections.recent] : []);
 </script>
 
 {#snippet card(item: (typeof feed.sections.recent)[number])}
-  <div class="cell" use:masonryCell>
+  <div class="cell" use:masonryCell={wide}>
     <ItemCard {item} />
   </div>
 {/snippet}
@@ -36,7 +38,7 @@
 {#if searching}
   <!-- Flat results (Android): pinned first, then the others, no section titles. -->
   <div class="cards" class:grid={wide}>
-    {#each [...feed.sections.pinned, ...feed.sections.recent] as item (item.id)}
+    {#each flat as item (item.id)}
       {@render card(item)}
     {/each}
   </div>

@@ -4,6 +4,7 @@
   import {
     api,
     events,
+    listenAll,
     type AllExpiryRules,
     type Attachment,
     type DraftInput,
@@ -66,9 +67,10 @@
 
   /** A title, a text or a link. */
   const hasText = $derived(title.trim() !== "" || text.trim() !== "" || url.trim() !== "");
+  const hasFiles = $derived(attachments.length > 0);
   const form = $derived<FormShape>({
     hasText,
-    hasFiles: attachments.length > 0,
+    hasFiles,
     secret,
   });
   const rrules = $derived(rstate?.rules ?? null);
@@ -117,9 +119,9 @@
   const attachBytes = $derived(attachments.reduce((n, a) => n + a.size, 0));
   /** A hidden item with files has no "Après lecture" (the first read would erase the files). */
   const kindRules = $derived(
-    rules ? (secret ? (attachments.length > 0 ? rules.secretWithFiles : rules.secret) : rules.normal) : null,
+    rules ? (secret ? (hasFiles ? rules.secretWithFiles : rules.secret) : rules.normal) : null,
   );
-  const noReadOnce = $derived(secret && attachments.length > 0);
+  const noReadOnce = $derived(secret && hasFiles);
   /**
    * "Après lecture" was chosen and a file was added to the hidden item. The choice is KEPT (never
    * silently switched to "Jamais", which would make a read-once secret last forever): the send is
@@ -140,7 +142,7 @@
     !sending &&
       (toContact
         ? (rrules?.canSend ?? false)
-        : !readOnceWithFiles && (text.trim() !== "" || url.trim() !== "" || attachments.length > 0)),
+        : !readOnceWithFiles && (text.trim() !== "" || url.trim() !== "" || hasFiles)),
   );
 
   // A choice that is not offered for this kind of content falls back to its default, except the
@@ -155,23 +157,25 @@
   });
 
   onMount(() => {
-    let cancelled = false;
-    let unlisten: (() => void) | undefined;
     api.expiryRules().then((r) => {
       rules = r;
       expiry = r.normal.default;
     });
     void loadTargets();
-    let stopSpace: (() => void) | undefined;
-    events.spaceChanged(() => void loadTargets()).then((u) => (cancelled ? u() : (stopSpace = u)));
-    // A contact added, removed, blocked or suspended: the control follows.
-    let stopContacts: (() => void) | undefined;
-    events
-      .contactsChanged(() => void refreshRecipient(recipient, form))
-      .then((u) => (cancelled ? u() : (stopContacts = u)));
-    // Files dropped on the window (the webview gives real paths).
-    getCurrentWebview()
-      .onDragDropEvent((e) => {
+    // What is typed in a hidden item is shown only while the window is in use: leaving it (blur,
+    // popover hidden) puts the mask back, like `feed.hideAllValues()` does for the feed.
+    const hideTyped = () => (showTyped = false);
+    const onVisibility = () => {
+      if (document.hidden) hideTyped();
+    };
+    window.addEventListener("blur", hideTyped);
+    document.addEventListener("visibilitychange", onVisibility);
+    const stop = listenAll([
+      events.spaceChanged(() => void loadTargets()),
+      // A contact added, removed, blocked or suspended: the control follows.
+      events.contactsChanged(() => void refreshRecipient(recipient, form)),
+      // Files dropped on the window (the webview gives real paths).
+      getCurrentWebview().onDragDropEvent((e) => {
         const p = e.payload;
         if (p.type === "enter") {
           dropping = true;
@@ -182,25 +186,12 @@
           onfiles?.();
           void addPaths(p.paths);
         }
-      })
-      .then((u) => (cancelled ? u() : (unlisten = u)));
-    // What is typed in a hidden item is shown only while the window is in use: leaving it (blur,
-    // popover hidden) puts the mask back, like `feed.hideAllValues()` does for the feed.
-    const hideTyped = () => (showTyped = false);
-    const onVisibility = () => {
-      if (document.hidden) hideTyped();
-    };
-    window.addEventListener("blur", hideTyped);
-    document.addEventListener("visibilitychange", onVisibility);
-    // A lock or a sleep does not always move the focus: the mask goes back on its own event.
-    let stopLock: (() => void) | undefined;
-    events.sessionLocked(hideTyped).then((u) => (cancelled ? u() : (stopLock = u)));
+      }),
+      // A lock or a sleep does not always move the focus: the mask goes back on its own event.
+      events.sessionLocked(hideTyped),
+    ]);
     return () => {
-      cancelled = true;
-      unlisten?.();
-      stopSpace?.();
-      stopContacts?.();
-      stopLock?.();
+      stop();
       window.removeEventListener("blur", hideTyped);
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -547,7 +538,7 @@
     </ul>
   {/if}
 
-  {#each notes as n (n)}
+  {#each notes as n, i (i)}
     <div class="note small" role="alert">{n}</div>
   {/each}
 

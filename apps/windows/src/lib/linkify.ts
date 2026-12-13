@@ -1,3 +1,5 @@
+import { isHttpUrl } from "./itemLogic";
+
 /**
  * The http(s) links written in a plain text, so that the page can make them clickable. Same rule
  * as `url_spans` in `detect.rs` (which does it for rendered Markdown) and `LinkExtractor` on
@@ -25,15 +27,6 @@ function trimTrailing(url: string): string {
     end--;
   }
   return url.slice(0, end);
-}
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.hostname !== "";
-  } catch {
-    return false;
-  }
 }
 
 /** `text` cut into plain parts and links, in order. A text without a link is one part. */

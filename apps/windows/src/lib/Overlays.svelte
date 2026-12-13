@@ -1,29 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import CodeViewer from "./CodeViewer.svelte";
+  import { listenAll } from "./api";
   import DepartureDialogs from "./DepartureDialogs.svelte";
   import { departure } from "./departure.svelte";
   import { feed } from "./feed.svelte";
-  import ImageViewer from "./ImageViewer.svelte";
   import ItemDetail from "./ItemDetail.svelte";
   import { update } from "./update.svelte";
 
   // Both windows mount this: it also keeps the departure (banner and dialogs) and the self-update
   // (its banner and its line in the settings) up to date.
-  onMount(() => {
-    const stops: (() => void)[] = [];
-    let gone = false;
-    for (const start of [() => departure.start(), () => update.start()]) {
-      void start().then((s) => {
-        if (gone) s();
-        else stops.push(s);
-      });
-    }
-    return () => {
-      gone = true;
-      for (const s of stops) s();
-    };
-  });
+  onMount(() => listenAll([departure.start(), update.start()]));
+
+  // Heavy viewers (and the syntax highlighter inside CodeViewer) are loaded only when first opened.
+  let imageViewerPromise: Promise<typeof import("./ImageViewer.svelte")> | null = null;
+  let codeViewerPromise: Promise<typeof import("./CodeViewer.svelte")> | null = null;
+  const loadImageViewer = () => (imageViewerPromise ??= import("./ImageViewer.svelte"));
+  const loadCodeViewer = () => (codeViewerPromise ??= import("./CodeViewer.svelte"));
 
   // Full-window screens, opened from the cards: the detail, the image viewer, the code screen.
   // A viewer opens over the detail when it comes from there.
@@ -59,6 +51,14 @@
 <svelte:window onkeydown={onKey} />
 
 {#if feed.detailId !== null}<ItemDetail />{/if}
-{#if feed.viewer}<ImageViewer />{/if}
-{#if feed.code}<CodeViewer />{/if}
+{#if feed.viewer}
+  {#await loadImageViewer() then { default: ImageViewer }}
+    <ImageViewer />
+  {/await}
+{/if}
+{#if feed.code}
+  {#await loadCodeViewer() then { default: CodeViewer }}
+    <CodeViewer />
+  {/await}
+{/if}
 <DepartureDialogs />

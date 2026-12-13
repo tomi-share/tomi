@@ -291,7 +291,7 @@
             oncut={(e) => e.preventDefault()}
             oncontextmenu={(e) => e.preventDefault()}
           >
-            {#each fullLines as line (line)}<div>{line}</div>{/each}
+            {#each fullLines as line, i (i)}<div>{line}</div>{/each}
           </div>
           <p>{msg.contacts.addFullHelp}</p>
           <label class="check"><input type="checkbox" bind:checked={compared} />{msg.contacts.addFullCompared}</label>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, asAppError, type AppError } from "../lib/api";
+  import { api, asAppError, listenAll, type AppError } from "../lib/api";
   import { feed } from "../lib/feed.svelte";
   import { errorMessage, msg } from "../lib/i18n";
   import { pairing } from "../lib/pairing.svelte";
@@ -39,12 +39,9 @@
   const options = $derived(pairing.options);
 
   onMount(() => {
-    let stop: (() => void) | undefined;
-    let gone = false;
-    void pairing.start().then((s) => (gone ? s() : (stop = s)));
+    const stop = listenAll([pairing.start()]);
     return () => {
-      gone = true;
-      stop?.();
+      stop();
       // Leaving the screen abandons a code on show or codes being compared (§11.2): the code
       // does not stay valid for a screen that is gone. A pairing both users confirmed goes on,
       // and a finished one is closed; the core decides which is which. Always told, even when

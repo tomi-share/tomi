@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick, type Snippet } from "svelte";
-  import { feed } from "./feed.svelte";
   import { msg } from "./i18n";
+  import Modal from "./Modal.svelte";
 
   /**
    * A confirmation (Android's AlertDialog): a title, a sentence, a destructive action and "Annuler".
@@ -62,23 +62,11 @@
 
   let dialog: HTMLElement | undefined = $state();
   let cancelButton: HTMLButtonElement | undefined = $state();
-  const uid = Math.random().toString(36).slice(2, 8);
-  let previous: HTMLElement | null = null;
+  const uid = $props.id();
   let wasBusy = false;
 
   onMount(() => {
-    previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    feed.overlays += 1;
-    if (inertBackground) feed.backdrops += 1;
     cancelButton?.focus();
-    return () => {
-      feed.overlays -= 1;
-      if (inertBackground) feed.backdrops -= 1;
-      // The background is still inert at this very moment (the page applies it on the next
-      // tick): focusing now would be refused, and the keyboard would be left on <body>.
-      const back = previous;
-      void tick().then(() => back?.focus());
-    };
   });
 
   // A disabled button cannot hold the focus: while an attempt runs with nothing to press, the
@@ -95,11 +83,6 @@
     });
   });
 
-  /** Escape and a click on the background: nothing closes the dialog while something is under way. */
-  function cancel() {
-    if (!busy) oncancel();
-  }
-
   /** The button: during an attempt, it cancels the attempt (when the dialog allows it). */
   function cancelButtonClick() {
     if (busy) {
@@ -108,108 +91,50 @@
       oncancel();
     }
   }
-
-  function onKey(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      cancel();
-    } else if (e.key === "Tab" && dialog) {
-      const focusable = Array.from(
-        dialog.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)"),
-      );
-      if (focusable.length === 0) {
-        // Nothing to press: the focus stays on the dialog, not on the window behind.
-        e.preventDefault();
-        dialog.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-  }
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events -->
-<div class="scrim" role="presentation" onclick={cancel} onkeydown={onKey}>
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <div
-    bind:this={dialog}
-    class="dialog"
-    role="alertdialog"
-    aria-modal="true"
-    aria-labelledby="dlg-title-{uid}"
-    aria-describedby={details ? `dlg-msg-${uid} dlg-details-${uid}` : `dlg-msg-${uid}`}
-    aria-busy={busy}
-    tabindex="-1"
-    onclick={(e) => e.stopPropagation()}
-  >
-    <h2 id="dlg-title-{uid}">{title}</h2>
-    <p id="dlg-msg-{uid}">{message}</p>
-    {#if details}<div id="dlg-details-{uid}" class="details">{@render details()}</div>{/if}
-    {@render children?.()}
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
-    {#if busy && busyLabel}<p class="busy" role="status">{busyLabel}</p>
-      <progress aria-label={busyLabel}></progress>{/if}
-    <!-- Always mounted: a live region that appears together with its text is often not read.
-         Only its text changes (e.g. when the confirm button gets armed). -->
-    <p class="sr-only" role="status" aria-live="polite">{announce ?? ""}</p>
-    <div class="actions">
-      <button
-        bind:this={cancelButton}
-        class="ghost"
-        type="button"
-        disabled={busy && !cancellable}
-        onclick={cancelButtonClick}
-      >
-        {msg.common.cancel}
+<Modal
+  bind:dialog
+  role="alertdialog"
+  ariaLabelledby="dlg-title-{uid}"
+  ariaDescribedby={details ? `dlg-msg-${uid} dlg-details-${uid}` : `dlg-msg-${uid}`}
+  ariaBusy={busy}
+  {inertBackground}
+  canClose={!busy}
+  onclose={oncancel}
+>
+  <h2 id="dlg-title-{uid}">{title}</h2>
+  <p id="dlg-msg-{uid}">{message}</p>
+  {#if details}<div id="dlg-details-{uid}" class="details">{@render details()}</div>{/if}
+  {@render children?.()}
+  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if busy && busyLabel}<p class="busy" role="status">{busyLabel}</p>
+    <progress aria-label={busyLabel}></progress>{/if}
+  <!-- Always mounted: a live region that appears together with its text is often not read.
+       Only its text changes (e.g. when the confirm button gets armed). -->
+  <p class="sr-only" role="status" aria-live="polite">{announce ?? ""}</p>
+  <div class="actions">
+    <button
+      bind:this={cancelButton}
+      class="ghost"
+      type="button"
+      disabled={busy && !cancellable}
+      onclick={cancelButtonClick}
+    >
+      {msg.common.cancel}
+    </button>
+    {#if secondaryLabel && onsecondary}
+      <button class="ghost danger" type="button" disabled={busy} onclick={onsecondary}>
+        {secondaryLabel}
       </button>
-      {#if secondaryLabel && onsecondary}
-        <button class="ghost danger" type="button" disabled={busy} onclick={onsecondary}>
-          {secondaryLabel}
-        </button>
-      {/if}
-      <button class={neutral ? "ghost accent" : "ghost danger"} type="button" disabled={busy || confirmDisabled} onclick={onconfirm}>
-        {confirmLabel}
-      </button>
-    </div>
+    {/if}
+    <button class={neutral ? "ghost accent" : "ghost danger"} type="button" disabled={busy || confirmDisabled} onclick={onconfirm}>
+      {confirmLabel}
+    </button>
   </div>
-</div>
+</Modal>
 
 <style>
-  .scrim {
-    position: fixed;
-    inset: 0;
-    z-index: 40;
-    display: grid;
-    place-items: center;
-    padding: var(--space-4);
-    background: color-mix(in srgb, var(--bg) 55%, transparent);
-    backdrop-filter: blur(1px);
-  }
-  .dialog {
-    width: min(360px, 100%);
-    max-height: 100%;
-    overflow-y: auto;
-    padding: var(--space-5);
-    background: var(--surface);
-    border: var(--border-width) solid var(--border);
-    border-radius: var(--radius-lg);
-    box-shadow: 0 8px 32px color-mix(in srgb, var(--text) 24%, transparent);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-  }
-  .dialog:focus {
-    outline: none;
-  }
   .details {
     display: flex;
     flex-direction: column;

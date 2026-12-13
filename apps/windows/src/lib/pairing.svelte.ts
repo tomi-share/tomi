@@ -36,14 +36,14 @@ class Pairing {
   /** A pairing is running: a code is shown, or the codes are being compared. */
   active = $derived(this.view.role !== "none" && !isOver(this.view.stage));
 
-  async refreshView(): Promise<void> {
+  async refreshView(withOptions = true): Promise<void> {
     try {
       this.view = await api.pairingState();
     } catch {
       // Keep what is shown: a missing answer must not make the screen vanish.
     }
     // What this PC can do changes when a pairing ends (it joined, or an interrupted one was settled).
-    if (this.view.role === "none" || isOver(this.view.stage)) await this.refreshOptions();
+    if (withOptions && (this.view.role === "none" || isOver(this.view.stage))) await this.refreshOptions();
   }
 
   async refreshOptions(): Promise<void> {
@@ -82,7 +82,7 @@ class Pairing {
       events.setupLinkAvailable(() => void this.takeSetup()),
     ]);
     await Promise.all([
-      this.refreshView(),
+      this.refreshView(false),
       this.refreshOptions(),
       this.takeLink(),
       this.takeSetup(),
