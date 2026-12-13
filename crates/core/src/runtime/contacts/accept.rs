@@ -737,6 +737,11 @@ impl Engine {
                 let plain = Zeroizing::new(dec.update(&data).map_err(invalid)?);
                 out.write_all(&enc.update(&plain)?)?;
                 if let Some(k) = kept.as_mut() {
+                    if u64::try_from(k.len().saturating_add(plain.len())).unwrap_or(u64::MAX)
+                        > file.size
+                    {
+                        return Err(contact(ContactError::OfferFileInvalid));
+                    }
                     k.extend_from_slice(&plain);
                 }
                 offset += data.len() as u64;
@@ -1106,14 +1111,7 @@ impl Engine {
     /// The requests that carry the id of an item: waiting or claimed (a try that was cut), answered
     /// otherwise (an answer that came while a try ran), or accepted (the item may be gone since).
     fn unfinished_imports(&self) -> Result<Vec<ContactRequestRow>> {
-        Ok(self
-            .store
-            .read(|db| db.contact_requests(None))?
-            .into_iter()
-            .filter(|r| {
-                r.item_id.is_some() || (r.state == RequestState::Claimed && r.item_id.is_none())
-            })
-            .collect())
+        self.store.read(|db| db.contact_requests_for_recovery())
     }
 
     /// At start, without the relay: the staged files of an import whose item never existed are
@@ -1165,13 +1163,16 @@ impl Engine {
             self.forget_import(req, true);
             return Ok(());
         };
+        if req.state == RequestState::Accepted {
+            if !self.store.read(|db| db.item_exists(item_id))? {
+                self.forget_import(req, true);
+            }
+            return Ok(());
+        }
         let Some(row) = self.store.read(|db| db.item(item_id))? else {
             self.forget_import(req, true);
             return Ok(());
         };
-        if req.state == RequestState::Accepted {
-            return Ok(());
-        }
         if req.state.is_terminal() {
             // Answered otherwise while a try ran: what it made is dropped, an item the relay has stays
             // as an ordinary item the request no longer owns.

@@ -38,7 +38,7 @@
 use std::sync::Arc;
 
 use crate::error::{ContactError, CoreError, Result};
-use crate::runtime::engine::{blocked_err, Active, Blocked, Engine, FEATURES_KEY};
+use crate::runtime::engine::{blocked_err, Active, Blocked, Engine};
 
 mod accept;
 mod devices;
@@ -98,17 +98,7 @@ impl Engine {
     /// `false` until a session has told (a device that never reached its relay, a relay without
     /// the feature). Reads the database only.
     pub fn contacts_available(&self) -> bool {
-        self.relay_feature(FEATURE_CONTACTS)
-    }
-
-    /// Whether the relay listed `feature` at the last session (reads the database only).
-    pub(crate) fn relay_feature(&self, feature: &str) -> bool {
-        self.store
-            .read(|db| db.meta_get(FEATURES_KEY))
-            .ok()
-            .flatten()
-            .and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok())
-            .is_some_and(|f| f.iter().any(|s| s == feature))
+        self.has_relay_feature(FEATURE_CONTACTS).unwrap_or(false)
     }
 
     /// The device can use the contacts without the relay: provisioned, and the relay offers them
@@ -133,12 +123,7 @@ impl Engine {
             None | Some(Blocked::NotFound) => {}
             Some(b) => return Err(blocked_err(&format!("{b:?}"))),
         }
-        let known = self
-            .store
-            .read(|db| db.meta_get(FEATURES_KEY))
-            .ok()
-            .flatten()
-            .is_some();
+        let known = self.relay_features().ok().flatten().is_some();
         if !known {
             self.ensure_session()?;
         }

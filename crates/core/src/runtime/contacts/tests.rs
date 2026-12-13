@@ -850,6 +850,8 @@ fn offer_row(peer: &str, id: u8, state: OfferState, at: u64) -> OutgoingOfferRow
         names: vec!["notes.txt".into()],
         total_bytes: 10,
         dismissed: false,
+        has_staging: false,
+        has_staging_payload: false,
     }
 }
 
@@ -894,7 +896,7 @@ fn removing_a_contact_withdraws_the_pending_offers_and_closes_its_requests() {
     e.remove_contact(&b.space_id).unwrap();
     let states: Vec<OfferState> = e
         .store
-        .read(|db| db.outgoing_offers(&lsk, Some(&peer)))
+        .read(|db| db.outgoing_offers(&lsk, Some(&peer), None))
         .unwrap()
         .into_iter()
         .map(|o| o.state)

@@ -61,6 +61,8 @@ fn put_sent(w: &World, offer: u8, state: OfferState) {
         names: vec!["sent-heron.pdf".into()],
         total_bytes: 10,
         dismissed: false,
+        has_staging: false,
+        has_staging_payload: false,
     };
     w.e(1)
         .store
@@ -186,6 +188,8 @@ fn a_cleared_offer_is_forgotten_by_maintenance_30_days_after_it_was_cleared() {
         names: vec!["cleared-otter.pdf".into()],
         total_bytes: 10,
         dismissed: false,
+        has_staging: false,
+        has_staging_payload: false,
     };
     w.e(1)
         .store

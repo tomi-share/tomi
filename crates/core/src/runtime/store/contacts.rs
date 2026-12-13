@@ -20,6 +20,8 @@
 //!   all or nothing whether the caller is inside [`Store::tx`](super::Store::tx) or not.
 //! * **Wiping**: [`Store::wipe_everything`](super::Store) erases every table, these included.
 
+use std::collections::HashMap;
+
 use rusqlite::{params, OptionalExtension};
 use zeroize::Zeroizing;
 
@@ -127,8 +129,12 @@ impl std::fmt::Debug for ContactLinkRow {
 }
 
 /// The columns of a link, in the order [`RawLink`] reads them.
-const LINK_COLS: &str = "peer_space, peer_anchor, own_anchor, status, generation, at_ms, level, \
-                         favourite, last_used_ms, blocked, sealed";
+macro_rules! link_cols {
+    () => {
+        "peer_space, peer_anchor, own_anchor, status, generation, at_ms, level, \
+         favourite, last_used_ms, blocked, sealed"
+    };
+}
 
 struct RawLink {
     peer_space: Vec<u8>,
@@ -371,10 +377,14 @@ pub const RELAY_CLOSED_REASONS: [&str; 5] = [
 /// [`ContactRequestRow::reason`] of a request that another device of the person is accepting.
 pub const CLAIMED_ELSEWHERE: &str = "claimed_elsewhere";
 
-const REQUEST_COLS: &str = "offer_id, peer_space, sender_device, sender_confirmed, created_at_ms, \
-                            received_at_ms, expires_at_ms, state, envelope, \
-                            preview_sealed IS NOT NULL, lease_expires_at_ms, item_id, answered_at_ms, \
-                            reason, attributed";
+macro_rules! request_cols {
+    () => {
+        "offer_id, peer_space, sender_device, sender_confirmed, created_at_ms, \
+         received_at_ms, expires_at_ms, state, envelope, \
+         preview_sealed IS NOT NULL, lease_expires_at_ms, item_id, answered_at_ms, \
+         reason, attributed"
+    };
+}
 
 struct RawRequest {
     offer_id: Vec<u8>,
@@ -618,6 +628,12 @@ pub struct OutgoingOfferRow {
     /// what is left is a tombstone (ids, state, times) that no merge, no sync and no list brings
     /// back, until the 30-day prune. Local to this device.
     pub dismissed: bool,
+    /// Whether this device holds a staging record (keys/envelope or owner marker) for this offer,
+    /// read from the already-opened sealed row without a second decryption.
+    pub has_staging: bool,
+    /// Whether this device's staging record still holds keys or an envelope (not just the empty
+    /// owner marker).
+    pub has_staging_payload: bool,
 }
 
 /// An offer another device of the person made, known from its record alone
@@ -656,8 +672,33 @@ impl std::fmt::Debug for OutgoingOfferRow {
     }
 }
 
-const OUTGOING_COLS: &str = "offer_id, peer_space, state, created_at_ms, at_ms, expires_at_ms, \
-                             recipients, names_sealed";
+macro_rules! outgoing_cols {
+    () => {
+        "offer_id, peer_space, state, created_at_ms, at_ms, expires_at_ms, \
+         recipients, names_sealed"
+    };
+}
+
+/// Maps an optional state slice into 6 nullable SQL parameters for a static `IN (?2..?7)` query.
+/// Returns `None` when `states` is `Some(&[])` (caller can return empty without querying).
+fn offer_state_params(states: Option<&[OfferState]>) -> Option<[Option<&'static str>; 6]> {
+    let mut out = [None; 6];
+    let Some(states) = states else {
+        return Some(out);
+    };
+    if states.is_empty() {
+        return None;
+    }
+    let mut n = 0;
+    for &s in states {
+        let name = offer_state_str(s);
+        if !out[..n].contains(&Some(name)) && n < out.len() {
+            out[n] = Some(name);
+            n += 1;
+        }
+    }
+    Some(out)
+}
 
 /// The sealed part of an offer being sent: the file names, the size of each file (the size of the
 /// blob of the same index) and the total.
@@ -984,12 +1025,12 @@ impl Db<'_> {
         lsk: &LocalKey,
         peer_space: &[u8; 16],
     ) -> Result<Option<ContactLinkRow>> {
-        self.conn
-            .query_row(
-                &format!("SELECT {LINK_COLS} FROM contact_links WHERE peer_space = ?1"),
-                [peer_space.as_slice()],
-                RawLink::read,
-            )
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            link_cols!(),
+            " FROM contact_links WHERE peer_space = ?1"
+        ))?;
+        st.query_row([peer_space.as_slice()], RawLink::read)
             .optional()?
             .map(|raw| raw.open(lsk))
             .transpose()
@@ -997,7 +1038,22 @@ impl Db<'_> {
 
     /// Every link, whatever its state, ordered by peer space.
     pub fn contact_links(&self, lsk: &LocalKey) -> Result<Vec<ContactLinkRow>> {
-        self.links_where("1 = 1 ORDER BY peer_space", params![], lsk)
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            link_cols!(),
+            " FROM contact_links ORDER BY peer_space"
+        ))?;
+        Self::collect_links(&mut st, params![], lsk)
+    }
+
+    /// Non-removed links (`status != 'removed'`), ordered by peer space.
+    pub fn live_contact_links(&self, lsk: &LocalKey) -> Result<Vec<ContactLinkRow>> {
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            link_cols!(),
+            " FROM contact_links WHERE status != 'removed' ORDER BY peer_space"
+        ))?;
+        Self::collect_links(&mut st, params![], lsk)
     }
 
     /// The active links used before, most recent first (at most `limit`).
@@ -1006,28 +1062,51 @@ impl Db<'_> {
         lsk: &LocalKey,
         limit: usize,
     ) -> Result<Vec<ContactLinkRow>> {
-        self.links_where(
-            "status = 'active' AND last_used_ms IS NOT NULL ORDER BY last_used_ms DESC, peer_space \
-             LIMIT ?1",
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            link_cols!(),
+            " FROM contact_links WHERE status = 'active' AND last_used_ms IS NOT NULL \
+             ORDER BY last_used_ms DESC, peer_space LIMIT ?1"
+        ))?;
+        Self::collect_links(
+            &mut st,
             params![i64::try_from(limit).unwrap_or(i64::MAX)],
             lsk,
         )
     }
 
-    fn links_where(
-        &self,
-        cond: &str,
+    fn collect_links(
+        st: &mut rusqlite::CachedStatement<'_>,
         args: impl rusqlite::Params,
         lsk: &LocalKey,
     ) -> Result<Vec<ContactLinkRow>> {
-        let raws: Vec<RawLink> = {
-            let mut st = self.conn.prepare(&format!(
-                "SELECT {LINK_COLS} FROM contact_links WHERE {cond}"
-            ))?;
-            let rows = st.query_map(args, RawLink::read)?;
-            rows.collect::<std::result::Result<_, _>>()?
-        };
+        let raws: Vec<RawLink> = st
+            .query_map(args, RawLink::read)?
+            .collect::<std::result::Result<_, _>>()?;
         raws.into_iter().map(|r| r.open(lsk)).collect()
+    }
+
+    /// Zero-crypto check: whether any non-removed contact link has no stored device set yet.
+    pub(crate) fn has_untrusted_live_contact_link(&self) -> Result<bool> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT EXISTS(
+               SELECT 1 FROM contact_links l
+               WHERE l.status != 'removed'
+                 AND NOT EXISTS (SELECT 1 FROM contact_devices d WHERE d.peer_space = l.peer_space)
+             )",
+        )?;
+        Ok(st.query_row([], |r| r.get::<_, bool>(0))?)
+    }
+
+    /// Zero-crypto check: whether `peer_space` has a non-removed link row.
+    pub(crate) fn is_live_contact_link(&self, peer_space: &[u8; 16]) -> Result<bool> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT 1 FROM contact_links WHERE peer_space = ?1 AND status != 'removed'",
+        )?;
+        Ok(st
+            .query_row([peer_space.as_slice()], |_| Ok(()))
+            .optional()?
+            .is_some())
     }
 
     /// Deletes a link and its device sets. (A removed link normally stays: see the type.)
@@ -1115,7 +1194,7 @@ impl Db<'_> {
     /// stored statement is read and its signature verified again.
     pub fn link_trust(&self, peer_space: &[u8; 16]) -> Result<Option<LinkTrust>> {
         let rows: Vec<(String, i64, Vec<u8>, Vec<u8>)> = {
-            let mut st = self.conn.prepare(
+            let mut st = self.conn.prepare_cached(
                 "SELECT branch, n, wire, confirmed FROM contact_devices
                  WHERE peer_space = ?1 ORDER BY branch",
             )?;
@@ -1476,18 +1555,25 @@ impl Db<'_> {
         offer_id: &[u8; 16],
         outcome: OutcomeKind,
     ) -> Result<bool> {
-        let reasons = RELAY_CLOSED_REASONS
-            .iter()
-            .map(|r| format!("'{r}'"))
-            .collect::<Vec<_>>()
-            .join(",");
-        Ok(self.conn.execute(
-            &format!(
-                "UPDATE contact_requests SET state = ?2, reason = NULL
-                 WHERE offer_id = ?1 AND state = 'expired' AND reason IN ({reasons})"
-            ),
-            params![offer_id.as_slice(), state_of_outcome(outcome).as_str()],
-        )? > 0)
+        debug_assert_eq!(
+            RELAY_CLOSED_REASONS,
+            [
+                "accepted_elsewhere",
+                "refused_elsewhere",
+                "withdrawn",
+                "expired",
+                "gone",
+            ]
+        );
+        let mut st = self.conn.prepare_cached(
+            "UPDATE contact_requests SET state = ?2, reason = NULL
+             WHERE offer_id = ?1 AND state = 'expired'
+               AND reason IN ('accepted_elsewhere','refused_elsewhere','withdrawn','expired','gone')",
+        )?;
+        Ok(st.execute(params![
+            offer_id.as_slice(),
+            state_of_outcome(outcome).as_str()
+        ])? > 0)
     }
 
     /// Forgets a request that was answered (accepted, refused, rejected, expired): the row only. The
@@ -1516,28 +1602,57 @@ impl Db<'_> {
     }
 
     pub fn contact_request(&self, offer_id: &[u8; 16]) -> Result<Option<ContactRequestRow>> {
-        self.conn
-            .query_row(
-                &format!("SELECT {REQUEST_COLS} FROM contact_requests WHERE offer_id = ?1"),
-                [offer_id.as_slice()],
-                RawRequest::read,
-            )
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            request_cols!(),
+            " FROM contact_requests WHERE offer_id = ?1"
+        ))?;
+        st.query_row([offer_id.as_slice()], RawRequest::read)
             .optional()?
             .map(RawRequest::into_row)
             .transpose()
     }
 
+    fn collect_requests(
+        st: &mut rusqlite::CachedStatement<'_>,
+        args: impl rusqlite::Params,
+    ) -> Result<Vec<ContactRequestRow>> {
+        let raws: Vec<RawRequest> = st
+            .query_map(args, RawRequest::read)?
+            .collect::<std::result::Result<_, _>>()?;
+        raws.into_iter().map(RawRequest::into_row).collect()
+    }
+
     /// The requests in `state` (all of them if `None`), oldest first.
     pub fn contact_requests(&self, state: Option<RequestState>) -> Result<Vec<ContactRequestRow>> {
-        let raws: Vec<RawRequest> = {
-            let mut st = self.conn.prepare(&format!(
-                "SELECT {REQUEST_COLS} FROM contact_requests
-                 WHERE (?1 IS NULL OR state = ?1) ORDER BY received_at_ms, offer_id"
-            ))?;
-            let rows = st.query_map([state.map(RequestState::as_str)], RawRequest::read)?;
-            rows.collect::<std::result::Result<_, _>>()?
-        };
-        raws.into_iter().map(RawRequest::into_row).collect()
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            request_cols!(),
+            " FROM contact_requests WHERE (?1 IS NULL OR state = ?1) ORDER BY received_at_ms, offer_id"
+        ))?;
+        Self::collect_requests(&mut st, [state.map(RequestState::as_str)])
+    }
+
+    /// Open requests (`pending` or `claimed`), oldest first.
+    pub(crate) fn open_contact_requests(&self) -> Result<Vec<ContactRequestRow>> {
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            request_cols!(),
+            " FROM contact_requests WHERE state IN ('pending','claimed') \
+             ORDER BY received_at_ms, offer_id"
+        ))?;
+        Self::collect_requests(&mut st, [])
+    }
+
+    /// Requests that carry an `item_id` or are `claimed`, for crash recovery.
+    pub(crate) fn contact_requests_for_recovery(&self) -> Result<Vec<ContactRequestRow>> {
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            request_cols!(),
+            " FROM contact_requests WHERE item_id IS NOT NULL OR state = 'claimed' \
+             ORDER BY received_at_ms, offer_id"
+        ))?;
+        Self::collect_requests(&mut st, [])
     }
 
     /// Opens the sealed preview of a request: names, sizes, count, total, suggested keep time.
@@ -1547,13 +1662,11 @@ impl Db<'_> {
         lsk: &LocalKey,
         offer_id: &[u8; 16],
     ) -> Result<Option<OfferPreview>> {
-        let row: Option<(Option<Vec<u8>>, bool)> = self
-            .conn
-            .query_row(
-                "SELECT preview_sealed, sender_confirmed FROM contact_requests WHERE offer_id = ?1",
-                [offer_id.as_slice()],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
+        let mut st = self.conn.prepare_cached(
+            "SELECT preview_sealed, sender_confirmed FROM contact_requests WHERE offer_id = ?1",
+        )?;
+        let row: Option<(Option<Vec<u8>>, bool)> = st
+            .query_row([offer_id.as_slice()], |r| Ok((r.get(0)?, r.get(1)?)))
             .optional()?;
         match row {
             Some((Some(sealed), confirmed)) => {
@@ -1561,6 +1674,28 @@ impl Db<'_> {
             }
             _ => Ok(None),
         }
+    }
+
+    /// Batch-loads and opens the sealed previews of all open requests (`pending` or `claimed`).
+    pub(crate) fn open_contact_request_previews(
+        &self,
+        lsk: &LocalKey,
+    ) -> Result<HashMap<[u8; 16], OfferPreview>> {
+        let rows: Vec<(Vec<u8>, Vec<u8>, bool)> = {
+            let mut st = self.conn.prepare_cached(
+                "SELECT offer_id, preview_sealed, sender_confirmed FROM contact_requests
+                 WHERE state IN ('pending','claimed') AND preview_sealed IS NOT NULL",
+            )?;
+            let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        let mut out = HashMap::with_capacity(rows.len());
+        for (id_raw, sealed, confirmed) in rows {
+            let offer_id = array(&id_raw, "request offer id")?;
+            let preview = open_preview(lsk, &offer_id, &sealed, confirmed)?;
+            out.insert(offer_id, preview);
+        }
+        Ok(out)
     }
 
     /// The user accepts: `pending` (or `claimed`, which renews the lease) becomes `claimed` with
@@ -1884,7 +2019,11 @@ impl Db<'_> {
         })
     }
 
-    fn open_outgoing(&self, lsk: &LocalKey, raw: RawOutgoing) -> Result<OutgoingOfferRow> {
+    fn open_outgoing_with_blobs(
+        lsk: &LocalKey,
+        raw: RawOutgoing,
+        blob_ids: Vec<String>,
+    ) -> Result<OutgoingOfferRow> {
         let offer_id: [u8; 16] = array(&raw.offer_id, "offer id")?;
         let secrets = open_outgoing_secrets(lsk, &offer_id, &raw.names_sealed)?;
         let (chunks, rest) = raw.recipients.as_chunks::<32>();
@@ -1892,13 +2031,6 @@ impl Db<'_> {
             return Err(corrupt("offer recipients"));
         }
         let recipients: Vec<[u8; 32]> = chunks.to_vec();
-        let blob_ids: Vec<String> = {
-            let mut st = self.conn.prepare(
-                "SELECT blob_id FROM outgoing_offer_blobs WHERE offer_id = ?1 ORDER BY idx",
-            )?;
-            let rows = st.query_map([offer_id.as_slice()], |r| r.get::<_, String>(0))?;
-            rows.collect::<std::result::Result<_, _>>()?
-        };
         let expected = secrets.names.len() + usize::from(secrets.message_size.is_some());
         if !blob_ids.is_empty() && blob_ids.len() != expected {
             return Err(corrupt("offer blobs"));
@@ -1914,6 +2046,11 @@ impl Db<'_> {
             (Some(blob_id), Some(size)) => Some(OutgoingBlob { blob_id, size }),
             _ => None,
         };
+        let has_staging = secrets.staging.is_some();
+        let has_staging_payload = secrets
+            .staging
+            .as_ref()
+            .is_some_and(|s| !s.files.is_empty() || s.message.is_some() || s.envelope.is_some());
         Ok(OutgoingOfferRow {
             offer_id,
             peer_space: array(&raw.peer_space, "offer peer space")?,
@@ -1928,7 +2065,21 @@ impl Db<'_> {
             total_bytes: secrets.total_bytes,
             message: secrets.message,
             dismissed: secrets.dismissed,
+            has_staging,
+            has_staging_payload,
         })
+    }
+
+    fn open_outgoing(&self, lsk: &LocalKey, raw: RawOutgoing) -> Result<OutgoingOfferRow> {
+        let offer_id: [u8; 16] = array(&raw.offer_id, "offer id")?;
+        let blob_ids: Vec<String> = {
+            let mut st = self.conn.prepare_cached(
+                "SELECT blob_id FROM outgoing_offer_blobs WHERE offer_id = ?1 ORDER BY idx",
+            )?;
+            let rows = st.query_map([offer_id.as_slice()], |r| r.get::<_, String>(0))?;
+            rows.collect::<std::result::Result<_, _>>()?
+        };
+        Self::open_outgoing_with_blobs(lsk, raw, blob_ids)
     }
 
     pub fn outgoing_offer(
@@ -1936,34 +2087,136 @@ impl Db<'_> {
         lsk: &LocalKey,
         offer_id: &[u8; 16],
     ) -> Result<Option<OutgoingOfferRow>> {
-        self.conn
-            .query_row(
-                &format!("SELECT {OUTGOING_COLS} FROM outgoing_offers WHERE offer_id = ?1"),
-                [offer_id.as_slice()],
-                RawOutgoing::read,
-            )
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            outgoing_cols!(),
+            " FROM outgoing_offers WHERE offer_id = ?1"
+        ))?;
+        st.query_row([offer_id.as_slice()], RawOutgoing::read)
             .optional()?
             .map(|raw| self.open_outgoing(lsk, raw))
             .transpose()
     }
 
-    /// The offers sent, to one link or to all, oldest first.
+    /// Reads only the `state` column of an outgoing offer (no decryption, no blob query).
+    pub fn outgoing_offer_state(&self, offer_id: &[u8; 16]) -> Result<Option<OfferState>> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT state FROM outgoing_offers WHERE offer_id = ?1")?;
+        st.query_row([offer_id.as_slice()], |r| r.get::<_, String>(0))
+            .optional()?
+            .map(|s| parse_offer_state(&s))
+            .transpose()
+    }
+
+    /// The offers sent, to one link or to all, optionally filtered by `states`, oldest first.
     pub fn outgoing_offers(
         &self,
         lsk: &LocalKey,
         peer_space: Option<&[u8; 16]>,
+        states: Option<&[OfferState]>,
     ) -> Result<Vec<OutgoingOfferRow>> {
+        let Some([s0, s1, s2, s3, s4, s5]) = offer_state_params(states) else {
+            return Ok(Vec::new());
+        };
+        let peer_param = peer_space.map(<[u8; 16]>::as_slice);
         let raws: Vec<RawOutgoing> = {
-            let mut st = self.conn.prepare(&format!(
-                "SELECT {OUTGOING_COLS} FROM outgoing_offers
-                 WHERE (?1 IS NULL OR peer_space = ?1) ORDER BY created_at_ms, offer_id"
+            let mut st = self.conn.prepare_cached(concat!(
+                "SELECT ",
+                outgoing_cols!(),
+                " FROM outgoing_offers
+                  WHERE (?1 IS NULL OR peer_space = ?1)
+                    AND (?2 IS NULL OR state IN (?2, ?3, ?4, ?5, ?6, ?7))
+                  ORDER BY created_at_ms, offer_id"
             ))?;
-            let rows = st.query_map([peer_space.map(<[u8; 16]>::as_slice)], RawOutgoing::read)?;
+            let rows = st.query_map(
+                params![peer_param, s0, s1, s2, s3, s4, s5],
+                RawOutgoing::read,
+            )?;
             rows.collect::<std::result::Result<_, _>>()?
         };
+        if raws.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut blobs_by_offer: HashMap<[u8; 16], Vec<String>> = HashMap::new();
+        {
+            let mut st = self.conn.prepare_cached(
+                "SELECT b.offer_id, b.blob_id
+                 FROM outgoing_offer_blobs b
+                 JOIN outgoing_offers o ON o.offer_id = b.offer_id
+                 WHERE (?1 IS NULL OR o.peer_space = ?1)
+                   AND (?2 IS NULL OR o.state IN (?2, ?3, ?4, ?5, ?6, ?7))
+                 ORDER BY b.offer_id, b.idx",
+            )?;
+            let rows = st.query_map(params![peer_param, s0, s1, s2, s3, s4, s5], |r| {
+                Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?))
+            })?;
+            for row in rows {
+                let (id_raw, blob_id) = row?;
+                let id = array(&id_raw, "offer id")?;
+                blobs_by_offer.entry(id).or_default().push(blob_id);
+            }
+        }
         raws.into_iter()
-            .map(|r| self.open_outgoing(lsk, r))
+            .map(|r| {
+                let id = array(&r.offer_id, "offer id")?;
+                let blob_ids = blobs_by_offer.remove(&id).unwrap_or_default();
+                Self::open_outgoing_with_blobs(lsk, r, blob_ids)
+            })
             .collect()
+    }
+
+    fn read_outgoing_secrets(
+        &self,
+        lsk: &LocalKey,
+        offer_id: &[u8; 16],
+    ) -> Result<Option<OutgoingSecrets>> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT names_sealed FROM outgoing_offers WHERE offer_id = ?1")?;
+        let sealed: Option<Vec<u8>> = st
+            .query_row([offer_id.as_slice()], |r| r.get(0))
+            .optional()?;
+        sealed
+            .map(|s| open_outgoing_secrets(lsk, offer_id, &s))
+            .transpose()
+    }
+
+    fn update_outgoing_secrets(
+        &self,
+        lsk: &LocalKey,
+        offer_id: &[u8; 16],
+        mutate: impl FnOnce(&mut OutgoingSecrets),
+        extra_state: Option<(OfferState, i64)>,
+    ) -> Result<bool> {
+        self.atomic(|| {
+            let Some(mut secrets) = self.read_outgoing_secrets(lsk, offer_id)? else {
+                return Ok(false);
+            };
+            mutate(&mut secrets);
+            let resealed = seal_outgoing(lsk, offer_id, &secrets)?;
+            match extra_state {
+                Some((state, at)) => {
+                    let mut st = self.conn.prepare_cached(
+                        "UPDATE outgoing_offers SET state = ?2, at_ms = ?3, names_sealed = ?4
+                         WHERE offer_id = ?1",
+                    )?;
+                    st.execute(params![
+                        offer_id.as_slice(),
+                        offer_state_str(state),
+                        at,
+                        resealed
+                    ])?;
+                }
+                None => {
+                    let mut st = self.conn.prepare_cached(
+                        "UPDATE outgoing_offers SET names_sealed = ?2 WHERE offer_id = ?1",
+                    )?;
+                    st.execute(params![offer_id.as_slice(), resealed])?;
+                }
+            }
+            Ok(true)
+        })
     }
 
     /// The wire form of the last record of an offer that was merged (`contacts-v1.md` §5.2), if
@@ -1973,18 +2226,9 @@ impl Db<'_> {
         lsk: &LocalKey,
         offer_id: &[u8; 16],
     ) -> Result<Option<Vec<u8>>> {
-        let sealed: Option<Vec<u8>> = self
-            .conn
-            .query_row(
-                "SELECT names_sealed FROM outgoing_offers WHERE offer_id = ?1",
-                [offer_id.as_slice()],
-                |r| r.get(0),
-            )
-            .optional()?;
-        match sealed {
-            Some(s) => Ok(open_outgoing_secrets(lsk, offer_id, &s)?.record),
-            None => Ok(None),
-        }
+        Ok(self
+            .read_outgoing_secrets(lsk, offer_id)?
+            .and_then(|s| s.record))
     }
 
     /// Changes the state of an offer to what a record says and keeps the record's wire form, so
@@ -1998,28 +2242,12 @@ impl Db<'_> {
         record: &[u8],
     ) -> Result<bool> {
         let at = check_ms(at_ms, "offer at_ms")?;
-        self.atomic(|| {
-            let sealed: Option<Vec<u8>> = self
-                .conn
-                .query_row(
-                    "SELECT names_sealed FROM outgoing_offers WHERE offer_id = ?1",
-                    [offer_id.as_slice()],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            let Some(sealed) = sealed else {
-                return Ok(false);
-            };
-            let mut secrets = open_outgoing_secrets(lsk, offer_id, &sealed)?;
-            secrets.record = Some(record.to_vec());
-            let resealed = seal_outgoing(lsk, offer_id, &secrets)?;
-            self.conn.execute(
-                "UPDATE outgoing_offers SET state = ?2, at_ms = ?3, names_sealed = ?4
-                 WHERE offer_id = ?1",
-                params![offer_id.as_slice(), offer_state_str(state), at, resealed],
-            )?;
-            Ok(true)
-        })
+        self.update_outgoing_secrets(
+            lsk,
+            offer_id,
+            |secrets| secrets.record = Some(record.to_vec()),
+            Some((state, at)),
+        )
     }
 
     /// What the upload of an offer needs to resume ([`OutgoingStaging`]), if the offer still has it.
@@ -2028,18 +2256,9 @@ impl Db<'_> {
         lsk: &LocalKey,
         offer_id: &[u8; 16],
     ) -> Result<Option<OutgoingStaging>> {
-        let sealed: Option<Vec<u8>> = self
-            .conn
-            .query_row(
-                "SELECT names_sealed FROM outgoing_offers WHERE offer_id = ?1",
-                [offer_id.as_slice()],
-                |r| r.get(0),
-            )
-            .optional()?;
-        match sealed {
-            Some(s) => Ok(open_outgoing_secrets(lsk, offer_id, &s)?.staging),
-            None => Ok(None),
-        }
+        Ok(self
+            .read_outgoing_secrets(lsk, offer_id)?
+            .and_then(|s| s.staging))
     }
 
     /// Replaces (or, with `None`, drops) what the upload of an offer needs. `false` if there is no
@@ -2050,27 +2269,12 @@ impl Db<'_> {
         offer_id: &[u8; 16],
         staging: Option<&OutgoingStaging>,
     ) -> Result<bool> {
-        self.atomic(|| {
-            let sealed: Option<Vec<u8>> = self
-                .conn
-                .query_row(
-                    "SELECT names_sealed FROM outgoing_offers WHERE offer_id = ?1",
-                    [offer_id.as_slice()],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            let Some(sealed) = sealed else {
-                return Ok(false);
-            };
-            let mut secrets = open_outgoing_secrets(lsk, offer_id, &sealed)?;
-            secrets.staging = staging.cloned();
-            let resealed = seal_outgoing(lsk, offer_id, &secrets)?;
-            self.conn.execute(
-                "UPDATE outgoing_offers SET names_sealed = ?2 WHERE offer_id = ?1",
-                params![offer_id.as_slice(), resealed],
-            )?;
-            Ok(true)
-        })
+        self.update_outgoing_secrets(
+            lsk,
+            offer_id,
+            |secrets| secrets.staging = staging.cloned(),
+            None,
+        )
     }
 
     /// The recipient devices an offer is sealed to (their Ed25519 keys). `false` if there is no such

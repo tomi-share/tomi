@@ -29,7 +29,7 @@ use crate::pairing::{
 };
 use crate::runtime::contacts::republish_links;
 use crate::runtime::engine::{blocked_err, Blocked, Engine};
-use crate::runtime::store::{DeviceRow, DeviceState, FileState, ItemStatus, SendStatus};
+use crate::runtime::store::{DeviceRow, DeviceState};
 use crate::runtime::transport::{ApiProblem, ChannelState, DeviceRecord, NewDevice, RelayError};
 
 /// Where an invitation is, for the screen.
@@ -234,28 +234,7 @@ impl Engine {
         if self.limits().transfer_max_open.is_none() {
             return Ok(None);
         }
-        let (items, bytes) = self.store.read(|db| {
-            let mut items = 0u64;
-            let mut bytes = 0u64;
-            for row in db.items()? {
-                let exportable = row.status == ItemStatus::Readable
-                    && row.send_status.is_none_or(|s| s == SendStatus::Sent);
-                if !exportable {
-                    continue;
-                }
-                items += 1;
-                bytes += row
-                    .sealed
-                    .as_ref()
-                    .map_or(0, |s| u64::try_from(s.len()).unwrap_or(0));
-                for f in db.files(&row.item_id)? {
-                    if f.state == FileState::Done {
-                        bytes += f.size;
-                    }
-                }
-            }
-            Ok((items, bytes))
-        })?;
+        let (items, bytes) = self.store.read(|db| db.history_offer_stats())?;
         Ok((items > 0).then_some(HistoryOffer { items, bytes }))
     }
 }
@@ -372,6 +351,7 @@ impl InviteSession {
             if let Some(o) = guard(&self.shared).done.clone() {
                 return Ok(o);
             }
+            self.ensure_running()?;
             if !self.has_confirmed() {
                 return Err(CoreError::input("confirm the verification code first"));
             }

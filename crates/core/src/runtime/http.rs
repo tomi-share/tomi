@@ -7,7 +7,7 @@
 //! below run it against a tiny local TCP server that returns canned answers.
 
 use std::io::Read;
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::Duration;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
@@ -165,7 +165,7 @@ impl HttpTransport {
         method: &str,
         path: &str,
         headers: &[(&str, String)],
-        body: Option<Vec<u8>>,
+        body: Option<&[u8]>,
     ) -> TResult<Reply> {
         self.send_as(Auth::Session, method, path, headers, body)
     }
@@ -176,7 +176,7 @@ impl HttpTransport {
         method: &str,
         path: &str,
         headers: &[(&str, String)],
-        body: Option<Vec<u8>>,
+        body: Option<&[u8]>,
     ) -> TResult<Reply> {
         self.send_with(auth, method, path, headers, body, None)
     }
@@ -208,7 +208,7 @@ impl HttpTransport {
         method: &str,
         path: &str,
         headers: &[(&str, String)],
-        body: Option<Vec<u8>>,
+        body: Option<&[u8]>,
         timeouts: Option<(Duration, Duration)>,
     ) -> TResult<Reply> {
         let url = self.url(path)?;
@@ -249,7 +249,8 @@ impl HttpTransport {
         };
         let upload_offset = header("upload-offset").and_then(|v| v.parse().ok());
         let retry_after = header("retry-after").and_then(|v| v.parse().ok());
-        let data = read_body_limited(resp.body_mut().as_reader(), MAX_RESPONSE_BYTES)?;
+        let content_len = header("content-length").and_then(|v| v.parse::<u64>().ok());
+        let data = read_body_limited(resp.body_mut().as_reader(), MAX_RESPONSE_BYTES, content_len)?;
         let reply = Reply {
             status,
             upload_offset,
@@ -290,7 +291,7 @@ impl HttpTransport {
             ),
             None => (Vec::new(), None),
         };
-        let r = self.send_with(auth, method, path, &headers, bytes, timeouts)?;
+        let r = self.send_with(auth, method, path, &headers, bytes.as_deref(), timeouts)?;
         if r.data.is_empty() {
             return Ok((r.status, Value::Null));
         }
@@ -299,14 +300,104 @@ impl HttpTransport {
         })?;
         Ok((r.status, v))
     }
+
+    fn put_blob_part_at(&self, path: &str, offset: u64, data: &[u8]) -> TResult<u64> {
+        let headers = [
+            ("Content-Type", "application/octet-stream".to_owned()),
+            ("Upload-Offset", offset.to_string()),
+        ];
+        let r = self.send("PATCH", path, &headers, Some(data))?;
+        Ok(r.upload_offset.unwrap_or(offset + data.len() as u64))
+    }
+
+    fn get_blob_range_at(&self, path: &str, offset: u64, len: u64) -> TResult<Vec<u8>> {
+        if len == 0 {
+            return Ok(Vec::new());
+        }
+        let range = format!("bytes={}-{}", offset, offset + len - 1);
+        let r = self.send("GET", path, &[("Range", range)], None)?;
+        check_range_reply(r.status, offset, len, r.data.len())?;
+        Ok(r.data)
+    }
+
+    fn create_channel(&self, kind: ChannelKind) -> TResult<PairingChannel> {
+        let (_, v) = kind.wrap(self.json_call("POST", kind.base_path(), Some(json!({}))))?;
+        let channel_id = get_str(&v, "channel_id")?;
+        if !is_channel_id(channel_id) {
+            return proto("channel_id");
+        }
+        Ok(PairingChannel {
+            channel_id: channel_id.to_owned(),
+            state: channel_state(&v)?,
+            expires_at_ms: get_ts(&v, "expires_at")?,
+        })
+    }
+
+    fn claim_channel(&self, kind: ChannelKind, channel_id: &str) -> TResult<PairingClaim> {
+        let path = kind.channel_path(channel_id, "/claim")?;
+        // No `Authorization`: the joiner must not send a session to this channel by accident.
+        let (_, v) = kind.wrap(self.json_call_as(Auth::None, "POST", &path, Some(json!({}))))?;
+        Ok(PairingClaim {
+            pairing_token: get_str(&v, "pairing_token")?.to_owned(),
+            expires_at_ms: get_ts(&v, "expires_at")?,
+        })
+    }
+
+    fn post_channel_message(
+        &self,
+        kind: ChannelKind,
+        channel_id: &str,
+        auth: PairingAuth<'_>,
+        body: &[u8],
+    ) -> TResult<u64> {
+        let path = kind.channel_path(channel_id, "/messages")?;
+        let (_, v) = kind.wrap(self.json_call_as(
+            pairing_auth(auth),
+            "POST",
+            &path,
+            Some(json!({ "body": B64.encode(body) })),
+        ))?;
+        get_u64(&v, "index")
+    }
+
+    fn channel_messages(
+        &self,
+        kind: ChannelKind,
+        channel_id: &str,
+        auth: PairingAuth<'_>,
+        after: u64,
+        wait_secs: u32,
+    ) -> TResult<PairingMessages> {
+        // `wait` is 0 to 25 seconds (`api-v1.md` §4.6). Nothing secret travels in the query.
+        let path = kind.channel_path(
+            channel_id,
+            &format!("/messages?after={after}&wait={}", wait_secs.min(25)),
+        )?;
+        let (_, v) = kind.wrap(self.json_call_as(pairing_auth(auth), "GET", &path, None))?;
+        pairing_messages_from(&v)
+    }
+
+    fn close_channel(
+        &self,
+        kind: ChannelKind,
+        channel_id: &str,
+        auth: PairingAuth<'_>,
+    ) -> TResult<()> {
+        let path = kind.channel_path(channel_id, "")?;
+        kind.wrap(self.json_call_as(pairing_auth(auth), "DELETE", &path, None))
+            .map(|_| ())
+    }
 }
 
 /// Reads a body of at most `limit` bytes. One byte more is read to tell "exactly at the
 /// limit" from "longer": a longer body is refused, never silently truncated. The error is a
 /// network one (retryable, never a definitive refusal): a relay `413` (`payload_too_large`,
 /// which fails a transfer for good) is about a request, not about this response.
-fn read_body_limited(reader: impl Read, limit: u64) -> TResult<Vec<u8>> {
-    let mut data = Vec::new();
+fn read_body_limited(reader: impl Read, limit: u64, content_len: Option<u64>) -> TResult<Vec<u8>> {
+    let cap = content_len
+        .and_then(|n| usize::try_from(n.min(limit)).ok())
+        .unwrap_or(0);
+    let mut data = Vec::with_capacity(cap);
     reader
         .take(limit.saturating_add(1))
         .read_to_end(&mut data)
@@ -461,7 +552,7 @@ fn features(v: &Value) -> Vec<String> {
 }
 
 fn space_info(v: &Value) -> TResult<SpaceInfo> {
-    let q = v.get("quota").cloned().unwrap_or(Value::Null);
+    let q = v.get("quota").unwrap_or(&Value::Null);
     Ok(SpaceInfo {
         space_id: get_str(v, "space_id")?.to_owned(),
         effective_format: u32::try_from(get_u64(v, "effective_format")?).unwrap_or(u32::MAX),
@@ -506,18 +597,37 @@ fn is_channel_id(s: &str) -> bool {
     (1..=4).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit()) && !s.starts_with('0')
 }
 
-fn channel_path(channel_id: &str, tail: &str) -> TResult<String> {
-    if !is_channel_id(channel_id) {
-        return Err(RelayError::Network("invalid pairing channel id".into()));
-    }
-    Ok(format!("/v1/pairing/channels/{channel_id}{tail}"))
+#[derive(Clone, Copy)]
+enum ChannelKind {
+    Pairing,
+    Contact,
 }
 
-fn contact_channel_path(channel_id: &str, tail: &str) -> TResult<String> {
-    if !is_channel_id(channel_id) {
-        return Err(RelayError::Network("invalid contact channel id".into()));
+impl ChannelKind {
+    fn base_path(self) -> &'static str {
+        match self {
+            ChannelKind::Pairing => "/v1/pairing/channels",
+            ChannelKind::Contact => "/v1/contacts/channels",
+        }
     }
-    Ok(format!("/v1/contacts/channels/{channel_id}{tail}"))
+
+    fn channel_path(self, channel_id: &str, tail: &str) -> TResult<String> {
+        if !is_channel_id(channel_id) {
+            let msg = match self {
+                ChannelKind::Pairing => "invalid pairing channel id",
+                ChannelKind::Contact => "invalid contact channel id",
+            };
+            return Err(RelayError::Network(msg.into()));
+        }
+        Ok(format!("{}/{channel_id}{tail}", self.base_path()))
+    }
+
+    fn wrap<T>(self, r: TResult<T>) -> TResult<T> {
+        match self {
+            ChannelKind::Pairing => r,
+            ChannelKind::Contact => contact(r),
+        }
+    }
 }
 
 fn channel_state(v: &Value) -> TResult<ChannelState> {
@@ -775,33 +885,33 @@ pub(crate) fn event_from_json(v: &Value) -> TResult<Event> {
     let seq = get_u64(v, "seq")?;
     let at_ms = get_ts(v, "at")?;
     let kind = get_str(v, "type")?;
-    let d = v.get("data").cloned().unwrap_or(Value::Null);
+    let d = v.get("data").unwrap_or(&Value::Null);
     let data = match kind {
         "item" => EventData::Item {
-            item_id: get_str(&d, "item_id")?.to_owned(),
-            sender_device_id: get_str(&d, "sender_device_id")?.to_owned(),
-            created_at_ms: get_ts(&d, "created_at")?,
-            expires_at_ms: get_ts(&d, "expires_at")?,
-            key_epoch: u32::try_from(get_u64(&d, "key_epoch")?).unwrap_or(u32::MAX),
-            envelope: get_b64(&d, "envelope")?,
+            item_id: get_str(d, "item_id")?.to_owned(),
+            sender_device_id: get_str(d, "sender_device_id")?.to_owned(),
+            created_at_ms: get_ts(d, "created_at")?,
+            expires_at_ms: get_ts(d, "expires_at")?,
+            key_epoch: u32::try_from(get_u64(d, "key_epoch")?).unwrap_or(u32::MAX),
+            envelope: get_b64(d, "envelope")?,
             blobs: d.get("blobs").map(blob_refs).unwrap_or_default(),
             ring: d.get("ring").and_then(Value::as_bool).unwrap_or(false),
         },
         "ack" => EventData::Ack {
-            item_id: get_str(&d, "item_id")?.to_owned(),
-            device_id: get_str(&d, "device_id")?.to_owned(),
-            received_at_ms: get_ts(&d, "received_at")?,
+            item_id: get_str(d, "item_id")?.to_owned(),
+            device_id: get_str(d, "device_id")?.to_owned(),
+            received_at_ms: get_ts(d, "received_at")?,
         },
         "read" => EventData::Read {
-            item_id: get_str(&d, "item_id")?.to_owned(),
-            device_id: get_str(&d, "device_id")?.to_owned(),
-            read_at_ms: get_ts(&d, "read_at")?,
+            item_id: get_str(d, "item_id")?.to_owned(),
+            device_id: get_str(d, "device_id")?.to_owned(),
+            read_at_ms: get_ts(d, "read_at")?,
         },
         "tombstone" => EventData::Tombstone {
-            item_id: get_str(&d, "item_id")?.to_owned(),
-            device_id: get_str(&d, "device_id")?.to_owned(),
-            deleted_at_ms: get_ts(&d, "deleted_at")?,
-            tombstone: get_b64(&d, "tombstone")?,
+            item_id: get_str(d, "item_id")?.to_owned(),
+            device_id: get_str(d, "device_id")?.to_owned(),
+            deleted_at_ms: get_ts(d, "deleted_at")?,
+            tombstone: get_b64(d, "tombstone")?,
         },
         "attachment_tombstone" => EventData::AttachmentTombstone {
             // Lenient: a malformed event must reach the engine (diagnostic, cursor advances)
@@ -826,18 +936,18 @@ pub(crate) fn event_from_json(v: &Value) -> TResult<Event> {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned(),
-            deleted_at_ms: get_ts(&d, "deleted_at").unwrap_or(0),
-            statement: get_b64(&d, "statement").unwrap_or_default(),
+            deleted_at_ms: get_ts(d, "deleted_at").unwrap_or(0),
+            statement: get_b64(d, "statement").unwrap_or_default(),
         },
         "item_state" => EventData::ItemState {
-            event_id: get_str(&d, "event_id")?.to_owned(),
-            device_id: get_str(&d, "device_id")?.to_owned(),
-            key_epoch: u32::try_from(get_u64(&d, "key_epoch")?).unwrap_or(u32::MAX),
-            envelope: get_b64(&d, "envelope")?,
+            event_id: get_str(d, "event_id")?.to_owned(),
+            device_id: get_str(d, "device_id")?.to_owned(),
+            key_epoch: u32::try_from(get_u64(d, "key_epoch")?).unwrap_or(u32::MAX),
+            envelope: get_b64(d, "envelope")?,
         },
         "rotation" => EventData::Rotation {
-            key_epoch: u32::try_from(get_u64(&d, "key_epoch")?).unwrap_or(u32::MAX),
-            device_id: get_str(&d, "device_id")?.to_owned(),
+            key_epoch: u32::try_from(get_u64(d, "key_epoch")?).unwrap_or(u32::MAX),
+            device_id: get_str(d, "device_id")?.to_owned(),
             revoked_device_ids: d
                 .get("revoked_device_ids")
                 .and_then(Value::as_array)
@@ -847,29 +957,29 @@ pub(crate) fn event_from_json(v: &Value) -> TResult<Event> {
                         .collect()
                 })
                 .unwrap_or_default(),
-            rotation: get_b64(&d, "rotation")?,
+            rotation: get_b64(d, "rotation")?,
         },
         "device_added" => EventData::DeviceAdded {
             device: device_record(d.get("device").unwrap_or(&Value::Null))?,
         },
         "device_updated" => EventData::DeviceUpdated {
-            device_id: get_str(&d, "device_id")?.to_owned(),
-            name: get_str(&d, "name")?.to_owned(),
+            device_id: get_str(d, "device_id")?.to_owned(),
+            name: get_str(d, "name")?.to_owned(),
         },
         "device_revoked" => EventData::DeviceRevoked {
-            device_id: get_str(&d, "device_id")?.to_owned(),
-            via: get_str(&d, "via")?.to_owned(),
+            device_id: get_str(d, "device_id")?.to_owned(),
+            via: get_str(d, "via")?.to_owned(),
         },
         "history_transfer" => EventData::HistoryTransfer {
-            transfer_id: get_str(&d, "transfer_id")?.to_owned(),
-            from_device_id: get_str(&d, "from_device_id")?.to_owned(),
-            to_device_id: get_str(&d, "to_device_id")?.to_owned(),
-            total_bytes: get_u64(&d, "total_bytes")?,
-            expires_at_ms: get_ts(&d, "expires_at")?,
+            transfer_id: get_str(d, "transfer_id")?.to_owned(),
+            from_device_id: get_str(d, "from_device_id")?.to_owned(),
+            to_device_id: get_str(d, "to_device_id")?.to_owned(),
+            total_bytes: get_u64(d, "total_bytes")?,
+            expires_at_ms: get_ts(d, "expires_at")?,
         },
         "history_transfer_closed" => EventData::HistoryTransferClosed {
-            transfer_id: get_str(&d, "transfer_id")?.to_owned(),
-            outcome: get_str(&d, "outcome")?.to_owned(),
+            transfer_id: get_str(d, "transfer_id")?.to_owned(),
+            outcome: get_str(d, "outcome")?.to_owned(),
         },
         other => EventData::Unknown {
             kind: other.to_owned(),
@@ -1162,32 +1272,11 @@ impl RelayTransport for HttpTransport {
     }
 
     fn put_blob_part(&self, blob_id: &str, offset: u64, data: &[u8]) -> TResult<u64> {
-        let headers = [
-            ("Content-Type", "application/octet-stream".to_owned()),
-            ("Upload-Offset", offset.to_string()),
-        ];
-        let r = self.send(
-            "PATCH",
-            &format!("/v1/blobs/{blob_id}"),
-            &headers,
-            Some(data.to_vec()),
-        )?;
-        Ok(r.upload_offset.unwrap_or(offset + data.len() as u64))
+        self.put_blob_part_at(&format!("/v1/blobs/{blob_id}"), offset, data)
     }
 
     fn get_blob_range(&self, blob_id: &str, offset: u64, len: u64) -> TResult<Vec<u8>> {
-        if len == 0 {
-            return Ok(Vec::new());
-        }
-        let range = format!("bytes={}-{}", offset, offset + len - 1);
-        let r = self.send(
-            "GET",
-            &format!("/v1/blobs/{blob_id}"),
-            &[("Range", range)],
-            None,
-        )?;
-        check_range_reply(r.status, offset, len, r.data.len())?;
-        Ok(r.data)
+        self.get_blob_range_at(&format!("/v1/blobs/{blob_id}"), offset, len)
     }
 
     fn delete_blob(&self, blob_id: &str) -> TResult<()> {
@@ -1235,7 +1324,7 @@ impl RelayTransport for HttpTransport {
             "DELETE",
             &format!("/v1/transfers/{transfer_id}"),
             &[("Content-Type", "application/json".to_owned())],
-            Some(body),
+            Some(&body),
         )
         .map(|_| ())
     }
@@ -1293,26 +1382,11 @@ impl RelayTransport for HttpTransport {
     }
 
     fn create_pairing_channel(&self) -> TResult<PairingChannel> {
-        let (_, v) = self.json_call("POST", "/v1/pairing/channels", Some(json!({})))?;
-        let channel_id = get_str(&v, "channel_id")?;
-        if !is_channel_id(channel_id) {
-            return proto("channel_id");
-        }
-        Ok(PairingChannel {
-            channel_id: channel_id.to_owned(),
-            state: channel_state(&v)?,
-            expires_at_ms: get_ts(&v, "expires_at")?,
-        })
+        self.create_channel(ChannelKind::Pairing)
     }
 
     fn claim_pairing_channel(&self, channel_id: &str) -> TResult<PairingClaim> {
-        let path = channel_path(channel_id, "/claim")?;
-        // No `Authorization`: a new device has no session, and must not send one by accident.
-        let (_, v) = self.json_call_as(Auth::None, "POST", &path, Some(json!({})))?;
-        Ok(PairingClaim {
-            pairing_token: get_str(&v, "pairing_token")?.to_owned(),
-            expires_at_ms: get_ts(&v, "expires_at")?,
-        })
+        self.claim_channel(ChannelKind::Pairing, channel_id)
     }
 
     fn post_pairing_message(
@@ -1321,14 +1395,7 @@ impl RelayTransport for HttpTransport {
         auth: PairingAuth<'_>,
         body: &[u8],
     ) -> TResult<u64> {
-        let path = channel_path(channel_id, "/messages")?;
-        let (_, v) = self.json_call_as(
-            pairing_auth(auth),
-            "POST",
-            &path,
-            Some(json!({ "body": B64.encode(body) })),
-        )?;
-        get_u64(&v, "index")
+        self.post_channel_message(ChannelKind::Pairing, channel_id, auth, body)
     }
 
     fn pairing_messages(
@@ -1338,45 +1405,21 @@ impl RelayTransport for HttpTransport {
         after: u64,
         wait_secs: u32,
     ) -> TResult<PairingMessages> {
-        // `wait` is 0 to 25 seconds (`api-v1.md` §4.6). Nothing secret travels in the query.
-        let path = channel_path(
-            channel_id,
-            &format!("/messages?after={after}&wait={}", wait_secs.min(25)),
-        )?;
-        let (_, v) = self.json_call_as(pairing_auth(auth), "GET", &path, None)?;
-        pairing_messages_from(&v)
+        self.channel_messages(ChannelKind::Pairing, channel_id, auth, after, wait_secs)
     }
 
     fn close_pairing_channel(&self, channel_id: &str, auth: PairingAuth<'_>) -> TResult<()> {
-        let path = channel_path(channel_id, "")?;
-        self.json_call_as(pairing_auth(auth), "DELETE", &path, None)
-            .map(|_| ())
+        self.close_channel(ChannelKind::Pairing, channel_id, auth)
     }
 
     // --- contacts (`api-v1.md` §4.15) ---
 
     fn contact_create_channel(&self) -> TResult<PairingChannel> {
-        let (_, v) = contact(self.json_call("POST", "/v1/contacts/channels", Some(json!({}))))?;
-        let channel_id = get_str(&v, "channel_id")?;
-        if !is_channel_id(channel_id) {
-            return proto("channel_id");
-        }
-        Ok(PairingChannel {
-            channel_id: channel_id.to_owned(),
-            state: channel_state(&v)?,
-            expires_at_ms: get_ts(&v, "expires_at")?,
-        })
+        self.create_channel(ChannelKind::Contact)
     }
 
     fn contact_claim_channel(&self, channel_id: &str) -> TResult<PairingClaim> {
-        let path = contact_channel_path(channel_id, "/claim")?;
-        // No `Authorization`: a device that belongs to another space joins, and must not send its
-        // session to this one by accident.
-        let (_, v) = contact(self.json_call_as(Auth::None, "POST", &path, Some(json!({}))))?;
-        Ok(PairingClaim {
-            pairing_token: get_str(&v, "pairing_token")?.to_owned(),
-            expires_at_ms: get_ts(&v, "expires_at")?,
-        })
+        self.claim_channel(ChannelKind::Contact, channel_id)
     }
 
     fn contact_post_message(
@@ -1385,14 +1428,7 @@ impl RelayTransport for HttpTransport {
         auth: PairingAuth<'_>,
         body: &[u8],
     ) -> TResult<u64> {
-        let path = contact_channel_path(channel_id, "/messages")?;
-        let (_, v) = contact(self.json_call_as(
-            pairing_auth(auth),
-            "POST",
-            &path,
-            Some(json!({ "body": B64.encode(body) })),
-        ))?;
-        get_u64(&v, "index")
+        self.post_channel_message(ChannelKind::Contact, channel_id, auth, body)
     }
 
     fn contact_messages(
@@ -1402,17 +1438,11 @@ impl RelayTransport for HttpTransport {
         after: u64,
         wait_secs: u32,
     ) -> TResult<PairingMessages> {
-        let path = contact_channel_path(
-            channel_id,
-            &format!("/messages?after={after}&wait={}", wait_secs.min(25)),
-        )?;
-        let (_, v) = contact(self.json_call_as(pairing_auth(auth), "GET", &path, None))?;
-        pairing_messages_from(&v)
+        self.channel_messages(ChannelKind::Contact, channel_id, auth, after, wait_secs)
     }
 
     fn contact_close_channel(&self, channel_id: &str, auth: PairingAuth<'_>) -> TResult<()> {
-        let path = contact_channel_path(channel_id, "")?;
-        contact(self.json_call_as(pairing_auth(auth), "DELETE", &path, None)).map(|_| ())
+        self.close_channel(ChannelKind::Contact, channel_id, auth)
     }
 
     fn contact_put_link(
@@ -1499,12 +1529,7 @@ impl RelayTransport for HttpTransport {
             uuid_segment(peer_space_id)?,
             uuid_segment(blob_id)?
         );
-        let headers = [
-            ("Content-Type", "application/octet-stream".to_owned()),
-            ("Upload-Offset", offset.to_string()),
-        ];
-        let r = contact(self.send("PATCH", &path, &headers, Some(data.to_vec())))?;
-        Ok(r.upload_offset.unwrap_or(offset + data.len() as u64))
+        contact(self.put_blob_part_at(&path, offset, data))
     }
 
     fn contact_delete_blob(&self, peer_space_id: &str, blob_id: &str) -> TResult<()> {
@@ -1587,10 +1612,7 @@ impl RelayTransport for HttpTransport {
             uuid_segment(offer_id)?,
             uuid_segment(blob_id)?
         );
-        let range = format!("bytes={}-{}", offset, offset + len - 1);
-        let r = contact(self.send("GET", &path, &[("Range", range)], None))?;
-        check_range_reply(r.status, offset, len, r.data.len())?;
-        Ok(r.data)
+        contact(self.get_blob_range_at(&path, offset, len))
     }
 
     fn contact_claim(&self, offer_id: &str) -> TResult<i64> {
@@ -1652,6 +1674,24 @@ fn closed(code: Option<u16>) -> WakeClosed {
     WakeClosed { code }
 }
 
+static WS_TLS_CONFIG: OnceLock<Arc<rustls::ClientConfig>> = OnceLock::new();
+
+fn ws_tls_config() -> TResult<Arc<rustls::ClientConfig>> {
+    if let Some(cfg) = WS_TLS_CONFIG.get() {
+        return Ok(cfg.clone());
+    }
+    let roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    let cfg = rustls::ClientConfig::builder_with_provider(tls_provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| RelayError::Network(e.to_string()))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let cfg = Arc::new(cfg);
+    Ok(WS_TLS_CONFIG.get_or_init(|| cfg.clone()).clone())
+}
+
 impl WsWake {
     /// Opens `wss://host/v1/ws` (no token in the URL), authenticates with `token`.
     pub fn connect(base_url: &str, token: &str) -> TResult<Self> {
@@ -1683,17 +1723,10 @@ impl WsWake {
         tcp.set_nodelay(true).ok();
         let url = base.ws_url();
         let mut socket = if tls {
-            let roots = rustls::RootCertStore {
-                roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
-            };
-            let cfg = rustls::ClientConfig::builder_with_provider(tls_provider())
-                .with_safe_default_protocol_versions()
-                .map_err(|e| net(&e))?
-                .with_root_certificates(roots)
-                .with_no_client_auth();
+            let cfg = ws_tls_config()?;
             let name =
                 rustls::pki_types::ServerName::try_from(host.clone()).map_err(|e| net(&e))?;
-            let conn = rustls::ClientConnection::new(Arc::new(cfg), name).map_err(|e| net(&e))?;
+            let conn = rustls::ClientConnection::new(cfg, name).map_err(|e| net(&e))?;
             let stream = rustls::StreamOwned::new(conn, tcp);
             let (ws, _) = tungstenite::client(url.as_str(), stream).map_err(|e| net(&e))?;
             Socket::Tls(Box::new(ws))
@@ -1859,9 +1892,9 @@ mod tests {
     #[test]
     fn a_body_over_the_limit_is_refused_not_truncated() {
         let body = vec![7u8; 10];
-        assert_eq!(read_body_limited(&body[..], 10).unwrap(), body);
-        assert_eq!(read_body_limited(&body[..], 11).unwrap(), body);
-        let e = read_body_limited(&body[..], 9).unwrap_err();
+        assert_eq!(read_body_limited(&body[..], 10, Some(10)).unwrap(), body);
+        assert_eq!(read_body_limited(&body[..], 11, None).unwrap(), body);
+        let e = read_body_limited(&body[..], 9, Some(10)).unwrap_err();
         // Not a relay 413: callers must not take it for a definitive refusal of a request.
         assert_eq!(e.code(), None);
         assert!(e.is_retryable() && e.is_offline());

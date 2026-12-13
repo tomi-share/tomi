@@ -189,7 +189,8 @@ fn dismissable(state: OfferState, staged: bool) -> bool {
     }
 }
 
-fn view_of(row: &OutgoingOfferRow, staged: bool) -> OutgoingOfferView {
+fn view_of(row: &OutgoingOfferRow) -> OutgoingOfferView {
+    let (text, markdown) = row.message.shown_text();
     OutgoingOfferView {
         offer_id: format_uuid(&row.offer_id),
         peer_space_id: peer_string(&row.peer_space),
@@ -203,8 +204,8 @@ fn view_of(row: &OutgoingOfferRow, staged: bool) -> OutgoingOfferView {
         title: row.message.title.clone(),
         // An offer with no file is a message, even where only its title, or nothing of it, is known.
         has_message: !row.message.is_empty() || row.names.is_empty(),
-        text: row.message.shown_text().0,
-        markdown: row.message.shown_text().1,
+        text,
+        markdown,
         url: row.message.url.clone(),
         sizes: if row.blobs.len() == row.names.len() {
             row.blobs.iter().map(|b| b.size).collect()
@@ -212,7 +213,7 @@ fn view_of(row: &OutgoingOfferRow, staged: bool) -> OutgoingOfferView {
             Vec::new()
         },
         withdrawable: matches!(row.state, OfferState::Uploading | OfferState::Pending),
-        dismissable: dismissable(row.state, staged),
+        dismissable: dismissable(row.state, row.has_staging),
     }
 }
 
@@ -587,7 +588,11 @@ impl Engine {
         }
         // A message needs a relay that serves its blob before a claim (and takes an offer without
         // files).
-        if !message.is_empty() && !self.relay_feature(super::FEATURE_CONTACT_MESSAGES) {
+        if !message.is_empty()
+            && !self
+                .has_relay_feature(super::FEATURE_CONTACT_MESSAGES)
+                .unwrap_or(false)
+        {
             return Err(contact(ContactError::OfferFilesOnly));
         }
         // Padded like an item's payload: over 1 MiB is the answer an item gets, and so is a message
@@ -724,6 +729,8 @@ impl Engine {
             total_bytes: total,
             message,
             dismissed: false,
+            has_staging: true,
+            has_staging_payload: true,
         };
         let staging = OutgoingStaging {
             keep_secs,
@@ -919,11 +926,8 @@ impl Engine {
     // Driving one offer to the relay
     // -----------------------------------------------------------------------------------------
 
-    fn offer_state_now(&self, a: &Active, id: &[u8; 16]) -> Result<Option<OfferState>> {
-        Ok(self
-            .store
-            .read(|db| db.outgoing_offer(&a.lsk, id))?
-            .map(|o| o.state))
+    fn offer_state_now(&self, id: &[u8; 16]) -> Result<Option<OfferState>> {
+        self.store.read(|db| db.outgoing_offer_state(id))
     }
 
     /// Uploads what is left of an offer and posts it. The caller holds the offer's guard. Never
@@ -958,16 +962,16 @@ impl Engine {
         };
         let peer = peer_string(&row.peer_space);
         for (idx, blob) in row.all_blobs().enumerate() {
-            if self.offer_state_now(a, id)? != Some(OfferState::Uploading) {
+            if self.offer_state_now(id)? != Some(OfferState::Uploading) {
                 return Ok(Step::Gone);
             }
-            if let Err(step) = self.upload_offer_blob(a, id, &peer, idx, blob) {
+            if let Err(step) = self.upload_offer_blob(id, &peer, idx, blob) {
                 return Ok(step);
             }
         }
         let mut staging = staging;
         for attempt in 0..2 {
-            if self.offer_state_now(a, id)? != Some(OfferState::Uploading) {
+            if self.offer_state_now(id)? != Some(OfferState::Uploading) {
                 return Ok(Step::Gone);
             }
             let envelope = match staging.envelope.clone() {
@@ -1110,7 +1114,6 @@ impl Engine {
     /// Uploads one blob from the relay's `upload_offset` (`api-v1.md` §4.15.3).
     fn upload_offer_blob(
         &self,
-        a: &Active,
         id: &[u8; 16],
         peer: &str,
         idx: usize,
@@ -1132,20 +1135,23 @@ impl Engine {
             Err(e) => return Err(classify(e)),
         };
         let part_max = self.limits().max_upload_part_bytes.max(1);
+        let cap = usize::try_from(part_max.min(size)).map_err(|_| Step::Retry)?;
+        let mut buf = vec![0u8; cap];
         let mut resyncs = 0;
         while st.upload_offset < size {
-            if self.offer_state_now(a, id).ok().flatten() != Some(OfferState::Uploading) {
+            if self.offer_state_now(id).ok().flatten() != Some(OfferState::Uploading) {
                 return Err(Step::Gone);
             }
-            let len = part_max.min(size - st.upload_offset);
-            let mut buf = vec![0u8; usize::try_from(len).map_err(|_| Step::Retry)?];
+            let len =
+                usize::try_from(part_max.min(size - st.upload_offset)).map_err(|_| Step::Retry)?;
+            let chunk = &mut buf[..len];
             let offset = st.upload_offset;
             file.seek(SeekFrom::Start(offset))
-                .and_then(|_| file.read_exact(&mut buf))
+                .and_then(|_| file.read_exact(chunk))
                 .map_err(|e| Step::Refused(e.into()))?;
             match self.authed(|| {
                 self.transport
-                    .contact_put_blob_part(peer, &blob.blob_id, offset, &buf)
+                    .contact_put_blob_part(peer, &blob.blob_id, offset, chunk)
             }) {
                 // The relay must move forward, and not past the end.
                 Ok(next) if next > offset && next <= size => {
@@ -1300,16 +1306,11 @@ impl Engine {
     /// device that holds it takes the offer back at the relay too, gives the reservations back and
     /// drops what it staged. A `404`, a closed or a claimed offer is nothing left to do.
     fn settle_withdrawn_offers(&self, a: &Arc<Active>) -> Result<()> {
-        let rows = self.store.read(|db| db.outgoing_offers(&a.lsk, None))?;
-        for row in rows
-            .into_iter()
-            .filter(|o| o.state == OfferState::Withdrawn)
-        {
-            if self
-                .store
-                .read(|db| db.outgoing_staging(&a.lsk, &row.offer_id))?
-                .is_none()
-            {
+        let rows = self
+            .store
+            .read(|db| db.outgoing_offers(&a.lsk, None, Some(&[OfferState::Withdrawn])))?;
+        for row in rows {
+            if !row.has_staging {
                 continue;
             }
             let Some(_guard) = self.take_offer(&row.offer_id) else {
@@ -1351,19 +1352,14 @@ impl Engine {
     /// more than a day. Offline, nothing changes. Run after every sync; the app can call it too.
     pub fn resume_outgoing_offers(&self) -> Result<()> {
         let a = self.require_contacts_local()?;
-        let rows = self.store.read(|db| db.outgoing_offers(&a.lsk, None))?;
+        let rows = self
+            .store
+            .read(|db| db.outgoing_offers(&a.lsk, None, Some(&[OfferState::Uploading])))?;
         let mut first_err = None;
-        for row in rows
-            .into_iter()
-            .filter(|o| o.state == OfferState::Uploading)
-        {
+        for row in rows {
             // Only an offer this device holds the staging of: the row of an offer another device
             // made (built from its record) is that device's to drive, give up or end.
-            let ours = self
-                .store
-                .read(|db| db.outgoing_staging(&a.lsk, &row.offer_id))?
-                .is_some();
-            if !ours {
+            if !row.has_staging {
                 continue;
             }
             let Some(_guard) = self.take_offer(&row.offer_id) else {
@@ -1401,9 +1397,11 @@ impl Engine {
     /// returns the first failure at the end.
     pub fn refresh_outgoing_offers(&self) -> Result<()> {
         let a = self.require_contacts()?;
-        let rows = self.store.read(|db| db.outgoing_offers(&a.lsk, None))?;
+        let rows = self
+            .store
+            .read(|db| db.outgoing_offers(&a.lsk, None, Some(&[OfferState::Pending])))?;
         let mut first_err = None;
-        for row in rows.into_iter().filter(|o| o.state == OfferState::Pending) {
+        for row in rows {
             let peer = peer_string(&row.peer_space);
             let id = format_uuid(&row.offer_id);
             let next = match self.authed(|| self.transport.contact_offer_status(&peer, &id)) {
@@ -1459,7 +1457,9 @@ impl Engine {
     /// offer a thread works on is left alone: the set of those is held for the whole sweep.
     fn sweep_offer_staging(&self, a: &Active) -> Result<()> {
         let running = lock(&self.offers_running)?;
-        let rows = self.store.read(|db| db.outgoing_offers(&a.lsk, None))?;
+        let rows = self
+            .store
+            .read(|db| db.outgoing_offers(&a.lsk, None, None))?;
         let live: BTreeSet<[u8; 16]> = rows
             .iter()
             .filter(|o| o.state == OfferState::Uploading)
@@ -1487,24 +1487,12 @@ impl Engine {
         // A cleared offer (a tombstone) holds nothing and is left alone.
         for o in rows
             .iter()
-            .filter(|o| o.state != OfferState::Uploading && !o.dismissed)
+            .filter(|o| o.state != OfferState::Uploading && !o.dismissed && o.has_staging_payload)
         {
-            let holds = self
-                .store
-                .read(|db| db.outgoing_staging(&a.lsk, &o.offer_id))?
-                .is_some_and(|s| {
-                    !s.files.is_empty() || s.message.is_some() || s.envelope.is_some()
-                });
-            if holds {
-                self.store.tx(|db| {
-                    db.set_outgoing_staging(
-                        &a.lsk,
-                        &o.offer_id,
-                        Some(&OutgoingStaging::owner_marker()),
-                    )
+            self.store.tx(|db| {
+                db.set_outgoing_staging(&a.lsk, &o.offer_id, Some(&OutgoingStaging::owner_marker()))
                     .map(|_| ())
-                })?;
-            }
+            })?;
         }
         Ok(())
     }
@@ -1538,10 +1526,7 @@ impl Engine {
             let now = self.clock.now_ms();
             // An offer still uploading is cancelled here only if this device holds it (its staging); the
             // row of another device's offer is withdrawn at the relay, where it may already be.
-            let ours = self
-                .store
-                .read(|db| db.outgoing_staging(&a.lsk, &id))?
-                .is_some();
+            let ours = row.has_staging;
             match row.state {
                 OfferState::Withdrawn => return Ok(()),
                 OfferState::Accepted | OfferState::NotAccepted | OfferState::Failed => {
@@ -1666,8 +1651,7 @@ impl Engine {
             // Finished, and not a withdrawal this device still holds the marker of: that one is not
             // settled at the relay yet (`settle_withdrawn_offers`), and dropping the marker now would
             // leave the offer open there. `dismissable` is the rule the lists show.
-            let staged = db.outgoing_staging(&a.lsk, &id)?.is_some();
-            if !dismissable(row.state, staged) {
+            if !dismissable(row.state, row.has_staging) {
                 return Err(contact(ContactError::OfferNotFinished));
             }
             db.dismiss_outgoing_offer(&a.lsk, &id, now)?;
@@ -1691,12 +1675,11 @@ impl Engine {
         let peer = peer.map(peer_bytes).transpose()?;
         let mut views = self.store.read(|db| {
             let mut out = Vec::new();
-            for row in db.outgoing_offers(&a.lsk, peer.as_ref())? {
+            for row in db.outgoing_offers(&a.lsk, peer.as_ref(), None)? {
                 if row.dismissed {
                     continue;
                 }
-                let staged = db.outgoing_staging(&a.lsk, &row.offer_id)?.is_some();
-                out.push(view_of(&row, staged));
+                out.push(view_of(&row));
             }
             Ok(out)
         })?;
@@ -1710,11 +1693,10 @@ impl Engine {
         let id = parse_uuid(offer_id, "offer id")?;
         self.store
             .read(|db| {
-                let Some(row) = db.outgoing_offer(&a.lsk, &id)?.filter(|r| !r.dismissed) else {
-                    return Ok(None);
-                };
-                let staged = db.outgoing_staging(&a.lsk, &id)?.is_some();
-                Ok(Some(view_of(&row, staged)))
+                Ok(db
+                    .outgoing_offer(&a.lsk, &id)?
+                    .filter(|r| !r.dismissed)
+                    .map(|r| view_of(&r)))
             })?
             .ok_or(contact(ContactError::OfferNotFound))
     }

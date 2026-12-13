@@ -54,7 +54,7 @@
 //! None is held across a relay call. One reader at a time (`Engine::inbox_running`); the work on a
 //! single offer is exclusive through `Engine::incoming_running`, which this module only reads.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::Ordering;
 
 use zeroize::Zeroizing;
@@ -70,8 +70,8 @@ use crate::format::{CHUNK_CIPHERTEXT_SIZE, MAX_PAYLOAD_LEN};
 use crate::runtime::contact_transport::{ClosedOutcome, ContactInbox, InboxOffer, InboxOfferState};
 use crate::runtime::engine::{lock, Active, Engine};
 use crate::runtime::store::{
-    ContactRequestRow, NewContactRequest, RequestAnswer, RequestState, UnattributedRefusal,
-    CLAIMED_ELSEWHERE,
+    ContactLinkRow, ContactRequestRow, NewContactRequest, RequestAnswer, RequestState,
+    UnattributedRefusal, CLAIMED_ELSEWHERE,
 };
 
 use super::accept::{publish_outcome, relay_reason};
@@ -665,7 +665,7 @@ impl Engine {
             .map(|c| (c.offer_id.to_ascii_lowercase(), c.outcome))
             .collect();
         let now_u = u64::try_from(now).unwrap_or(0);
-        for req in self.store.read(|db| db.contact_requests(None))? {
+        for req in self.store.read(|db| db.open_contact_requests())? {
             if req.state != RequestState::Pending
                 || req.item_id.is_some()
                 || self.incoming_busy(&req.offer_id)
@@ -710,9 +710,58 @@ impl Engine {
     /// files are opened from their sealed copy for this call only.
     pub fn list_requests(&self) -> Result<Vec<RequestView>> {
         let a = self.require_contacts_local()?;
-        let mut rows = self.store.read(|db| db.contact_requests(None))?;
-        rows.reverse();
-        rows.iter().map(|r| self.request_view(&a, r)).collect()
+        self.store.read(|db| {
+            let mut rows = db.contact_requests(None)?;
+            rows.reverse();
+            let mut previews = db.open_contact_request_previews(&a.lsk)?;
+            let mut links: HashMap<[u8; 16], Option<ContactLinkRow>> = HashMap::new();
+            let mut trusts: HashMap<[u8; 16], Option<LinkTrust>> = HashMap::new();
+            let mut out = Vec::with_capacity(rows.len());
+            for row in rows {
+                let open = matches!(row.state, RequestState::Pending | RequestState::Claimed);
+                let contact = if row.attributed {
+                    // Only open requests re-check the live trust store: answered requests keep
+                    // their stored confirmation bit without deserialising/verifying `link_trust`.
+                    let confirmed = if open {
+                        let trust = match trusts.entry(row.peer_space) {
+                            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                            std::collections::hash_map::Entry::Vacant(e) => {
+                                e.insert(db.link_trust(&row.peer_space)?)
+                            }
+                        };
+                        match trust {
+                            Some(LinkTrust::Active(set)) => set
+                                .entry(&row.sender_device)
+                                .map_or(row.sender_confirmed, |e| e.confirmed),
+                            _ => row.sender_confirmed,
+                        }
+                    } else {
+                        row.sender_confirmed
+                    };
+                    let link = match links.entry(row.peer_space) {
+                        std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+                        std::collections::hash_map::Entry::Vacant(e) => {
+                            e.insert(db.contact_link(&a.lsk, &row.peer_space)?)
+                        }
+                    };
+                    link.as_ref().map(|l| RequestContact {
+                        peer_space_id: peer_string(&row.peer_space),
+                        petname: l.petname.clone(),
+                        level: l.level,
+                        from_new_device: !confirmed,
+                    })
+                } else {
+                    None
+                };
+                let preview = if open && row.has_preview {
+                    previews.remove(&row.offer_id).map(RequestPreview::from)
+                } else {
+                    None
+                };
+                out.push(build_request_view(row, contact, preview));
+            }
+            Ok(out)
+        })
     }
 
     /// Forgets an answered request (accepted, refused, refused locally, expired): only the row, never
@@ -740,24 +789,21 @@ impl Engine {
     pub fn request(&self, offer_id: &str) -> Result<RequestView> {
         let a = self.require_contacts_local()?;
         let id = parse_uuid(offer_id, "offer id")?;
-        let row = self
-            .store
-            .read(|db| db.contact_request(&id))?
-            .ok_or(CoreError::Contact(ContactError::OfferNotFound))?;
-        self.request_view(&a, &row)
-    }
-
-    fn request_view(&self, a: &Active, row: &ContactRequestRow) -> Result<RequestView> {
-        let open = matches!(row.state, RequestState::Pending | RequestState::Claimed);
-        let (contact, preview) = self.store.read(|db| {
+        self.store.read(|db| {
+            let row = db
+                .contact_request(&id)?
+                .ok_or(CoreError::Contact(ContactError::OfferNotFound))?;
+            let open = matches!(row.state, RequestState::Pending | RequestState::Claimed);
             let contact = if row.attributed {
-                // Every device the link lists is trusted now (§3.4): a request kept from an older
-                // build, when a new device had to be confirmed, is no longer "from a new device".
-                let confirmed = match db.link_trust(&row.peer_space)? {
-                    Some(LinkTrust::Active(set)) if open => set
-                        .entry(&row.sender_device)
-                        .map_or(row.sender_confirmed, |e| e.confirmed),
-                    _ => row.sender_confirmed,
+                let confirmed = if open {
+                    match db.link_trust(&row.peer_space)? {
+                        Some(LinkTrust::Active(set)) => set
+                            .entry(&row.sender_device)
+                            .map_or(row.sender_confirmed, |e| e.confirmed),
+                        _ => row.sender_confirmed,
+                    }
+                } else {
+                    row.sender_confirmed
                 };
                 db.contact_link(&a.lsk, &row.peer_space)?
                     .map(|l| RequestContact {
@@ -769,43 +815,45 @@ impl Engine {
             } else {
                 None
             };
-            // The sealed names are opened only while the request is open: an answered one has dropped
-            // them, and nothing is decrypted for a row that has no use of it.
             let preview = if row.has_preview && open {
                 db.contact_request_preview(&a.lsk, &row.offer_id)?
                     .map(RequestPreview::from)
             } else {
                 None
             };
-            Ok((contact, preview))
-        })?;
-        let pending = matches!(row.state, RequestState::Pending | RequestState::Claimed);
-        let elsewhere =
-            row.state == RequestState::Pending && row.reason.as_deref() == Some(CLAIMED_ELSEWHERE);
-        Ok(RequestView {
-            offer_id: format_uuid(&row.offer_id),
-            contact,
-            status: match row.state {
-                RequestState::Pending => RequestStatus::Pending,
-                RequestState::Claimed => RequestStatus::Accepting,
-                RequestState::Accepted => RequestStatus::Accepted,
-                RequestState::Refused => RequestStatus::Refused,
-                RequestState::RejectedLocal => RequestStatus::Rejected,
-                RequestState::Expired => RequestStatus::Expired,
-            },
-            received_at_ms: row.received_at_ms,
-            expires_at_ms: row.expires_at_ms,
-            handled_elsewhere: elsewhere,
-            reason: row
-                .reason
-                .clone()
-                .filter(|r| !(pending && r == CLAIMED_ELSEWHERE)),
-            item_id: match row.state {
-                RequestState::Claimed | RequestState::Accepted => row.item_id.clone(),
-                _ => None,
-            },
-            preview,
+            Ok(build_request_view(row, contact, preview))
         })
+    }
+}
+
+fn build_request_view(
+    row: ContactRequestRow,
+    contact: Option<RequestContact>,
+    preview: Option<RequestPreview>,
+) -> RequestView {
+    let pending = matches!(row.state, RequestState::Pending | RequestState::Claimed);
+    let elsewhere =
+        row.state == RequestState::Pending && row.reason.as_deref() == Some(CLAIMED_ELSEWHERE);
+    RequestView {
+        offer_id: format_uuid(&row.offer_id),
+        contact,
+        status: match row.state {
+            RequestState::Pending => RequestStatus::Pending,
+            RequestState::Claimed => RequestStatus::Accepting,
+            RequestState::Accepted => RequestStatus::Accepted,
+            RequestState::Refused => RequestStatus::Refused,
+            RequestState::RejectedLocal => RequestStatus::Rejected,
+            RequestState::Expired => RequestStatus::Expired,
+        },
+        received_at_ms: row.received_at_ms,
+        expires_at_ms: row.expires_at_ms,
+        handled_elsewhere: elsewhere,
+        reason: row.reason.filter(|r| !(pending && r == CLAIMED_ELSEWHERE)),
+        item_id: match row.state {
+            RequestState::Claimed | RequestState::Accepted => row.item_id,
+            _ => None,
+        },
+        preview,
     }
 }
 

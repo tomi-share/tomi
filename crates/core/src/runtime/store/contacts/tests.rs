@@ -113,6 +113,8 @@ fn outgoing(offer: [u8; 16], names: &[&str]) -> OutgoingOfferRow {
         names: names.iter().map(|n| (*n).to_owned()).collect(),
         total_bytes: (0..names.len() as u64).map(|i| 1000 + i).sum(),
         dismissed: false,
+        has_staging: false,
+        has_staging_payload: false,
     }
 }
 
@@ -648,9 +650,12 @@ fn an_outgoing_offer_round_trips_with_its_blobs_and_a_state_change() {
     other.peer_space = LEA;
     other.created_at_ms = NOW + 1;
     s.tx(|d| d.put_outgoing_offer(&k, &other)).unwrap();
-    assert_eq!(s.read(|d| d.outgoing_offers(&k, None)).unwrap().len(), 2);
     assert_eq!(
-        s.read(|d| d.outgoing_offers(&k, Some(&LEA))).unwrap(),
+        s.read(|d| d.outgoing_offers(&k, None, None)).unwrap().len(),
+        2
+    );
+    assert_eq!(
+        s.read(|d| d.outgoing_offers(&k, Some(&LEA), None)).unwrap(),
         vec![other]
     );
     assert!(s.read(|d| d.delete_outgoing_offer(&OFFER_1)).unwrap());
@@ -1389,7 +1394,10 @@ fn an_outgoing_offer_needs_one_blob_per_file_and_sizes_that_add_up() {
     let mut total = outgoing(OFFER_1, &["a.txt", "b.txt"]);
     total.total_bytes += 1;
     assert_eq!(code(&total), "invalid_input");
-    assert!(s.read(|d| d.outgoing_offers(&k, None)).unwrap().is_empty());
+    assert!(s
+        .read(|d| d.outgoing_offers(&k, None, None))
+        .unwrap()
+        .is_empty());
 }
 
 #[test]
@@ -1413,7 +1421,7 @@ fn ended_outgoing_offers_are_forgotten_after_the_retention_pending_ones_stay() {
         2
     );
     let left: Vec<[u8; 16]> = s
-        .read(|d| d.outgoing_offers(&k, None))
+        .read(|d| d.outgoing_offers(&k, None, None))
         .unwrap()
         .iter()
         .map(|r| r.offer_id)
@@ -1566,7 +1574,7 @@ fn a_tombstone_is_forgotten_by_the_prune_like_the_offer_it_stands_for() {
         s.tx(|d| d.prune_outgoing_offers(now - 30 * DAY)).unwrap(),
         1
     );
-    let left = s.read(|d| d.outgoing_offers(&k, None)).unwrap();
+    let left = s.read(|d| d.outgoing_offers(&k, None, None)).unwrap();
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].offer_id, OFFER_2);
     assert!(left[0].dismissed);

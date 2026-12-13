@@ -399,9 +399,17 @@ impl Item {
     /// additive and not part of [`Attachment`]); empty for an item built by the application.
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
     pub(crate) fn removed_slots(&self) -> Vec<u32> {
+        if self.attachments.is_empty() {
+            return Vec::new();
+        }
         let Some(raw) = &self.raw_payload else {
             return Vec::new();
         };
+        const REMOVED_KEY: &[u8] = b"removed";
+        let bytes = raw.as_bytes();
+        if !bytes.windows(REMOVED_KEY.len()).any(|w| w == REMOVED_KEY) {
+            return Vec::new();
+        }
         #[derive(Deserialize)]
         struct Probe {
             #[serde(default, deserialize_with = "null_as_default")]
@@ -412,7 +420,7 @@ impl Item {
             #[serde(default)]
             removed: bool,
         }
-        let Ok(probe) = serde_json::from_slice::<Probe>(raw.as_bytes()) else {
+        let Ok(probe) = serde_json::from_slice::<Probe>(bytes) else {
             return Vec::new();
         };
         probe

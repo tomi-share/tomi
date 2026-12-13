@@ -220,9 +220,8 @@ impl Engine {
         let a = self.require_contacts()?;
         let peers: Vec<[u8; 16]> = self.store.read(|db| {
             Ok(db
-                .contact_links(&a.lsk)?
+                .live_contact_links(&a.lsk)?
                 .into_iter()
-                .filter(|r| r.status != LinkState::Removed)
                 .map(|r| r.peer_space)
                 .collect())
         })?;
@@ -252,22 +251,18 @@ impl Engine {
     /// known yet). Best effort and silent: a failure is left for the next sync, and no lock of the
     /// sync is held.
     pub(crate) fn refresh_contacts_if_due(&self) {
-        if !self.contacts_available() || self.blocked().is_some() {
+        if !self.contacts_available() || self.blocked().is_some() || !self.is_provisioned() {
             return;
         }
-        let Ok(active) = self.active() else {
-            return;
-        };
         let now = self.clock.now_ms();
         let urgent = self
             .store
             .read(|db| {
-                let flagged = unverified_links(db)?;
-                for row in db.contact_links(&active.lsk)? {
-                    if row.status != LinkState::Removed
-                        && (flagged.contains(&row.peer_space)
-                            || db.link_trust(&row.peer_space)?.is_none())
-                    {
+                if db.has_untrusted_live_contact_link()? {
+                    return Ok(true);
+                }
+                for peer in unverified_links(db)? {
+                    if db.is_live_contact_link(&peer)? {
                         return Ok(true);
                     }
                 }

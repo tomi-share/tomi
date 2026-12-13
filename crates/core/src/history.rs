@@ -752,9 +752,11 @@ struct WireFile {
 }
 
 #[derive(Serialize, Deserialize)]
-struct WireItemLine {
-    kind: String,
-    payload: Box<RawValue>,
+struct WireItemLine<'a> {
+    #[serde(borrow)]
+    kind: std::borrow::Cow<'a, str>,
+    #[serde(borrow)]
+    payload: &'a RawValue,
     origin_seq: u64,
     received_at: i64,
     #[serde(default)]
@@ -961,15 +963,14 @@ impl HistoryIndexWriter {
         }
         // The original payload bytes when the item was parsed (unknown fields included,
         // spec §5.4.4), minus raw line breaks outside strings: one line per item.
-        let json = Zeroizing::new(without_line_breaks(&entry.item.to_json()?));
-        let text = std::str::from_utf8(&json).map_err(|_| CoreError::Internal {
-            reason: "payload json is not utf-8".into(),
-        })?;
-        let payload = RawValue::from_string(text.to_owned()).map_err(|_| CoreError::Internal {
-            reason: "payload json rejected".into(),
-        })?;
-        let line = Zeroizing::new(to_line(&WireItemLine {
-            kind: KIND_ITEM.into(),
+        let raw_json = Zeroizing::new(entry.item.to_json()?);
+        let json = Zeroizing::new(without_line_breaks(&raw_json));
+        let payload: &RawValue =
+            serde_json::from_slice(&json).map_err(|_| CoreError::Internal {
+                reason: "payload json rejected".into(),
+            })?;
+        let mut line = Zeroizing::new(to_line(&WireItemLine {
+            kind: std::borrow::Cow::Borrowed(KIND_ITEM),
             payload,
             origin_seq: entry.origin_seq,
             received_at: entry.received_at_ms,
@@ -1005,7 +1006,7 @@ impl HistoryIndexWriter {
                 f.is_none() && !entry.removed_attachments.iter().any(|s| *s as usize == *i)
             })
             .count() as u64;
-        Ok(line.to_vec())
+        Ok(std::mem::take(&mut *line))
     }
 
     /// Final line; `skipped_unreadable` = items the sender could not read (not exported).
@@ -1162,7 +1163,7 @@ impl HistoryIndexReader {
         Ok(())
     }
 
-    fn item(&mut self, w: WireItemLine) -> Result<HistoryEntry> {
+    fn item(&mut self, w: WireItemLine<'_>) -> Result<HistoryEntry> {
         let item = Item::from_json_unchecked_id(w.payload.get().as_bytes())?;
         if self.ids.contains(&item.id) {
             return Err(CoreError::payload("duplicate item in history index"));

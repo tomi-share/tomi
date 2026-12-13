@@ -406,7 +406,8 @@ impl<'a> Reader<'a> {
 pub(crate) fn parse_uuid(s: &str, what: &str) -> Result<[u8; 16]> {
     let u =
         uuid::Uuid::parse_str(s).map_err(|_| CoreError::input(format!("{what}: not a UUID")))?;
-    if u.hyphenated().to_string() != s {
+    let mut buf = [0u8; 36];
+    if u.hyphenated().encode_lower(&mut buf) != s {
         return Err(CoreError::input(format!(
             "{what}: UUID must be lowercase hyphenated"
         )));

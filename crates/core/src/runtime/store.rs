@@ -27,6 +27,7 @@
 //! * **Transactions** (`api-v1.md` §7.1): [`Store::tx`] runs a closure in one SQLite
 //!   transaction; the engine applies an event and advances the cursor in the same one.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -69,6 +70,9 @@ impl From<std::io::Error> for CoreError {
 
 /// Current schema version (`PRAGMA user_version`).
 pub const SCHEMA_VERSION: i64 = 5;
+
+/// Ordered schema migrations, indexed by starting `user_version`.
+const MIGRATIONS: [&str; 5] = [SCHEMA_V1, MIGRATE_V2, MIGRATE_V3, MIGRATE_V4, MIGRATE_V5];
 
 /// v1 -> v2: count of `stale_key_epoch` answers per operation (bounded resync).
 const MIGRATE_V2: &str = "ALTER TABLE outbox ADD COLUMN stale_attempts INTEGER NOT NULL DEFAULT 0;";
@@ -877,40 +881,21 @@ impl Store {
         // happens to overwrite it. Cheap here: the records are small and sealed.
         conn.pragma_update(None, "secure_delete", true)?;
         let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
-        match version {
-            0 => {
-                conn.execute_batch(&format!(
-                    "BEGIN;{SCHEMA_V1}{MIGRATE_V2}{MIGRATE_V3}{MIGRATE_V4}{MIGRATE_V5}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
-                ))?;
+        if !(0..=SCHEMA_VERSION).contains(&version) {
+            return Err(CoreError::Storage {
+                reason: format!(
+                    "database schema {version} is newer than this build ({SCHEMA_VERSION})"
+                ),
+            });
+        }
+        if version < SCHEMA_VERSION {
+            let start = usize::try_from(version).unwrap_or(0);
+            let mut sql = String::from("BEGIN;");
+            for m in &MIGRATIONS[start..] {
+                sql.push_str(m);
             }
-            1 => {
-                conn.execute_batch(&format!(
-                    "BEGIN;{MIGRATE_V2}{MIGRATE_V3}{MIGRATE_V4}{MIGRATE_V5}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
-                ))?;
-            }
-            2 => {
-                conn.execute_batch(&format!(
-                    "BEGIN;{MIGRATE_V3}{MIGRATE_V4}{MIGRATE_V5}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
-                ))?;
-            }
-            3 => {
-                conn.execute_batch(&format!(
-                    "BEGIN;{MIGRATE_V4}{MIGRATE_V5}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
-                ))?;
-            }
-            4 => {
-                conn.execute_batch(&format!(
-                    "BEGIN;{MIGRATE_V5}PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"
-                ))?;
-            }
-            v if v == SCHEMA_VERSION => {}
-            v => {
-                return Err(CoreError::Storage {
-                    reason: format!(
-                        "database schema {v} is newer than this build ({SCHEMA_VERSION})"
-                    ),
-                })
-            }
+            sql.push_str(&format!("PRAGMA user_version = {SCHEMA_VERSION};COMMIT;"));
+            conn.execute_batch(&sql)?;
         }
         Ok(Self {
             conn: Mutex::new(conn),
@@ -1137,6 +1122,36 @@ impl Store {
     }
 }
 
+/// Static column lists for `concat!` SQL queries.
+macro_rules! item_cols {
+    () => {
+        "item_id, seq, origin, sender_device_id, created_at_ms, \
+         received_at_ms, relay_expires_at_ms, key_epoch, state, sealed, raw_envelope, \
+         payload_expires_at_ms, secret, read_policy, is_read, kept, blobs_json, ring, send_status"
+    };
+}
+
+macro_rules! op_cols {
+    () => {
+        "op_id, kind, item_id, event_id, payload, aux, flag, attempts, \
+         next_attempt_at_ms, last_error, stale_attempts"
+    };
+}
+
+macro_rules! device_cols {
+    () => {
+        "device_id, name, platform, ed25519, x25519, state, joined_seq, last_seen_at_ms"
+    };
+}
+
+macro_rules! transfer_cols {
+    () => {
+        "transfer_id, role, peer_device_id, state, as_of_seq, history_key_sealed, \
+         temp_key_sealed, manifest, index_path, index_len, items_total, items_done, \
+         skipped_unreadable, files_total, files_done, outcome, error, created_at_ms, updated_at_ms"
+    };
+}
+
 /// Operations on the database; usable inside or outside a transaction.
 pub struct Db<'a> {
     conn: &'a Connection,
@@ -1170,48 +1185,47 @@ impl Db<'_> {
     }
 
     pub fn secret_get(&self, name: &str) -> Result<Option<Zeroizing<Vec<u8>>>> {
-        let rec: Option<Vec<u8>> = self
+        let mut st = self
             .conn
-            .query_row("SELECT record FROM secrets WHERE name = ?1", [name], |r| {
-                r.get(0)
-            })
-            .optional()?;
+            .prepare_cached("SELECT record FROM secrets WHERE name = ?1")?;
+        let rec: Option<Vec<u8>> = st.query_row([name], |r| r.get(0)).optional()?;
         rec.map(|r| self.open_secret(name, &r)).transpose()
     }
 
     pub fn secret_put(&self, name: &str, plaintext: &[u8]) -> Result<()> {
         let rec = self.seal_secret(name, plaintext)?;
-        self.conn.execute(
+        let mut st = self.conn.prepare_cached(
             "INSERT INTO secrets (name, record) VALUES (?1, ?2)
              ON CONFLICT(name) DO UPDATE SET record = excluded.record",
-            params![name, rec],
         )?;
+        st.execute(params![name, rec])?;
         Ok(())
     }
 
     /// Whether a sealed record is stored under `name` (without opening it).
     pub fn secret_exists(&self, name: &str) -> Result<bool> {
-        Ok(self
+        let mut st = self
             .conn
-            .query_row("SELECT 1 FROM secrets WHERE name = ?1", [name], |_| Ok(()))
-            .optional()?
-            .is_some())
+            .prepare_cached("SELECT 1 FROM secrets WHERE name = ?1")?;
+        Ok(st.query_row([name], |_| Ok(())).optional()?.is_some())
     }
 
     /// Erases the record stored under `name`, if any.
     pub fn secret_delete(&self, name: &str) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM secrets WHERE name = ?1", [name])?;
+        let mut st = self
+            .conn
+            .prepare_cached("DELETE FROM secrets WHERE name = ?1")?;
+        st.execute([name])?;
         Ok(())
     }
 
     // --- meta ---------------------------------------------------------------
 
     pub fn meta_get(&self, key: &str) -> Result<Option<Vec<u8>>> {
-        Ok(self
+        let mut st = self
             .conn
-            .query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0))
-            .optional()?)
+            .prepare_cached("SELECT value FROM meta WHERE key = ?1")?;
+        Ok(st.query_row([key], |r| r.get(0)).optional()?)
     }
 
     pub fn meta_get_string(&self, key: &str) -> Result<Option<String>> {
@@ -1219,53 +1233,54 @@ impl Db<'_> {
     }
 
     pub fn meta_set(&self, key: &str, value: &[u8]) -> Result<()> {
-        self.conn.execute(
+        let mut st = self.conn.prepare_cached(
             "INSERT INTO meta (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            params![key, value],
         )?;
+        st.execute(params![key, value])?;
         Ok(())
     }
 
     pub fn meta_delete(&self, key: &str) -> Result<()> {
-        self.conn
-            .execute("DELETE FROM meta WHERE key = ?1", [key])?;
+        let mut st = self
+            .conn
+            .prepare_cached("DELETE FROM meta WHERE key = ?1")?;
+        st.execute([key])?;
         Ok(())
     }
 
     // --- cursor -------------------------------------------------------------
 
     pub fn cursor(&self) -> Result<u64> {
-        Ok(u(self.conn.query_row(
-            "SELECT cursor FROM sync_state WHERE id = 1",
-            [],
-            |r| r.get(0),
-        )?))
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT cursor FROM sync_state WHERE id = 1")?;
+        Ok(u(st.query_row([], |r| r.get(0))?))
     }
 
     pub fn set_cursor(&self, cursor: u64) -> Result<()> {
-        self.conn.execute(
-            "UPDATE sync_state SET cursor = ?1 WHERE id = 1",
-            [i(cursor)],
-        )?;
+        let mut st = self
+            .conn
+            .prepare_cached("UPDATE sync_state SET cursor = ?1 WHERE id = 1")?;
+        st.execute([i(cursor)])?;
         Ok(())
     }
 
     // --- trust store --------------------------------------------------------
 
     pub fn trust_json(&self) -> Result<Option<String>> {
-        Ok(self
+        let mut st = self
             .conn
-            .query_row("SELECT json FROM trust WHERE id = 1", [], |r| r.get(0))
-            .optional()?)
+            .prepare_cached("SELECT json FROM trust WHERE id = 1")?;
+        Ok(st.query_row([], |r| r.get(0)).optional()?)
     }
 
     pub fn set_trust_json(&self, json: &str) -> Result<()> {
-        self.conn.execute(
+        let mut st = self.conn.prepare_cached(
             "INSERT INTO trust (id, json) VALUES (1, ?1)
              ON CONFLICT(id) DO UPDATE SET json = excluded.json",
-            [json],
         )?;
+        st.execute([json])?;
         Ok(())
     }
 
@@ -1336,10 +1351,6 @@ impl Db<'_> {
 
     // --- items --------------------------------------------------------------
 
-    const ITEM_COLS: &'static str = "item_id, seq, origin, sender_device_id, created_at_ms,
-        received_at_ms, relay_expires_at_ms, key_epoch, state, sealed, raw_envelope,
-        payload_expires_at_ms, secret, read_policy, is_read, kept, blobs_json, ring, send_status";
-
     fn item_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawItemRow> {
         Ok(RawItemRow {
             item_id: r.get(0)?,
@@ -1365,52 +1376,122 @@ impl Db<'_> {
     }
 
     pub fn item(&self, item_id: &str) -> Result<Option<ItemRow>> {
-        let raw = self
-            .conn
-            .query_row(
-                &format!("SELECT {} FROM items WHERE item_id = ?1", Self::ITEM_COLS),
-                [item_id],
-                Self::item_from_row,
-            )
-            .optional()?;
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            item_cols!(),
+            " FROM items WHERE item_id = ?1"
+        ))?;
+        let raw = st.query_row([item_id], Self::item_from_row).optional()?;
         raw.map(RawItemRow::into_row).transpose()
     }
 
     /// Number of items (cheap: no row is decoded).
     pub fn item_count(&self) -> Result<u64> {
-        Ok(u(self.conn.query_row(
-            "SELECT count(*) FROM items",
-            [],
-            |r| r.get(0),
-        )?))
+        let mut st = self.conn.prepare_cached("SELECT count(*) FROM items")?;
+        Ok(u(st.query_row([], |r| r.get(0))?))
     }
 
     pub fn item_exists(&self, item_id: &str) -> Result<bool> {
-        Ok(self
+        let mut st = self
             .conn
-            .query_row("SELECT 1 FROM items WHERE item_id = ?1", [item_id], |_| {
-                Ok(())
-            })
-            .optional()?
-            .is_some())
+            .prepare_cached("SELECT 1 FROM items WHERE item_id = ?1")?;
+        Ok(st.query_row([item_id], |_| Ok(())).optional()?.is_some())
     }
 
     /// All items, newest first (`created_at`, then `seq`).
     pub fn items(&self) -> Result<Vec<ItemRow>> {
-        self.items_where("1 = 1")
-    }
-
-    pub fn items_in_state(&self, status: ItemStatus) -> Result<Vec<ItemRow>> {
-        self.items_where(&format!("state = '{}'", status.as_str()))
-    }
-
-    fn items_where(&self, cond: &str) -> Result<Vec<ItemRow>> {
-        let mut st = self.conn.prepare(&format!(
-            "SELECT {} FROM items WHERE {cond} ORDER BY created_at_ms DESC, seq DESC, item_id",
-            Self::ITEM_COLS
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            item_cols!(),
+            " FROM items ORDER BY created_at_ms DESC, seq DESC, item_id"
         ))?;
         let rows = st.query_map([], Self::item_from_row)?;
         rows.map(|r| r?.into_row()).collect()
+    }
+
+    pub fn items_in_state(&self, status: ItemStatus) -> Result<Vec<ItemRow>> {
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            item_cols!(),
+            " FROM items WHERE state = ?1 ORDER BY created_at_ms DESC, seq DESC, item_id"
+        ))?;
+        let rows = st.query_map([status.as_str()], Self::item_from_row)?;
+        rows.map(|r| r?.into_row()).collect()
+    }
+
+    /// Non-expired items for the feed (`list_items`), newest first; skips `raw_envelope` and
+    /// `blobs_json` (neither is used to build an `ItemView`).
+    pub(crate) fn non_expired_items(&self, now_ms: i64) -> Result<Vec<ItemRow>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT item_id, seq, origin, sender_device_id, created_at_ms,
+                    received_at_ms, relay_expires_at_ms, key_epoch, state, sealed,
+                    payload_expires_at_ms, secret, read_policy, is_read, kept, ring, send_status
+             FROM items
+             WHERE payload_expires_at_ms IS NULL OR payload_expires_at_ms > ?1
+             ORDER BY created_at_ms DESC, seq DESC, item_id",
+        )?;
+        let rows = st.query_map([now_ms], |r| {
+            Ok(RawItemRow {
+                item_id: r.get(0)?,
+                seq: r.get(1)?,
+                origin: r.get(2)?,
+                sender: r.get(3)?,
+                created: r.get(4)?,
+                received: r.get(5)?,
+                relay_exp: r.get(6)?,
+                epoch: r.get(7)?,
+                state: r.get(8)?,
+                sealed: r.get(9)?,
+                raw: None,
+                payload_exp: r.get(10)?,
+                secret: r.get(11)?,
+                policy: r.get(12)?,
+                read: r.get(13)?,
+                kept: r.get(14)?,
+                blobs: String::new(),
+                ring: r.get(15)?,
+                send: r.get(16)?,
+            })
+        })?;
+        rows.map(|r| r?.into_row_no_blobs()).collect()
+    }
+
+    /// Item ids past their explicit expiration (`payload_expires_at_ms <= now_ms`).
+    pub(crate) fn expired_item_ids(&self, now_ms: i64) -> Result<Vec<String>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT item_id FROM items
+             WHERE payload_expires_at_ms IS NOT NULL AND payload_expires_at_ms <= ?1",
+        )?;
+        let rows = st.query_map([now_ms], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Exportable item count and approximate byte size for `Engine::history_offer` (readable items
+    /// whose `send_status` is `NULL` or `sent`, plus their `done` files).
+    pub(crate) fn history_offer_stats(&self) -> Result<(u64, u64)> {
+        let (items, sealed_bytes): (i64, i64) = self
+            .conn
+            .prepare_cached(
+                "SELECT COUNT(*), COALESCE(SUM(COALESCE(length(sealed), 0)), 0)
+             FROM items
+             WHERE state = 'readable' AND (send_status IS NULL OR send_status = 'sent')",
+            )?
+            .query_row([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        if items <= 0 {
+            return Ok((0, 0));
+        }
+        let file_bytes: i64 = self
+            .conn
+            .prepare_cached(
+                "SELECT COALESCE(SUM(MAX(f.size, 0)), 0)
+             FROM item_files f
+             JOIN items i ON i.item_id = f.item_id
+             WHERE f.state = 'done'
+               AND i.state = 'readable'
+               AND (i.send_status IS NULL OR i.send_status = 'sent')",
+            )?
+            .query_row([], |r| r.get(0))?;
+        Ok((u(items), u(sealed_bytes).saturating_add(u(file_bytes))))
     }
 
     /// Insert or replace an item row (the files of the item are untouched).
@@ -1418,42 +1499,40 @@ impl Db<'_> {
         let blobs = serde_json::to_string(&it.blobs).map_err(|_| CoreError::Internal {
             reason: "blob list serialization".into(),
         })?;
-        self.conn.execute(
-            &format!(
-                "INSERT INTO items ({}) VALUES
-                 (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
-                 ON CONFLICT(item_id) DO UPDATE SET
-                 seq=excluded.seq, origin=excluded.origin, sender_device_id=excluded.sender_device_id,
-                 created_at_ms=excluded.created_at_ms, received_at_ms=excluded.received_at_ms,
-                 relay_expires_at_ms=excluded.relay_expires_at_ms, key_epoch=excluded.key_epoch,
-                 state=excluded.state, sealed=excluded.sealed, raw_envelope=excluded.raw_envelope,
-                 payload_expires_at_ms=excluded.payload_expires_at_ms, secret=excluded.secret,
-                 read_policy=excluded.read_policy, is_read=excluded.is_read, kept=excluded.kept,
-                 blobs_json=excluded.blobs_json, ring=excluded.ring, send_status=excluded.send_status",
-                Self::ITEM_COLS
-            ),
-            params![
-                it.item_id,
-                i(it.seq),
-                it.origin.as_str(),
-                it.sender_device_id,
-                it.created_at_ms,
-                it.received_at_ms,
-                it.relay_expires_at_ms,
-                it.key_epoch,
-                it.status.as_str(),
-                it.sealed,
-                it.raw_envelope,
-                it.payload_expires_at_ms,
-                it.secret,
-                it.read_policy,
-                it.read,
-                it.kept,
-                blobs,
-                it.ring,
-                it.send_status.map(SendStatus::as_str),
-            ],
-        )?;
+        let mut st = self.conn.prepare_cached(concat!(
+            "INSERT INTO items (",
+            item_cols!(),
+            ") VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+             ON CONFLICT(item_id) DO UPDATE SET
+             seq=excluded.seq, origin=excluded.origin, sender_device_id=excluded.sender_device_id,
+             created_at_ms=excluded.created_at_ms, received_at_ms=excluded.received_at_ms,
+             relay_expires_at_ms=excluded.relay_expires_at_ms, key_epoch=excluded.key_epoch,
+             state=excluded.state, sealed=excluded.sealed, raw_envelope=excluded.raw_envelope,
+             payload_expires_at_ms=excluded.payload_expires_at_ms, secret=excluded.secret,
+             read_policy=excluded.read_policy, is_read=excluded.is_read, kept=excluded.kept,
+             blobs_json=excluded.blobs_json, ring=excluded.ring, send_status=excluded.send_status"
+        ))?;
+        st.execute(params![
+            it.item_id,
+            i(it.seq),
+            it.origin.as_str(),
+            it.sender_device_id,
+            it.created_at_ms,
+            it.received_at_ms,
+            it.relay_expires_at_ms,
+            it.key_epoch,
+            it.status.as_str(),
+            it.sealed,
+            it.raw_envelope,
+            it.payload_expires_at_ms,
+            it.secret,
+            it.read_policy,
+            it.read,
+            it.kept,
+            blobs,
+            it.ring,
+            it.send_status.map(SendStatus::as_str),
+        ])?;
         Ok(())
     }
 
@@ -1512,22 +1591,33 @@ impl Db<'_> {
     /// (relative) of the files to erase: the encrypted copies and the decrypted cache.
     pub fn delete_item(&self, item_id: &str) -> Result<Vec<String>> {
         let mut paths = Vec::new();
-        for f in self.files(item_id)? {
-            paths.push(cache_file_name(item_id, f.idx));
-            if let Some(p) = f.path {
-                paths.push(p);
+        {
+            let mut st = self.conn.prepare_cached(
+                "SELECT idx, path FROM item_files WHERE item_id = ?1 ORDER BY idx",
+            )?;
+            let rows = st.query_map([item_id], |r| {
+                Ok((r.get::<_, u32>(0)?, r.get::<_, Option<String>>(1)?))
+            })?;
+            for row in rows {
+                let (idx, path) = row?;
+                paths.push(cache_file_name(item_id, idx));
+                if let Some(p) = path {
+                    paths.push(p);
+                }
             }
         }
         self.conn
-            .execute("DELETE FROM item_files WHERE item_id = ?1", [item_id])?;
+            .prepare_cached("DELETE FROM item_files WHERE item_id = ?1")?
+            .execute([item_id])?;
         self.conn
-            .execute("DELETE FROM receipts WHERE item_id = ?1", [item_id])?;
-        self.conn.execute(
-            "DELETE FROM attachment_removals WHERE item_id = ?1",
-            [item_id],
-        )?;
+            .prepare_cached("DELETE FROM receipts WHERE item_id = ?1")?
+            .execute([item_id])?;
         self.conn
-            .execute("DELETE FROM items WHERE item_id = ?1", [item_id])?;
+            .prepare_cached("DELETE FROM attachment_removals WHERE item_id = ?1")?
+            .execute([item_id])?;
+        self.conn
+            .prepare_cached("DELETE FROM items WHERE item_id = ?1")?
+            .execute([item_id])?;
         Ok(paths)
     }
 
@@ -1538,23 +1628,23 @@ impl Db<'_> {
             Some(k) => Some(self.seal_secret(&format!("file_key:{}:{}", f.item_id, f.idx), k)?),
             None => None,
         };
-        self.conn.execute(
+        let mut st = self.conn.prepare_cached(
             "INSERT INTO item_files (item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
              ON CONFLICT(item_id, idx) DO UPDATE SET blob_id=excluded.blob_id, size=excluded.size,
              key_sealed=excluded.key_sealed, nonce_prefix=excluded.nonce_prefix,
              state=excluded.state, path=excluded.path",
-            params![
-                f.item_id,
-                f.idx,
-                f.blob_id,
-                i(f.size),
-                key,
-                f.nonce_prefix,
-                f.state.as_str(),
-                f.path
-            ],
         )?;
+        st.execute(params![
+            f.item_id,
+            f.idx,
+            f.blob_id,
+            i(f.size),
+            key,
+            f.nonce_prefix,
+            f.state.as_str(),
+            f.path
+        ])?;
         Ok(())
     }
 
@@ -1564,57 +1654,125 @@ impl Db<'_> {
         let mut paths = vec![cache_file_name(item_id, idx)];
         let path: Option<Option<String>> = self
             .conn
-            .query_row(
-                "SELECT path FROM item_files WHERE item_id = ?1 AND idx = ?2",
-                params![item_id, idx],
-                |r| r.get(0),
-            )
+            .prepare_cached("SELECT path FROM item_files WHERE item_id = ?1 AND idx = ?2")?
+            .query_row(params![item_id, idx], |r| r.get(0))
             .optional()?;
         paths.extend(path.flatten());
-        self.conn.execute(
-            "DELETE FROM item_files WHERE item_id = ?1 AND idx = ?2",
-            params![item_id, idx],
-        )?;
+        self.conn
+            .prepare_cached("DELETE FROM item_files WHERE item_id = ?1 AND idx = ?2")?
+            .execute(params![item_id, idx])?;
         Ok(paths)
     }
 
+    fn decode_file_row(&self, raw: RawFileRow) -> Result<FileRow> {
+        let (item_id, idx, blob_id, size, key, prefix, state, path) = raw;
+        let key = match key {
+            Some(k) => Some(
+                self.open_secret(&format!("file_key:{item_id}:{idx}"), &k)?
+                    .to_vec(),
+            ),
+            None => None,
+        };
+        Ok(FileRow {
+            item_id,
+            idx,
+            blob_id,
+            size: u(size),
+            key,
+            nonce_prefix: prefix,
+            state: FileState::parse(&state)?,
+            path,
+        })
+    }
+
+    fn read_raw_file(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawFileRow> {
+        Ok((
+            r.get(0)?,
+            r.get(1)?,
+            r.get(2)?,
+            r.get(3)?,
+            r.get(4)?,
+            r.get(5)?,
+            r.get(6)?,
+            r.get(7)?,
+        ))
+    }
+
     pub fn files(&self, item_id: &str) -> Result<Vec<FileRow>> {
-        let mut st = self.conn.prepare(
+        let mut st = self.conn.prepare_cached(
             "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path
              FROM item_files WHERE item_id = ?1 ORDER BY idx",
         )?;
+        let rows = st.query_map([item_id], Self::read_raw_file)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(self.decode_file_row(row?)?);
+        }
+        Ok(out)
+    }
+
+    /// Single attachment row `(item_id, idx)`.
+    pub(crate) fn file(&self, item_id: &str, idx: u32) -> Result<Option<FileRow>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path
+             FROM item_files WHERE item_id = ?1 AND idx = ?2",
+        )?;
+        let raw = st
+            .query_row(params![item_id, idx], Self::read_raw_file)
+            .optional()?;
+        raw.map(|r| self.decode_file_row(r)).transpose()
+    }
+
+    /// Lightweight attachment states for one item (no `key_sealed` AEAD decryption).
+    pub(crate) fn file_states(&self, item_id: &str) -> Result<Vec<(u32, FileState)>> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT idx, state FROM item_files WHERE item_id = ?1 ORDER BY idx")?;
         let rows = st.query_map([item_id], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, u32>(1)?,
-                r.get::<_, Option<String>>(2)?,
-                r.get::<_, i64>(3)?,
-                r.get::<_, Option<Vec<u8>>>(4)?,
-                r.get::<_, Option<Vec<u8>>>(5)?,
-                r.get::<_, String>(6)?,
-                r.get::<_, Option<String>>(7)?,
-            ))
+            Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?))
         })?;
         let mut out = Vec::new();
         for row in rows {
-            let (item_id, idx, blob_id, size, key, prefix, state, path) = row?;
-            let key = match key {
-                Some(k) => Some(
-                    self.open_secret(&format!("file_key:{item_id}:{idx}"), &k)?
-                        .to_vec(),
-                ),
-                None => None,
-            };
-            out.push(FileRow {
-                item_id,
-                idx,
-                blob_id,
-                size: u(size),
-                key,
-                nonce_prefix: prefix,
-                state: FileState::parse(&state)?,
-                path,
-            });
+            let (idx, state) = row?;
+            out.push((idx, FileState::parse(&state)?));
+        }
+        Ok(out)
+    }
+
+    /// Lightweight attachment states for every item (no `key_sealed` AEAD decryption).
+    pub(crate) fn all_file_states(&self) -> Result<HashMap<String, Vec<(u32, FileState)>>> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT item_id, idx, state FROM item_files ORDER BY item_id, idx")?;
+        let rows = st.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, u32>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?;
+        let mut out: HashMap<String, Vec<(u32, FileState)>> = HashMap::new();
+        for row in rows {
+            let (item_id, idx, state) = row?;
+            out.entry(item_id)
+                .or_default()
+                .push((idx, FileState::parse(&state)?));
+        }
+        Ok(out)
+    }
+
+    /// `done` file rows whose path is a legacy plaintext file (does not end with `.enc`).
+    pub(crate) fn legacy_plaintext_files(&self) -> Result<Vec<FileRow>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path
+             FROM item_files
+             WHERE state = 'done' AND path IS NOT NULL AND path NOT LIKE '%.enc'
+             ORDER BY item_id, idx",
+        )?;
+        let rows = st.query_map([], Self::read_raw_file)?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(self.decode_file_row(row?)?);
         }
         Ok(out)
     }
@@ -1622,33 +1780,58 @@ impl Db<'_> {
     // --- receipts -----------------------------------------------------------
 
     pub fn receipt_received(&self, item_id: &str, device_id: &str, at_ms: i64) -> Result<()> {
-        self.conn.execute(
-            "INSERT INTO receipts (item_id, device_id, received_at_ms) VALUES (?1,?2,?3)
-             ON CONFLICT(item_id, device_id) DO UPDATE SET
-             received_at_ms = COALESCE(receipts.received_at_ms, excluded.received_at_ms)",
-            params![item_id, device_id, at_ms],
-        )?;
+        self.conn
+            .prepare_cached(
+                "INSERT INTO receipts (item_id, device_id, received_at_ms) VALUES (?1,?2,?3)
+                 ON CONFLICT(item_id, device_id) DO UPDATE SET
+                 received_at_ms = COALESCE(receipts.received_at_ms, excluded.received_at_ms)",
+            )?
+            .execute(params![item_id, device_id, at_ms])?;
         Ok(())
     }
 
     pub fn receipt_read(&self, item_id: &str, device_id: &str, at_ms: i64) -> Result<()> {
-        self.conn.execute(
-            "INSERT INTO receipts (item_id, device_id, read_at_ms) VALUES (?1,?2,?3)
-             ON CONFLICT(item_id, device_id) DO UPDATE SET
-             read_at_ms = COALESCE(receipts.read_at_ms, excluded.read_at_ms)",
-            params![item_id, device_id, at_ms],
-        )?;
+        self.conn
+            .prepare_cached(
+                "INSERT INTO receipts (item_id, device_id, read_at_ms) VALUES (?1,?2,?3)
+                 ON CONFLICT(item_id, device_id) DO UPDATE SET
+                 read_at_ms = COALESCE(receipts.read_at_ms, excluded.read_at_ms)",
+            )?
+            .execute(params![item_id, device_id, at_ms])?;
         Ok(())
     }
 
     /// `(device_id, received_at_ms, read_at_ms)` per device.
     pub fn receipts(&self, item_id: &str) -> Result<Vec<ReceiptRow>> {
-        let mut st = self.conn.prepare(
+        let mut st = self.conn.prepare_cached(
             "SELECT device_id, received_at_ms, read_at_ms FROM receipts
              WHERE item_id = ?1 ORDER BY device_id",
         )?;
         let rows = st.query_map([item_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Device ids that have a `received_at_ms` receipt for `item_id`.
+    pub(crate) fn delivered_receipt_devices(&self, item_id: &str) -> Result<HashSet<String>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT device_id FROM receipts WHERE item_id = ?1 AND received_at_ms IS NOT NULL",
+        )?;
+        let rows = st.query_map([item_id], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Delivered receipts `(item_id -> set of device_ids)` across all items.
+    pub(crate) fn all_delivered_receipts(&self) -> Result<HashMap<String, HashSet<String>>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT item_id, device_id FROM receipts WHERE received_at_ms IS NOT NULL",
+        )?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+        let mut out: HashMap<String, HashSet<String>> = HashMap::new();
+        for row in rows {
+            let (item_id, device_id) = row?;
+            out.entry(item_id).or_default().insert(device_id);
+        }
+        Ok(out)
     }
 
     // --- tombstones ---------------------------------------------------------
@@ -1672,15 +1855,10 @@ impl Db<'_> {
     }
 
     pub fn is_tombstoned(&self, item_id: &str) -> Result<bool> {
-        Ok(self
+        let mut st = self
             .conn
-            .query_row(
-                "SELECT 1 FROM tombstones WHERE item_id = ?1",
-                [item_id],
-                |_| Ok(()),
-            )
-            .optional()?
-            .is_some())
+            .prepare_cached("SELECT 1 FROM tombstones WHERE item_id = ?1")?;
+        Ok(st.query_row([item_id], |_| Ok(())).optional()?.is_some())
     }
 
     /// Forgets tombstones recorded before `before_ms` (45 days, spec §7.1). Returns the count.
@@ -1938,14 +2116,10 @@ impl Db<'_> {
         ))
     }
 
-    const OP_COLS: &'static str = "op_id, kind, item_id, event_id, payload, aux, flag, attempts,
-        next_attempt_at_ms, last_error, stale_attempts";
-
-    fn ops_where(&self, cond: &str, args: impl rusqlite::Params) -> Result<Vec<OpRow>> {
-        let mut st = self.conn.prepare(&format!(
-            "SELECT {} FROM outbox WHERE status = 'pending' AND {cond} ORDER BY op_id",
-            Self::OP_COLS
-        ))?;
+    fn collect_ops(
+        st: &mut rusqlite::CachedStatement<'_>,
+        args: impl rusqlite::Params,
+    ) -> Result<Vec<OpRow>> {
         let rows = st.query_map(args, Self::op_from_row)?;
         let mut out = Vec::new();
         for row in rows {
@@ -1981,19 +2155,48 @@ impl Db<'_> {
 
     /// Pending operations whose retry time has come, in insertion order.
     pub fn due_ops(&self, now_ms: i64) -> Result<Vec<OpRow>> {
-        self.ops_where("next_attempt_at_ms <= ?1", [now_ms])
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            op_cols!(),
+            " FROM outbox WHERE status = 'pending' AND next_attempt_at_ms <= ?1 ORDER BY op_id"
+        ))?;
+        Self::collect_ops(&mut st, [now_ms])
     }
 
     pub fn pending_ops(&self) -> Result<Vec<OpRow>> {
-        self.ops_where("1 = 1", [])
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            op_cols!(),
+            " FROM outbox WHERE status = 'pending' ORDER BY op_id"
+        ))?;
+        Self::collect_ops(&mut st, [])
+    }
+
+    /// Count of pending operations in the outbox (without loading payloads).
+    pub(crate) fn pending_op_count(&self) -> Result<u32> {
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT COUNT(*) FROM outbox WHERE status = 'pending'")?;
+        let count: i64 = st.query_row([], |r| r.get(0))?;
+        Ok(u32::try_from(count).unwrap_or(u32::MAX))
     }
 
     pub fn ops_for_item(&self, item_id: &str) -> Result<Vec<OpRow>> {
-        self.ops_where("item_id = ?1", [item_id])
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            op_cols!(),
+            " FROM outbox WHERE status = 'pending' AND item_id = ?1 ORDER BY op_id"
+        ))?;
+        Self::collect_ops(&mut st, [item_id])
     }
 
     pub fn op(&self, op_id: i64) -> Result<Option<OpRow>> {
-        Ok(self.ops_where("op_id = ?1", [op_id])?.into_iter().next())
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            op_cols!(),
+            " FROM outbox WHERE status = 'pending' AND op_id = ?1"
+        ))?;
+        Ok(Self::collect_ops(&mut st, [op_id])?.into_iter().next())
     }
 
     pub fn finish_op(&self, op_id: i64) -> Result<()> {
@@ -2044,20 +2247,14 @@ impl Db<'_> {
 
     /// Files rows in state `done` (every item), for housekeeping.
     pub fn done_files(&self) -> Result<Vec<FileRow>> {
-        let ids: Vec<String> = {
-            let mut st = self
-                .conn
-                .prepare("SELECT DISTINCT item_id FROM item_files WHERE state = 'done'")?;
-            let rows = st.query_map([], |r| r.get::<_, String>(0))?;
-            rows.collect::<std::result::Result<_, _>>()?
-        };
+        let mut st = self.conn.prepare_cached(
+            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path
+             FROM item_files WHERE state = 'done' ORDER BY item_id, idx",
+        )?;
+        let rows = st.query_map([], Self::read_raw_file)?;
         let mut out = Vec::new();
-        for id in ids {
-            out.extend(
-                self.files(&id)?
-                    .into_iter()
-                    .filter(|f| f.state == FileState::Done),
-            );
+        for row in rows {
+            out.push(self.decode_file_row(row?)?);
         }
         Ok(out)
     }
@@ -2140,11 +2337,10 @@ impl Db<'_> {
         Ok(())
     }
 
-    fn device_rows(&self, cond: &str, args: impl rusqlite::Params) -> Result<Vec<DeviceRow>> {
-        let mut st = self.conn.prepare(&format!(
-            "SELECT device_id, name, platform, ed25519, x25519, state, joined_seq, last_seen_at_ms
-             FROM devices WHERE {cond} ORDER BY joined_seq, device_id"
-        ))?;
+    fn collect_devices(
+        st: &mut rusqlite::CachedStatement<'_>,
+        args: impl rusqlite::Params,
+    ) -> Result<Vec<DeviceRow>> {
         let rows = st.query_map(args, |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -2175,12 +2371,21 @@ impl Db<'_> {
     }
 
     pub fn devices(&self) -> Result<Vec<DeviceRow>> {
-        self.device_rows("1 = 1", [])
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            device_cols!(),
+            " FROM devices ORDER BY joined_seq, device_id"
+        ))?;
+        Self::collect_devices(&mut st, [])
     }
 
     pub fn device(&self, device_id: &str) -> Result<Option<DeviceRow>> {
-        Ok(self
-            .device_rows("device_id = ?1", [device_id])?
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            device_cols!(),
+            " FROM devices WHERE device_id = ?1"
+        ))?;
+        Ok(Self::collect_devices(&mut st, [device_id])?
             .into_iter()
             .next())
     }
@@ -2268,13 +2473,10 @@ impl Db<'_> {
         Ok(())
     }
 
-    fn transfer_rows(&self, cond: &str, args: impl rusqlite::Params) -> Result<Vec<TransferRow>> {
-        let mut st = self.conn.prepare(&format!(
-            "SELECT transfer_id, role, peer_device_id, state, as_of_seq, history_key_sealed,
-             temp_key_sealed, manifest, index_path, index_len, items_total, items_done,
-             skipped_unreadable, files_total, files_done, outcome, error, created_at_ms, updated_at_ms
-             FROM transfers WHERE {cond} ORDER BY created_at_ms, transfer_id"
-        ))?;
+    fn collect_transfers(
+        st: &mut rusqlite::CachedStatement<'_>,
+        args: impl rusqlite::Params,
+    ) -> Result<Vec<TransferRow>> {
         let rows = st.query_map(args, |r| {
             Ok(TransferRow {
                 transfer_id: r.get(0)?,
@@ -2302,14 +2504,23 @@ impl Db<'_> {
     }
 
     pub fn transfer(&self, transfer_id: &str) -> Result<Option<TransferRow>> {
-        Ok(self
-            .transfer_rows("transfer_id = ?1", [transfer_id])?
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            transfer_cols!(),
+            " FROM transfers WHERE transfer_id = ?1"
+        ))?;
+        Ok(Self::collect_transfers(&mut st, [transfer_id])?
             .into_iter()
             .next())
     }
 
     pub fn transfers(&self) -> Result<Vec<TransferRow>> {
-        self.transfer_rows("1 = 1", [])
+        let mut st = self.conn.prepare_cached(concat!(
+            "SELECT ",
+            transfer_cols!(),
+            " FROM transfers ORDER BY created_at_ms, transfer_id"
+        ))?;
+        Self::collect_transfers(&mut st, [])
     }
 
     pub fn delete_transfer(&self, transfer_id: &str) -> Result<()> {
@@ -2389,6 +2600,18 @@ fn secret_aad(name: &str) -> Vec<u8> {
     w.finish()
 }
 
+/// Raw SQLite values of an `item_files` row.
+type RawFileRow = (
+    String,
+    u32,
+    Option<String>,
+    i64,
+    Option<Vec<u8>>,
+    Option<Vec<u8>>,
+    String,
+    Option<String>,
+);
+
 /// Raw SQLite values of an `items` row.
 struct RawItemRow {
     item_id: String,
@@ -2413,7 +2636,7 @@ struct RawItemRow {
 }
 
 impl RawItemRow {
-    fn into_row(self) -> Result<ItemRow> {
+    fn into_row_with_blobs(self, blobs: Vec<BlobRef>) -> Result<ItemRow> {
         Ok(ItemRow {
             item_id: self.item_id,
             seq: u(self.seq),
@@ -2431,10 +2654,19 @@ impl RawItemRow {
             read_policy: self.policy,
             read: self.read,
             kept: self.kept,
-            blobs: serde_json::from_str(&self.blobs).map_err(|_| corrupt("blob list"))?,
+            blobs,
             ring: self.ring,
             send_status: self.send.as_deref().map(SendStatus::parse).transpose()?,
         })
+    }
+
+    fn into_row(self) -> Result<ItemRow> {
+        let blobs = serde_json::from_str(&self.blobs).map_err(|_| corrupt("blob list"))?;
+        self.into_row_with_blobs(blobs)
+    }
+
+    fn into_row_no_blobs(self) -> Result<ItemRow> {
+        self.into_row_with_blobs(Vec::new())
     }
 }
 
