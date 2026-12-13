@@ -170,7 +170,16 @@ impl ChunkEncryptor {
             .checked_add(data.len() as u64)
             .ok_or_else(|| CoreError::input("attachment too large"))?;
         extend_zeroizing(&mut s.pending, data);
-        let mut out = Vec::new();
+        let chunks_ready = if s.pending.len() > CHUNK_SIZE {
+            (s.pending.len() - 1) / CHUNK_SIZE
+        } else {
+            0
+        };
+        let mut out = if chunks_ready > 1 {
+            Vec::with_capacity(chunks_ready * CHUNK_CIPHERTEXT_SIZE)
+        } else {
+            Vec::new()
+        };
         let mut offset = 0;
         while s.pending.len() - offset > CHUNK_SIZE {
             let ct = encrypt_chunk_raw(
@@ -181,7 +190,11 @@ impl ChunkEncryptor {
                 false,
                 &s.pending[offset..offset + CHUNK_SIZE],
             )?;
-            out.extend_from_slice(&ct);
+            if chunks_ready == 1 {
+                out = ct;
+            } else {
+                out.extend_from_slice(&ct);
+            }
             s.counter = s
                 .counter
                 .checked_add(1)
@@ -287,7 +300,22 @@ impl ChunkDecryptor {
             };
         }
         s.pending.extend_from_slice(data);
-        let mut out = Vec::new();
+        let non_last_rem = (s.total_chunks - 1 - s.counter) as usize;
+        let full_ready = (s.pending.len() / CHUNK_CIPHERTEXT_SIZE).min(non_last_rem);
+        let after_full = s.pending.len() - full_ready * CHUNK_CIPHERTEXT_SIZE;
+        let last_ready = full_ready == non_last_rem && after_full >= s.last_ct_len;
+        let total_ready = full_ready + usize::from(last_ready);
+        let mut out = Zeroizing::new(if total_ready > 1 {
+            let cap = full_ready * CHUNK_SIZE
+                + if last_ready {
+                    s.last_ct_len - TAG_LEN
+                } else {
+                    0
+                };
+            Vec::with_capacity(cap)
+        } else {
+            Vec::new()
+        });
         let mut offset = 0;
         while !s.done {
             let last = s.counter == s.total_chunks - 1;
@@ -300,8 +328,17 @@ impl ChunkDecryptor {
                 break;
             }
             let nonce = chunk_nonce(&s.prefix, s.counter, last);
-            let pt = aead_open(&s.key, &nonce, &s.aad, &s.pending[offset..offset + need])?;
-            out.extend_from_slice(&pt);
+            let pt = Zeroizing::new(aead_open(
+                &s.key,
+                &nonce,
+                &s.aad,
+                &s.pending[offset..offset + need],
+            )?);
+            if total_ready == 1 {
+                out = pt;
+            } else {
+                extend_zeroizing(&mut out, &pt);
+            }
             offset += need;
             if last {
                 s.done = true;
@@ -313,7 +350,7 @@ impl ChunkDecryptor {
         if s.done && !s.pending.is_empty() {
             return Err(CoreError::StreamTrailingData);
         }
-        Ok(out)
+        Ok(std::mem::take(&mut *out))
     }
 
     /// Succeeds only if the last chunk was received and authenticated.
@@ -365,17 +402,30 @@ impl OpenEndedDecryptor {
             };
         }
         self.pending.extend_from_slice(data);
-        let mut out = Vec::new();
+        let chunks_ready = if self.pending.len() > CHUNK_CIPHERTEXT_SIZE {
+            (self.pending.len() - 1) / CHUNK_CIPHERTEXT_SIZE
+        } else {
+            0
+        };
+        let mut out = Zeroizing::new(if chunks_ready > 1 {
+            Vec::with_capacity(chunks_ready * CHUNK_SIZE)
+        } else {
+            Vec::new()
+        });
         let mut offset = 0;
         while self.pending.len() - offset > CHUNK_CIPHERTEXT_SIZE {
             let nonce = chunk_nonce(&self.prefix, self.counter, false);
-            let pt = aead_open(
+            let pt = Zeroizing::new(aead_open(
                 &self.key,
                 &nonce,
                 &self.aad,
                 &self.pending[offset..offset + CHUNK_CIPHERTEXT_SIZE],
-            )?;
-            out.extend_from_slice(&pt);
+            )?);
+            if chunks_ready == 1 {
+                out = pt;
+            } else {
+                extend_zeroizing(&mut out, &pt);
+            }
             offset += CHUNK_CIPHERTEXT_SIZE;
             self.counter = self
                 .counter
@@ -383,7 +433,7 @@ impl OpenEndedDecryptor {
                 .ok_or_else(|| CoreError::input("too many chunks"))?;
         }
         self.pending.drain(..offset);
-        Ok(out)
+        Ok(std::mem::take(&mut *out))
     }
 
     /// Opens the remaining bytes as the final chunk and returns its plaintext.
@@ -407,7 +457,9 @@ impl OpenEndedDecryptor {
             Err(e) => {
                 let not_last = chunk_nonce(&self.prefix, self.counter, false);
                 if self.pending.len() == CHUNK_CIPHERTEXT_SIZE
-                    && aead_open(&self.key, &not_last, &self.aad, &self.pending).is_ok()
+                    && aead_open(&self.key, &not_last, &self.aad, &self.pending)
+                        .map(Zeroizing::new)
+                        .is_ok()
                 {
                     Err(CoreError::StreamTruncated)
                 } else {

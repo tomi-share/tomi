@@ -135,14 +135,16 @@ impl Engine {
                 // refused the ones it sent); nothing is queued: the removal is the news.
                 close_requests_of(db, &peer, now)?;
                 let at = u64::try_from(now).unwrap_or(0);
-                for o in db.outgoing_offers(&a.lsk, Some(&peer))? {
-                    if matches!(o.state, OfferState::Uploading | OfferState::Pending) {
-                        db.set_outgoing_offer_state(
-                            &o.offer_id,
-                            OfferState::Withdrawn,
-                            at.max(o.at_ms.saturating_add(1)),
-                        )?;
-                    }
+                for o in db.outgoing_offers(
+                    &a.lsk,
+                    Some(&peer),
+                    Some(&[OfferState::Uploading, OfferState::Pending]),
+                )? {
+                    db.set_outgoing_offer_state(
+                        &o.offer_id,
+                        OfferState::Withdrawn,
+                        at.max(o.at_ms.saturating_add(1)),
+                    )?;
                 }
             }
         }

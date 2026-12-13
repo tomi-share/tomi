@@ -1157,17 +1157,38 @@ impl Engine {
             f.not_found_streak = 0;
             f.verdict = Some((Verdict::Member, self.clock.now_ms()));
         }
-        // Capabilities of the relay, kept for `supports_attachment_removal` (no engine lock).
-        if let Ok(json) = serde_json::to_vec(&grant.space.features) {
-            let _ = self.store.tx(|db| db.meta_set(FEATURES_KEY, &json));
-        }
-        if let Ok(json) = serde_json::to_vec(&grant.space.limits) {
+        // Capabilities and limits of the relay, persisted together in one transaction.
+        let features_json = serde_json::to_vec(&grant.space.features).ok();
+        let limits_json = serde_json::to_vec(&grant.space.limits).ok();
+        if features_json.is_some() || limits_json.is_some() {
             let _ = self.store.tx(|db| {
-                db.meta_set("limits", &json)?;
-                db.meta_delete("blocked")
+                if let Some(json) = &features_json {
+                    db.meta_set(FEATURES_KEY, json)?;
+                }
+                if let Some(json) = &limits_json {
+                    db.meta_set("limits", json)?;
+                    db.meta_delete("blocked")?;
+                }
+                Ok(())
             });
         }
         Ok(())
+    }
+
+    /// Capabilities announced by the relay at the last session (`None` when unknown or unreadable).
+    /// Always reads SQLite directly so external meta updates take effect immediately.
+    pub(crate) fn relay_features(&self) -> Result<Option<Vec<String>>> {
+        Ok(self
+            .store
+            .read(|db| db.meta_get(FEATURES_KEY))?
+            .and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok()))
+    }
+
+    /// Whether the relay listed `feature` at the last session (reads SQLite directly).
+    pub(crate) fn has_relay_feature(&self, feature: &str) -> Result<bool> {
+        Ok(self
+            .relay_features()?
+            .is_some_and(|f| f.iter().any(|s| s == feature)))
     }
 
     pub(crate) fn drop_session(&self) {
@@ -1287,10 +1308,7 @@ impl Engine {
     }
 
     fn pending_count(&self) -> u32 {
-        self.store
-            .read(|db| db.pending_ops())
-            .map(|v| u32::try_from(v.len()).unwrap_or(u32::MAX))
-            .unwrap_or(0)
+        self.store.read(|db| db.pending_op_count()).unwrap_or(0)
     }
 
     fn sync_once(&self, report: &mut SyncReport) -> Result<()> {
@@ -1313,23 +1331,98 @@ impl Engine {
                 }
                 Err(e) => return Err(e.into()),
             };
-            let items_before = self.store.read(|db| db.item_count())?;
-            for ev in &page.events {
-                if self.blocked() == Some(Blocked::Revoked) {
-                    return Err(blocked_err("Revoked"));
+            let progressed = if page.events.is_empty() && page.next_after <= after {
+                false
+            } else {
+                let was_revoked = self.blocked() == Some(Blocked::Revoked);
+                let batch = self.with_crypto(|c, db, a| {
+                    let items_before = db.item_count()?;
+                    let start_cursor = db.cursor()?;
+                    let mut cursor = start_cursor;
+                    let mut revoked = was_revoked;
+                    let mut effects = ApplyEffects::default();
+                    let mut applied = 0u64;
+                    let mut stopped_revoked = false;
+                    for ev in &page.events {
+                        if revoked {
+                            stopped_revoked = true;
+                            break;
+                        }
+                        // An honest relay serves strictly increasing `seq` numbers, all above
+                        // the cursor (`api-v1.md` §2.7, §7.3). An event at or below it is a
+                        // replay or an injection: the epoch ordering rule (`format-v1.md` §12)
+                        // compares the `seq` of an item with that of the rotation, so it must
+                        // never be applied with a `seq` the relay picked out of order.
+                        if ev.seq <= cursor {
+                            self.diag(db, "event_seq_not_increasing", &format!("seq {}", ev.seq))?;
+                        } else {
+                            self.apply_in_tx(c, db, a, ev, &mut effects)?;
+                            cursor = ev.seq;
+                            if effects.revoked {
+                                revoked = true;
+                            }
+                        }
+                        applied += 1;
+                    }
+                    // The relay may skip compacted seqs: move to next_after unless we stopped
+                    // early on revocation.
+                    if !stopped_revoked && page.next_after > cursor {
+                        cursor = page.next_after;
+                    }
+                    if cursor != start_cursor {
+                        db.set_cursor(cursor)?;
+                    }
+                    let items_after = db.item_count()?;
+                    Ok((
+                        effects,
+                        applied,
+                        items_before,
+                        items_after,
+                        cursor > after,
+                        stopped_revoked,
+                    ))
+                });
+                match batch {
+                    Ok((
+                        effects,
+                        applied,
+                        items_before,
+                        items_after,
+                        progressed,
+                        stopped_revoked,
+                    )) => {
+                        self.finish_apply_effects(effects);
+                        report.events_applied += applied;
+                        if stopped_revoked {
+                            return Err(blocked_err("Revoked"));
+                        }
+                        report.new_items += items_after.saturating_sub(items_before);
+                        progressed
+                    }
+                    Err(e) if page.events.len() <= 1 => return Err(e),
+                    Err(_) => {
+                        // The batched page rolled back cleanly with no external side effects.
+                        // Replay event by event so every event before the failing one commits
+                        // together with its cursor.
+                        let items_before = self.store.read(|db| db.item_count())?;
+                        for ev in &page.events {
+                            if self.blocked() == Some(Blocked::Revoked) {
+                                return Err(blocked_err("Revoked"));
+                            }
+                            self.apply_event(ev)?;
+                            report.events_applied += 1;
+                        }
+                        let items_after = self.store.read(|db| db.item_count())?;
+                        report.new_items += items_after.saturating_sub(items_before);
+                        self.store.tx(|db| {
+                            if page.next_after > db.cursor()? {
+                                db.set_cursor(page.next_after)?;
+                            }
+                            Ok(db.cursor()? > after)
+                        })?
+                    }
                 }
-                self.apply_event(ev)?;
-                report.events_applied += 1;
-            }
-            let items_after = self.store.read(|db| db.item_count())?;
-            report.new_items += items_after.saturating_sub(items_before);
-            // The relay may skip compacted seqs: move to next_after.
-            let progressed = self.store.tx(|db| {
-                if page.next_after > db.cursor()? {
-                    db.set_cursor(page.next_after)?;
-                }
-                Ok(db.cursor()? > after)
-            })?;
+            };
             self.notify();
             if !page.has_more {
                 break;
@@ -1692,42 +1785,63 @@ impl Engine {
     // -----------------------------------------------------------------------
 
     pub(crate) fn apply_event(&self, ev: &Event) -> Result<()> {
-        let mut erased = Vec::new();
-        self.with_crypto(|c, db, a| {
+        let effects = self.with_crypto(|c, db, a| {
+            let mut effects = ApplyEffects::default();
             // An honest relay serves strictly increasing `seq` numbers, all above the cursor
             // (`api-v1.md` §2.7, §7.3). An event at or below it is a replay or an injection:
             // the epoch ordering rule (`format-v1.md` §12) compares the `seq` of an item with
             // that of the rotation, so it must never be applied with a `seq` the relay picked
             // out of order.
             if ev.seq <= db.cursor()? {
-                return self.diag(db, "event_seq_not_increasing", &format!("seq {}", ev.seq));
+                self.diag(db, "event_seq_not_increasing", &format!("seq {}", ev.seq))?;
+                return Ok(effects);
             }
-            self.apply_in_tx(c, db, a, ev, &mut erased)?;
+            self.apply_in_tx(c, db, a, ev, &mut effects)?;
             db.set_cursor(ev.seq)?;
-            Ok(())
+            Ok(effects)
         })?;
         // Only once the transaction has committed: were it to fail, the rows would stay and
-        // the files must stay with them.
-        for p in erased {
+        // the files/flags must stay with them.
+        self.finish_apply_effects(effects);
+        Ok(())
+    }
+
+    fn finish_apply_effects(&self, effects: ApplyEffects) {
+        for p in effects.erased_files {
             let _ = std::fs::remove_file(self.store.file_path(&p));
         }
-        Ok(())
+        for d in effects.erased_dirs {
+            let _ = std::fs::remove_dir_all(self.store.file_path(&d));
+        }
+        if effects.revoked || effects.rotation_required_now.is_some() {
+            if let Ok(mut f) = lock(&self.flags) {
+                if effects.revoked {
+                    f.blocked = Some(Blocked::Revoked);
+                }
+                if let Some(now) = effects.rotation_required_now {
+                    f.rotation_required = true;
+                    // The automatic rotation (§7.6): drawn once, never pushed back.
+                    f.rotation_due_at_ms
+                        .get_or_insert_with(|| now.saturating_add(jitter_i64(30_000)));
+                }
+            }
+        }
     }
 
     pub(crate) fn diag(&self, db: &Db<'_>, kind: &str, detail: &str) -> Result<()> {
         db.diag(self.clock.now_ms(), kind, detail)
     }
 
-    /// Applies one event inside the caller's transaction. Files that a tombstone makes
-    /// obsolete are pushed to `erased` (relative paths): the caller removes them after the
-    /// commit, never here, since a rollback must leave them in place.
+    /// Applies one event inside the caller's transaction. Side effects outside SQLite (obsolete
+    /// files/directories, in-memory `flags` updates) are recorded in `effects` and run by the
+    /// caller only after the transaction commits, since a rollback must leave them untouched.
     fn apply_in_tx(
         &self,
         c: &mut Crypto,
         db: &Db<'_>,
         a: &Active,
         ev: &Event,
-        erased: &mut Vec<String>,
+        effects: &mut ApplyEffects,
     ) -> Result<()> {
         let now = self.clock.now_ms();
         match &ev.data {
@@ -1783,22 +1897,17 @@ impl Engine {
                 };
                 let opened = self.open_into_row(c, db, a, &mut row)?;
                 db.put_item(&row)?;
-                if let Some(item) = &opened {
-                    store_files(db, a, &mut row, item, None)?;
-                }
+                let all_non_remote = match &opened {
+                    Some(item) => store_files(db, a, &mut row, item, None)?,
+                    None => row.blobs.is_empty(),
+                };
                 if !mine {
-                    // Ack now; release at once when there is nothing to fetch later.
+                    // Ack now; release at once when there is nothing to fetch later (no attachment
+                    // or all already removed for an opened item; no blob announced for an unopened
+                    // one).
                     let mut op = NewOp::new(OpKind::Ack);
                     op.item_id = Some(item_id.clone());
-                    // An opened item releases at once when no file is left to fetch (no attachment, or
-                    // all of them already removed); an unopened one, when it announces no blob.
-                    op.flag = if opened.is_some() {
-                        db.files(item_id)?
-                            .iter()
-                            .all(|f| f.state != FileState::Remote)
-                    } else {
-                        row.blobs.is_empty()
-                    };
+                    op.flag = all_non_remote;
                     db.enqueue_op(&op, now)?;
                 }
                 Ok(())
@@ -1825,15 +1934,16 @@ impl Engine {
                 });
                 match verified {
                     Ok(_) => {
-                        erased.extend(Self::erase_item_everywhere(c, db, item_id, now)?);
+                        effects
+                            .erased_files
+                            .extend(Self::erase_item_everywhere(c, db, item_id, now)?);
                         Ok(())
                     }
                     Err(e) => self.diag(db, "tombstone_refused", e.code()),
                 }
             }
-            EventData::AttachmentTombstone { statement, .. } => {
-                self.apply_attachment_tombstone_event(c, db, a, statement, erased)
-            }
+            EventData::AttachmentTombstone { statement, .. } => self
+                .apply_attachment_tombstone_event(c, db, a, statement, &mut effects.erased_files),
             EventData::ItemState {
                 event_id,
                 device_id,
@@ -1900,9 +2010,7 @@ impl Engine {
                             // §8.3 step 6); the local content, re-sealed under `LSK`, stays.
                             c.ring.erase_keys();
                             db.meta_set("blocked", b"revoked")?;
-                            lock(&self.flags)
-                                .map(|mut f| f.blocked = Some(Blocked::Revoked))
-                                .ok();
+                            effects.revoked = true;
                         } else if let Some(key) = outcome.new_space_key {
                             // A rotation now exists: whatever kept ours from completing is over.
                             db.meta_delete(ROTATION_STALLED_KEY)?;
@@ -1956,9 +2064,7 @@ impl Engine {
                 }
                 if *device_id == a.device_id {
                     db.meta_set("blocked", b"revoked")?;
-                    lock(&self.flags)
-                        .map(|mut f| f.blocked = Some(Blocked::Revoked))
-                        .ok();
+                    effects.revoked = true;
                     return Ok(());
                 }
                 // The event is unsigned and its fields are the relay's, so nothing it names is
@@ -1986,12 +2092,7 @@ impl Engine {
                 if row.state == DeviceState::Verified {
                     record_relay_revocation(db, device_id, via)?;
                 }
-                if let Ok(mut f) = lock(&self.flags) {
-                    f.rotation_required = true;
-                    // The automatic rotation (§7.6): drawn once, never pushed back.
-                    f.rotation_due_at_ms
-                        .get_or_insert_with(|| now.saturating_add(jitter_i64(30_000)));
-                }
+                effects.rotation_required_now.get_or_insert(now);
                 Ok(())
             }
             EventData::HistoryTransfer {
@@ -2042,11 +2143,9 @@ impl Engine {
                         }
                         .into();
                         db.put_transfer(&t)?;
-                        // The relay dropped the blobs: free the staging area.
+                        // The relay dropped the blobs: free the staging area after commit.
                         db.delete_blob_uploads("transfer", transfer_id)?;
-                        let _ = std::fs::remove_dir_all(
-                            self.store.file_path(&format!("export/{transfer_id}")),
-                        );
+                        effects.erased_dirs.push(format!("export/{transfer_id}"));
                     } else if t.role == "import" && !is_final_state(&t.state) {
                         t.state = "failed".into();
                         t.error = Some(format!("closed by the relay: {outcome}"));
@@ -2056,9 +2155,7 @@ impl Engine {
                         t.history_key_sealed = None;
                         t.temp_key_sealed = None;
                         db.put_transfer(&t)?;
-                        let _ = std::fs::remove_dir_all(
-                            self.store.file_path(&format!("import/{transfer_id}")),
-                        );
+                        effects.erased_dirs.push(format!("import/{transfer_id}"));
                     }
                 }
                 Ok(())
@@ -2532,25 +2629,15 @@ impl Engine {
         let busy: Vec<[u8; 16]> = lock(&self.incoming_running)?.iter().copied().collect();
         let erased = self.with_crypto(|c, db, _a| {
             let mut erased = Vec::new();
-            for row in db.items()? {
-                let pinned = c.pins.is_pinned(&row.item_id);
-                if crate::local_retention(
-                    row.payload_expires_at_ms,
-                    pinned,
-                    row.received_at_ms,
-                    now,
-                    None,
-                ) == crate::LocalRetention::EraseExpired
-                {
-                    expired_any = true;
-                    erased.extend(db.delete_item(&row.item_id)?);
-                    erased.extend(Self::drop_item_ops(db, &row.item_id)?);
-                    db.put_tombstone(&row.item_id, now, false, now)?;
-                    c.pins.forget(&row.item_id);
-                    db.delete_pin(&row.item_id)?;
-                    c.archives.forget(&row.item_id);
-                    db.delete_archive(&row.item_id)?;
-                }
+            for item_id in db.expired_item_ids(now)? {
+                expired_any = true;
+                erased.extend(db.delete_item(&item_id)?);
+                erased.extend(Self::drop_item_ops(db, &item_id)?);
+                db.put_tombstone(&item_id, now, false, now)?;
+                c.pins.forget(&item_id);
+                db.delete_pin(&item_id)?;
+                c.archives.forget(&item_id);
+                db.delete_archive(&item_id)?;
             }
             db.prune_tombstones(now - crate::tombstone_retention_ms(max_ttl))?;
             db.prune_attachment_removals(now - ATTACHMENT_REMOVAL_RETENTION_MS)?;
@@ -2586,6 +2673,15 @@ impl Engine {
         self.store.truncate_wal_if_due(expired_any);
         Ok(())
     }
+}
+
+/// Side effects outside SQLite accumulated during `apply_in_tx` and executed only after commit.
+#[derive(Default)]
+struct ApplyEffects {
+    erased_files: Vec<String>,
+    erased_dirs: Vec<String>,
+    revoked: bool,
+    rotation_required_now: Option<i64>,
 }
 
 /// `meta` key: devices the relay removed on its own authority (`device_revoked` with `via` other
@@ -2770,9 +2866,10 @@ pub(crate) fn fill_readable(row: &mut ItemRow, item: &Item, a: &Active) -> Resul
 /// the item could be opened (`format-v1.md` §8.10). For those the local payload is emptied
 /// and re-sealed, the relay's blob list forgets them, and `row` is written again.
 ///
-/// Returns whether a received item, some of whose slots were removed, has nothing left to
-/// fetch: the relay may then purge it (`release`). With `release_at` (the clock) that release is
-/// queued here; the arrival of an item passes `None` and folds it into its own ack.
+/// Returns `true` when all files of the item are non-remote (nothing left to fetch from the
+/// relay). With `release_at` (the clock), queues a `release` ack if this is a received item
+/// that had removed slots and nothing left to fetch; the arrival of an item passes `None` and
+/// folds the returned boolean directly into its own ack.
 pub(crate) fn store_files(
     db: &Db<'_>,
     a: &Active,
@@ -2780,25 +2877,33 @@ pub(crate) fn store_files(
     item: &Item,
     release_at: Option<i64>,
 ) -> Result<bool> {
-    let removed = crate::runtime::removal::removed_slots(db, item, &[])?;
-    let blob_ids: Vec<&str> = removed
-        .iter()
-        .filter_map(|s| item.attachments.get(*s as usize))
-        .map(|att| att.blob_id.as_str())
-        .collect();
-    let listed = row.blobs.len();
-    row.blobs
-        .retain(|b| !blob_ids.contains(&b.blob_id.as_str()));
-    if removed.iter().any(|s| !item.removed_slots().contains(s)) {
-        let next = crate::runtime::removal::emptied(item, &removed)?;
-        row.sealed = Some(a.lsk.seal_item(&next)?);
-        db.put_item(row)?;
-    } else if row.blobs.len() != listed {
-        db.put_item(row)?;
+    if item.attachments.is_empty() {
+        return Ok(true);
     }
+    let removed = crate::runtime::removal::removed_slots(db, item, &[])?;
+    if !removed.is_empty() {
+        let blob_ids: Vec<&str> = removed
+            .iter()
+            .filter_map(|s| item.attachments.get(*s as usize))
+            .map(|att| att.blob_id.as_str())
+            .collect();
+        let listed = row.blobs.len();
+        row.blobs
+            .retain(|b| !blob_ids.contains(&b.blob_id.as_str()));
+        let marked = item.removed_slots();
+        if removed.iter().any(|s| !marked.contains(s)) {
+            let next = crate::runtime::removal::emptied(item, &removed)?;
+            row.sealed = Some(a.lsk.seal_item(&next)?);
+            db.put_item(row)?;
+        } else if row.blobs.len() != listed {
+            db.put_item(row)?;
+        }
+    }
+    let existing = db.file_states(&item.id)?;
+    let mut has_remote = existing.iter().any(|(_, s)| *s == FileState::Remote);
     for (idx, att) in item.attachments.iter().enumerate() {
         let idx = u32::try_from(idx).map_err(|_| CoreError::input("too many attachments"))?;
-        if removed.contains(&idx) || db.files(&item.id)?.iter().any(|f| f.idx == idx) {
+        if removed.contains(&idx) || existing.iter().any(|(i, _)| *i == idx) {
             continue;
         }
         db.put_file(&FileRow {
@@ -2811,15 +2916,14 @@ pub(crate) fn store_files(
             state: FileState::Remote,
             path: None,
         })?;
+        has_remote = true;
     }
-    let nothing_to_fetch = row.origin == ItemOrigin::Received
-        && !removed.is_empty()
-        && db
-            .files(&item.id)?
-            .iter()
-            .all(|f| f.state != FileState::Remote);
-    if let (true, Some(now)) = (nothing_to_fetch, release_at) {
+    let all_non_remote = !has_remote;
+    if let (true, Some(now)) = (
+        row.origin == ItemOrigin::Received && !removed.is_empty() && all_non_remote,
+        release_at,
+    ) {
         crate::runtime::removal::queue_release(db, &item.id, now)?;
     }
-    Ok(nothing_to_fetch)
+    Ok(all_non_remote)
 }

@@ -49,10 +49,10 @@ use crate::pairing::{LinkPurpose, PairingCode};
 use crate::runtime::contact_transport::{ContactFailure, ContactLinkRequest, ContactLinkState};
 use crate::runtime::engine::Engine;
 use crate::runtime::pairing::{
-    guard, idle_pause, is_transient, Cursor, Link, Role, LONG_POLL_SECS,
+    claim_channel, guard, idle_pause, is_transient, Cursor, Link, Role, LONG_POLL_SECS,
 };
 use crate::runtime::store::ContactLinkRow;
-use crate::runtime::transport::{ChannelState, RelayError};
+use crate::runtime::transport::ChannelState;
 
 use super::links::{
     check_petname, save_link, set_unverified, view_of, withdraw_local_offers, ContactView,
@@ -61,8 +61,6 @@ use super::peer_string;
 
 /// `meta` key: the name this person presents themselves as in an exchange.
 const PRESENTED_NAME_KEY: &str = "contact_presented_name";
-/// Longest wait, in seconds, before the single retry of a claim refused with 429.
-const CLAIM_RETRY_MAX_SECS: u64 = 5;
 
 /// Where an exchange is, for the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -342,31 +340,7 @@ impl Engine {
             &active.keys,
         )?;
         // The claim comes last: a refusal after it would waste the code. One retry on 429.
-        let claimed = match self.transport.contact_claim_channel(&channel_id) {
-            Err(RelayError::Api(p)) if p.status == 429 => {
-                let wait = p
-                    .retry_after_secs
-                    .unwrap_or(1)
-                    .clamp(1, CLAIM_RETRY_MAX_SECS);
-                std::thread::sleep(std::time::Duration::from_secs(wait));
-                self.transport.contact_claim_channel(&channel_id)
-            }
-            other => other,
-        };
-        let claim = match claimed {
-            Ok(c) => c,
-            Err(RelayError::Api(p)) => {
-                return Err(match (p.status, p.code.as_str()) {
-                    (404, _) | (409, "channel_closed") => CoreError::PairingExpired,
-                    (409, "channel_claimed") => CoreError::PairingTaken,
-                    _ => CoreError::Relay {
-                        status: p.status,
-                        code: p.code.clone(),
-                    },
-                })
-            }
-            Err(e) => return Err(e.into()),
-        };
+        let claim = claim_channel(false, || self.transport.contact_claim_channel(&channel_id))?;
         let wire = Link::new_contact(
             self.clone(),
             channel_id,
@@ -408,10 +382,7 @@ impl Engine {
         };
         let existing_links = self.store.read(|db| {
             let mut out = Vec::new();
-            for row in db.contact_links(&active.lsk)? {
-                if row.status == LinkState::Removed {
-                    continue;
-                }
+            for row in db.live_contact_links(&active.lsk)? {
                 let suspended = row.status == LinkState::Suspended
                     || db
                         .link_trust(&row.peer_space)?
@@ -843,19 +814,21 @@ impl Engine {
         if repin {
             // The offers of the old link leave before it is replaced (best effort: the relay
             // refuses a withdrawal after a claim, and the recipient decides then).
-            let waiting = self
-                .store
-                .read(|db| db.outgoing_offers(&a.lsk, Some(&peer)))?;
+            let waiting = self.store.read(|db| {
+                db.outgoing_offers(
+                    &a.lsk,
+                    Some(&peer),
+                    Some(&[
+                        crate::contacts::OfferState::Uploading,
+                        crate::contacts::OfferState::Pending,
+                    ]),
+                )
+            })?;
             for offer in waiting {
-                if matches!(
-                    offer.state,
-                    crate::contacts::OfferState::Uploading | crate::contacts::OfferState::Pending
-                ) {
-                    let _ = self.authed(|| {
-                        self.transport
-                            .contact_withdraw_offer(&peer_id, &format_uuid(&offer.offer_id))
-                    });
-                }
+                let _ = self.authed(|| {
+                    self.transport
+                        .contact_withdraw_offer(&peer_id, &format_uuid(&offer.offer_id))
+                });
             }
         }
         // Every exchange raises the generation: the highest this person knows, plus one.

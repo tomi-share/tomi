@@ -408,15 +408,18 @@ impl Engine {
         }
         let part_max = self.limits().max_upload_part_bytes.max(1);
         let mut file = std::fs::File::open(self.store.file_path(&b.path))?;
+        let cap = usize::try_from(part_max.min(b.size))
+            .map_err(|_| CoreError::input("part too large"))?;
+        let mut buf = vec![0u8; cap];
         let mut resyncs = 0;
         while st.upload_offset < b.size {
-            let len = part_max.min(b.size - st.upload_offset);
-            let mut buf =
-                vec![0u8; usize::try_from(len).map_err(|_| CoreError::input("part too large"))?];
+            let len = usize::try_from(part_max.min(b.size - st.upload_offset))
+                .map_err(|_| CoreError::input("part too large"))?;
+            let chunk = &mut buf[..len];
             file.seek(SeekFrom::Start(st.upload_offset))?;
-            file.read_exact(&mut buf)?;
+            file.read_exact(chunk)?;
             let offset = st.upload_offset;
-            match self.authed(|| self.transport.put_blob_part(&b.blob_id, offset, &buf)) {
+            match self.authed(|| self.transport.put_blob_part(&b.blob_id, offset, chunk)) {
                 // The relay must move forward, and not past the end: otherwise this loop
                 // would never end (or would claim a complete blob that is not).
                 Ok(next) if next > offset && next <= b.size => st.upload_offset = next,

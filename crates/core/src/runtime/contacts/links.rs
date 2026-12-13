@@ -12,8 +12,7 @@ use std::collections::BTreeSet;
 use crate::contacts::names::cut_on_boundary;
 use crate::contacts::{
     pin, safety_code, LinkDevice, LinkRecord, LinkState, LinkStatement, LinkTrust, OfferState,
-    OutgoingOffer, OutgoingOfferRecord, VerificationLevel, LINK_MAX_DEVICES, PETNAME_MAX_BYTES,
-    PRESENTED_NAME_MAX_BYTES,
+    VerificationLevel, LINK_MAX_DEVICES, PETNAME_MAX_BYTES, PRESENTED_NAME_MAX_BYTES,
 };
 use crate::crypto::{format_uuid, sha256};
 use crate::error::{ContactError, CoreError, Result};
@@ -301,8 +300,8 @@ pub(crate) fn save_link(
 /// answered): each ends as a local refusal, which the ledger remembers (`contacts-v1.md` §7.3).
 pub(crate) fn close_requests_of(db: &Db<'_>, peer: &[u8; 16], now: i64) -> Result<()> {
     let now = u64::try_from(now).unwrap_or(0);
-    for req in db.contact_requests(None)? {
-        if &req.peer_space == peer && !req.state.is_terminal() {
+    for req in db.open_contact_requests()? {
+        if &req.peer_space == peer {
             db.answer_contact_request(&req.offer_id, RequestAnswer::Rejected, now)?;
         }
     }
@@ -319,46 +318,12 @@ pub(crate) fn withdraw_local_offers(
     peer: &[u8; 16],
     now: i64,
 ) -> Result<()> {
-    for o in db.outgoing_offers(&a.lsk, Some(peer))? {
-        if !matches!(o.state, OfferState::Uploading | OfferState::Pending) {
-            continue;
-        }
-        let at = u64::try_from(now)
-            .unwrap_or(0)
-            .max(o.at_ms.saturating_add(1));
-        let record = OutgoingOfferRecord {
-            own_space: c.trust.space_id_bytes(),
-            peer_space: *peer,
-            offer_id: o.offer_id,
-            at_ms: at,
-            created_at_ms: o.created_at_ms,
-            state: OfferState::Withdrawn,
-            n_files: u16::try_from(o.names.len()).unwrap_or(1),
-            total_bytes: o.total_bytes,
-            first_name: o
-                .names
-                .first()
-                .cloned()
-                .or_else(|| o.message.title.clone())
-                .unwrap_or_default(),
-        };
-        // A record that cannot be signed (an offer outside the limits of §5.2) only costs the
-        // other devices the news: the offer is withdrawn here and at the relay all the same.
-        match OutgoingOffer::sign(&a.keys, record) {
-            Ok(st) => {
-                db.set_outgoing_offer_record(
-                    &a.lsk,
-                    &o.offer_id,
-                    OfferState::Withdrawn,
-                    at,
-                    st.to_bytes(),
-                )?;
-                queue_state(c, db, now, StateStatement::OutgoingOffer(Box::new(st)))?;
-            }
-            Err(_) => {
-                db.set_outgoing_offer_state(&o.offer_id, OfferState::Withdrawn, at)?;
-            }
-        }
+    for o in db.outgoing_offers(
+        &a.lsk,
+        Some(peer),
+        Some(&[OfferState::Uploading, OfferState::Pending]),
+    )? {
+        super::offers::write_offer_state(c, db, a, &o, OfferState::Withdrawn, now)?;
     }
     Ok(())
 }
@@ -389,10 +354,7 @@ impl Engine {
         let mut views = self.store.read(|db| {
             let flagged = unverified_links(db)?;
             let mut out = Vec::new();
-            for row in db.contact_links(&a.lsk)? {
-                if row.status == LinkState::Removed {
-                    continue;
-                }
+            for row in db.live_contact_links(&a.lsk)? {
                 let trust = db.link_trust(&row.peer_space)?;
                 out.push(view_of(
                     &row,
@@ -403,12 +365,9 @@ impl Engine {
             }
             Ok(out)
         })?;
-        views.sort_by(|x, y| {
-            x.petname
-                .to_lowercase()
-                .cmp(&y.petname.to_lowercase())
-                .then_with(|| x.peer_space_id.cmp(&y.peer_space_id))
-        });
+        // `live_contact_links` orders by `peer_space` (same order as `peer_space_id`), and
+        // `sort_by_cached_key` is stable, preserving the `peer_space_id` tie-breaker.
+        views.sort_by_cached_key(|c| c.petname.to_lowercase());
         Ok(views)
     }
 

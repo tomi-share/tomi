@@ -45,7 +45,7 @@ use crate::crypto::sha256;
 use crate::error::{CoreError, Result};
 use crate::runtime::engine::Engine;
 use crate::runtime::transport::{
-    ChannelState, PairingAuth, PairingMessages, PairingSide, RelayError, TResult,
+    ChannelState, PairingAuth, PairingClaim, PairingMessages, PairingSide, RelayError, TResult,
 };
 
 mod founder;
@@ -76,6 +76,41 @@ pub(super) const STATE_POLL_SECS: u32 = 5;
 const SESSION_LIMIT_MS: i64 = 600_000;
 /// Attempts of one call that fails for a transient reason (no answer, `429`, `5xx`).
 const MAX_ATTEMPTS: u32 = 4;
+/// Longest wait, in seconds, before the single retry of a claim refused with 429.
+const CLAIM_RETRY_MAX_SECS: u64 = 5;
+
+/// Claims a pairing or contact channel with one retry on 429 and maps the relay error.
+/// When `strict_404` is true (device pairing, where the relay URL may have been typed by the user),
+/// only `(404, "not_found")` maps to `PairingExpired`; any other 404 stays a relay error.
+pub(crate) fn claim_channel(
+    strict_404: bool,
+    mut call: impl FnMut() -> TResult<PairingClaim>,
+) -> Result<PairingClaim> {
+    let claimed = match call() {
+        Err(RelayError::Api(p)) if p.status == 429 => {
+            let wait = p
+                .retry_after_secs
+                .unwrap_or(1)
+                .clamp(1, CLAIM_RETRY_MAX_SECS);
+            std::thread::sleep(Duration::from_secs(wait));
+            call()
+        }
+        other => other,
+    };
+    match claimed {
+        Ok(c) => Ok(c),
+        Err(RelayError::Api(p)) => Err(match (p.status, p.code.as_str()) {
+            (404, "not_found") | (409, "channel_closed") => CoreError::PairingExpired,
+            (404, _) if !strict_404 => CoreError::PairingExpired,
+            (409, "channel_claimed") => CoreError::PairingTaken,
+            _ => CoreError::Relay {
+                status: p.status,
+                code: p.code.clone(),
+            },
+        }),
+        Err(e) => Err(e.into()),
+    }
+}
 
 /// The other device, as it announced itself on the authenticated channel.
 #[derive(Debug, Clone, PartialEq, Eq)]

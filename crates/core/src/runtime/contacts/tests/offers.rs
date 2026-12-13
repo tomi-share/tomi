@@ -1764,7 +1764,7 @@ fn a_finished_offer_is_cleared_from_this_devices_list_and_nothing_else_moves() {
     // of the staging left them alone.
     let now = u64::try_from(clock.now_ms()).unwrap();
     e.with_crypto(|_c, db, act| {
-        let rows = db.outgoing_offers(&act.lsk, None)?;
+        let rows = db.outgoing_offers(&act.lsk, None, None)?;
         assert_eq!(rows.len(), 4);
         for r in rows {
             assert!(r.dismissed);

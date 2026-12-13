@@ -44,6 +44,7 @@ impl std::fmt::Debug for ItemProvenance {
 ///
 /// The payload bytes are searched for the word before they are parsed, so that the feed pays a JSON
 /// parse only for the few items that may have one, not for every row.
+#[cfg(any(feature = "runtime", test))]
 pub(crate) fn provenance_of_item(item: &Item) -> Option<ItemProvenance> {
     if item.secret || item.read_policy == ReadPolicy::AfterFirstRead {
         return None;
@@ -58,32 +59,49 @@ pub(crate) fn provenance_of_item(item: &Item) -> Option<ItemProvenance> {
     provenance_of(raw)
 }
 
+#[cfg(any(feature = "runtime", test))]
 const PROVENANCE_KEY: &[u8] = b"provenance";
 
 /// Reads the `provenance` of an item payload (the JSON bytes of [`Item::raw_payload`](crate::item::Item)).
 /// `None` for an item without one, with another `kind`, or with a field that is missing or out of
 /// range.
 pub fn provenance_of(payload: &[u8]) -> Option<ItemProvenance> {
-    let value: serde_json::Value = serde_json::from_slice(payload).ok()?;
-    let p = value.get("provenance")?.as_object()?;
-    if p.get("kind")?.as_str()? != "contact" {
+    #[derive(serde::Deserialize)]
+    struct Root<'a> {
+        #[serde(borrow)]
+        provenance: Option<WireProvenance<'a>>,
+    }
+    #[derive(serde::Deserialize)]
+    struct WireProvenance<'a> {
+        #[serde(borrow)]
+        kind: std::borrow::Cow<'a, str>,
+        #[serde(borrow)]
+        space_id: std::borrow::Cow<'a, str>,
+        #[serde(borrow)]
+        name: std::borrow::Cow<'a, str>,
+        #[serde(borrow)]
+        level: std::borrow::Cow<'a, str>,
+        at: u64,
+    }
+    let root: Root<'_> = serde_json::from_slice(payload).ok()?;
+    let p = root.provenance?;
+    if p.kind != "contact" {
         return None;
     }
-    let space = parse_uuid(p.get("space_id")?.as_str()?, "provenance space").ok()?;
-    let petname = p.get("name")?.as_str()?;
-    if petname.is_empty()
-        || petname.len() > PETNAME_MAX_BYTES
-        || petname.chars().any(char::is_control)
+    let space = parse_uuid(&p.space_id, "provenance space").ok()?;
+    if p.name.is_empty() || p.name.len() > PETNAME_MAX_BYTES || p.name.chars().any(char::is_control)
     {
         return None;
     }
-    let level = VerificationLevel::from_provenance(p.get("level")?.as_str()?)?;
-    let at_ms = p.get("at")?.as_u64().filter(|t| *t <= JSON_INT_MAX)?;
+    let level = VerificationLevel::from_provenance(&p.level)?;
+    if p.at > JSON_INT_MAX {
+        return None;
+    }
     Some(ItemProvenance {
         peer_space_id: format_uuid(&space),
-        petname: petname.to_owned(),
+        petname: p.name.into_owned(),
         level,
-        at_ms,
+        at_ms: p.at,
     })
 }
 

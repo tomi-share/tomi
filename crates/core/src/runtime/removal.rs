@@ -17,7 +17,7 @@ use std::collections::BTreeSet;
 use crate::attachment_tombstone::{AttachmentTombstone, ATTACHMENT_TOMBSTONE_AT_MS_MAX};
 use crate::error::{CoreError, Result};
 use crate::item::Item;
-use crate::runtime::engine::{Active, Engine, FEATURES_KEY, FEATURE_ATTACHMENT_TOMBSTONES};
+use crate::runtime::engine::{Active, Engine, FEATURE_ATTACHMENT_TOMBSTONES};
 use crate::runtime::store::{
     Db, FileState, ItemOrigin, ItemRow, ItemStatus, NewOp, OpKind, SendStatus,
 };
@@ -132,9 +132,9 @@ pub(crate) fn remove_in_tx(
         return Ok(Applied::Nothing);
     }
     let was_remote = db
-        .files(item_id)?
+        .file_states(item_id)?
         .iter()
-        .any(|f| f.idx == slot && f.state == FileState::Remote);
+        .any(|(idx, state)| *idx == slot && *state == FileState::Remote);
     erased.extend(db.delete_file(item_id, slot)?);
     if let Some(next) = item.with_attachment_emptied(slot)? {
         row.sealed = Some(a.lsk.seal_item(&next)?);
@@ -152,9 +152,9 @@ fn release_if_done(db: &Db<'_>, row: &ItemRow, was_remote: bool, now: i64) -> Re
         return Ok(());
     }
     if db
-        .files(&row.item_id)?
+        .file_states(&row.item_id)?
         .iter()
-        .any(|f| f.state == FileState::Remote)
+        .any(|(_, state)| *state == FileState::Remote)
     {
         return Ok(());
     }
@@ -174,12 +174,8 @@ impl Engine {
     /// `attachment_tombstones`, read at the last session. `false` until a session has told.
     /// The apps offer "everywhere" only then; "from this device" is always possible.
     pub fn supports_attachment_removal(&self) -> bool {
-        self.store
-            .read(|db| db.meta_get(FEATURES_KEY))
-            .ok()
-            .flatten()
-            .and_then(|b| serde_json::from_slice::<Vec<String>>(&b).ok())
-            .is_some_and(|f| f.iter().any(|s| s == FEATURE_ATTACHMENT_TOMBSTONES))
+        self.has_relay_feature(FEATURE_ATTACHMENT_TOMBSTONES)
+            .unwrap_or(false)
     }
 
     /// Removes attachment `slot` of an item (the `slot` of [`crate::runtime::AttachmentView`]).

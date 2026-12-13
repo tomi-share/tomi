@@ -1,6 +1,7 @@
 //! What the apps do: send, delete, read, pin, list (`spec/pin-contract.md`, Kotlin
 //! `TomiCore`). Everything here is local first; the network follows through the outbox.
 
+use std::collections::{HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,12 +13,12 @@ use crate::error::{CoreError, Result};
 use crate::format::{encrypted_attachment_len, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE};
 use crate::item::{Attachment, Item, ItemText, ReadPolicy, SourceFormat, Thumbnail};
 use crate::runtime::engine::{
-    jitter_i64, lock, Active, BlobGate, Blocked, Crypto, Engine, FEATURES_KEY, FEATURE_PUSH_LISTED,
+    jitter_i64, lock, Active, BlobGate, Blocked, Crypto, Engine, FEATURE_PUSH_LISTED,
 };
 use crate::runtime::outbox::StepErr;
 use crate::runtime::store::{
-    cache_file_name, encrypted_file_name, BlobUpload, DeviceState, FileRow, FileState, ItemOrigin,
-    ItemRow, ItemStatus, NewOp, OpKind, SendStatus, CACHE_DIR,
+    cache_file_name, encrypted_file_name, BlobUpload, DeviceRow, DeviceState, FileRow, FileState,
+    ItemOrigin, ItemRow, ItemStatus, NewOp, OpKind, SendStatus, CACHE_DIR,
 };
 use crate::runtime::transport::RelayError;
 use crate::stream::{ChunkDecryptor, ChunkEncryptor};
@@ -287,6 +288,28 @@ fn policy_str(p: ReadPolicy) -> &'static str {
     }
 }
 
+struct ViewContext {
+    names: HashMap<String, String>,
+    verified_peers: Vec<(String, String)>,
+}
+
+impl ViewContext {
+    fn from_devices(devices: Vec<DeviceRow>, self_device_id: &str) -> Self {
+        let mut names = HashMap::with_capacity(devices.len());
+        let mut verified_peers = Vec::new();
+        for d in devices {
+            if d.device_id != self_device_id && d.state == DeviceState::Verified {
+                verified_peers.push((d.device_id.clone(), d.name.clone()));
+            }
+            names.insert(d.device_id, d.name);
+        }
+        Self {
+            names,
+            verified_peers,
+        }
+    }
+}
+
 impl Engine {
     // -----------------------------------------------------------------------
     // Reading
@@ -298,12 +321,26 @@ impl Engine {
         let server_now = self.server_now_ms();
         self.read_crypto(|c, a| {
             self.store.read(|db| {
-                let mut out = Vec::new();
-                for row in db.items()? {
-                    if row.payload_expires_at_ms.is_some_and(|t| now >= t) {
-                        continue;
-                    }
-                    out.push(self.view_of(c, a, db, &row, server_now)?);
+                let rows = db.non_expired_items(now)?;
+                if rows.is_empty() {
+                    return Ok(Vec::new());
+                }
+                let ctx = ViewContext::from_devices(db.devices()?, &a.device_id);
+                let mut file_states = db.all_file_states()?;
+                let mut receipts = db.all_delivered_receipts()?;
+                let mut out = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let files = file_states.remove(&row.item_id).unwrap_or_default();
+                    let delivered = receipts.remove(&row.item_id);
+                    out.push(self.view_of(
+                        c,
+                        a,
+                        &ctx,
+                        row,
+                        &files,
+                        delivered.as_ref(),
+                        server_now,
+                    )?);
                 }
                 Ok(out)
             })
@@ -318,71 +355,90 @@ impl Engine {
         self.read_crypto(|c, a| {
             self.store.read(|db| match db.item(item_id)? {
                 Some(row) if row.payload_expires_at_ms.is_some_and(|t| now >= t) => Ok(None),
-                Some(row) => Ok(Some(self.view_of(c, a, db, &row, server_now)?)),
+                Some(row) => {
+                    let ctx = ViewContext::from_devices(db.devices()?, &a.device_id);
+                    let files = if row.status == ItemStatus::Readable {
+                        db.file_states(&row.item_id)?
+                    } else {
+                        Vec::new()
+                    };
+                    let delivered = if row.origin == ItemOrigin::Sent {
+                        Some(db.delivered_receipt_devices(&row.item_id)?)
+                    } else {
+                        None
+                    };
+                    Ok(Some(self.view_of(
+                        c,
+                        a,
+                        &ctx,
+                        row,
+                        &files,
+                        delivered.as_ref(),
+                        server_now,
+                    )?))
+                }
                 None => Ok(None),
             })
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn view_of(
         &self,
         c: &Crypto,
         a: &Active,
-        db: &crate::runtime::store::Db<'_>,
-        row: &ItemRow,
+        ctx: &ViewContext,
+        row: ItemRow,
+        files: &[(u32, FileState)],
+        delivered_to: Option<&HashSet<String>>,
         server_now: i64,
     ) -> Result<ItemView> {
-        let devices = db.devices()?;
-        let name_of = |id: &str| {
-            devices
-                .iter()
-                .find(|d| d.device_id == id)
-                .map_or_else(|| "Appareil".to_owned(), |d| d.name.clone())
-        };
         let (content, expires_at_ms, read_policy, provenance) = match (row.status, &row.sealed) {
             (ItemStatus::Readable, Some(sealed)) => {
                 let item = a.lsk.open_item(sealed, &row.item_id)?;
-                let files = db.files(&row.item_id)?;
                 let removed = item.removed_slots();
+                let provenance = provenance_of_item(&item);
                 let attachments = item
                     .attachments
-                    .iter()
+                    .into_iter()
                     .enumerate()
                     .filter(|(i, _)| !removed.iter().any(|s| *s as usize == *i))
                     .map(|(i, att)| {
-                        let f = files.iter().find(|f| usize::try_from(f.idx) == Ok(i));
+                        let f = files.iter().find(|(idx, _)| usize::try_from(*idx) == Ok(i));
                         let local = f
-                            .filter(|f| f.state == FileState::Done)
-                            .map(|f| self.store.file_path(&cache_file_name(&row.item_id, f.idx)))
+                            .filter(|(_, state)| *state == FileState::Done)
+                            .map(|(idx, _)| {
+                                self.store.file_path(&cache_file_name(&row.item_id, *idx))
+                            })
                             .filter(|p| p.exists())
                             .map(|p| p.to_string_lossy().into_owned());
                         AttachmentView {
                             slot: u32::try_from(i).unwrap_or(u32::MAX),
-                            name: att.name.clone(),
-                            mime: att.mime.clone(),
+                            name: att.name,
+                            mime: att.mime,
                             size: att.size,
-                            thumbnail: att.thumbnail.clone(),
+                            thumbnail: att.thumbnail,
                             local_path: local,
-                            available: f.is_none_or(|f| f.state != FileState::Unavailable),
+                            available: f.is_none_or(|(_, state)| *state != FileState::Unavailable),
                         }
                     })
                     .collect();
                 (
                     ItemContentView::Readable {
-                        title: item.title.clone(),
-                        text: item.text.as_ref().map(|t| DraftText {
-                            plain: t.plain.clone(),
-                            html: t.html.clone(),
-                            markdown: t.markdown.clone(),
+                        title: item.title,
+                        text: item.text.map(|t| DraftText {
+                            plain: t.plain,
+                            html: t.html,
+                            markdown: t.markdown,
                             source_format: t.source_format,
                         }),
-                        url: item.url.clone(),
+                        url: item.url,
                         attachments,
                         secret: item.secret,
                     },
                     item.expires_at_ms,
                     item.read_policy,
-                    provenance_of_item(&item),
+                    provenance,
                 )
             }
             (ItemStatus::Unreadable(reason), _) => (
@@ -398,14 +454,10 @@ impl Engine {
             }
         };
         let deliveries = if row.origin == ItemOrigin::Sent {
-            let receipts = db.receipts(&row.item_id)?;
-            devices
+            ctx.verified_peers
                 .iter()
-                .filter(|d| d.device_id != a.device_id && d.state == DeviceState::Verified)
-                .map(|d| {
-                    let delivered = receipts
-                        .iter()
-                        .any(|(id, rcv, _)| *id == d.device_id && rcv.is_some());
+                .map(|(device_id, device_name)| {
+                    let delivered = delivered_to.is_some_and(|set| set.contains(device_id));
                     let state = match row.send_status {
                         Some(SendStatus::Queued) | None => DeliveryState::Queued,
                         Some(SendStatus::Failed) => DeliveryState::Failed,
@@ -419,8 +471,8 @@ impl Engine {
                         Some(SendStatus::Sent) => DeliveryState::Sent,
                     };
                     DeliveryView {
-                        device_id: d.device_id.clone(),
-                        device_name: d.name.clone(),
+                        device_id: device_id.clone(),
+                        device_name: device_name.clone(),
                         state,
                     }
                 })
@@ -434,11 +486,16 @@ impl Engine {
             .archives
             .state(&row.item_id)
             .filter(|a| a.archived && pin.is_none());
+        let source_device_name = ctx
+            .names
+            .get(&row.sender_device_id)
+            .cloned()
+            .unwrap_or_else(|| "Appareil".to_owned());
         Ok(ItemView {
-            id: row.item_id.clone(),
+            id: row.item_id,
             content,
-            source_device_id: row.sender_device_id.clone(),
-            source_device_name: name_of(&row.sender_device_id),
+            source_device_id: row.sender_device_id,
+            source_device_name,
             created_at_ms: row.created_at_ms,
             expires_at_ms,
             read_policy,
@@ -474,9 +531,16 @@ impl Engine {
 
     pub fn local_device(&self) -> Result<DeviceView> {
         let me = self.device_id()?;
-        self.list_devices()?
-            .into_iter()
-            .find(|d| d.id == me)
+        self.store
+            .read(|db| db.device(&me))?
+            .map(|d| DeviceView {
+                is_this_device: true,
+                id: d.device_id,
+                name: d.name,
+                platform: d.platform,
+                state: d.state,
+                last_seen_at_ms: d.last_seen_at_ms,
+            })
             .ok_or_else(|| CoreError::Internal {
                 reason: "local device missing".into(),
             })
@@ -520,8 +584,9 @@ impl Engine {
             None => new_item_id()?,
         };
         crate::crypto::parse_uuid(&id, "item id")?;
-        if self.store.read(|db| db.item_exists(&id))?
-            || self.store.read(|db| db.is_tombstoned(&id))?
+        if self
+            .store
+            .read(|db| Ok(db.item_exists(&id)? || db.is_tombstoned(&id)?))?
         {
             return Ok(id);
         }
@@ -1110,12 +1175,7 @@ impl Engine {
     /// `None` when that is not known: no session yet, or a relay older than the announcement (which may well serve a service without
     /// saying so). The apps then behave as before and register; with `Some`, an app offers push only through a service in the list.
     pub fn relay_push_services(&self) -> Option<Vec<String>> {
-        let features: Vec<String> = self
-            .store
-            .read(|db| db.meta_get(FEATURES_KEY))
-            .ok()
-            .flatten()
-            .and_then(|b| serde_json::from_slice(&b).ok())?;
+        let features = self.relay_features().ok().flatten()?;
         if !features.iter().any(|f| f == FEATURE_PUSH_LISTED) {
             return None;
         }
@@ -1338,12 +1398,7 @@ impl Engine {
         let Some(sealed) = row.sealed.as_ref() else {
             return Ok(None);
         };
-        let Some(file) = self
-            .store
-            .read(|db| db.files(item_id))?
-            .into_iter()
-            .find(|f| f.idx == index)
-        else {
+        let Some(file) = self.store.read(|db| db.file(item_id, index))? else {
             return Ok(None);
         };
         if file.state == FileState::Unavailable {
@@ -1394,44 +1449,44 @@ impl Engine {
             Ok(rel) => {
                 // Erased while downloading: nothing is written into the emptied store.
                 // Removed while downloading: neither is the file, and its row stays gone.
-                let release = self.live_tx(a, |db| {
+                let now = self.clock.now_ms();
+                let kept = self.live_tx(a, |db| {
                     if db
                         .attachment_removal(item_id, index)?
                         .is_some_and(|r| r.blob_id == base_blob)
                     {
                         // The slot must not exist here: no stale `Remote` row either.
                         db.delete_file(item_id, index)?;
-                        return Ok(None);
+                        return Ok(false);
                     }
                     // The item itself erased while downloading (deleted, read "after reading",
                     // expired): its rows went with it, and a row without its item is refused.
                     if !db.item_exists(item_id)? {
-                        return Ok(None);
+                        return Ok(false);
                     }
                     db.put_file(&FileRow {
                         state: FileState::Done,
                         path: Some(rel.clone()),
                         ..file.clone()
                     })?;
-                    let all = db.files(item_id)?;
-                    Ok(Some(
-                        row.origin == ItemOrigin::Received
-                            && all.iter().all(|f| f.state != FileState::Remote),
-                    ))
-                })?;
-                let Some(release) = release else {
-                    let _ = std::fs::remove_file(self.store.file_path(&rel));
-                    self.notify();
-                    return Ok(None);
-                };
-                if release {
-                    // Everything wanted is here: the relay may purge (`release`).
-                    self.live_tx(a, |db| {
+                    if row.origin == ItemOrigin::Received
+                        && db
+                            .file_states(item_id)?
+                            .iter()
+                            .all(|(_, s)| *s != FileState::Remote)
+                    {
+                        // Everything wanted is here: the relay may purge (`release`).
                         let mut op = NewOp::new(OpKind::Ack);
                         op.item_id = Some(item_id.to_owned());
                         op.flag = true;
-                        db.enqueue_op(&op, self.clock.now_ms()).map(|_| ())
-                    })?;
+                        db.enqueue_op(&op, now)?;
+                    }
+                    Ok(true)
+                })?;
+                if !kept {
+                    let _ = std::fs::remove_file(self.store.file_path(&rel));
+                    self.notify();
+                    return Ok(None);
                 }
                 Ok(Some(rel))
             }
@@ -1463,12 +1518,7 @@ impl Engine {
         item: &Item,
         idx: u32,
     ) -> Result<Option<(FileRow, PathBuf)>> {
-        let Some(file) = self
-            .store
-            .read(|db| db.files(&row.item_id))?
-            .into_iter()
-            .find(|f| f.idx == idx)
-        else {
+        let Some(file) = self.store.read(|db| db.file(&row.item_id, idx))? else {
             return Ok(None);
         };
         if file.state == FileState::Unavailable {
@@ -1559,12 +1609,7 @@ impl Engine {
     /// Plain files kept at rest by older builds (`files/{item}_{idx}`, no `.enc`): erased,
     /// and marked to be fetched again.
     pub(crate) fn sweep_legacy_plaintext(&self) -> Result<()> {
-        let legacy: Vec<FileRow> = self
-            .store
-            .read(|db| db.done_files())?
-            .into_iter()
-            .filter(|f| f.path.as_deref().is_some_and(|p| !p.ends_with(".enc")))
-            .collect();
+        let legacy = self.store.read(|db| db.legacy_plaintext_files())?;
         for f in legacy {
             if let Some(p) = &f.path {
                 let _ = std::fs::remove_file(self.store.file_path(p));

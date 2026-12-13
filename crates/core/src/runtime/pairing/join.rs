@@ -22,8 +22,8 @@ use zeroize::Zeroizing;
 
 use super::pending::Resumed;
 use super::{
-    guard, idle_pause, is_transient, Cursor, Link, PairingPeer, Role, LONG_POLL_SECS,
-    STATE_POLL_SECS,
+    claim_channel, guard, idle_pause, is_transient, Cursor, Link, PairingPeer, Role,
+    LONG_POLL_SECS, STATE_POLL_SECS,
 };
 use crate::error::{CoreError, Result};
 use crate::pairing::{
@@ -31,10 +31,7 @@ use crate::pairing::{
 };
 use crate::runtime::engine::Engine;
 use crate::runtime::relay::RelayHold;
-use crate::runtime::transport::{ChannelState, RelayError};
-
-/// Longest wait, in seconds, before the single retry of a claim refused with 429.
-const CLAIM_RETRY_MAX_SECS: u64 = 5;
+use crate::runtime::transport::ChannelState;
 
 /// Where a joining is, for the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,35 +235,10 @@ impl Engine {
         // One retry on 429 (a rate limit shared by several people behind the same IP), after
         // the delay the relay asks for. If it persists the user gets `rate_limited`, which the
         // apps show as "too many attempts, try again in a few minutes". The code is not consumed
-        // by a refused claim.
-        let claimed = match self.transport.claim_pairing_channel(&channel_id) {
-            Err(RelayError::Api(p)) if p.status == 429 => {
-                let wait = p
-                    .retry_after_secs
-                    .unwrap_or(1)
-                    .clamp(1, CLAIM_RETRY_MAX_SECS);
-                std::thread::sleep(std::time::Duration::from_secs(wait));
-                self.transport.claim_pairing_channel(&channel_id)
-            }
-            other => other,
-        };
-        let claim = match claimed {
-            Ok(c) => c,
-            Err(RelayError::Api(p)) => {
-                return Err(match (p.status, p.code.as_str()) {
-                    // The relay's own "no such channel". Any other 404 (a web site, a relay
-                    // behind a path the address leaves out) is not a relay answering about the
-                    // code: saying "code expired" would send the user to make new codes forever.
-                    (404, "not_found") | (409, "channel_closed") => CoreError::PairingExpired,
-                    (409, "channel_claimed") => CoreError::PairingTaken,
-                    _ => CoreError::Relay {
-                        status: p.status,
-                        code: p.code.clone(),
-                    },
-                });
-            }
-            Err(e) => return Err(e.into()),
-        };
+        // by a refused claim. Only the relay's own `(404, "not_found")` maps to `PairingExpired`:
+        // any other 404 (a web site, a relay behind a path the address leaves out) is not a relay
+        // answering about the code.
+        let claim = claim_channel(true, || self.transport.claim_pairing_channel(&channel_id))?;
         Ok(Arc::new(JoinSession {
             wire: Link::new(
                 self.clone(),
@@ -405,6 +377,7 @@ impl JoinSession {
             if let Some(o) = guard(&self.shared).done.clone() {
                 return Ok(o);
             }
+            self.ensure_running()?;
             if !self.has_confirmed() {
                 return Err(CoreError::input("confirm the verification code first"));
             }
