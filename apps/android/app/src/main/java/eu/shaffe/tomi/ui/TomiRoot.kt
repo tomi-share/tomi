@@ -157,9 +157,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
         }
     }
 
-    // The send screen that leaves because the item went out, rather than because it was closed: it leaves the other way.
-    var sentEntryId by remember { mutableStateOf<String?>(null) }
-    val transitions = rememberScreenTransitions(sentEntryId = { sentEntryId })
+    val transitions = rememberScreenTransitions()
 
     NavHost(
         navController = nav,
@@ -258,7 +256,6 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 // Sent from a contact's sheet: back to the feed, where the "Sent / Undo" banner is. Otherwise back where it was opened.
                 onSent = sent@{
                     if (!onTop(entry)) return@sent
-                    sentEntryId = entry.id
                     val fromContact = nav.previousBackStackEntry?.destination?.route == Routes.CONTACT
                     if (!fromContact || !nav.popBackStack(Routes.FEED, inclusive = false)) nav.popBackStack()
                 },
