@@ -255,8 +255,17 @@ select {
   line-height: var(--lh-label);
 }
 
-/* A summary is a button: a long press or a double tap on it must not select its text. */
-summary {
+/* Whatever is pressed like a button: a long press or a double tap must not select its text.
+   Plain links, field labels and the content itself stay selectable. */
+button,
+summary,
+.btn,
+.nav a,
+.row-link,
+a.tile,
+.segmented label,
+.dev-check,
+.spaces tbody tr {
   -webkit-user-select: none;
   user-select: none;
 }
