@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
@@ -85,7 +86,9 @@ internal class BlockingBridge(private val scope: CoroutineScope, private val io:
             val localTick = AtomicLong(0L)
             synchronized(lock) { subscribers += 1 }
             try {
-                ticks.onStart { emit(Unit) }.collect {
+                // conflate(): the changes are listened to from the start, in their own coroutine. Without it the first read would run
+                // inside onStart, before the subscription, and a change announced during that read would be lost.
+                ticks.onStart { emit(Unit) }.conflate().collect {
                     val tick = version?.invoke() ?: localTick.incrementAndGet()
                     while (true) {
                         var existing: CompletableDeferred<Result<T>>? = null
