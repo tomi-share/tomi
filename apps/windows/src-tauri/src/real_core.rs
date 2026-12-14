@@ -31,7 +31,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -249,6 +249,7 @@ impl Doorbell {
 #[derive(Default)]
 struct Gestures {
     state: Mutex<GestureState>,
+    idle: Condvar,
 }
 
 #[derive(Default)]
@@ -281,6 +282,7 @@ impl Gestures {
             // cancel: the request does not wait for the next gesture.
             state.cancel_asked = false;
             state.marker_seen = false;
+            self.idle.notify_all();
         }
     }
 
@@ -328,25 +330,43 @@ impl Gestures {
     }
 }
 
-/// A gesture in flight. On drop: the watcher stops and the gesture is no longer counted.
-struct GestureGuard {
-    gestures: Arc<Gestures>,
+/// Stops the marker watcher when the async `gesture()` future completes or is dropped.
+struct WatcherGuard {
     done: Arc<AtomicBool>,
 }
 
-impl GestureGuard {
-    fn start(gestures: &Arc<Gestures>) -> Self {
-        gestures.begin();
+impl WatcherGuard {
+    fn new() -> Self {
         Self {
-            gestures: gestures.clone(),
             done: Arc::new(AtomicBool::new(false)),
         }
     }
 }
 
-impl Drop for GestureGuard {
+impl Drop for WatcherGuard {
     fn drop(&mut self) {
         self.done.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Counts a gesture while its blocking engine call is actually running. Created before spawning
+/// and moved into the `spawn_blocking` closure so dropping the outer future while `run(engine)` is
+/// still in flight cannot drop `in_flight` to zero prematurely.
+struct InFlightGuard {
+    gestures: Arc<Gestures>,
+}
+
+impl InFlightGuard {
+    fn start(gestures: &Arc<Gestures>) -> Self {
+        gestures.begin();
+        Self {
+            gestures: gestures.clone(),
+        }
+    }
+}
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
         self.gestures.end();
     }
 }
@@ -543,9 +563,15 @@ impl RealCore {
         run: impl FnOnce(&Engine) -> Result<runtime::DepartureOutcome, Failure> + Send + 'static,
     ) -> Result<DepartureOutcome, CoreError> {
         let engine = self.paired_engine()?;
-        let guard = GestureGuard::start(&self.gestures);
+        let in_flight = InFlightGuard::start(&self.gestures);
+        let watcher = WatcherGuard::new();
         {
-            let (gestures, tx, done) = (self.gestures.clone(), self.tx.clone(), guard.done.clone());
+            let (engine, gestures, tx, done) = (
+                engine.clone(),
+                self.gestures.clone(),
+                self.tx.clone(),
+                watcher.done.clone(),
+            );
             tokio::task::spawn_blocking(move || {
                 while !done.load(Ordering::SeqCst) {
                     if gestures.marker_written(&engine) {
@@ -557,16 +583,16 @@ impl RealCore {
             });
         }
         let gestures = self.gestures.clone();
-        let result = self
-            .call(move |engine| {
-                // "Annuler" came before the engine was called: nothing is written, nothing sent.
-                if gestures.take_cancel() {
-                    return Ok(runtime::DepartureOutcome::Cancelled);
-                }
-                run(engine)
-            })
-            .await;
-        drop(guard);
+        let result = spawn_blocking_core(move || {
+            let _in_flight = in_flight;
+            // "Annuler" came before the engine was called: nothing is written, nothing sent.
+            if gestures.take_cancel() {
+                return Ok(runtime::DepartureOutcome::Cancelled);
+            }
+            run(&engine).map_err(map_failure)
+        })
+        .await;
+        drop(watcher);
         Ok(self.settled(map_outcome(result?)))
     }
 
@@ -3842,6 +3868,60 @@ mod tests {
         }
         assert!(told, "the windows were told that the marker appeared");
         // And it does not hang on to the next gesture.
+        assert_eq!(core.gestures_in_flight(), 0);
+        assert!(!lock(&core.gestures.state).cancel_asked);
+    }
+
+    #[tokio::test]
+    async fn dropping_a_gesture_future_keeps_in_flight_until_the_blocking_work_finishes() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = paired(dir.path(), Relay::Offline);
+        let (entered_tx, entered_rx) = tokio::sync::oneshot::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+
+        let handle = {
+            let core = core.clone();
+            tokio::spawn(async move {
+                core.gesture(move |_e| {
+                    let _ = entered_tx.send(());
+                    let _ = release_rx.recv();
+                    Ok(runtime::DepartureOutcome::Cancelled)
+                })
+                .await
+            })
+        };
+
+        entered_rx.await.unwrap();
+        assert_eq!(core.gestures_in_flight(), 1);
+
+        // Cancel and await the outer async task so its future (and WatcherGuard) are dropped while
+        // the blocking closure is still executing.
+        handle.abort();
+        assert!(handle.await.unwrap_err().is_cancelled());
+        assert_eq!(
+            core.gestures_in_flight(),
+            1,
+            "in_flight must stay > 0 until the blocking work returns"
+        );
+        // `cancel_departure` must still see the gesture in flight.
+        assert!(core.cancel_departure().await.unwrap());
+
+        let gestures = core.gestures.clone();
+        let drained = tokio::task::spawn_blocking(move || {
+            let state = lock(&gestures.state);
+            drop(
+                gestures
+                    .idle
+                    .wait_while(state, |s| s.in_flight > 0)
+                    .unwrap_or_else(|e| e.into_inner()),
+            );
+        });
+
+        release_tx.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(2), drained)
+            .await
+            .expect("gestures idle condvar must be notified when blocking work completes")
+            .unwrap();
         assert_eq!(core.gestures_in_flight(), 0);
         assert!(!lock(&core.gestures.state).cancel_asked);
     }

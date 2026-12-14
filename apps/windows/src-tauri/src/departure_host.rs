@@ -10,7 +10,7 @@
 //! | Sends in flight or failed, their staged copies | cancelled and deleted |
 //! | Decrypted copies of attachments (`open/`, the core's cache) | purged |
 //! | Staged and pasted files (`staging/`) | deleted (tried again while a program holds a file) |
-//! | A prefill waiting, a pairing link waiting (not at start-up), the history offers already announced | forgotten |
+//! | A prefill waiting, a pairing link waiting (not at start-up), the history offers and devices already announced | forgotten |
 //! | Toast notifications of Tomi in the notification centre | cleared |
 //! | Welcome screen (`onboarding_done`) | shown again |
 //! | `belonged_to_space` (this PC was part of a space) | cleared, the very last of all |
@@ -164,6 +164,7 @@ pub async fn cleanup_with(
         *crate::lock(&state.pending_setup) = None;
     }
     crate::lock(&state.seen_offers).clear();
+    *crate::lock(&state.known_devices) = None;
     // Nothing of the requests of the space that was left is announced (or kept) here.
     crate::lock(&state.request_notifier).forget();
     // The welcome screen is the way back to a pairing.
@@ -379,6 +380,7 @@ mod tests {
             paths,
             clip_clears: Arc::new(ClipboardClears::default()),
             seen_offers: Mutex::new(HashSet::from(["offer-1".to_string()])),
+            known_devices: Mutex::new(Some(HashSet::from(["device-1".to_string()]))),
             request_notifier: Mutex::new(Default::default()),
             relay_notices: crate::relay_notices::RelayNotices::default(),
             pending_prefill: Mutex::new(Some(PrefillPayload::default())),
@@ -433,6 +435,10 @@ mod tests {
         assert!(st.pending_pair.lock().unwrap().is_none());
         assert!(st.pending_setup.lock().unwrap().is_none());
         assert!(st.seen_offers.lock().unwrap().is_empty());
+        assert!(
+            st.known_devices.lock().unwrap().is_none(),
+            "known devices are cleared synchronously on erasure"
+        );
         let settings = st.settings_snapshot();
         assert!(!settings.onboarding_done, "the welcome screen comes back");
         assert!(

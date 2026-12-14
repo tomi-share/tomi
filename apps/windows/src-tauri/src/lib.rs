@@ -418,6 +418,7 @@ fn setup(app: &mut tauri::App) -> SetupResult {
         paths,
         clip_clears: Arc::new(ClipboardClears::default()),
         seen_offers: Mutex::new(HashSet::new()),
+        known_devices: Mutex::new(None),
         request_notifier: Mutex::new(request_notifier::RequestNotifierState::default()),
         pending_prefill: Mutex::new(None),
         pending_pair: Mutex::new(None),

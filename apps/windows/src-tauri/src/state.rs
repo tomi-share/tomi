@@ -84,6 +84,10 @@ pub struct AppState {
     pub clip_clears: Arc<ClipboardClears>,
     /// History offers already announced by a toast (one toast per offer).
     pub seen_offers: Mutex<HashSet<String>>,
+    /// The devices of the space as last seen, to tell a newcomer from a device that was already
+    /// there (`None` until a first look, and again after an erasure, so that the first look of a
+    /// newly joined space only records).
+    pub known_devices: Mutex<Option<HashSet<String>>>,
     /// What the toast of the requests knows of the last look (`request_notifier.rs`).
     pub request_notifier: Mutex<crate::request_notifier::RequestNotifierState>,
     /// Devices the relay removed alone, taken from the core and not shown yet (once, to the
