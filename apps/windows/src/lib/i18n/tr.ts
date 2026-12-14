@@ -137,6 +137,9 @@ export const tr: Dictionary = {
     // Archive (spec/archive-contract.md): same words as Android (strings.xml).
     archive: "Arşivle",
     unarchive: "Arşivden çıkar",
+    // Read state (spec/read-contract.md): same words as Android (strings.xml).
+    markUnread: "Okunmadı olarak işaretle",
+    markRead: "Okundu olarak işaretle",
     archived: "Arşivlenmiş",
     archivedToast: "Arşivlendi",
     unarchivedToast: "Arşivden çıkarıldı",

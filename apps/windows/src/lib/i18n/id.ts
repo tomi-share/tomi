@@ -138,6 +138,9 @@ export const id: Dictionary = {
     // Archive (spec/archive-contract.md): same words as Android (strings.xml).
     archive: "Arsipkan",
     unarchive: "Batalkan arsip",
+    // Read state (spec/read-contract.md): same words as Android (strings.xml).
+    markUnread: "Tandai belum dibaca",
+    markRead: "Tandai sudah dibaca",
     archived: "Diarsipkan",
     archivedToast: "Diarsipkan",
     unarchivedToast: "Dikeluarkan dari arsip",

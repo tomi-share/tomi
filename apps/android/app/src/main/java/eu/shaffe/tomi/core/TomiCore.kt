@@ -134,13 +134,29 @@ interface TomiCore {
     suspend fun deleteEverywhere(id: String)
 
     /**
-     * Marks the item read on all devices. For an item with [ReadPolicy.AfterFirstRead] the core must also
-     * erase its content and drop it from [items] (the UI keeps what is on screen until it is hidden), AND it must
-     * publish a signed tombstone "everywhere" (like [deleteEverywhere]) so that the other devices and the relay
-     * erase their copy too: reading the secret once on one device consumes it for the whole space.
-     * An [ItemContent.Unreadable] item must not be consumed by this call.
+     * Marks the item read on all devices (`spec/read-contract.md`): a deliberate act that is not a use of the content (a tap on the
+     * card, "Mark as read"). Never consumes anything: an item with [ReadPolicy.AfterFirstRead] and an [ItemContent.Unreadable] item
+     * are left untouched.
      */
     suspend fun markRead(id: String)
+
+    /**
+     * The cards merely stayed on screen: [markRead] for all of them in one decision, except an item the person marked unread, which
+     * stays unread on every device until a deliberate act.
+     */
+    suspend fun markSeen(ids: List<String>)
+
+    /** "Mark as unread": unread again on all devices, an item sent from this device too. */
+    suspend fun markUnread(id: String)
+
+    /**
+     * The content was used (revealed, copied, opened, shared, saved). For an item with [ReadPolicy.AfterFirstRead] received from
+     * another device the core erases its content and drops it from [items] (the UI keeps what is on screen until it is hidden), AND
+     * it publishes a signed tombstone "everywhere" (like [deleteEverywhere]): reading the secret once on one device consumes it for
+     * the whole space. One sent from this device is left alone; any other item is marked read, as by [markRead]. An
+     * [ItemContent.Unreadable] item is never consumed.
+     */
+    suspend fun consume(id: String)
 
     /**
      * Erases the decrypted copies that [attachmentUri] made (AGENTS.md, rule 3: the clear copy lives until the app goes to the

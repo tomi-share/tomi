@@ -77,6 +77,7 @@ enum PreviewFixtures {
     static let outgoingQueued = TomiItem.readable(
         id: "out-queued", sourceDevice: phone, createdAt: ago(1),
         text: RichText(plain: "Envoyé depuis l’iPhone, en attente de réseau."),
+        read: true,
         deliveries: [DeviceDelivery(deviceId: office.id, deviceName: office.name, state: .queued)]
     )
     static let outgoingDelivered = TomiItem.readable(
@@ -220,12 +221,39 @@ final class PreviewCore: TomiCore {
         state.items.removeAll { $0.id == id }
     }
 
+    /// The items marked unread: seeing them does not read them again (as the core).
+    private var keptUnread: Set<String> = []
+
+    /// Like the core: an unreadable item and one read once are left untouched.
+    private func setRead(_ id: String, _ read: Bool, seen: Bool = false) {
+        guard let item = state.items.first(where: { $0.id == id }), item.canToggleRead else { return }
+        if seen && keptUnread.contains(id) { return }
+        if read { keptUnread.remove(id) } else { keptUnread.insert(id) }
+        update(id) { $0.read = read }
+    }
+
     func markRead(id: String) async throws {
         calls.append("markRead:\(id)")
-        if state.items.first(where: { $0.id == id })?.readPolicy == .afterFirstRead {
+        setRead(id, true)
+    }
+
+    func markSeen(ids: [String]) async throws {
+        calls.append("markSeen:\(ids.joined(separator: ","))")
+        ids.forEach { setRead($0, true, seen: true) }
+    }
+
+    func markUnread(id: String) async throws {
+        calls.append("markUnread:\(id)")
+        setRead(id, false)
+    }
+
+    func consume(id: String) async throws {
+        calls.append("consume:\(id)")
+        guard let item = state.items.first(where: { $0.id == id }), item.isReadable else { return }
+        if item.readPolicy != .afterFirstRead {
+            setRead(id, true)
+        } else if item.sourceDevice.id != state.localDevice?.id {
             state.items.removeAll { $0.id == id }
-        } else {
-            update(id) { $0.read = true }
         }
     }
 

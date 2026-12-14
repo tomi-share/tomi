@@ -257,13 +257,22 @@ impl Engine {
                     Err(e) => Ok(classify(e, op.attempts)),
                 }
             }
+            // Left by a build that sent a per-device read receipt to the relay
+            // (`POST /v1/items/{id}/read`, no longer called): the reading it stood for becomes
+            // a shared decision (`format-v1.md` §8.11), which the next pass sends.
             OpKind::Read => {
                 let id = op.item_id.clone().unwrap_or_default();
-                match self.authed(|| self.transport.read_item(&id)) {
-                    Ok(()) => self.done(op),
-                    Err(RelayError::Api(p)) if p.status == 404 => self.done(op),
-                    Err(e) => Ok(classify(e, op.attempts)),
-                }
+                let now = self.clock.now_ms();
+                self.with_crypto(|c, db, a| {
+                    let still_read = db.item(&id)?.is_some_and(|row| row.read);
+                    if still_read && c.reads.state(&id).is_none() {
+                        Self::queue_read(c, db, a, std::slice::from_ref(&id), true, now)?;
+                        self.dirty_again
+                            .store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    db.finish_op(op.op_id)
+                })?;
+                Ok(Outcome::Done)
             }
             OpKind::ItemState => self.run_item_state(op),
             OpKind::AttachmentTombstone => {

@@ -75,9 +75,12 @@ class NotificationActionActivity : FragmentActivity() {
         }
     }
 
-    /** "Read" is bookkeeping after an action that worked: a failure of the core leaves the item unread, nothing more. */
+    /**
+     * "Read" is bookkeeping after an action that worked (the content was copied, opened or saved: `TomiCore.consume`): a failure of
+     * the core leaves the item unread, nothing more.
+     */
     private suspend fun markReadQuietly(itemId: String) {
-        safeCore { container.core.markRead(itemId) }
+        safeCore { container.core.consume(itemId) }
     }
 
     private suspend fun perform(item: TomiItem, action: String?) {

@@ -360,12 +360,31 @@ pub async fn attachment_removal_everywhere(app: AppHandle) -> bool {
         .await
 }
 
-/// Marks an item read (a tap on a card). Never consumes a hidden item read once: that is
-/// `consume_revealed`.
+/// Marks an item read on every device (a tap on a card). The core never consumes an item
+/// read once this way: that is `consume_revealed`, or an explicit copy / save.
 #[tauri::command]
 pub async fn mark_read(app: AppHandle, id: String) -> AppResult<()> {
     let state = app.state::<AppState>();
-    actions::mark_read_checked(state.core.as_ref(), &id).await?;
+    state.core.mark_read(&id).await?;
+    actions::refresh_badge(&app).await;
+    Ok(())
+}
+
+/// The cards that stayed on screen together are read, in one decision; never an item the
+/// user marked unread.
+#[tauri::command]
+pub async fn mark_seen(app: AppHandle, ids: Vec<String>) -> AppResult<()> {
+    let state = app.state::<AppState>();
+    state.core.mark_seen(&ids).await?;
+    actions::refresh_badge(&app).await;
+    Ok(())
+}
+
+/// "Mark as unread": the item is unread again on every device.
+#[tauri::command]
+pub async fn mark_unread(app: AppHandle, id: String) -> AppResult<()> {
+    let state = app.state::<AppState>();
+    state.core.mark_unread(&id).await?;
     actions::refresh_badge(&app).await;
     Ok(())
 }

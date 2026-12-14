@@ -51,8 +51,8 @@ they appear on screen in this document (for example « Se déconnecter », "Log 
   title, link, and files if any).
   « Afficher » on a hidden « Après lecture » item (without files) does not consume it: the front end calls
   `consume_revealed` once the value is really displayed (window in the foreground), and Rust only accepts the call
-  while the Hello window is open; if the window lost focus, nothing is consumed. The generic `mark_read` command
-  refuses these items.
+  while the Hello window is open; if the window lost focus, nothing is consumed. The generic `mark_read` and
+  `mark_seen` commands never consume anything: the core leaves these items untouched (`spec/read-contract.md`).
   The 2-minute Hello window is closed when the Windows session is locked (Win+L), disconnected or logged off, and when
   the machine goes to sleep (`src/session_watch.rs`: a hidden top-level window on its own thread receives
   `WM_WTSSESSION_CHANGE` and `WM_POWERBROADCAST`). Only the decision logic is unit-tested; not tried on a PC. A Hello

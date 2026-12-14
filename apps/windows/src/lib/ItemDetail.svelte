@@ -28,13 +28,13 @@
     if (feed.viewer === null && feed.code === null) root?.focus();
   });
 
-  // Opening a received item reads it (never a hidden one: showing it does).
+  // Opening an unread item reads it (never a hidden one: showing it does).
   let marked: string | null = null;
   $effect(() => {
     const i = item;
     if (!i || marked === i.id) return;
     marked = i.id;
-    if (!i.read && !i.outgoing && !i.secret && !i.unreadable) void api.markRead(i.id).catch(() => {});
+    if (!i.read && !i.secret && !i.unreadable) void api.markRead(i.id).catch(() => {});
   });
 
   // The item left (deleted here or elsewhere): back to the list once it was seen.

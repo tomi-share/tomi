@@ -98,8 +98,8 @@ sees the metadata of all its spaces; no space sees that of another (§1.3).
 | Per item: `item_id`, issuing `device_id`, `created_at` (relay time), `expires_at`, `key_epoch`, envelope size, `seq`; the `format` is readable in the cleartext header of the envelope (§0.3) | storage and purge |
 | Per blob: `blob_id`, encrypted size, item or attached transfer | storage, quota |
 | Per history transfer: `transfer_id`, sending and receiving devices, signed manifest (public keys, `as_of_seq`, **sealed** `HK` key, `blob_id` and nonce prefixes of the parts), number and size of blobs, dates | temporary storage (≤ 7 days, §4.13) |
-| Acknowledgements of receipt and of reading, tombstones (with their time) | delivery status, "read" state, deletion |
-| Per item-state event (pin, archive): random `event_id`, issuing `device_id`, `key_epoch`, size (constant), time, `seq`; **neither `item_id`, nor state, nor even the state type** | encrypted propagation of pin and archive (§4.8) |
+| Acknowledgements of receipt, tombstones (with their time); the read receipts of devices that predate the shared read state (`POST /v1/items/{item_id}/read`, deprecated, §4.8) | delivery status, deletion |
+| Per item-state event (pin, archive, read state): random `event_id`, issuing `device_id`, `key_epoch`, size, time, `seq`; **neither `item_id`, nor state, nor the state type** (the size is that of a pin for a pin, an archive and a read state about at most 7 items; a larger one is a read state about more items, `format-v1.md` §8.11.2) | encrypted propagation of pin, archive and read state (§4.8) |
 | Space keys **encrypted for each device** (`wrapped`), unreadable by the relay | rotation |
 | Opaque messages of pairing channels, for ~2 minutes | pairing rendezvous |
 | For the whole relay: the list of its spaces; pending **invitations** (SHA-256 fingerprint of the installation token and its date, never the token); the quota override of each space; the default space quota, the UnifiedPush switch and the contacts switch, if they have been set from the web admin panel (§8.7.1); the health status of push sending, per service (FCM, APNs, UnifiedPush) | space creation (§3.1), quotas (§8.4), supervision (§8.7) |
@@ -1428,7 +1428,13 @@ this is what makes "delivered to X" display on the sender's side. `release` = th
 A device that downloads files on demand (D20) sends `ack` straight away, and `release` only after the download,
 the local deletion, or never (purging will happen at `expires_at`).
 
-#### `POST /v1/items/{item_id}/read` — B
+#### `POST /v1/items/{item_id}/read` — B (deprecated)
+
+**Deprecated: a client no longer calls it.** The read state of an item is a state of the item for the person,
+shared by their devices as an encrypted item-state event (`POST /v1/item-states`, `format-v1.md` §8.11): the
+relay no longer learns which device read which item. This route recorded a receipt **per device**, in clear,
+that no client ever applied to what it showed. The relay keeps it, unchanged, for the devices that predate the
+shared read state; a client ignores the `read` events it still produces (§7.3).
 
 Body `{}`. Marks the item as read by this device; implies `ack` if that has not taken place.
 First call: `read_at = now`; an `ack` event if the device had not yet acknowledged receipt, then a `read` event.
@@ -1461,7 +1467,11 @@ ciphertext). It is **the first device that reveals or copies the secret** that i
 tombstone. Two simultaneous devices produce two requests; only one creates the event. The other devices, the
 sender included, erase their copy on receipt of the tombstone. An offline device that reveals the secret queues
 the tombstone (§7.7) and immediately hides the item locally.
-Known limit: the relay can **infer** that an item was of this type by observing a tombstone arriving just after a `read`.
+Revealing or copying is the **explicit act** that consumes the item (`consume` of the core, `read-contract.md`):
+marking an item as read, or seeing its card, never does, and no read state is emitted for an item of this policy
+(`format-v1.md` §8.11.4).
+Known limit: the relay can **infer** that an item was of this type by observing a tombstone arriving shortly after
+its delivery, with no state event in between.
 
 #### `POST /v1/attachment-tombstones` — B (delete ONE attachment everywhere)
 
@@ -1499,10 +1509,11 @@ Capability `attachment_tombstones` (§4.2): a relay that does not list it answer
 - Rate limiter: `rl_device_tombstones` (§8.5), shared with `POST /v1/tombstones`.
 - The `item` event in the log keeps the old `blobs` list: it is not rewritten (limit, `format-v1.md` §12).
 
-#### `POST /v1/item-states` — B (pin, unpin, archive, unarchive, encrypted state)
+#### `POST /v1/item-states` — B (pin, unpin, archive, unarchive, read, unread, encrypted state)
 
-Propagates an **item-state event** (`format-v1.md` §8.8): today the pin (§8.8) and the archive (§8.9),
-indistinguishable to the relay (same size, same shape). The relay stores it in the log like a mailbox: it does
+Propagates an **item-state event** (`format-v1.md` §8.8): today the pin (§8.8), the archive (§8.9) and the read
+state (§8.11), indistinguishable to the relay (same shape, and the same size except for a read state about more
+than 7 items, which is larger). The relay stores it in the log like a mailbox: it does
 not know which item is targeted nor what changes, and **nothing in its purge depends on these events** (§8.1).
 
 | Field | Type | Req. | Rule |
@@ -1676,7 +1687,7 @@ Clients MUST ignore an unknown `type` (while advancing their cursor).
 |--------|--------|-------------|--------------|
 | `item` | `item_id`, `sender_device_id`, `created_at`, `expires_at`, `key_epoch`, `envelope` (b64), `envelope_size`, `blobs` `[{blob_id, size}]`, `ring` (boolean **specific to the device that reads it**; always `false` for the sender) | `POST /v1/items` | yes, `HIGH` if `ring`, otherwise `NORMAL` |
 | `ack` | `item_id`, `device_id`, `received_at` | first `ack` or `read` | no |
-| `read` | `item_id`, `device_id`, `read_at` | first `read` | yes, `NORMAL` |
+| `read` | `item_id`, `device_id`, `read_at` | first `read` of a device that predates the shared read state (deprecated route, §4.8); a client ignores it | yes, `NORMAL` |
 | `tombstone` | `item_id` (uuid), `device_id` (signer), `deleted_at`, `tombstone` (statement, the received declaration, to be verified by the client) | `POST /v1/tombstones` | yes, `NORMAL` |
 | `attachment_tombstone` | `item_id` (uuid), `slot` (integer), `blob_id` (uuid), `device_id` (signer), `deleted_at`, `statement` (the received declaration, to be verified by the client; the other fields are only a copy by the relay) | `POST /v1/attachment-tombstones` | yes, `NORMAL` |
 | `item_state` | `event_id` (uuid), `device_id` (sender), `key_epoch`, `envelope` (b64, encrypted state envelope, to be opened and verified by the client), `envelope_size` | `POST /v1/item-states` | yes, `NORMAL` (not for the sender) |
@@ -2479,7 +2490,8 @@ apply(ev):
     acknowledgement queue: ack(item_id, release = release_possible(item))
     notification: if ev.data.ring and unread and now − created_at < 15 min → ring; otherwise dot only
   "ack"            : update the delivery status of my sent items ("livré à X" UI label)
-  "read"           : mark as read; remove the local notification
+  "read"           : ignore (the per-device receipt of a device that predates the shared read state: it is
+                     not a decision of the person about the item; the read state is an item_state, below)
   "tombstone"      : trust_store.verify_tombstone(Tombstone::from_bytes(ev.data.tombstone)) ;
                      if invalid: ignore and log; otherwise erase the local copy and the files,
                      add to tombstoned, pins.forget(item_id), archives.forget(item_id), close the open view, clear the
@@ -2513,6 +2525,14 @@ apply(ev):
                                           archives.apply_statement(trust_store, a) (format-v1.md §8.9.2);
                                           same guarantees: NO further network request, never a read, ack, release
                                           or download (§8.9.4)
+                       Opened(Read(r))  → reads.apply_statement(trust_store, r) (format-v1.md §8.11.2): the
+                                          statement is checked as a whole (failure → ignore and log), then for
+                                          each item of r.item_ids not in tombstoned, last-writer-wins on
+                                          (at_ms, read); an item whose state changed shows it ("unread" dot,
+                                          badge) and, when it becomes read, loses its local notification;
+                                          a state for an item not here yet is kept and the item is born with it.
+                                          Never consumes an after_first_read item, NO further network request
+                                          (§8.11.4)
   "rotation"       : trust_store.apply_rotation(KeyRotation::from_bytes(ev.data.rotation)) (checks the issuer,
                      the signature, marks the revoked, opens the new key); if I am revoked → state REVOKED;
                      otherwise space_keys.add_rotation_key(key, ev.seq, now); retry the KEY_PENDING items
@@ -2584,8 +2604,10 @@ before): neither the `seq` the relay answers nor the position at which the event
 honest item of the old epoch can be, because both are the relay's word. An old-epoch item above that position is
 suspect on that device (an honest one sealed by another device during the round trip of the post is hidden there).
 
-Acknowledgements (`ack`, `read`) are sent after the current page, in series, and replayed until they succeed
-(they are idempotent). `read` is sent when the user opens, copies or closes the item (D16).
+Acknowledgements (`ack`) are sent after the current page, in series, and replayed until they succeed
+(they are idempotent). The read state is not an acknowledgement: it is an item-state event (`format-v1.md`
+§8.11), emitted when the person sees, opens or copies the item, or marks it unread again, and queued like a pin
+(§7.7). A client no longer sends `read` (§4.8).
 
 ### 7.4 Item of an unknown format
 
@@ -2788,8 +2810,9 @@ import(history_transfer event for me):           // recipient R
 
 Normative import rules:
 
-- No `ack`, `read` or `release` is sent to the relay for an imported item; no notification nor "unread" dot is
-  created (a single end notification: « 812 éléments importés depuis <appareil> » UI label, without any title or content).
+- No `ack`, `read` or `release` is sent to the relay for an imported item (its read state is shared like that of
+  any item, as an item-state event, `format-v1.md` §8.11.4); no notification is
+  created, and an item shows the "unread" dot only if the sending device showed it unread (a single end notification: « 812 éléments importés depuis <appareil> » UI label, without any title or content).
 - An unread `after_first_read` item remains single-use: its revelation on R emits the tombstone everywhere (§4.8).
 - An imported secret stays masked, is not indexed for search, and its title is never displayed without revelation
   (`format-v1.md` §5.4.5).
@@ -4226,9 +4249,10 @@ its devices.
   spaces) would not go through the database: it requires cryptography (sealing for the devices of another space);
   nothing is prepared here.
 - Outage, update and full disk are common to all the spaces of the relay.
-- A tombstone just after a `read` lets the relay guess a secret "after first read".
-- An `item_state` event just after receiving or reading an item lets the relay guess which item is concerned (not
-  whether it is pinned or unpinned). The relay also sees how many pin decisions each device emits.
+- A tombstone shortly after the delivery of an item lets the relay guess a secret "after first read".
+- An `item_state` event just after receiving an item lets the relay guess which item is concerned, and that it is
+  most likely its reading (not whether a state is set or cleared). The relay also sees how many state decisions each
+  device emits, and the size of a read state about more than 7 items (`format-v1.md` §12).
   With the archive (`format-v1.md` §8.9), it also sees, without being able to tell them apart from a pin, the archiving
   decisions; archiving a pinned item emits two almost simultaneous state events from the same device, and cancelling an
   archiving gesture emits a second one a few seconds later: the relay at most guesses "a filing gesture", never the item

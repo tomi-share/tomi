@@ -36,6 +36,10 @@
     <string name="action_unpin">Unpin</string>
     <string name="action_archive">Archive</string>
     <string name="action_unarchive">Unarchive</string>
+
+    <string name="action_mark_unread">Mark as unread</string>
+
+    <string name="action_mark_read">Mark as read</string>
     <string name="action_share">Share</string>
     <string name="action_details">Details</string>
     <string name="action_read_more">Read more</string>

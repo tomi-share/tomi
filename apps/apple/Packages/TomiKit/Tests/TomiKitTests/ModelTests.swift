@@ -81,15 +81,21 @@ final class ModelTests: XCTestCase {
 
     func testOpeningMarksReadOnlyAReadableUnreadReceivedNonSecretItem() {
         let received = TomiItem.readable(id: "i", sourceDevice: device, createdAt: now, text: RichText(plain: "a"))
-        XCTAssertTrue(received.shouldMarkReadWhenOpened(localDeviceId: "me"))
-        XCTAssertFalse(received.shouldMarkReadWhenOpened(localDeviceId: "pc"), "sent from here")
+        XCTAssertTrue(received.shouldMarkReadWhenOpened())
+        XCTAssertTrue(received.canToggleRead)
         var read = received
         read.read = true
-        XCTAssertFalse(read.shouldMarkReadWhenOpened(localDeviceId: "me"))
+        XCTAssertFalse(read.shouldMarkReadWhenOpened())
+        XCTAssertTrue(read.canToggleRead, "it can be marked unread again")
         let secret = TomiItem.readable(id: "s", sourceDevice: device, createdAt: now, text: RichText(plain: "a"), secret: true)
-        XCTAssertFalse(secret.shouldMarkReadWhenOpened(localDeviceId: "me"))
+        XCTAssertFalse(secret.shouldMarkReadWhenOpened())
+        let once = TomiItem.readable(
+            id: "o", sourceDevice: device, createdAt: now, text: RichText(plain: "a"), secret: true, readPolicy: .afterFirstRead
+        )
+        XCTAssertFalse(once.canToggleRead, "never read while it exists")
         let unreadable = TomiItem(id: "u", content: .unreadable(.decryptionFailed), sourceDevice: device, createdAt: now)
-        XCTAssertFalse(unreadable.shouldMarkReadWhenOpened(localDeviceId: "me"))
+        XCTAssertFalse(unreadable.shouldMarkReadWhenOpened())
+        XCTAssertFalse(unreadable.canToggleRead)
     }
 
     func testRichTextDerivesItsSourceFormat() {

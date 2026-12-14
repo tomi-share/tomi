@@ -138,6 +138,9 @@ export const nl: Dictionary = {
     // Archive (spec/archive-contract.md): same words as Android (strings.xml).
     archive: "Archiveren",
     unarchive: "Uit archief halen",
+    // Read state (spec/read-contract.md): same words as Android (strings.xml).
+    markUnread: "Markeren als ongelezen",
+    markRead: "Markeren als gelezen",
     archived: "Gearchiveerd",
     archivedToast: "Gearchiveerd",
     unarchivedToast: "Uit archief gehaald",

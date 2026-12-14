@@ -36,6 +36,10 @@
     <string name="action_unpin">Désépingler</string>
     <string name="action_archive">Archiver</string>
     <string name="action_unarchive">Désarchiver</string>
+
+    <string name="action_mark_unread">Marquer comme non lu</string>
+
+    <string name="action_mark_read">Marquer comme lu</string>
     <string name="action_share">Partager</string>
     <string name="action_details">Détails</string>
     <string name="action_read_more">Lire la suite</string>

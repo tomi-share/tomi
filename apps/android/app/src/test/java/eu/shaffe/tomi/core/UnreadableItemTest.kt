@@ -51,13 +51,14 @@ class UnreadableItemTest {
     @Test
     fun openingAnUnreadableCardNeverMarksItRead() {
         // For "after first read" the core would erase content the user never saw.
-        assertFalse(unreadable(ReadPolicy.AfterFirstRead).shouldMarkReadWhenOpened("me"))
-        assertFalse(unreadable().shouldMarkReadWhenOpened("me"))
+        assertFalse(unreadable(ReadPolicy.AfterFirstRead).shouldMarkReadWhenOpened())
+        assertFalse(unreadable().shouldMarkReadWhenOpened())
         // Control cases: the rule is not simply "never".
-        assertTrue(readableItem("t", office, now, text = RichText("x")).shouldMarkReadWhenOpened("me"))
-        assertFalse(readableItem("t", office, now, text = RichText("x"), read = true).shouldMarkReadWhenOpened("me"))
-        assertFalse(readableItem("s", office, now, text = RichText("x"), secret = true).shouldMarkReadWhenOpened("me"))
-        assertFalse(readableItem("o", DeviceRef("me", "Pixel"), now, text = RichText("x")).shouldMarkReadWhenOpened("me"))
+        assertTrue(readableItem("t", office, now, text = RichText("x")).shouldMarkReadWhenOpened())
+        assertFalse(readableItem("t", office, now, text = RichText("x"), read = true).shouldMarkReadWhenOpened())
+        assertFalse(readableItem("s", office, now, text = RichText("x"), secret = true).shouldMarkReadWhenOpened())
+        // An item sent from this device is read until it is marked unread; then a tap reads it like any other.
+        assertTrue(readableItem("o", DeviceRef("me", "Pixel"), now, text = RichText("x")).shouldMarkReadWhenOpened())
     }
 
     @Test

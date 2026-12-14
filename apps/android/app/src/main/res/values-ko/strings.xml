@@ -37,6 +37,10 @@
     <string name="action_unpin">고정 해제</string>
     <string name="action_archive">보관</string>
     <string name="action_unarchive">보관 해제</string>
+
+    <string name="action_mark_unread">읽지 않음으로 표시</string>
+
+    <string name="action_mark_read">읽음으로 표시</string>
     <string name="action_share">공유</string>
     <string name="action_details">세부 정보</string>
     <string name="action_read_more">더 읽기</string>

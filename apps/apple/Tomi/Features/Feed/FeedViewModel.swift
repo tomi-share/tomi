@@ -188,18 +188,27 @@ final class FeedViewModel {
 
     /// The user opened or tapped a card. A hidden item is only marked read once revealed or copied.
     func onCardOpened(_ item: TomiItem) {
-        guard item.shouldMarkReadWhenOpened(localDeviceId: localDeviceId) else { return }
+        guard item.shouldMarkReadWhenOpened() else { return }
         Task { try? await core.markRead(id: item.id) }
     }
 
-    /// Cards that stayed on screen (see `SeenTracker`) are read. Same rule as a tap: never a hidden item (revealing it
-    /// is the read), an unreadable one or one sent from this device. A failure is silent, as for a tap.
+    /// Cards that stayed on screen (see `SeenTracker`) are read, in one decision. Never a hidden item (revealing it is
+    /// the read) or an unreadable one, and the core leaves unread an item the person marked unread (`markSeen`). A
+    /// failure is silent, as for a tap.
     func onItemsSeen(_ items: [TomiItem]) {
-        let localId = localDeviceId
-        let unread = items.filter { $0.shouldMarkReadWhenOpened(localDeviceId: localId) }
+        let unread = items.filter { $0.shouldMarkReadWhenOpened() }.map(\.id)
         if unread.isEmpty { return }
+        Task { try? await core.markSeen(ids: unread) }
+    }
+
+    /// "Mark as unread" / "Mark as read" of the menu of a card: on every device.
+    func toggleRead(_ item: TomiItem) {
         Task {
-            for item in unread { try? await core.markRead(id: item.id) }
+            do {
+                if item.read { try await core.markUnread(id: item.id) } else { try await core.markRead(id: item.id) }
+            } catch {
+                feedback.show(L10n.text("snackbar_action_failed"))
+            }
         }
     }
 
@@ -209,7 +218,7 @@ final class FeedViewModel {
             case .success:
                 revealed[item.id] = item
                 scheduleHide(item.id)
-                if !item.read || item.readPolicy == .afterFirstRead { try? await core.markRead(id: item.id) }
+                if !item.read || item.readPolicy == .afterFirstRead { try? await core.consume(id: item.id) }
             case .unavailable:
                 feedback.show(L10n.text("toast_biometric_unavailable"))
             case .cancelled, .failed:
@@ -265,7 +274,7 @@ final class FeedViewModel {
                 return
             }
             SensitiveClipboard.copy(plain: plain, html: html, sensitive: item.secret)
-            if !item.read || item.readPolicy == .afterFirstRead { try? await core.markRead(id: item.id) }
+            if !item.read || item.readPolicy == .afterFirstRead { try? await core.consume(id: item.id) }
             feedback.show(L10n.text(item.secret ? "snackbar_copied_secret" : "ios_snackbar_copied"))
         }
     }
@@ -291,7 +300,7 @@ final class FeedViewModel {
                 // Again after the prompt: the capture may have started meanwhile.
                 guard mayShareNow(item) else { return }
                 let opened = SystemShare.present(text: payload.text, subject: payload.subject, sensitive: item.secret)
-                if opened && (!item.read || item.readPolicy == .afterFirstRead) { try? await core.markRead(id: item.id) }
+                if opened && (!item.read || item.readPolicy == .afterFirstRead) { try? await core.consume(id: item.id) }
             case .nothingToShare:
                 feedback.show(L10n.text("snackbar_nothing_to_share"))
             case .biometricUnavailable:

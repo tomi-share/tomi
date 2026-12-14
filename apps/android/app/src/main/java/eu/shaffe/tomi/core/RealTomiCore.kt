@@ -419,6 +419,21 @@ class RealTomiCore(
         flushOutbox()
     }
 
+    override suspend fun markSeen(ids: List<String>) {
+        coreCall { native.markSeen(ids) }
+        flushOutbox()
+    }
+
+    override suspend fun markUnread(id: String) {
+        coreCall { native.markUnread(id) }
+        flushOutbox()
+    }
+
+    override suspend fun consume(id: String) {
+        coreCall { native.consume(id) }
+        flushOutbox()
+    }
+
     /**
      * The core decrypts the file into its cache (downloading it first if needed) and hands back its path; [AttachmentProvider] serves
      * it as a `content://` URI, read-only and without a copy. Null ("unavailable", which the UI handles) when the core has no file or

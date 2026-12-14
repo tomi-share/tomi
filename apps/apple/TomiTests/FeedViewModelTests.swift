@@ -46,7 +46,7 @@ final class FeedViewModelTests: XCTestCase {
         model.reveal(secret)
         await eventually { model.isRevealed(secret) }
         XCTAssertEqual(authPrompts, 1)
-        await eventually { core.calls.contains("markRead:secret") }
+        await eventually { core.calls.contains("consume:secret") }
         // The 2-minute window: the next protected action does not ask again.
         model.hide(secret.id)
         model.reveal(secret)
@@ -58,7 +58,7 @@ final class FeedViewModelTests: XCTestCase {
         let model = makeModel()
         let once = PreviewFixtures.secretAfterRead
         model.reveal(once)
-        await eventually { core.calls.contains("markRead:secret-once") }
+        await eventually { core.calls.contains("consume:secret-once") }
         XCTAssertNil(core.state.items.first { $0.id == once.id }, "consumed in the core")
         XCTAssertNotNil(model.item(id: once.id), "the revealed snapshot stays visible")
         XCTAssertTrue(model.visibleItems.contains { $0.id == once.id })
@@ -88,7 +88,7 @@ final class FeedViewModelTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(50))
         XCTAssertFalse(model.isRevealed(PreviewFixtures.secret))
         XCTAssertNil(feedback.current, "a cancelled prompt says nothing")
-        XCTAssertFalse(core.calls.contains("markRead:secret"))
+        XCTAssertFalse(core.calls.contains("consume:secret"))
     }
 
     // ---- Feed --------------------------------------------------------------------------------------------------------------
@@ -128,7 +128,7 @@ final class FeedViewModelTests: XCTestCase {
         await eventually { feedback.current?.actionTitle != nil }
         XCTAssertEqual(core.state.items.first { $0.id == "pinned" }?.archived, true)
         XCTAssertEqual(core.state.items.first { $0.id == "pinned" }?.pinned, false)
-        XCTAssertFalse(core.calls.contains { $0.hasPrefix("markRead") }, "archiving never marks read")
+        XCTAssertFalse(core.calls.contains { $0.hasPrefix("mark") || $0.hasPrefix("consume") }, "archiving never marks read")
 
         try XCTUnwrap(feedback.current?.action)()
         await eventually { core.state.items.first { $0.id == "pinned" }?.pinned == true }
@@ -154,16 +154,35 @@ final class FeedViewModelTests: XCTestCase {
         XCTAssertEqual(core.calls.filter { $0.hasPrefix("markRead") }, ["markRead:plain"])
     }
 
-    func testItemsSeenOnScreenAreReadLikeATap() async {
+    func testItemsSeenOnScreenAreReadInOneDecision() async {
         let model = makeModel()
         model.onItemsSeen([PreviewFixtures.plain, PreviewFixtures.secret, PreviewFixtures.outgoingQueued, PreviewFixtures.unreadable])
-        await eventually { core.calls.contains("markRead:plain") }
+        await eventually { core.calls.contains("markSeen:plain") }
         try? await Task.sleep(for: .milliseconds(30))
-        XCTAssertEqual(core.calls.filter { $0.hasPrefix("markRead") }, ["markRead:plain"])
+        XCTAssertEqual(core.calls.filter { $0.hasPrefix("mark") }, ["markSeen:plain"])
         let before = core.calls.count
         model.onItemsSeen([])
         try? await Task.sleep(for: .milliseconds(30))
         XCTAssertEqual(core.calls.count, before, "nothing seen, nothing read")
+    }
+
+    func testAnItemMarkedUnreadStaysUnreadWhenSeenAndIsReadByATap() async {
+        let model = makeModel()
+        let plain = PreviewFixtures.plain
+        model.onCardOpened(plain)
+        await eventually { self.core.state.items.first { $0.id == plain.id }?.read == true }
+        var shown = plain
+        shown.read = true
+        model.toggleRead(shown)
+        await eventually { self.core.state.items.first { $0.id == plain.id }?.read == false }
+        XCTAssertTrue(core.calls.contains("markUnread:plain"))
+        // On screen again: the decision holds.
+        model.onItemsSeen([plain])
+        await eventually { self.core.calls.contains("markSeen:plain") }
+        XCTAssertEqual(core.state.items.first { $0.id == plain.id }?.read, false)
+        // A tap is a deliberate act.
+        model.onCardOpened(plain)
+        await eventually { self.core.state.items.first { $0.id == plain.id }?.read == true }
     }
 
     func testDeletingAnItemRemovesItAndSaysSo() async {

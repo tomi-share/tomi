@@ -66,6 +66,9 @@ pub mod labels {
     /// Signature label of an archive / unarchive statement (inside an item-state event,
     /// spec §8.9). Its own label: a pin statement can never be replayed as an archive one.
     pub const SIG_ARCHIVE: &[u8] = b"tomi/v1/sig/archive";
+    /// Signature label of a read / unread statement (inside an item-state event, spec §8.11).
+    /// Its own label: it can never be replayed as a pin or an archive statement.
+    pub const SIG_READ: &[u8] = b"tomi/v1/sig/read";
     /// Signature label of the relay authentication challenge (`api-v1.md` §3.6). Reserved
     /// for that use: no other statement can be replayed as an authentication proof.
     pub const SIG_RELAY_AUTH_RESERVED: &[u8] = b"tomi/v1/sig/relay-auth";

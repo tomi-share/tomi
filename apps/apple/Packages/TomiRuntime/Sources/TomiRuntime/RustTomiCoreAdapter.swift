@@ -310,6 +310,21 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
         flushOutbox()
     }
 
+    public func markSeen(ids: [String]) async throws {
+        try await call(on: local) { try $0.markSeen(ids: ids) }
+        flushOutbox()
+    }
+
+    public func markUnread(id: String) async throws {
+        try await call(on: local) { try $0.markUnread(id: id) }
+        flushOutbox()
+    }
+
+    public func consume(id: String) async throws {
+        try await call(on: local) { try $0.consume(id: id) }
+        flushOutbox()
+    }
+
     /// May download the file first.
     /// `slot` is `Attachment.slot` (position in the payload, stable), never the position in the displayed list.
     public func attachmentPath(itemId: String, slot: Int) async throws -> String? {

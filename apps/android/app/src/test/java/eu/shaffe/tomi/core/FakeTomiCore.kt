@@ -137,15 +137,33 @@ class FakeTomiCore(
         deleteLocal(id)
     }
 
-    override suspend fun markRead(id: String) {
+    /** The items marked unread: seeing them does not read them again (as the core). */
+    private val keptUnread = mutableSetOf<String>()
+
+    /** Like the core: an unreadable item and one read once are left untouched. */
+    private fun setRead(id: String, read: Boolean, seen: Boolean = false) {
+        val item = itemsState.value.firstOrNull { it.id == id } ?: return
+        if (!item.isReadable || item.readPolicy == ReadPolicy.AfterFirstRead) return
+        if (seen && id in keptUnread) return
+        if (read) keptUnread -= id else keptUnread += id
+        itemsState.update { list -> list.map { if (it.id == id) it.copy(read = read) else it } }
+    }
+
+    override suspend fun markRead(id: String) = setRead(id, read = true)
+
+    override suspend fun markSeen(ids: List<String>) = ids.forEach { setRead(it, read = true, seen = true) }
+
+    override suspend fun markUnread(id: String) = setRead(id, read = false)
+
+    override suspend fun consume(id: String) {
         val item = getItem(id) ?: return
-        // An unreadable item is never consumed: the user has not seen it (see TomiCore.markRead).
+        // An unreadable item is never consumed: the user has not seen it (see TomiCore.consume).
         if (!item.isReadable) return
-        if (item.readPolicy == ReadPolicy.AfterFirstRead && item.sourceDevice.id != LOCAL_ID) {
+        if (item.readPolicy != ReadPolicy.AfterFirstRead) {
+            setRead(id, read = true)
+        } else if (item.sourceDevice.id != LOCAL_ID) {
             // The real core also publishes a signed "everywhere" tombstone here; the demo has no other device.
             deleteLocal(id)
-        } else {
-            itemsState.update { list -> list.map { if (it.id == id) it.copy(read = true) else it } }
         }
     }
 

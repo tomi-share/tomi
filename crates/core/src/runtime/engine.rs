@@ -22,6 +22,7 @@ use crate::item::{Item, ReadPolicy};
 use crate::keyring::{ReceivedItem, SpaceKeyRing};
 use crate::local::LocalKey;
 use crate::pin::{read_item_state_header, ItemStateKind, PinBook, ReceivedItemState};
+use crate::read::ReadBook;
 use crate::runtime::relay::RelayState;
 use crate::runtime::store::{
     Db, DeviceRow, DeviceState, FileRow, FileState, ItemOrigin, ItemRow, ItemStatus, NewOp, OpKind,
@@ -195,6 +196,7 @@ pub(crate) struct Crypto {
     pub ring: SpaceKeyRing,
     pub pins: PinBook,
     pub archives: ArchiveBook,
+    pub reads: ReadBook,
 }
 
 struct Session {
@@ -633,6 +635,7 @@ impl Engine {
             let ring = SpaceKeyRing::from_records(&db.keyring_records()?)?;
             let pins = db.pin_book()?;
             let archives = db.archive_book()?;
+            let reads = db.read_book()?;
             // Only `revoked` is kept on disk; anything else (`space_deleted` of an earlier
             // version) is ignored.
             let blocked = match db.meta_get_string("blocked")?.as_deref() {
@@ -656,6 +659,7 @@ impl Engine {
                     ring,
                     pins,
                     archives,
+                    reads,
                 },
                 blocked,
                 limits,
@@ -764,6 +768,7 @@ impl Engine {
                 ring,
                 pins: PinBook::new(),
                 archives: ArchiveBook::new(),
+                reads: ReadBook::new(),
             });
             inner.active = Some(Arc::new(Active {
                 keys: p.keys,
@@ -1889,7 +1894,9 @@ impl Engine {
                     payload_expires_at_ms: None,
                     secret: false,
                     read_policy: "until_expiry".into(),
-                    read: mine,
+                    // A decision that arrived before the item (spec §8.11.3) wins over how
+                    // this device would first show it: read if it sent it, unread otherwise.
+                    read: c.reads.state(item_id).map_or(mine, |s| s.read),
                     kept: false,
                     blobs: blobs.clone(),
                     ring: *ring,
@@ -2257,6 +2264,8 @@ impl Engine {
         db.delete_pin(item_id)?;
         c.archives.forget(item_id);
         db.delete_archive(item_id)?;
+        c.reads.forget(item_id);
+        db.delete_read(item_id)?;
         Ok(paths)
     }
 
@@ -2314,6 +2323,25 @@ impl Engine {
                         }
                     }
                     Err(e) => self.diag(db, "archive_refused", e.code())?,
+                }
+                Ok(true)
+            }
+            // Read on one device = read everywhere (spec §8.11): the decision that wins is
+            // shown on each item this device has, and kept for the ones still to come. A
+            // deleted item is skipped; the others of the statement are applied.
+            ItemStateKind::Read(s) => {
+                match c
+                    .reads
+                    .apply_statement(&c.trust, s, |id| Ok(!db.is_tombstoned(id)?))
+                {
+                    Ok(changed) => {
+                        for id in changed {
+                            if let Some(st) = c.reads.state(&id) {
+                                db.put_read(&id, st)?;
+                            }
+                        }
+                    }
+                    Err(e) => self.diag(db, "read_refused", e.code())?,
                 }
                 Ok(true)
             }
@@ -2638,6 +2666,8 @@ impl Engine {
                 db.delete_pin(&item_id)?;
                 c.archives.forget(&item_id);
                 db.delete_archive(&item_id)?;
+                c.reads.forget(&item_id);
+                db.delete_read(&item_id)?;
             }
             db.prune_tombstones(now - crate::tombstone_retention_ms(max_ttl))?;
             db.prune_attachment_removals(now - ATTACHMENT_REMOVAL_RETENTION_MS)?;

@@ -211,13 +211,12 @@ fun TomiItem.isOutgoing(localDeviceId: String): Boolean = sourceDevice.id == loc
 
 /**
  * Whether merely opening the card marks the item read. Never for:
- * - an item already read or sent from this device;
+ * - an item already read (one sent from this device is read until it is marked unread);
  * - a secret (read only once revealed or copied);
  * - an unreadable item: the user did not see it, and for [ReadPolicy.AfterFirstRead] the core would erase
  *   content that may become readable after an update.
  */
-fun TomiItem.shouldMarkReadWhenOpened(localDeviceId: String): Boolean =
-    !read && !secret && isReadable && !isOutgoing(localDeviceId)
+fun TomiItem.shouldMarkReadWhenOpened(): Boolean = !read && !secret && isReadable
 
 /** Visual/behavioural category derived from the content. An unreadable item or a secret always wins over the rest. */
 enum class ItemKind { Unreadable, Secret, Image, File, Link, RichText, Text }

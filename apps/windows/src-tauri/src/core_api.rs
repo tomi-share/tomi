@@ -464,9 +464,21 @@ pub trait TomiCore: Send + Sync {
     /// Removes everywhere (signed tombstone to the relay and to all devices).
     async fn delete_everywhere(&self, id: &str) -> Result<(), CoreError>;
 
-    /// Marks an item read (synchronised to other devices). An item with the
-    /// `afterFirstRead` policy is consumed by it: erased on every device.
+    /// Marks an item read on every device (`spec/read-contract.md`): the item was seen. Never
+    /// consumes an item read once, and does nothing for it or for an unreadable one.
     async fn mark_read(&self, id: &str) -> Result<(), CoreError>;
+
+    /// The cards merely stayed on screen: `mark_read` for all of them in one decision,
+    /// except an item the user marked unread, which stays unread.
+    async fn mark_seen(&self, ids: &[String]) -> Result<(), CoreError>;
+
+    /// Marks an item unread on every device, an item sent from here too.
+    async fn mark_unread(&self, id: &str) -> Result<(), CoreError>;
+
+    /// The content was used (revealed, copied, opened, saved). An item with the
+    /// `afterFirstRead` policy received from another device is erased on every device; one
+    /// sent from here is left alone; any other item is marked read.
+    async fn consume(&self, id: &str) -> Result<(), CoreError>;
 
     /// Pins the item on all devices. Idempotent, unknown id: no effect, immediate local
     /// effect (the item is re-emitted with `pinned` up to date). A network error is never

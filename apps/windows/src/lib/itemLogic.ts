@@ -345,6 +345,16 @@ export function deliverySummary(item: ItemView): DeliverySummary {
   return { state: "sent" };
 }
 
+// ---------------------------------------------------------------- read state
+
+/**
+ * "Mark as unread" / "Mark as read" (spec/read-contract.md section 3): a readable item that is
+ * not read once, which is never "read" while it exists. An item sent from here can be marked too.
+ */
+export function canToggleRead(item: ItemView): boolean {
+  return !item.unreadable && item.readPolicy !== "afterFirstRead";
+}
+
 // ---------------------------------------------------------------- archive
 
 /** What the menu entry of a card asks the core to do (Android: ArchiveAction). */

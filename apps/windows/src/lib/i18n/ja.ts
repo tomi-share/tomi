@@ -138,6 +138,9 @@ export const ja: Dictionary = {
     // Archive (spec/archive-contract.md): same words as Android (strings.xml).
     archive: "アーカイブ",
     unarchive: "アーカイブを解除",
+    // Read state (spec/read-contract.md): same words as Android (strings.xml).
+    markUnread: "未読にする",
+    markRead: "既読にする",
     archived: "アーカイブ済み",
     archivedToast: "アーカイブしました",
     unarchivedToast: "アーカイブを解除しました",

@@ -822,7 +822,7 @@ fn after_first_read_consumes_the_item_for_everyone() {
     let id = send(&w, 0, d);
     w.e(1).sync().unwrap();
     assert!(w.e(1).get_item(&id).unwrap().is_some());
-    w.e(1).mark_read(&id).unwrap();
+    w.e(1).consume(&id).unwrap();
     assert!(w.e(1).get_item(&id).unwrap().is_none());
     w.e(1).sync().unwrap();
     w.e(0).sync().unwrap();
@@ -830,21 +830,6 @@ fn after_first_read_consumes_the_item_for_everyone() {
         w.e(0).get_item(&id).unwrap().is_none(),
         "sender erases its copy too"
     );
-}
-
-#[test]
-fn mark_read_sends_a_read_event_and_does_not_touch_unreadable_items() {
-    let w = World::new(2, 2);
-    let id = send(&w, 0, text("lu"));
-    w.e(1).sync().unwrap();
-    w.e(1).mark_read(&id).unwrap();
-    assert!(w.e(1).get_item(&id).unwrap().unwrap().read);
-    w.e(1).sync().unwrap();
-    assert_eq!(w.relay.count("read_item"), 1);
-    // Marking read twice sends once.
-    w.e(1).mark_read(&id).unwrap();
-    w.e(1).sync().unwrap();
-    assert_eq!(w.relay.count("read_item"), 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -1078,7 +1063,7 @@ fn archiving_never_reads_consumes_or_releases() {
     // The archive never queues anything but its own state event.
     assert!(w.e(1).store.read(|db| db.pending_ops()).unwrap().is_empty());
     // Opening it afterwards still consumes it, archived or not.
-    w.e(1).mark_read(&id).unwrap();
+    w.e(1).consume(&id).unwrap();
     assert!(w.e(1).get_item(&id).unwrap().is_none());
 }
 
@@ -3198,7 +3183,7 @@ fn a_failing_or_reentrant_listener_neither_poisons_nor_deadlocks_the_engine() {
 }
 
 #[test]
-fn an_imported_unread_item_can_be_marked_read_locally_only() {
+fn an_imported_unread_item_is_read_on_every_device_once_read_on_one() {
     let w = World::new(3, 2);
     w.e(0).sync().unwrap();
     let id = send(&w, 1, text("pas encore lu"));
@@ -3210,13 +3195,17 @@ fn an_imported_unread_item_can_be_marked_read_locally_only() {
     let v = w.e(2).get_item(&id).unwrap().unwrap();
     assert_eq!(v.origin, ItemOrigin::Imported);
     assert!(!v.read, "still unread on the exporting device");
-    let (reads, acks) = (w.relay.count("read_item"), w.relay.count("ack_item"));
+    let acks = w.relay.count("ack_item");
     w.e(2).mark_read(&id).unwrap();
     assert!(w.e(2).get_item(&id).unwrap().unwrap().read);
     w.e(2).sync().unwrap();
-    assert_eq!(w.relay.count("read_item"), reads, "no read receipt");
+    // The relay never held the item for this device: no receipt, no ack, no release
+    // (`api-v1.md` §7.8). The decision is an item state, which needs none of them.
+    assert_eq!(w.relay.count("read_item"), 0, "no read receipt");
     assert_eq!(w.relay.count("ack_item"), acks, "no ack, no release");
     assert!(w.e(2).store.read(|db| db.pending_ops()).unwrap().is_empty());
+    w.e(0).sync().unwrap();
+    assert!(w.e(0).get_item(&id).unwrap().unwrap().read);
 }
 
 #[test]
@@ -6762,6 +6751,9 @@ fn an_item_the_relay_refuses_as_too_large_is_marked_failed_and_leaves_the_queue(
 
 #[path = "removal_tests.rs"]
 mod attachment_removal;
+
+#[path = "read_tests.rs"]
+mod read_state;
 
 #[path = "contacts_maintenance_tests.rs"]
 mod contacts_maintenance;

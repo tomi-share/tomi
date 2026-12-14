@@ -1519,6 +1519,27 @@ impl TomiCore for RealCore {
         Ok(())
     }
 
+    async fn mark_seen(&self, ids: &[String]) -> Result<(), CoreError> {
+        let wanted = ids.to_vec();
+        self.call(move |e| e.mark_seen(&wanted)).await?;
+        self.flush_outbox();
+        Ok(())
+    }
+
+    async fn mark_unread(&self, id: &str) -> Result<(), CoreError> {
+        let wanted = id.to_string();
+        self.call(move |e| e.mark_unread(&wanted)).await?;
+        self.flush_outbox();
+        Ok(())
+    }
+
+    async fn consume(&self, id: &str) -> Result<(), CoreError> {
+        let wanted = id.to_string();
+        self.call(move |e| e.consume(&wanted)).await?;
+        self.flush_outbox();
+        Ok(())
+    }
+
     async fn pin(&self, id: &str) -> Result<(), CoreError> {
         let wanted = id.to_string();
         self.call(move |e| e.pin(&wanted)).await?;

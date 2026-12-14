@@ -251,6 +251,14 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun markRead(id: String) = unexpected()
 
+    override fun markSeen(ids: List<String>) = unexpected()
+
+    override fun markUnread(id: String) = unexpected()
+
+    override fun markReadMany(ids: List<String>) = unexpected()
+
+    override fun consume(id: String) = unexpected()
+
     override fun pin(id: String) = unexpected()
 
     override fun archive(id: String) = unexpected()

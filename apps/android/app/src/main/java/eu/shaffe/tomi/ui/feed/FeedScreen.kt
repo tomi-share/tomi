@@ -980,6 +980,7 @@ fun rememberCardActions(
             contactsAvailable = contactsAvailable,
             onTogglePin = { viewModel.togglePin(item) },
             onToggleArchive = { viewModel.applyArchiveAction(item) },
+            onToggleRead = { viewModel.toggleRead(item) },
             onDeleteLocal = { viewModel.deleteLocal(item.id) },
             onDeleteEverywhere = { viewModel.deleteEverywhere(item.id) },
             onShareFile = { slot ->

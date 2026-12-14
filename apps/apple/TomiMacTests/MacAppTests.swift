@@ -184,8 +184,7 @@ final class MacLifecycleTests: XCTestCase {
     func testUnreadCountsWhatWasReceivedAndNotRead() async throws {
         let container = try await demoContainer()
         let core = try XCTUnwrap(container.core)
-        let local = try XCTUnwrap(core.state.localDevice?.id)
-        let expected = core.state.items.filter { !$0.read && !$0.archived && !$0.isOutgoing(localDeviceId: local) }.count
+        let expected = core.state.items.filter { !$0.read && !$0.archived && $0.isReadable }.count
         XCTAssertEqual(container.unreadCount, expected)
         XCTAssertGreaterThan(expected, 0, "the demo feed has unread items")
         try await core.simulateIncoming(.link)

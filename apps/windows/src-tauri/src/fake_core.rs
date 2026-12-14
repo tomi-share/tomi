@@ -62,6 +62,8 @@ struct DemoInvitation {
 pub struct FakeCore {
     dir: PathBuf,
     items: Mutex<Vec<Item>>,
+    /// The items the user marked unread: seeing them does not read them again (as the core).
+    kept_unread: Mutex<std::collections::HashSet<String>>,
     tx: broadcast::Sender<CoreEvent>,
     /// Behind a lock because `rename_device` changes its name.
     this: Mutex<Device>,
@@ -94,6 +96,7 @@ impl FakeCore {
         Self {
             dir,
             items: Mutex::new(Vec::new()),
+            kept_unread: Mutex::new(std::collections::HashSet::new()),
             tx,
             this: Mutex::new(demo_device("dev-this", &hostname(), "windows", true)),
             others: Mutex::new(demo_others()),
@@ -227,6 +230,37 @@ impl FakeCore {
 
     /// Sets the archive of an item (`spec/archive-contract.md`). Archiving a pinned item
     /// unpins it, in the same step. Never touches `read`. `true` when something changed.
+    /// Like the core: an item read once or unreadable is left alone, an unknown id is not an
+    /// error, and an item marked unread is not read by being `seen`.
+    fn set_read(&self, id: &str, read: bool, seen: bool) {
+        {
+            let mut kept = self.kept_unread.lock().unwrap();
+            if seen && kept.contains(id) {
+                return;
+            }
+            if read {
+                kept.remove(id);
+            } else {
+                kept.insert(id.to_string());
+            }
+        }
+        let updated = {
+            let mut items = self.lock();
+            let Some(item) = items.iter_mut().find(|i| i.id == id) else {
+                return;
+            };
+            if item.read_policy == ReadPolicy::AfterFirstRead
+                || item.unreadable
+                || item.read == read
+            {
+                return;
+            }
+            item.read = read;
+            item.clone()
+        };
+        self.emit(CoreEvent::ItemUpdated(updated));
+    }
+
     fn set_archived(&self, id: &str, archived: bool) -> bool {
         let updated = {
             let mut items = self.lock();
@@ -508,23 +542,35 @@ impl TomiCore for FakeCore {
     }
 
     async fn mark_read(&self, id: &str) -> Result<(), CoreError> {
-        let (updated, consumed) = {
-            let mut items = self.lock();
-            let item = items
-                .iter_mut()
-                .find(|i| i.id == id)
-                .ok_or_else(|| CoreError::NotFound(id.to_string()))?;
-            // An item sent from here is never consumed by its sender (as in the core).
-            let consumed = item.read_policy == ReadPolicy::AfterFirstRead && !item.outgoing;
-            item.read = true;
-            (item.clone(), consumed)
-        };
-        if consumed {
-            // Like the core: read once, then gone everywhere.
-            return self.delete_local(id).await;
-        }
-        self.emit(CoreEvent::ItemUpdated(updated));
+        self.set_read(id, true, false);
         Ok(())
+    }
+
+    async fn mark_seen(&self, ids: &[String]) -> Result<(), CoreError> {
+        for id in ids {
+            self.set_read(id, true, true);
+        }
+        Ok(())
+    }
+
+    async fn mark_unread(&self, id: &str) -> Result<(), CoreError> {
+        self.set_read(id, false, false);
+        Ok(())
+    }
+
+    async fn consume(&self, id: &str) -> Result<(), CoreError> {
+        let read_once = self
+            .lock()
+            .iter()
+            .find(|i| i.id == id)
+            .map(|i| (i.read_policy == ReadPolicy::AfterFirstRead, i.outgoing));
+        match read_once {
+            // Like the core: read once, then gone everywhere.
+            Some((true, false)) => self.delete_local(id).await,
+            // An item sent from here is never consumed by its sender.
+            Some((true, true)) | None => Ok(()),
+            Some((false, _)) => self.mark_read(id).await,
+        }
     }
 
     async fn pin(&self, id: &str) -> Result<(), CoreError> {
@@ -909,7 +955,12 @@ mod tests {
         core.inject_incoming(incoming);
         let mut rx = core.subscribe();
 
+        // Seeing it is not reading it: only the use of its content consumes it.
         core.mark_read("s1").await.unwrap();
+        assert!(!core.get_item("s1").await.unwrap().read);
+        let _ = rx.try_recv();
+
+        core.consume("s1").await.unwrap();
 
         // Like the core: erased at once, no grace period.
         assert!(core.get_item("s1").await.is_err());
@@ -927,8 +978,27 @@ mod tests {
         d.secret = true;
         d.read_policy = ReadPolicy::AfterFirstRead;
         let out = core.send_item(d, noop()).await.unwrap();
-        core.mark_read(&out.item_id).await.unwrap();
+        core.consume(&out.item_id).await.unwrap();
         assert!(core.get_item(&out.item_id).await.is_ok());
+    }
+
+    #[tokio::test]
+    async fn an_item_can_be_marked_unread_again_also_one_sent_from_here() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = FakeCore::new(dir.path().to_path_buf()).without_delay();
+        let out = core.send_item(text_draft("moi"), noop()).await.unwrap();
+        assert!(core.get_item(&out.item_id).await.unwrap().read);
+
+        core.mark_unread(&out.item_id).await.unwrap();
+        assert!(!core.get_item(&out.item_id).await.unwrap().read);
+
+        // Seeing it does not undo the decision; a deliberate act does.
+        core.mark_seen(std::slice::from_ref(&out.item_id))
+            .await
+            .unwrap();
+        assert!(!core.get_item(&out.item_id).await.unwrap().read);
+        core.mark_read(&out.item_id).await.unwrap();
+        assert!(core.get_item(&out.item_id).await.unwrap().read);
     }
 
     #[tokio::test]

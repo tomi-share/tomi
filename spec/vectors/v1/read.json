@@ -1,0 +1,513 @@
+{
+  "apply": {
+    "after": [
+      {
+        "item_id": "0a0b0c0d-0e0f-4011-8213-141516171819",
+        "state": {
+          "at_ms": 1793757600005,
+          "read": false
+        }
+      },
+      {
+        "item_id": "0e7b5a3c-1d2f-4a6b-8c9d-0e1f2a3b4c5d",
+        "state": {
+          "at_ms": 1793761200000,
+          "read": false
+        }
+      }
+    ],
+    "apply": [
+      "read_two_by_b",
+      "unread_one_by_a"
+    ],
+    "before": [
+      {
+        "item_id": "0a0b0c0d-0e0f-4011-8213-141516171819",
+        "state": {
+          "at_ms": 1793757600005,
+          "read": false
+        }
+      }
+    ],
+    "description": "A statement sets the same (at_ms, read) for each of its items, and each item converges on its own. Starting from `before`, applying the statements in `apply` (any order) gives `after`. A device skips the items it knows as deleted and applies the others."
+  },
+  "convergence": [
+    {
+      "description": "Read at 100, unread at 200: unread.",
+      "events": [
+        {
+          "at_ms": 100,
+          "read": true
+        },
+        {
+          "at_ms": 200,
+          "read": false
+        }
+      ],
+      "expected": {
+        "at_ms": 200,
+        "read": false
+      },
+      "name": "later_unread_wins"
+    },
+    {
+      "description": "Same events received in reverse order: same result.",
+      "events": [
+        {
+          "at_ms": 200,
+          "read": false
+        },
+        {
+          "at_ms": 100,
+          "read": true
+        }
+      ],
+      "expected": {
+        "at_ms": 200,
+        "read": false
+      },
+      "name": "order_independent"
+    },
+    {
+      "description": "Same timestamp: read wins.",
+      "events": [
+        {
+          "at_ms": 300,
+          "read": false
+        },
+        {
+          "at_ms": 300,
+          "read": true
+        }
+      ],
+      "expected": {
+        "at_ms": 300,
+        "read": true
+      },
+      "name": "tie_read_wins"
+    },
+    {
+      "description": "Same timestamp, reverse order.",
+      "events": [
+        {
+          "at_ms": 300,
+          "read": true
+        },
+        {
+          "at_ms": 300,
+          "read": false
+        }
+      ],
+      "expected": {
+        "at_ms": 300,
+        "read": true
+      },
+      "name": "tie_read_wins_reversed"
+    },
+    {
+      "description": "The same event received twice, around a later one.",
+      "events": [
+        {
+          "at_ms": 100,
+          "read": true
+        },
+        {
+          "at_ms": 200,
+          "read": false
+        },
+        {
+          "at_ms": 100,
+          "read": true
+        }
+      ],
+      "expected": {
+        "at_ms": 200,
+        "read": false
+      },
+      "name": "replay_changes_nothing"
+    }
+  ],
+  "description": "Shared, encrypted read state (§8.11): signed read/unread statement about 1 to 100 items (139 + 16·n bytes, label tomi/v1/sig/read, items in ascending order), item state envelope encrypted under K_state (320 bytes up to 7 items, as for a pin; 256 more for each further 16 items), last-writer-wins convergence on (at_ms, read) item by item, epoch ordering rule, read_at field of the history transfer index (manifest of history-transfer.json), and failure cases. Devices in device.json, rotation in rotation.json, item state keys in pin.json.",
+  "envelopes": [
+    {
+      "aad": "746f6d692f76312f6161642f6974656d2d7374617465000000000100000001e00000000000400080000000000000b1",
+      "ciphertext": "f5e2a0849ff5e9ecfb47a854e188fb13f230e813b7043cfe19e345bec3e6473692fdbcd1b328553858ad3bf04944447ce9af02fd451a0c3d55bdf339f194dd5e95591786e69e9db998f41277b7a6e2c8f7370f1de27a9552a661d778ee66fc44e21691d62d53e03c9c802abf6dd5ab4ddc5f69a51e16e9cdca6d0a4fb970b933b7156af940c6f60537026f68ee949dc6622a540f65597cd3e92912c464dbbf31127ff0ebda0bffee9a09328b0ee86ae820bbcb06b82e565e9aed65f693025849b127cd67b96bd343b1c8f148d0a5bfbd211b90a53b40fcb1f2515991e0e782714dccb7fd977967bbc0e520cc49bbe23301c2691194f8da06de739ada00a843983e967f05abede2c86883e8edce76e9db",
+      "envelope": "0000000100000001e00000000000400080000000000000b1909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7f5e2a0849ff5e9ecfb47a854e188fb13f230e813b7043cfe19e345bec3e6473692fdbcd1b328553858ad3bf04944447ce9af02fd451a0c3d55bdf339f194dd5e95591786e69e9db998f41277b7a6e2c8f7370f1de27a9552a661d778ee66fc44e21691d62d53e03c9c802abf6dd5ab4ddc5f69a51e16e9cdca6d0a4fb970b933b7156af940c6f60537026f68ee949dc6622a540f65597cd3e92912c464dbbf31127ff0ebda0bffee9a09328b0ee86ae820bbcb06b82e565e9aed65f693025849b127cd67b96bd343b1c8f148d0a5bfbd211b90a53b40fcb1f2515991e0e782714dccb7fd977967bbc0e520cc49bbe23301c2691194f8da06de739ada00a843983e967f05abede2c86883e8edce76e9db",
+      "envelope_len": 320,
+      "event_id": "e0000000-0000-4000-8000-0000000000b1",
+      "format": 1,
+      "item_state_key": "4cc1cf9910b1ebababd5106a1c2721614af121e00d1405c0be86b11c1cbd9737",
+      "key_epoch": 1,
+      "name": "read_two_by_b_epoch1",
+      "nonce": "909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7",
+      "padded": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d90001020a0b0c0d0e0f401182131415161718190e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5ddde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff866c87859c6d01e3a66ca3a8b0b0d768aec5b75c903b582315334bb5197bfbd3a9b0d071c894567192c0832c989da3e75849ef9bba773852d3aa3d066dad39c0280000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "space_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "statement": "read_two_by_b"
+    },
+    {
+      "aad": "746f6d692f76312f6161642f6974656d2d7374617465000000000100000002e00000000000400080000000000000b2",
+      "ciphertext": "6c69c5b2d28517fbe9c8cfde8bb3392960f8bed081de624870ea55e8fa750b5e5f6fc4c95194afd3be296dc3ebe9c528627e006ea59ab73be66797e714b61411bb48ef3d103c2eb19caebd0377aa4543343e33b1580ee62c4caa7e10799420737ad67941c4e93a0df3aa70c44e34e1f451bc73d3ff1a87b68bd66ccc5f29be28e440d5bba24bd12142f13c86f7d14ba4aaa01ae57c674095641d9707fc580be50b24c74a4ae81515bdf54e85c4966829fb6d204823093167820a7f180be0c2aef9a72ffb76f47f5d573349208403d18a572bcf9c8c1e1a555d8724a95ecff833168d3ef7f79f265ac7e51f7f009f25275f2a5ef3c3d4c2bf2b8d1dbd299b754d2c7cfc727ef48218a96841d88c66ced6",
+      "envelope": "0000000100000002e00000000000400080000000000000b2a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf6c69c5b2d28517fbe9c8cfde8bb3392960f8bed081de624870ea55e8fa750b5e5f6fc4c95194afd3be296dc3ebe9c528627e006ea59ab73be66797e714b61411bb48ef3d103c2eb19caebd0377aa4543343e33b1580ee62c4caa7e10799420737ad67941c4e93a0df3aa70c44e34e1f451bc73d3ff1a87b68bd66ccc5f29be28e440d5bba24bd12142f13c86f7d14ba4aaa01ae57c674095641d9707fc580be50b24c74a4ae81515bdf54e85c4966829fb6d204823093167820a7f180be0c2aef9a72ffb76f47f5d573349208403d18a572bcf9c8c1e1a555d8724a95ecff833168d3ef7f79f265ac7e51f7f009f25275f2a5ef3c3d4c2bf2b8d1dbd299b754d2c7cfc727ef48218a96841d88c66ced6",
+      "envelope_len": 320,
+      "event_id": "e0000000-0000-4000-8000-0000000000b2",
+      "format": 1,
+      "item_state_key": "93cd510ebadd545e7782ddab07c5b176f550f2f7afb4dd38c090c1c6fd4b53ad",
+      "key_epoch": 2,
+      "name": "unread_one_by_a_epoch2",
+      "nonce": "a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "padded": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a47fc78000010e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5d4fd099ccd47d7893dfe9ec24414ecb0d9b5420232aad30d91c465be33cbe65c435b43c1186a61e53d250389e8428c4c18788c44b8f5ced9701e15f27b94eefd1e5ef0a41867b8b15d95f09ff804b78fcf6388d52f3863cd6f7ae9ae3c881f4038000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "space_key": "707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f",
+      "statement": "unread_one_by_a"
+    },
+    {
+      "aad": "746f6d692f76312f6161642f6974656d2d7374617465000000000100000001e00000000000400080000000000000b3",
+      "ciphertext": "b848ab426a03461ebe29f7104c651e72139f7763dd8fa6f3212148f8c8db44cafbd57dd8307d9eb12d335e112c7d2cfbe94b6b30fbb9391866e8859debf1e9492ba6902a2135d81520388cc1498e38f384f4f7556d077eee1e4263e083eee90fe20636376001e461bfb3f49745f9ddcffe31e8d0234229fe9a358b5c0b2753ca2c4a4df41f9b8d5fc8abc426c2428a4c1d3fc3281f420dee022660ebd423ac1f6d52439e57c7c88e00625c5b5c9ea47d6cfe5d5e7abc8b43f99d23b2168e1ab3396aeeaea286ac36ff5e66c39cf45af85ed130534cd38d07fc6d464c8063dca10f21996b6cbf76a4fe7144eb9ed5ceef05369cf81449db23ccf7e9259aee5ac58d1c3f5d4384f0e5d54beccde2a013104873f526aec41b9bd31551fd90637808f6de8daf4de87a19505e861f606a92714bf28093e875f09378e456734222ada29af96866c34fb837c5e029289a8f9de287468a0e032d04b7659f3afabe1fadef15f8728b6fa7ab5728a1ad015f76d03de875c7afb95824f830388ce9899b2a656e72a19dc757a020714eefedff5bc1104f9381088377f5d8e340fb4c2617b54fe89ef4d7002454c86116f690f88df4f2881b201c1747bf544d264acfe93dfbf29fe89745f346ad09ad83464ebf0141f00acd055e00ffb9322c0b5f03c3e18f880025f2666a7106645c0aea349e338024800a3ff128bd7725983abb9bf9da80983ca6cbed252ff0dbf5a8518517214fc6",
+      "envelope": "0000000100000001e00000000000400080000000000000b3c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7b848ab426a03461ebe29f7104c651e72139f7763dd8fa6f3212148f8c8db44cafbd57dd8307d9eb12d335e112c7d2cfbe94b6b30fbb9391866e8859debf1e9492ba6902a2135d81520388cc1498e38f384f4f7556d077eee1e4263e083eee90fe20636376001e461bfb3f49745f9ddcffe31e8d0234229fe9a358b5c0b2753ca2c4a4df41f9b8d5fc8abc426c2428a4c1d3fc3281f420dee022660ebd423ac1f6d52439e57c7c88e00625c5b5c9ea47d6cfe5d5e7abc8b43f99d23b2168e1ab3396aeeaea286ac36ff5e66c39cf45af85ed130534cd38d07fc6d464c8063dca10f21996b6cbf76a4fe7144eb9ed5ceef05369cf81449db23ccf7e9259aee5ac58d1c3f5d4384f0e5d54beccde2a013104873f526aec41b9bd31551fd90637808f6de8daf4de87a19505e861f606a92714bf28093e875f09378e456734222ada29af96866c34fb837c5e029289a8f9de287468a0e032d04b7659f3afabe1fadef15f8728b6fa7ab5728a1ad015f76d03de875c7afb95824f830388ce9899b2a656e72a19dc757a020714eefedff5bc1104f9381088377f5d8e340fb4c2617b54fe89ef4d7002454c86116f690f88df4f2881b201c1747bf544d264acfe93dfbf29fe89745f346ad09ad83464ebf0141f00acd055e00ffb9322c0b5f03c3e18f880025f2666a7106645c0aea349e338024800a3ff128bd7725983abb9bf9da80983ca6cbed252ff0dbf5a8518517214fc6",
+      "envelope_len": 576,
+      "event_id": "e0000000-0000-4000-8000-0000000000b3",
+      "format": 1,
+      "item_state_key": "4cc1cf9910b1ebababd5106a1c2721614af121e00d1405c0be86b11c1cbd9737",
+      "key_epoch": 1,
+      "name": "read_eight_by_b_epoch1",
+      "nonce": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+      "padded": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d9010108b0000000000040008000000000000010b0000000000040008000000000000011b0000000000040008000000000000012b0000000000040008000000000000013b0000000000040008000000000000014b0000000000040008000000000000015b0000000000040008000000000000016b0000000000040008000000000000017dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8068b9dea4f638419ecd95b1060e446c7b9202677709b9e6f003ed7b823004da8ab7c9b7362d102bd64ff7e63ed74b08a277b24e5784b4058f3978c4048fabd048000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "space_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+      "statement": "read_eight_by_b"
+    }
+  ],
+  "epoch_rule": {
+    "cases": [
+      {
+        "envelope_of": "read_two_by_b_epoch1",
+        "expected": "opened",
+        "name": "epoch1_before_rotation",
+        "seq": 1793750400199
+      },
+      {
+        "envelope_of": "read_two_by_b_epoch1",
+        "expected": "suspect_epoch",
+        "name": "epoch1_after_rotation",
+        "seq": 1793750400201
+      },
+      {
+        "envelope_of": "unread_one_by_a_epoch2",
+        "expected": "opened",
+        "name": "epoch2_after_rotation",
+        "seq": 1793750400202
+      }
+    ],
+    "key_pending": {
+      "envelope_of": "unread_one_by_a_epoch2",
+      "expected": "key_pending",
+      "ring_epochs": [
+        1
+      ]
+    },
+    "rotation": "rotation.json (epoch 1 -> 2)",
+    "rotation_seq": 1793750400200
+  },
+  "failures": {
+    "envelope": [
+      {
+        "announced_event_id": "e0000000-0000-4000-8000-0000000000b1",
+        "description": "Read statement truncated by one byte, correctly encrypted.",
+        "envelope": "0000000100000001e00000000000400080000000000000b1909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7f5e2a0849ff5e9ecfb47a854e188fb13f230e813b7043cfe19e345bec3e6473692fdbcd1b328553858ad3bf04944447ce9af02fd451a0c3d55bdf339f194dd5e95591786e69e9db998f41277b7a6e2c8f7370f1de27a9552a661d778ee66fc44e21691d62d53e03c9c802abf6dd5ab4ddc5f69a51e16e9cdca6d0a4fb970b933b7156af940c6f60537026f68ee949dc6622a540f65597cd3e92912c464dbbf31127ff0ebda0bffee9a09b00b0ee86ae820bbcb06b82e565e9aed65f693025849b127cd67b96bd343b1c8f148d0a5bfbd211b90a53b40fcb1f2515991e0e782714dccb7fd977967bbc0e520cc49bbe23301c2691194f8da06de739ada00a84398aae29b0fcf5cea560792a739435070b3",
+        "expected_error": "malformed_statement",
+        "name": "inner_read_wrong_length",
+        "open_with_key_epoch": 1
+      }
+    ],
+    "statement": [
+      {
+        "description": "State byte (offset 41) changed from 01 to 00 after signing.",
+        "expected_error": "invalid_signature",
+        "name": "state_flipped",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d90000020a0b0c0d0e0f401182131415161718190e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5ddde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff866c87859c6d01e3a66ca3a8b0b0d768aec5b75c903b582315334bb5197bfbd3a9b0d071c894567192c0832c989da3e75849ef9bba773852d3aa3d066dad39c02"
+      },
+      {
+        "description": "State byte 02, valid signature by B.",
+        "expected_error": "malformed_statement",
+        "name": "unknown_state_byte",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d90002020a0b0c0d0e0f401182131415161718190e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5ddde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8148ec8c7908dc6c8a9ca86975416d7c4dd2c962ab0d8ca7557585733f3251c5b5436048bdf1ef2d0aa55c27fabf6a5c7f973936825bb4dbeeef1f294673d110f"
+      },
+      {
+        "description": "at_ms = 2^53 = 9007199254740992 (offset 33), valid signature by B: bound at_ms <= 2^53 - 1.",
+        "expected_error": "malformed_statement",
+        "name": "at_ms_above_2_53_minus_1",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10002000000000000001020a0b0c0d0e0f401182131415161718190e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5ddde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8bd720c720effa55ea84e4cb31a5b1f32b06aaaefea786e1d63d90dc7b4ed333e31f02b580f93e30d3e7be7409b798b2a535c319a22c4f35079b906d24f270701"
+      },
+      {
+        "description": "Count byte (offset 42) says 1, the statement carries 2 items; valid signature by B.",
+        "expected_error": "malformed_statement",
+        "name": "count_does_not_match_the_length",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d90001010a0b0c0d0e0f401182131415161718190e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5ddde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d67306777d3fef845ebf724fa4b6162f24210ab16dbe0054a370bf5c119c9ff583ab898b82b8da37ec09b24057d798896e6e4210ab613e5e4a57db5b8b544c0b"
+      },
+      {
+        "description": "The two items swapped; valid signature by B.",
+        "expected_error": "malformed_statement",
+        "name": "items_not_ascending",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d90001020e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5d0a0b0c0d0e0f40118213141516171819dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8831fdb33cc752fc6c0dc93ac698afaedd3a45a6b5b30b515beea873663e0b4f6153ecc834bd8b8d777679a7cf46eff8acbaff73c84752cb9b95f48146cef280b"
+      },
+      {
+        "description": "The same item twice; valid signature by B.",
+        "expected_error": "malformed_statement",
+        "name": "item_twice",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d90001020a0b0c0d0e0f401182131415161718190a0b0c0d0e0f40118213141516171819dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff813f38d81c4fe14b4b61453e30cfa4301eca8119f075142935ba22854555073c5b61c508a121263286546450236fe3c60b50491fa5aad0b5dfe8eb07af415fc0d"
+      },
+      {
+        "description": "Count 0 and no item (139 bytes); valid signature by B.",
+        "expected_error": "malformed_statement",
+        "name": "no_item",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d9000100dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff80083e75e3b505953af18c7350fc1d6cbcb797af2d915f2fa1b3a5dbbec1394886326404fd83ae2d26282bd5176002c997af821fab4de196967bdc3382f79fe03"
+      },
+      {
+        "description": "Valid statement signed by D, which is not a member.",
+        "expected_error": "untrusted_signer",
+        "name": "untrusted_signer",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d90001020a0b0c0d0e0f401182131415161718190e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5ded54a59fb1ac3a51239351362941b868e85a60e3d7b2485d828821dc7a69c279c2ee7d6d0a59540e1de2525c4ccc946d8caf0eb9b927826b247368cafce8f2d8dfb5601660e57dc1f4ff619ebbe6b58eedd4f5fe05135148bdcf57608bff960c"
+      },
+      {
+        "description": "Statement signed by C, presented to B after rotation.json (C revoked).",
+        "expected_error": "revoked_device",
+        "name": "revoked_signer",
+        "trust_setup": {
+          "apply_rotation": "rotation.json",
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d90001020a0b0c0d0e0f401182131415161718190e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5d13d9908a70925992ed546007d27f50da68ba7217ef62ac3cca784529ff10471c0c9f0b9d62840d6293068c8ea881bab7043224ef7cf15ff269064e96d078a9cce0dca1df72a1658d1127fe909d836cf18e8457dcbda5dfe2c688c52d0a703e03"
+      },
+      {
+        "description": "Statement signed by B for another space.",
+        "expected_error": "space_mismatch",
+        "name": "other_space",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f72656164006f2a1d3b8c4e4f908b721d3e5f7a9b21000001a1a448d90001020a0b0c0d0e0f401182131415161718190e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5ddde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8fd29ca74f11c44fc4ad1f9fe28011c65d14b89154ca50f63a64dbb5886b9526579884404c96b6b0cc5cbe391f2cfaf883c3c88dbdebc767161d5be57bf9d0b0f"
+      },
+      {
+        "description": "A pin statement (label tomi/v1/sig/pin) read as a read statement.",
+        "expected_error": "malformed_statement",
+        "name": "pin_statement_is_not_a_read",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f70696e005e1f0c2a7b3d4e8f9a610c2d4e6f8a100e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5d000001a1a448d90001dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff880c44b5bffc1a821a1c64e906fe644efce0d4a6ba853e3379ff0299d425391091388a2891f9c0f0ca821650d6601ed06326df948a62975b54e1dcb336f32b300"
+      },
+      {
+        "description": "An archive statement (label tomi/v1/sig/archive) read as a read statement.",
+        "expected_error": "malformed_statement",
+        "name": "archive_statement_is_not_a_read",
+        "trust_setup": {
+          "key_epoch": 1,
+          "members": [
+            "A",
+            "B",
+            "C"
+          ],
+          "self": "B"
+        },
+        "wire": "746f6d692f76312f7369672f61726368697665005e1f0c2a7b3d4e8f9a610c2d4e6f8a100e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5d000001a1a448d90001dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff80e4ef93ac9d71de1b3f6deb7ca792851eca9c879fa77a39f23330ccb5449406d9513a7d3c656d75409a1c0313c41e63e0c858438482719bbc9f16ac54d594800"
+      }
+    ]
+  },
+  "frozen": "FROZEN as of publication — never modify this file (spec/vectors/v1/README.md).",
+  "history_index": {
+    "expected_states": [
+      {
+        "item_id": "1a1b1c1d-1e1f-4021-8223-242526272829",
+        "read": true,
+        "state": {
+          "at_ms": 1793757600000,
+          "read": true
+        }
+      },
+      {
+        "item_id": "2a2b2c2d-2e2f-4031-8233-343536373839",
+        "read": false,
+        "state": {
+          "at_ms": 1793761200000,
+          "read": false
+        }
+      },
+      {
+        "item_id": "3a3b3c3d-3e3f-4041-8243-444546474849",
+        "read": true,
+        "state": null
+      },
+      {
+        "item_id": "4a4b4c4d-4e4f-4051-8253-545556575859",
+        "read": false,
+        "state": null
+      }
+    ],
+    "index": "{\"kind\":\"header\",\"version\":1,\"space_id\":\"5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10\",\"transfer_id\":\"c1a7e0d2-5b3f-4e8a-9c61-2d4f6a8b0c1e\",\"as_of_seq\":1793754000123,\"source_device\":\"e983270f3ea7baa8688d15c08d447559\"}\n{\"kind\":\"item\",\"payload\":{\"id\":\"1a1b1c1d-1e1f-4021-8223-242526272829\",\"source_device\":\"e983270f3ea7baa8688d15c08d447559\",\"created_at\":1793750400000,\"read_policy\":\"until_expiry\",\"secret\":false,\"title\":\"Lu sur un appareil\",\"text\":{\"plain\":\"lu partout\",\"source_format\":\"plain\"}},\"origin_seq\":1793750400400,\"received_at\":1793750401000,\"read\":true,\"kept\":false,\"files\":[],\"read_at\":1793757600000}\n{\"kind\":\"item\",\"payload\":{\"id\":\"2a2b2c2d-2e2f-4031-8233-343536373839\",\"source_device\":\"6896f283182ae9776ed478f4a300426d\",\"created_at\":1793750400000,\"read_policy\":\"until_expiry\",\"secret\":false,\"title\":\"Remis en non lu\",\"text\":{\"plain\":\"à relire\",\"source_format\":\"plain\"}},\"origin_seq\":1793750400401,\"received_at\":1793750401000,\"read\":false,\"kept\":false,\"files\":[],\"read_at\":1793761200000}\n{\"kind\":\"item\",\"payload\":{\"id\":\"3a3b3c3d-3e3f-4041-8243-444546474849\",\"source_device\":\"e983270f3ea7baa8688d15c08d447559\",\"created_at\":1793750400000,\"read_policy\":\"until_expiry\",\"secret\":false,\"title\":\"Envoyé d'ici\",\"text\":{\"plain\":\"aucune décision\",\"source_format\":\"plain\"}},\"origin_seq\":1793750400402,\"received_at\":1793750401000,\"read\":true,\"kept\":false,\"files\":[]}\n{\"kind\":\"item\",\"payload\":{\"id\":\"4a4b4c4d-4e4f-4051-8253-545556575859\",\"source_device\":\"d2daf28457ef3d14c9c58d6f488e1844\",\"created_at\":1793750400000,\"read_policy\":\"until_expiry\",\"secret\":false,\"title\":\"Jamais ouvert\",\"text\":{\"plain\":\"aucune décision\",\"source_format\":\"plain\"}},\"origin_seq\":1793750400403,\"received_at\":1793750401000,\"read\":false,\"kept\":false,\"files\":[]}\n{\"kind\":\"end\",\"items\":4,\"skipped\":{\"unreadable\":0,\"files_unavailable\":0}}\n",
+    "manifest_from": "history-transfer.json"
+  },
+  "next_at": [
+    {
+      "current": null,
+      "expected_at_ms": 1000,
+      "now_ms": 1000
+    },
+    {
+      "current": {
+        "at_ms": 500,
+        "read": true
+      },
+      "expected_at_ms": 1000,
+      "now_ms": 1000
+    },
+    {
+      "current": {
+        "at_ms": 5000,
+        "read": true
+      },
+      "expected_at_ms": 5001,
+      "now_ms": 1000
+    }
+  ],
+  "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10",
+  "statements": [
+    {
+      "at_ms": 1793757600000,
+      "item_ids": [
+        "0a0b0c0d-0e0f-4011-8213-141516171819",
+        "0e7b5a3c-1d2f-4a6b-8c9d-0e1f2a3b4c5d"
+      ],
+      "name": "read_two_by_b",
+      "read": true,
+      "signature": "66c87859c6d01e3a66ca3a8b0b0d768aec5b75c903b582315334bb5197bfbd3a9b0d071c894567192c0832c989da3e75849ef9bba773852d3aa3d066dad39c02",
+      "signed_bytes": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d90001020a0b0c0d0e0f401182131415161718190e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5ddde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8",
+      "signer": "B",
+      "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10",
+      "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d90001020a0b0c0d0e0f401182131415161718190e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5ddde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff866c87859c6d01e3a66ca3a8b0b0d768aec5b75c903b582315334bb5197bfbd3a9b0d071c894567192c0832c989da3e75849ef9bba773852d3aa3d066dad39c02",
+      "wire_len": 171
+    },
+    {
+      "at_ms": 1793761200000,
+      "item_ids": [
+        "0e7b5a3c-1d2f-4a6b-8c9d-0e1f2a3b4c5d"
+      ],
+      "name": "unread_one_by_a",
+      "read": false,
+      "signature": "35b43c1186a61e53d250389e8428c4c18788c44b8f5ced9701e15f27b94eefd1e5ef0a41867b8b15d95f09ff804b78fcf6388d52f3863cd6f7ae9ae3c881f403",
+      "signed_bytes": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a47fc78000010e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5d4fd099ccd47d7893dfe9ec24414ecb0d9b5420232aad30d91c465be33cbe65c4",
+      "signer": "A",
+      "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10",
+      "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a47fc78000010e7b5a3c1d2f4a6b8c9d0e1f2a3b4c5d4fd099ccd47d7893dfe9ec24414ecb0d9b5420232aad30d91c465be33cbe65c435b43c1186a61e53d250389e8428c4c18788c44b8f5ced9701e15f27b94eefd1e5ef0a41867b8b15d95f09ff804b78fcf6388d52f3863cd6f7ae9ae3c881f403",
+      "wire_len": 155
+    },
+    {
+      "at_ms": 1793757600001,
+      "item_ids": [
+        "b0000000-0000-4000-8000-000000000010",
+        "b0000000-0000-4000-8000-000000000011",
+        "b0000000-0000-4000-8000-000000000012",
+        "b0000000-0000-4000-8000-000000000013",
+        "b0000000-0000-4000-8000-000000000014",
+        "b0000000-0000-4000-8000-000000000015",
+        "b0000000-0000-4000-8000-000000000016",
+        "b0000000-0000-4000-8000-000000000017"
+      ],
+      "name": "read_eight_by_b",
+      "read": true,
+      "signature": "068b9dea4f638419ecd95b1060e446c7b9202677709b9e6f003ed7b823004da8ab7c9b7362d102bd64ff7e63ed74b08a277b24e5784b4058f3978c4048fabd04",
+      "signed_bytes": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d9010108b0000000000040008000000000000010b0000000000040008000000000000011b0000000000040008000000000000012b0000000000040008000000000000013b0000000000040008000000000000014b0000000000040008000000000000015b0000000000040008000000000000016b0000000000040008000000000000017dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8",
+      "signer": "B",
+      "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10",
+      "wire": "746f6d692f76312f7369672f72656164005e1f0c2a7b3d4e8f9a610c2d4e6f8a10000001a1a448d9010108b0000000000040008000000000000010b0000000000040008000000000000011b0000000000040008000000000000012b0000000000040008000000000000013b0000000000040008000000000000014b0000000000040008000000000000015b0000000000040008000000000000016b0000000000040008000000000000017dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8068b9dea4f638419ecd95b1060e446c7b9202677709b9e6f003ed7b823004da8ab7c9b7362d102bd64ff7e63ed74b08a277b24e5784b4058f3978c4048fabd04",
+      "wire_len": 267
+    }
+  ]
+}

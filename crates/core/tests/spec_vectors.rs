@@ -34,6 +34,7 @@ const KNOWN_FILES: &[&str] = &[
     "payload-json.json",
     "pin.json",
     "primitives.json",
+    "read.json",
     "reservations.json",
     "rotation.json",
     "tombstone.json",
@@ -1813,6 +1814,7 @@ fn payload_extensions() {
                 removed_attachments: vec![],
                 pin: None,
                 archive: None,
+                read_at_ms: None,
             })
             .unwrap();
         let text = std::str::from_utf8(&line).unwrap();
@@ -1833,6 +1835,237 @@ fn payload_extensions() {
             }
             other => panic!("{name}: unexpected {other:?}"),
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Read: signed, encrypted, converging item state about several items (format-v1.md §8.11)
+// ---------------------------------------------------------------------------
+
+fn read_state_of(v: &Value) -> ReadState {
+    ReadState {
+        read: v["read"].as_bool().unwrap(),
+        at_ms: u(&v["at_ms"]),
+    }
+}
+
+#[test]
+fn read() {
+    let v = load("read.json");
+    let devs = Devices::load();
+    let space = s(&v["space_id"]);
+
+    // Statements: TBS rebuilt by hand under the read label (75 + 16·n bytes), then the API.
+    let trust_b = devs.store(
+        space,
+        &serde_json::json!({"self": "B", "key_epoch": 1, "members": ["A", "B", "C"]}),
+    );
+    let ids_of = |t: &Value| -> Vec<String> {
+        t["item_ids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| s(i).to_owned())
+            .collect()
+    };
+    let mut statements = BTreeMap::new();
+    for t in v["statements"].as_array().unwrap() {
+        let signer = devs.public(s(&t["signer"]));
+        let ids = ids_of(t);
+        let mut tbs = labeled("tomi/v1/sig/read");
+        tbs.extend(uuid16(s(&t["space_id"])));
+        tbs.extend(u(&t["at_ms"]).to_be_bytes());
+        tbs.push(u8::from(t["read"].as_bool().unwrap()));
+        tbs.push(ids.len() as u8);
+        for id in &ids {
+            tbs.extend(uuid16(id));
+        }
+        tbs.extend(&signer.ed25519);
+        assert_eq!(tbs.len(), 75 + 16 * ids.len());
+        assert_eq!(tbs, hx(&t["signed_bytes"]));
+        assert!(ed_verify(&signer.ed25519, &tbs, &hx(&t["signature"])));
+        let mut wire = tbs;
+        wire.extend(hx(&t["signature"]));
+        assert_eq!(wire, hx(&t["wire"]));
+        assert_eq!(wire.len(), read_statement_len(ids.len()));
+        assert_eq!(wire.len(), READ_STATEMENT_BASE_LEN + 16 * ids.len());
+        assert_eq!(u(&t["wire_len"]) as usize, wire.len());
+        // Ascending order of the 16 bytes, hence no duplicate.
+        assert!(ids.windows(2).all(|w| uuid16(&w[0]) < uuid16(&w[1])));
+
+        let parsed = ReadStatement::from_bytes(&wire).unwrap();
+        trust_b.verify_read(&parsed).unwrap();
+        assert_eq!(parsed.item_ids, ids);
+        assert_eq!(parsed.state().at_ms, u(&t["at_ms"]));
+        // The signer may give the items in any order, even twice.
+        let mut shuffled: Vec<String> = ids.iter().rev().cloned().collect();
+        shuffled.push(ids[0].clone());
+        let resigned = devs
+            .keys(s(&t["signer"]))
+            .sign_read(
+                s(&t["space_id"]),
+                &shuffled,
+                u(&t["at_ms"]),
+                t["read"].as_bool().unwrap(),
+            )
+            .unwrap();
+        assert_eq!(resigned.to_bytes().unwrap(), wire);
+        statements.insert(s(&t["name"]).to_owned(), (wire, parsed));
+    }
+
+    // Envelopes: the 320 bytes of a pin up to seven items, one more block beyond.
+    let mut envelopes = BTreeMap::new();
+    let mut keys = BTreeMap::new();
+    for e in v["envelopes"].as_array().unwrap() {
+        let epoch = u(&e["key_epoch"]);
+        let eid = s(&e["event_id"]);
+        let (inner, stmt) = &statements[s(&e["statement"])];
+        let key = hkdf(&[], &hx(&e["space_key"]), b"tomi/v1/hkdf/item-state", 32);
+        assert_eq!(key, hx(&e["item_state_key"]));
+        let aad = aad_item("tomi/v1/aad/item-state", u(&e["format"]), epoch, eid);
+        assert_eq!(aad, hx(&e["aad"]));
+        let padded = pad(inner);
+        let blocks = if stmt.item_ids.len() <= READ_ITEMS_IN_ONE_BLOCK {
+            1
+        } else {
+            2
+        };
+        assert_eq!(padded.len(), 256 * blocks);
+        assert_eq!(padded, hx(&e["padded"]));
+        let ct = xseal(&key, &hx(&e["nonce"]), &aad, &padded);
+        assert_eq!(ct, hx(&e["ciphertext"]));
+        let mut env = be32(u(&e["format"])).to_vec();
+        env.extend(be32(epoch));
+        env.extend(uuid16(eid));
+        env.extend(hx(&e["nonce"]));
+        env.extend(&ct);
+        assert_eq!(env, hx(&e["envelope"]));
+        assert_eq!(env.len(), ITEM_STATE_ENVELOPE_LEN + 256 * (blocks - 1));
+        assert_eq!(u(&e["envelope_len"]) as usize, env.len());
+        for id in &stmt.item_ids {
+            let iid = uuid16(id);
+            assert!(!env.windows(16).any(|w| w == iid.as_slice()));
+        }
+        // What the relay checks, and what a device opens.
+        assert_eq!(read_item_state_header(&env).unwrap().event_id, eid);
+        let sk = SpaceKey::from_bytes(epoch as u32, &hx(&e["space_key"])).unwrap();
+        let opened = open_item_state(&env, eid, &sk).unwrap();
+        assert_eq!(opened.state, ItemStateKind::Read(stmt.clone()));
+        keys.insert(epoch, sk);
+        envelopes.insert(s(&e["name"]).to_owned(), (env, eid.to_owned()));
+    }
+
+    // Convergence.
+    let item = s(&v["statements"][0]["item_ids"][0]);
+    for c in v["convergence"].as_array().unwrap() {
+        let mut book = ReadBook::new();
+        let mut folded: Option<ReadState> = None;
+        for ev in c["events"].as_array().unwrap() {
+            let st = read_state_of(ev);
+            book.merge(item, st).unwrap();
+            folded = Some(folded.map_or(st, |f| f.merge(st)));
+        }
+        let expected = read_state_of(&c["expected"]);
+        assert_eq!(book.state(item), Some(expected), "{}", s(&c["name"]));
+        assert_eq!(folded, Some(expected));
+    }
+    for n in v["next_at"].as_array().unwrap() {
+        let cur = (!n["current"].is_null()).then(|| read_state_of(&n["current"]));
+        assert_eq!(
+            ReadState::next_at_ms(cur, u(&n["now_ms"])).unwrap(),
+            u(&n["expected_at_ms"])
+        );
+    }
+
+    // A statement applies to each of its items on its own, in any order.
+    let ap = &v["apply"];
+    let names: Vec<&str> = ap["apply"].as_array().unwrap().iter().map(s).collect();
+    for order in [names.clone(), names.iter().rev().copied().collect()] {
+        let mut book = ReadBook::new();
+        for b in ap["before"].as_array().unwrap() {
+            book.merge(s(&b["item_id"]), read_state_of(&b["state"]))
+                .unwrap();
+        }
+        for name in order {
+            book.apply_statement(&trust_b, &statements[name].1, |_| Ok(true))
+                .unwrap();
+        }
+        for a in ap["after"].as_array().unwrap() {
+            assert_eq!(
+                book.state(s(&a["item_id"])),
+                Some(read_state_of(&a["state"]))
+            );
+        }
+    }
+
+    // Epoch order rule.
+    let er = &v["epoch_rule"];
+    let mut ring = SpaceKeyRing::new(keys[&1].clone());
+    let (env2, eid2) = &envelopes[s(&er["key_pending"]["envelope_of"])];
+    assert_eq!(
+        ring.open_received_state(env2, eid2, u(&er["rotation_seq"]) + 5),
+        ReceivedItemState::Unreadable(UnreadableReason::KeyPending)
+    );
+    ring.add_rotation_key(keys[&2].clone(), u(&er["rotation_seq"]), 0)
+        .unwrap();
+    for c in er["cases"].as_array().unwrap() {
+        let (env, eid) = &envelopes[s(&c["envelope_of"])];
+        let got = match ring.open_received_state(env, eid, u(&c["seq"])) {
+            ReceivedItemState::Opened(_) => "opened",
+            ReceivedItemState::Unreadable(r) => r.code(),
+        };
+        assert_eq!(got, s(&c["expected"]), "{}", s(&c["name"]));
+    }
+
+    // History index: additive `read_at` field next to `read`.
+    let hv = load("history-transfer.json");
+    let manifest = HistoryTransfer::from_bytes(&hx(&hv["manifest"]["wire"])).unwrap();
+    let hi = &v["history_index"];
+    let text = s(&hi["index"]);
+    let mut reader = HistoryIndexReader::new(&manifest).unwrap();
+    let entries = reader.feed(text.as_bytes()).unwrap();
+    reader.finish().unwrap();
+    let expected = hi["expected_states"].as_array().unwrap();
+    assert_eq!(entries.len(), expected.len());
+    let lines: Vec<Value> = text
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .filter(|l: &Value| l["kind"] == "item")
+        .collect();
+    for ((entry, exp), line) in entries.iter().zip(expected).zip(&lines) {
+        let HistoryEntry::Item(h) = entry else {
+            panic!("item expected")
+        };
+        assert_eq!(h.item.id, s(&exp["item_id"]));
+        assert_eq!(Some(h.read), exp["read"].as_bool());
+        assert_eq!(line["read"].as_bool(), exp["read"].as_bool());
+        let want = (!exp["state"].is_null()).then(|| read_state_of(&exp["state"]));
+        assert_eq!(h.read_at_ms, want.map(|st| st.at_ms));
+        match want {
+            None => assert!(line.get("read_at").is_none()),
+            Some(st) => {
+                assert_eq!(line["read_at"].as_u64(), Some(st.at_ms));
+                assert_eq!(h.read, st.read);
+            }
+        }
+    }
+
+    // Failures.
+    for c in v["failures"]["envelope"].as_array().unwrap() {
+        let err = open_item_state(
+            &hx(&c["envelope"]),
+            s(&c["announced_event_id"]),
+            &keys[&u(&c["open_with_key_epoch"])],
+        )
+        .unwrap_err();
+        assert_eq!(err.code(), s(&c["expected_error"]), "{}", s(&c["name"]));
+    }
+    for c in v["failures"]["statement"].as_array().unwrap() {
+        let st = history_store(&devs, &c["trust_setup"]);
+        let err = ReadStatement::from_bytes(&hx(&c["wire"]))
+            .and_then(|p| st.verify_read(&p))
+            .unwrap_err();
+        assert_eq!(err.code(), s(&c["expected_error"]), "{}", s(&c["name"]));
     }
 }
 

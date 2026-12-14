@@ -149,6 +149,8 @@ pub fn run() {
             commands::delete_attachment,
             commands::attachment_removal_everywhere,
             commands::mark_read,
+            commands::mark_seen,
+            commands::mark_unread,
             commands::consume_revealed,
             commands::start_drag,
             commands::detect_content,
