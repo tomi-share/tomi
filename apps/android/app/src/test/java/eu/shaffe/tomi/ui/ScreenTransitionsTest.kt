@@ -14,11 +14,11 @@ class ScreenTransitionsTest {
     }
 
     @Test
-    fun `the send screen is a task, from the feed or from a contact`() {
-        assertEquals(ScreenMotion.Task, motionBetween(Routes.FEED, Routes.SEND))
-        assertEquals(ScreenMotion.Task, motionBetween(Routes.SEND, Routes.FEED))
-        assertEquals(ScreenMotion.Task, motionBetween(Routes.CONTACT, Routes.SEND))
-        assertEquals(ScreenMotion.Task, motionBetween(Routes.SEND, Routes.CONTACT))
+    fun `the send screen moves like any other screen, from the feed or from a contact`() {
+        assertEquals(ScreenMotion.Level, motionBetween(Routes.FEED, Routes.SEND))
+        assertEquals(ScreenMotion.Level, motionBetween(Routes.SEND, Routes.FEED))
+        assertEquals(ScreenMotion.Level, motionBetween(Routes.CONTACT, Routes.SEND))
+        assertEquals(ScreenMotion.Level, motionBetween(Routes.SEND, Routes.CONTACT))
     }
 
     @Test
