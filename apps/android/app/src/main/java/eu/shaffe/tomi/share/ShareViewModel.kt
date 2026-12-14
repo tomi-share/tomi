@@ -6,6 +6,7 @@ import eu.shaffe.tomi.AppContainer
 import eu.shaffe.tomi.core.Contact
 import eu.shaffe.tomi.core.ContactException
 import eu.shaffe.tomi.core.ContactFailure
+import eu.shaffe.tomi.core.SendErrors
 import eu.shaffe.tomi.core.TomiCore
 import eu.shaffe.tomi.send.CancelOutcome
 import eu.shaffe.tomi.send.ContactOfferCoordinator
@@ -75,6 +76,9 @@ sealed interface ShareUiState {
     ) : ShareUiState
 
     data object Failed : ShareUiState
+
+    /** The files do not fit what the relay takes (it may be set lower than what the app offers): sending again would not help. */
+    data object TooLargeForRelay : ShareUiState
 
     /** A send to a contact was refused before anything was staged (too large...): [failure] says why, without any name. */
     data class ContactFailed(val failure: ContactFailure) : ShareUiState
@@ -277,9 +281,9 @@ class ShareViewModel(
                     ShareUiState.Sent(sendCoordinator.submit(parsed, secret, expiry), secretLocked)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
                     // Any failure of staging or of the core (TomiCoreException, I/O, ...) ends in the "failed" card, never a crash.
-                    ShareUiState.Failed
+                    if (SendErrors.isTooLargeForRelay(e)) ShareUiState.TooLargeForRelay else ShareUiState.Failed
                 }
             } finally {
                 busyState.value = false

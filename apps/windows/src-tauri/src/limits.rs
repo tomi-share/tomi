@@ -3,11 +3,11 @@
 
 use serde::Serialize;
 
-pub const MAX_FILE_BYTES: u64 = 25 * 1024 * 1024;
-pub const MAX_ITEM_BYTES: u64 = 100 * 1024 * 1024;
-/// The relay refuses more than 32 blobs in one item (`max_blobs_per_item`, spec/api-v1.md
-/// section 2.8); the core checks it again against what the relay announces.
-pub const MAX_FILES_PER_ITEM: usize = 32;
+// What every app offers (spec/api-v1.md section 2.8), from the core. The core checks the files
+// again against the limits the relay announced, which may be lower.
+pub const MAX_FILE_BYTES: u64 = tomi_core::MAX_ITEM_FILE_BYTES;
+pub const MAX_ITEM_BYTES: u64 = tomi_core::MAX_ITEM_FILES_BYTES;
+pub const MAX_FILES_PER_ITEM: usize = tomi_core::MAX_ITEM_FILES;
 
 /// Maximum *padded* payload plaintext of one item: everything that is not a file body
 /// (title, url, text in all its flavours, attachment metadata and thumbnails) shares this
@@ -193,6 +193,8 @@ mod tests {
 
     #[test]
     fn file_count_is_bounded() {
+        assert_eq!(MAX_FILES_PER_ITEM, 32);
+        assert_eq!((MAX_FILE_BYTES, MAX_ITEM_BYTES), (25 * MB, 100 * MB));
         let r = check_files(0, MAX_FILES_PER_ITEM, &[file("a", 1)]);
         assert_eq!(r.rejected[0].reason, RejectReason::TooMany);
     }

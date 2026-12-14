@@ -161,5 +161,6 @@ object StreamPolicy {
 
     const val MAX_FILE_BYTES: Long = 25L * 1024 * 1024
     const val MAX_ITEM_BYTES: Long = 100L * 1024 * 1024
-    const val MAX_STREAMS: Int = 20
+    /** Files in one item: what every app offers (`spec/api-v1.md` 2.8, `MAX_ITEM_FILES` of the core). */
+    const val MAX_STREAMS: Int = 32
 }

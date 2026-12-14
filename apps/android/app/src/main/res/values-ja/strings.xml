@@ -250,9 +250,10 @@
     <string name="notice_too_late">間に合いませんでした。アイテムはすでに送信されています。</string>
     <string name="notice_undo_failed">送信をキャンセルできませんでした。アイテムはすでに送信された可能性があります。</string>
     <string name="notice_send_failed">送信に失敗しました。テキストは保持されています。もう一度お試しください。</string>
+    <string name="notice_send_too_large_for_relay">ファイルが多すぎるか大きすぎるため、リレーが受け付けません（このリレーの上限はTomiより低く設定されています）。ファイルを減らすか小さくしてください。</string>
     <string name="banner_sent">送信済み</string>
     <plurals name="banner_files_skipped">
-        <item quantity="other">%1$d個のファイルをスキップしました（1ファイルあたり最大25 MB、合計100 MBまで、最大20ファイル）</item>
+        <item quantity="other">%1$d個のファイルをスキップしました（1ファイルあたり最大25 MB、合計100 MBまで、最大32ファイル）</item>
     </plurals>
     <string name="sheet_title">送信オプション</string>
 

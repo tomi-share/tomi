@@ -42,9 +42,8 @@ use crate::paths::PathRegistry;
 use crate::qr::Qr;
 use crate::secret::SecretText;
 
-/// How many files one offer carries at most. The core accepts 32 (as an item does); the screens
-/// send at most 20, like the other apps.
-pub const MAX_OFFER_FILES: usize = 20;
+/// How many files one offer carries at most: as many as an item (`spec/contacts-v1.md` §6.1).
+pub const MAX_OFFER_FILES: usize = crate::limits::MAX_FILES_PER_ITEM;
 
 /// The message an offer carries with its files, or alone: what an item calls its title, its text and
 /// its link. The text is plain or Markdown (`markdown`), never HTML. Content (golden rule 3): its
@@ -1466,7 +1465,8 @@ mod tests {
     }
 
     #[test]
-    fn an_offer_may_have_no_file_and_has_at_most_twenty() {
+    fn an_offer_may_have_no_file_and_has_at_most_thirty_two() {
+        assert_eq!(MAX_OFFER_FILES, 32);
         let dir = tempfile::tempdir().unwrap();
         let registry = PathRegistry::new(dir.path());
         // A message alone: no file is fine here (the command checks that something is sent).

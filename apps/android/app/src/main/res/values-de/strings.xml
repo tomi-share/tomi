@@ -260,10 +260,11 @@
     <string name="notice_too_late">Zu spät: Der Eintrag wurde bereits gesendet.</string>
     <string name="notice_undo_failed">Senden konnte nicht abgebrochen werden. Der Eintrag wurde vielleicht bereits gesendet.</string>
     <string name="notice_send_failed">Senden fehlgeschlagen. Dein Text bleibt erhalten, versuche es erneut.</string>
+    <string name="notice_send_too_large_for_relay">Zu viele oder zu große Dateien für dein Relay, das weniger annimmt als Tomi. Sende weniger oder kleinere Dateien.</string>
     <string name="banner_sent">Gesendet</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d Datei übersprungen: maximal 25 MB pro Datei, 100 MB insgesamt, höchstens 20 Dateien</item>
-        <item quantity="other">%1$d Dateien übersprungen: maximal 25 MB pro Datei, 100 MB insgesamt, höchstens 20 Dateien</item>
+        <item quantity="one">%1$d Datei übersprungen: maximal 25 MB pro Datei, 100 MB insgesamt, höchstens 32 Dateien</item>
+        <item quantity="other">%1$d Dateien übersprungen: maximal 25 MB pro Datei, 100 MB insgesamt, höchstens 32 Dateien</item>
     </plurals>
     <string name="sheet_title">Sendeoptionen</string>
 

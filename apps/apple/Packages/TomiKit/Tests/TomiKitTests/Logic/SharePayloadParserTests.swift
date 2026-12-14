@@ -167,11 +167,11 @@ final class SharePayloadParserTests: XCTestCase {
 
     // --- iOS additions: limits of the share extension (Android StreamPolicy constants) --------------------------------
 
-    func testAtMostTwentyFilesAreKept() {
-        let many = (0..<25).map { file("\($0).jpg") }
+    func testAtMostThirtyTwoFilesAreKept() {
+        let many = (0..<40).map { file("\($0).jpg") }
         let parsed = parse(ShareInput(files: many))
-        XCTAssertEqual(parsed.files.map(\.name), (0..<20).map { "\($0).jpg" })
-        XCTAssertEqual(ShareLimits.maxFiles, 20)
+        XCTAssertEqual(parsed.files.map(\.name), (0..<32).map { "\($0).jpg" })
+        XCTAssertEqual(ShareLimits.maxFiles, 32)
     }
 
     func testFileAndItemSizeLimits() {

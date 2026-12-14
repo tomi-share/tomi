@@ -63,7 +63,12 @@ class FakeTomiCore(
     var lastHoldMs: Long? = null
         private set
 
+    /** Thrown by the next calls to [enqueue] (the core refusing a draft), until set back to null. */
+    @Volatile
+    var enqueueFailure: Exception? = null
+
     override suspend fun enqueue(draft: OutgoingDraft, holdMs: Long) {
+        enqueueFailure?.let { throw it }
         lastHoldMs = holdMs
         val recipients = devicesState.value.filterNot { it.id == LOCAL_ID }
         val item = readableItem(

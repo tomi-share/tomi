@@ -303,8 +303,9 @@ final class SendViewModel {
             resetSecret()
             leaveAfterSend = true
         } catch {
-            // Any failure of the copy or of the core: what the user typed stays.
-            notice = "notice_send_failed"
+            // Any failure of the copy or of the core: what the user typed stays. Files the relay does not take (it may be set lower than
+            // what the app offers) are told as such: sending again would not help.
+            notice = TomiCoreError.isTooLargeForRelay(error) ? "notice_send_too_large_for_relay" : "notice_send_failed"
         }
     }
 

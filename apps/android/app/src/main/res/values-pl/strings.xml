@@ -280,12 +280,13 @@
     <string name="notice_too_late">Za późno: element został już wysłany.</string>
     <string name="notice_undo_failed">Nie udało się anulować wysyłania. Element mógł już zostać wysłany.</string>
     <string name="notice_send_failed">Wysyłanie nie powiodło się. Twój tekst został zachowany, spróbuj ponownie.</string>
+    <string name="notice_send_too_large_for_relay">Za dużo plików lub zbyt duże pliki dla twojego przekaźnika, który przyjmuje mniej niż Tomi. Wyślij mniej plików albo mniejsze pliki.</string>
     <string name="banner_sent">Wysłano</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">Pominięto %1$d plik: maksymalnie 25 MB na plik, 100 MB łącznie i 20 plików</item>
-        <item quantity="few">Pominięto %1$d pliki: maksymalnie 25 MB na plik, 100 MB łącznie i 20 plików</item>
-        <item quantity="many">Pominięto %1$d plików: maksymalnie 25 MB na plik, 100 MB łącznie i 20 plików</item>
-        <item quantity="other">Pominięto %1$d plików: maksymalnie 25 MB na plik, 100 MB łącznie i 20 plików</item>
+        <item quantity="one">Pominięto %1$d plik: maksymalnie 25 MB na plik, 100 MB łącznie i 32 pliki</item>
+        <item quantity="few">Pominięto %1$d pliki: maksymalnie 25 MB na plik, 100 MB łącznie i 32 pliki</item>
+        <item quantity="many">Pominięto %1$d plików: maksymalnie 25 MB na plik, 100 MB łącznie i 32 pliki</item>
+        <item quantity="other">Pominięto %1$d plików: maksymalnie 25 MB na plik, 100 MB łącznie i 32 pliki</item>
     </plurals>
     <string name="sheet_title">Opcje wysyłania</string>
 

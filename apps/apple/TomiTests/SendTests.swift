@@ -456,18 +456,18 @@ final class SendViewModelTests: XCTestCase {
         XCTAssertNil(model.suggestion)
     }
 
-    func testNoMoreThanTwentyFilesAreKeptAndTheScreenSaysSo() {
+    func testNoMoreThanThirtyTwoFilesAreKeptAndTheScreenSaysSo() {
         let model = makeModel()
-        let files = (0..<25).map { SharedFile(url: root.appendingPathComponent("f\($0).txt"), name: "f\($0).txt", mime: "text/plain", size: 1) }
+        let files = (0..<40).map { SharedFile(url: root.appendingPathComponent("f\($0).txt"), name: "f\($0).txt", mime: "text/plain", size: 1) }
         model.onAttach(files)
         XCTAssertEqual(model.attachments.count, SendViewModel.maxAttachments)
-        XCTAssertEqual(SendViewModel.maxAttachments, 20)
-        XCTAssertEqual(model.attachments.map(\.file.name).last, "f19.txt", "the first ones, in order")
+        XCTAssertEqual(SendViewModel.maxAttachments, 32)
+        XCTAssertEqual(model.attachments.map(\.file.name).last, "f31.txt", "the first ones, in order")
         XCTAssertEqual(model.notice, "ios_notice_files_skipped")
         // Full: one more is refused too.
         model.consumeNotice()
         model.onAttach([SharedFile(url: root.appendingPathComponent("late.txt"), name: "late.txt", mime: "text/plain", size: 1)])
-        XCTAssertEqual(model.attachments.count, 20)
+        XCTAssertEqual(model.attachments.count, 32)
         XCTAssertEqual(model.notice, "ios_notice_files_skipped")
     }
 
@@ -612,6 +612,16 @@ final class SendViewModelTests: XCTestCase {
         XCTAssertEqual(model.text, "Bonjour")
         XCTAssertNil(model.submission)
         XCTAssertEqual(model.notice, "notice_send_failed")
+    }
+
+    func testFilesTheRelayDoesNotTakeAreToldAsSuch() async {
+        let model = makeModel()
+        core.enqueueError = TomiCoreError(.invalidInput, reason: "too_large_for_relay: files larger in all than the relay limit")
+        model.onTextChange("Bonjour")
+        await model.send()
+        XCTAssertEqual(model.text, "Bonjour")
+        XCTAssertNil(model.submission)
+        XCTAssertEqual(model.notice, "notice_send_too_large_for_relay")
     }
 
     func testNothingToSendKeepsTheButtonOff() {

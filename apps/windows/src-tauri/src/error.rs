@@ -58,6 +58,13 @@ impl From<crate::core_api::CoreError> for AppError {
             {
                 AppError::new("error.devices_changed")
             }
+            // The files do not fit the limits of the relay, which may take less than Tomi
+            // offers: nothing was queued.
+            CoreError::Rejected(code)
+                if code.starts_with(tomi_core::runtime::TOO_LARGE_FOR_RELAY) =>
+            {
+                AppError::new("error.too_large_for_relay")
+            }
             CoreError::Rejected(_) => AppError::new("error.rejected"),
             CoreError::NotPaired => AppError::new("error.not_paired"),
             CoreError::Blocked(_) => AppError::new("error.blocked"),
@@ -73,5 +80,22 @@ impl From<crate::core_api::CoreError> for AppError {
 impl From<std::io::Error> for AppError {
     fn from(e: std::io::Error) -> Self {
         AppError::with("error.io", json!({ "kind": format!("{:?}", e.kind()) }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core_api::CoreError;
+
+    #[test]
+    fn files_the_relay_does_not_take_have_their_own_sentence() {
+        let e = AppError::from(CoreError::Rejected(
+            "too_large_for_relay: files larger in all than the relay limit".into(),
+        ));
+        assert_eq!(e.code, "error.too_large_for_relay");
+        // Any other refusal keeps the generic one.
+        let e = AppError::from(CoreError::Rejected("item too large for the relay".into()));
+        assert_eq!(e.code, "error.rejected");
     }
 }

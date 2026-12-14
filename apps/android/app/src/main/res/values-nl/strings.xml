@@ -260,10 +260,11 @@
     <string name="notice_too_late">Te laat: het item is al verstuurd.</string>
     <string name="notice_undo_failed">Kan het versturen niet annuleren. Het item is misschien al verstuurd.</string>
     <string name="notice_send_failed">Versturen mislukt. Je tekst is bewaard, probeer het opnieuw.</string>
+    <string name="notice_send_too_large_for_relay">Te veel of te grote bestanden voor je relay, die minder aanneemt dan Tomi. Stuur minder of kleinere bestanden.</string>
     <string name="banner_sent">Verstuurd</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d bestand overgeslagen: maximaal 25 MB per bestand, 100 MB in totaal en maximaal 20 bestanden</item>
-        <item quantity="other">%1$d bestanden overgeslagen: maximaal 25 MB per bestand, 100 MB in totaal en maximaal 20 bestanden</item>
+        <item quantity="one">%1$d bestand overgeslagen: maximaal 25 MB per bestand, 100 MB in totaal en maximaal 32 bestanden</item>
+        <item quantity="other">%1$d bestanden overgeslagen: maximaal 25 MB per bestand, 100 MB in totaal en maximaal 32 bestanden</item>
     </plurals>
     <string name="sheet_title">Verzendopties</string>
 

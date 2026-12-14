@@ -10,6 +10,7 @@ import eu.shaffe.tomi.R
 import eu.shaffe.tomi.core.Contact
 import eu.shaffe.tomi.core.ContactException
 import eu.shaffe.tomi.core.ContactFailure
+import eu.shaffe.tomi.core.SendErrors
 import eu.shaffe.tomi.core.TomiCore
 import eu.shaffe.tomi.deeplink.DeepLink
 import eu.shaffe.tomi.send.CancelOutcome
@@ -253,7 +254,7 @@ class SendViewModel(
 
     fun onAttach(streams: List<SharedStream>) {
         val wanted = (attachments + streams).distinctBy { it.uri }
-        attachments = wanted.take(MAX_ATTACHMENTS)
+        attachments = wanted.take(StreamPolicy.MAX_STREAMS)
         // Said at once: files that silently do not appear in the list look like a bug of the picker.
         if (wanted.size > attachments.size) skippedNotice = wanted.size - attachments.size
         // "After first read" would destroy the attached file as soon as it is consulted: it is not offered with a file.
@@ -320,9 +321,10 @@ class SendViewModel(
             } catch (e: NothingLeftToSend) {
                 // Not a failure to try again: the files are over the limit. Say which limit, keep what the user prepared.
                 skippedNotice = e.skipped
-            } catch (_: Exception) {
-                // Any failure of staging or of the core (TomiCoreException, I/O, ...): keep what the user typed.
-                notice = R.string.notice_send_failed
+            } catch (e: Exception) {
+                // Any failure of staging or of the core (TomiCoreException, I/O, ...): keep what the user typed. Files the relay does not
+                // take (it may be set lower than what the app offers) are told as such: trying again would not help.
+                notice = if (SendErrors.isTooLargeForRelay(e)) R.string.notice_send_too_large_for_relay else R.string.notice_send_failed
             } finally {
                 sending = false
             }
@@ -455,7 +457,6 @@ class SendViewModel(
     }
 
     private companion object {
-        const val MAX_ATTACHMENTS = 20
         const val STOP_TIMEOUT_MS = 5_000L
     }
 }

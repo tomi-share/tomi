@@ -270,11 +270,12 @@
     <string name="notice_too_late">Troppo tardi: l’elemento è già stato inviato.</string>
     <string name="notice_undo_failed">Impossibile annullare l’invio. L’elemento potrebbe essere già stato inviato.</string>
     <string name="notice_send_failed">Invio non riuscito. Il testo è conservato, riprova.</string>
+    <string name="notice_send_too_large_for_relay">Troppi file o file troppo grandi per il tuo relay, che accetta meno di Tomi. Invia meno file o file più piccoli.</string>
     <string name="banner_sent">Inviato</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d file escluso: massimo 25 MB per file, 100 MB in totale, al massimo 20 file</item>
-        <item quantity="many">%1$d di file esclusi: massimo 25 MB per file, 100 MB in totale, al massimo 20 file</item>
-        <item quantity="other">%1$d file esclusi: massimo 25 MB per file, 100 MB in totale, al massimo 20 file</item>
+        <item quantity="one">%1$d file escluso: massimo 25 MB per file, 100 MB in totale, al massimo 32 file</item>
+        <item quantity="many">%1$d di file esclusi: massimo 25 MB per file, 100 MB in totale, al massimo 32 file</item>
+        <item quantity="other">%1$d file esclusi: massimo 25 MB per file, 100 MB in totale, al massimo 32 file</item>
     </plurals>
     <string name="sheet_title">Opzioni di invio</string>
 

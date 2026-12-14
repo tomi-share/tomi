@@ -23,11 +23,11 @@ public struct SharedFile: Hashable, Sendable, CustomStringConvertible, CustomDeb
     public var customMirror: Mirror { Mirror(self, children: [], displayStyle: .struct) }
 }
 
-/// Limits on shared files (Android `StreamPolicy`).
+/// Limits on shared files (Android `StreamPolicy`): what every app offers (`spec/api-v1.md` 2.8, `MAX_ITEM_FILES` of the core).
 public enum ShareLimits {
     public static let maxFileBytes: Int64 = 25 * 1024 * 1024
     public static let maxItemBytes: Int64 = 100 * 1024 * 1024
-    public static let maxFiles = 20
+    public static let maxFiles = 32
 
     /// True if one file is over `maxFileBytes`, or the files together are over `maxItemBytes`.
     public static func exceeds(_ files: [SharedFile]) -> Bool {

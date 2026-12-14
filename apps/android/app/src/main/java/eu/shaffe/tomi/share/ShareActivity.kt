@@ -164,9 +164,9 @@ private fun ShareContent(viewModel: ShareViewModel, onFinish: () -> Unit, onOpen
             )
         }
 
-        ShareUiState.Failed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        ShareUiState.Failed, ShareUiState.TooLargeForRelay -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             MessageCard(
-                message = stringResource(R.string.share_failed),
+                message = stringResource(if (s == ShareUiState.TooLargeForRelay) R.string.notice_send_too_large_for_relay else R.string.share_failed),
                 actionLabel = null,
                 onAction = {},
                 onDismiss = onFinish,

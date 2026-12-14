@@ -181,8 +181,8 @@ class ContactOfferCoordinator(
     private suspend fun <T> io(block: () -> T): T = withContext(ioDispatcher + NonCancellable) { block() }
 
     companion object {
-        /** Files an offer carries (`spec/contacts-v1.md` 6.1). The screens send at most 20: this is the core's own limit. */
-        const val MAX_FILES = 32
+        /** Files an offer carries (`spec/contacts-v1.md` 6.1): as many as an item, what the screens take ([StreamPolicy.MAX_STREAMS]). */
+        const val MAX_FILES = StreamPolicy.MAX_STREAMS
 
         /**
          * A hint: [ContactFailure.TooLarge] when [streams] are more than 32, one of them is declared above 25 MiB or together above 100 MiB.

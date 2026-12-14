@@ -525,6 +525,13 @@ public struct TomiCoreError: Error, Hashable, Sendable, CustomStringConvertible 
     }
 
     public var description: String { "TomiCoreError(\(kind), \(reason))" }
+
+    /// The core refused the files of a draft before queuing anything: too many, one too large, or too much in all for the relay,
+    /// which may be set lower than what the app offers (the reason starts with the core's `TOO_LARGE_FOR_RELAY`).
+    public static func isTooLargeForRelay(_ error: Error) -> Bool {
+        guard let error = error as? TomiCoreError, error.kind == .invalidInput else { return false }
+        return error.reason.hasPrefix("too_large_for_relay")
+    }
 }
 
 // MARK: - Redaction

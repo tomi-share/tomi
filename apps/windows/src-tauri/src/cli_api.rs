@@ -208,6 +208,10 @@ pub fn app_error_info(e: &AppError) -> ErrorInfo {
             ErrorCode::TooLarge,
             "A file is larger than 25 MB, the limit of one file.",
         ),
+        "error.too_large_for_relay" => (
+            ErrorCode::TooLarge,
+            "The files are too large or too many for your relay, which takes less than Tomi.",
+        ),
         "error.attachment_missing" => (
             ErrorCode::BadFile,
             "A file is missing, is not a regular file, or cannot be sent.",

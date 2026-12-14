@@ -260,10 +260,11 @@
     <string name="notice_too_late">बहुत देर हो गई: आइटम पहले ही भेजा जा चुका है।</string>
     <string name="notice_undo_failed">भेजना रद्द नहीं किया जा सका। हो सकता है कि आइटम पहले ही भेजा जा चुका हो।</string>
     <string name="notice_send_failed">भेजा नहीं जा सका। आपका टेक्स्ट रखा गया है, फिर से कोशिश करें।</string>
+    <string name="notice_send_too_large_for_relay">आपके रिले के लिए फ़ाइलें बहुत ज़्यादा या बहुत बड़ी हैं: वह Tomi से कम स्वीकार करता है। कम या छोटी फ़ाइलें भेजें।</string>
     <string name="banner_sent">भेजा गया</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d फ़ाइल छोड़ी गई: हर फ़ाइल के लिए ज़्यादा से ज़्यादा 25 MB, कुल 100 MB, कुल ज़्यादा से ज़्यादा 20 फ़ाइलें</item>
-        <item quantity="other">%1$d फ़ाइलें छोड़ी गईं: हर फ़ाइल के लिए ज़्यादा से ज़्यादा 25 MB, कुल 100 MB, कुल ज़्यादा से ज़्यादा 20 फ़ाइलें</item>
+        <item quantity="one">%1$d फ़ाइल छोड़ी गई: हर फ़ाइल के लिए ज़्यादा से ज़्यादा 25 MB, कुल 100 MB, कुल ज़्यादा से ज़्यादा 32 फ़ाइलें</item>
+        <item quantity="other">%1$d फ़ाइलें छोड़ी गईं: हर फ़ाइल के लिए ज़्यादा से ज़्यादा 25 MB, कुल 100 MB, कुल ज़्यादा से ज़्यादा 32 फ़ाइलें</item>
     </plurals>
     <string name="sheet_title">भेजने के विकल्प</string>
 

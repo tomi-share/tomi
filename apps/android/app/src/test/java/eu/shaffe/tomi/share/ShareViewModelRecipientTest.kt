@@ -32,6 +32,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import uniffi.tomi_core.TomiException
 
 /**
  * The share target: the quick path (one tap) and the confirmation of a hidden item stay on "My devices"; only the options sheet opened from the
@@ -90,6 +91,7 @@ class ShareViewModelRecipientTest {
         val offerStaging: MemoryOfferStaging,
         val elapsed: LongArray,
         val sendStaging: CountingStaging,
+        val core: FakeTomiCore,
     )
 
     private fun TestScope.harness(): Harness {
@@ -105,7 +107,7 @@ class ShareViewModelRecipientTest {
             fake, offerScheduler, offerStaging, ContactSendOutcomes(),
             elapsedRealtimeMs = { elapsed[0] }, newId = { "draft-1" }, ioDispatcher = Dispatchers.Unconfined,
         )
-        return Harness(ShareViewModel(core, OwnAuthorityCheck { false }, sendCoordinator, offers), fake, sendScheduler, offerScheduler, offerStaging, elapsed, sendStaging)
+        return Harness(ShareViewModel(core, OwnAuthorityCheck { false }, sendCoordinator, offers), fake, sendScheduler, offerScheduler, offerStaging, elapsed, sendStaging, core)
     }
 
     private fun files(vararg names: String, size: Long? = 10) = ShareInput(streams = names.map { SharedStream("content://x/$it", "application/pdf", it, size) })
@@ -118,6 +120,20 @@ class ShareViewModelRecipientTest {
     }
 
     // --- the quick path ---
+
+    @Test
+    fun `files the relay does not take are told as such, any other failure stays the generic one`() = runTest {
+        val h = harness()
+        h.core.enqueueFailure = TomiException.InvalidInput("too_large_for_relay: files larger in all than the relay limit")
+        h.share(files("devis.pdf"))
+        assertEquals(ShareUiState.TooLargeForRelay, h.vm.state.value)
+        assertTrue(h.sendScheduler.scheduled.isEmpty())
+
+        val other = harness()
+        other.core.enqueueFailure = TomiException.InvalidInput("item too large for the relay")
+        other.share(files("devis.pdf"))
+        assertEquals(ShareUiState.Failed, other.vm.state.value)
+    }
 
     @Test
     fun `the quick path goes to my devices and never asks the contacts anything`() = runTest {
@@ -253,9 +269,9 @@ class ShareViewModelRecipientTest {
     @Test
     fun `some of the files left out before the sheet make the offer incomplete and it is not sent`() = runTest {
         val h = harness()
-        val names = (1..21).map { "f$it.pdf" }.toTypedArray()
+        val names = (1..StreamPolicy.MAX_STREAMS + 1).map { "f$it.pdf" }.toTypedArray()
         h.share(files(*names))
-        // The person's own devices got the first twenty, as always.
+        // The person's own devices got the first 32, as always.
         assertTrue(h.vm.state.value is ShareUiState.Sent)
         h.options()
         val options = h.vm.state.value as ShareUiState.Options

@@ -260,10 +260,11 @@
     <string name="notice_too_late">Trop tard : l’élément est déjà parti.</string>
     <string name="notice_undo_failed">Impossible d’annuler l’envoi. L’élément est peut-être déjà parti.</string>
     <string name="notice_send_failed">L’envoi a échoué. Ton texte est conservé, réessaie.</string>
+    <string name="notice_send_too_large_for_relay">Trop de fichiers ou des fichiers trop volumineux pour ton relais, qui accepte moins que Tomi. Envoie moins de fichiers ou des fichiers plus légers.</string>
     <string name="banner_sent">Envoyé</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d fichier ignoré : 25 Mo maximum par fichier, 100 Mo au total, 20 fichiers au plus</item>
-        <item quantity="other">%1$d fichiers ignorés : 25 Mo maximum par fichier, 100 Mo au total, 20 fichiers au plus</item>
+        <item quantity="one">%1$d fichier ignoré : 25 Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus</item>
+        <item quantity="other">%1$d fichiers ignorés : 25 Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus</item>
     </plurals>
     <string name="sheet_title">Options d’envoi</string>
 
