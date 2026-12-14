@@ -280,37 +280,94 @@ pub fn detect(plain: &str, html: Option<&str>, file_mimes: &[&str]) -> Detection
     }
 }
 
-const SECRET_MIN_CHARS: usize = 8;
-const SECRET_MAX_CHARS: usize = 128;
+// "Looks like a secret": the same rule, the same order and the same test cases as
+// `SecretDetector.kt` (Android) and `SecretDetector.swift` (Apple). AGENTS.md, "Duplicated on
+// purpose": a change here is made in the three in the same commit.
 
-/// Fallback heuristic when the clipboard does not carry the "sensitive" flag:
-/// one word, no whitespace, a mix of at least three character classes.
-/// Never a certainty: the UI shows it as a pre-checked, editable box.
+/// Lengths are counted in UTF-16 units, like Kotlin (`String.length`) and Swift (`utf16.count`).
+const SECRET_MIN_LENGTH: usize = 8;
+const SECRET_MAX_LENGTH: usize = 512;
+/// A two-class token (one of them digits) counts from this length: hex digests, API keys.
+const SECRET_LONG_TOKEN_LENGTH: usize = 20;
+/// Well-known token prefixes, a secret from 16 UTF-16 units on.
+const SECRET_TOKEN_PREFIXES: [&str; 9] = [
+    "sk-",
+    "ghp_",
+    "gho_",
+    "github_pat_",
+    "xoxb-",
+    "xoxp-",
+    "AKIA",
+    "AIza",
+    "eyJ",
+];
+const SECRET_PREFIXED_MIN_LENGTH: usize = 16;
+
+/// Fallback heuristic when the clipboard does not carry the "sensitive" flag: a private-key
+/// block, or a single word (no whitespace, not a link, an email address or a Windows path) that
+/// starts with a well-known token prefix or mixes character classes (three of lower case, upper
+/// case, digits and symbols; or two with digits from 20 units on).
+/// Never a certainty: the composer pre-checks "Hide content" and the box stays editable.
 pub fn looks_like_secret(text: &str) -> bool {
     let t = text.trim();
-    let n = t.chars().count();
-    if !(SECRET_MIN_CHARS..=SECRET_MAX_CHARS).contains(&n) {
+    if t.is_empty() {
         return false;
     }
-    if t.chars().any(char::is_whitespace) || t.contains("://") {
+    if t.contains("-----BEGIN") && t.contains("PRIVATE KEY") {
+        return true;
+    }
+    if t.chars().any(char::is_whitespace) {
         return false;
     }
-    // Windows paths ("C:\..." / "C:/...").
-    let mut chars = t.chars();
-    if let (Some(d), Some(':'), Some(sep)) = (chars.next(), chars.next(), chars.next()) {
-        if d.is_ascii_alphabetic() && (sep == '\\' || sep == '/') {
-            return false;
+    let length = t.encode_utf16().count();
+    if !(SECRET_MIN_LENGTH..=SECRET_MAX_LENGTH).contains(&length) {
+        return false;
+    }
+    if t.contains("://") || is_email(t) || is_windows_path(t) {
+        return false;
+    }
+    if length >= SECRET_PREFIXED_MIN_LENGTH
+        && SECRET_TOKEN_PREFIXES.iter().any(|p| t.starts_with(p))
+    {
+        return true;
+    }
+    let (mut lower, mut upper, mut digit, mut symbol) = (false, false, false, false);
+    for c in t.chars() {
+        // Outside the BMP a character is two UTF-16 surrogates, neither a letter nor a digit
+        // for Kotlin: a symbol, as there.
+        if u32::from(c) > 0xFFFF {
+            symbol = true;
+        } else if c.is_lowercase() {
+            lower = true;
+        } else if c.is_uppercase() {
+            upper = true;
+        } else if c.is_numeric() {
+            // Kotlin and Swift take decimal digits only (Nd); `is_numeric` also takes the other
+            // numbers (`²`, `Ⅳ`), which they count as symbols. Std Rust has no Nd test.
+            digit = true;
+        } else {
+            symbol = true;
         }
     }
-    // UUIDs and hex digests with dashes are identifiers, not passwords.
-    if t.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
-        return false;
-    }
-    let lower = t.chars().any(char::is_lowercase);
-    let upper = t.chars().any(char::is_uppercase);
-    let digit = t.chars().any(|c| c.is_ascii_digit());
-    let symbol = t.chars().any(|c| !c.is_alphanumeric());
-    [lower, upper, digit, symbol].iter().filter(|b| **b).count() >= 3
+    let classes = [lower, upper, digit, symbol].iter().filter(|b| **b).count();
+    classes >= 3 || (classes == 2 && digit && length >= SECRET_LONG_TOKEN_LENGTH)
+}
+
+fn is_email(text: &str) -> bool {
+    static EMAIL: OnceLock<regex::Regex> = OnceLock::new();
+    // The pattern is a constant verified by the unit tests below.
+    EMAIL
+        .get_or_init(|| {
+            regex::Regex::new(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+                .unwrap_or_else(|_| unreachable!("static regex"))
+        })
+        .is_match(text)
+}
+
+/// "C:\..." or "C:/...": a path copied from Explorer or a terminal is never a password.
+fn is_windows_path(text: &str) -> bool {
+    let b = text.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
 }
 
 #[cfg(test)]
@@ -502,31 +559,71 @@ mod tests {
         assert_eq!(kind("photo.png", None, &["image/png"]), ContentKind::Image);
     }
 
+    // The cases of `SecretDetectorTest.kt` (Android) and `SecretDetectorTests.swift` (Apple),
+    // one for one: a change here is made there too.
+
     #[test]
-    fn secret_heuristic_flags_password_like_words() {
+    fn secret_mixed_single_words_are_secrets() {
         assert!(looks_like_secret("Tr0ub4dor&3"));
+        assert!(looks_like_secret("  correcthorse9Battery!  "));
         assert!(looks_like_secret("p@ssw0rd"));
-        assert!(looks_like_secret("  ghp_AbCdEf0123456789xyz  "));
         assert!(looks_like_secret("kJ8#mQ2$vL9!"));
+        assert!(looks_like_secret("Ab1!efgh"));
+        assert!(looks_like_secret("Ab1!🔑🔑"));
     }
 
     #[test]
-    fn secret_heuristic_ignores_ordinary_content() {
+    fn secret_long_digit_tokens_are_secrets() {
+        assert!(looks_like_secret("3f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c"));
+        assert!(looks_like_secret("abc123def456ghi789jk"));
+        assert!(!looks_like_secret("abc123def456ghi789j"));
+        assert!(looks_like_secret("123e4567-e89b-12d3-a456-426614174000"));
+    }
+
+    #[test]
+    fn secret_known_prefixes_and_private_keys_are_secrets() {
+        assert!(looks_like_secret("ghp_abcdefghijklmnopqrstuvwxyz"));
+        assert!(looks_like_secret("  ghp_AbCdEf0123456789xyz  "));
+        assert!(looks_like_secret("ghp_abcdefghijkl"));
+        assert!(!looks_like_secret("ghp_abcdefghijk"));
+        assert!(looks_like_secret(
+            "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----"
+        ));
+    }
+
+    #[test]
+    fn secret_ordinary_text_is_not_a_secret() {
+        assert!(!looks_like_secret("Rendez-vous demain à 14 h"));
         assert!(!looks_like_secret("bonjour"));
         assert!(!looks_like_secret("Password"));
+        assert!(!looks_like_secret("crayon-lune"));
         assert!(!looks_like_secret("correct horse battery staple"));
         assert!(!looks_like_secret("Hello everyone 42!"));
-        assert!(!looks_like_secret("https://example.org/a?b=1&c=2"));
-        assert!(!looks_like_secret(r"C:\Users\alice\file.txt"));
-        assert!(!looks_like_secret("123e4567-e89b-12d3-a456-426614174000"));
         assert!(!looks_like_secret("1234567890"));
-        assert!(!looks_like_secret("a1!"));
         assert!(!looks_like_secret(""));
+        assert!(!looks_like_secret("   "));
     }
 
     #[test]
-    fn secret_heuristic_is_bounded() {
-        let long = format!("Aa1!{}", "x".repeat(200));
-        assert!(!looks_like_secret(&long));
+    fn secret_links_emails_and_paths_are_not_secrets() {
+        assert!(!looks_like_secret("https://example.org/A1b2C3d4E5"));
+        assert!(!looks_like_secret("https://example.org/a?b=1&c=2"));
+        assert!(!looks_like_secret("jean.dupont42@example.org"));
+        assert!(!looks_like_secret(r"C:\Users\alice\file.txt"));
+        assert!(!looks_like_secret("D:/projets/Tomi2/notes.md"));
+    }
+
+    #[test]
+    fn secret_too_short_or_too_long_is_not_a_secret() {
+        assert!(!looks_like_secret("Ab1!"));
+        assert!(!looks_like_secret("a1!"));
+        assert!(!looks_like_secret("Ab1!efg"));
+        assert!(looks_like_secret(&"Aa1!".repeat(128)));
+        assert!(!looks_like_secret(&format!("{}x", "Aa1!".repeat(128))));
+        assert!(!looks_like_secret(&"A1!".repeat(300)));
+        assert!(looks_like_secret(&format!(
+            "sk-proj-{}",
+            "aB3dE5".repeat(25)
+        )));
     }
 }
