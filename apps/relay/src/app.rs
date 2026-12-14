@@ -384,9 +384,33 @@ fn startup_cleanup(cfg: &Config, spaces: &Spaces, now: i64) -> anyhow::Result<()
 }
 
 fn cleanup_space(space: &Space) -> anyhow::Result<()> {
-    let (db, dir) = (&space.db, &space.dir);
+    cleanup_blob_dir(
+        space,
+        &space.dir,
+        "SELECT blob_id, complete, upload_offset FROM blobs",
+        "UPDATE blobs SET upload_offset = ?2 WHERE blob_id = ?1",
+        "blob",
+    )?;
+    cleanup_blob_dir(
+        space,
+        &space.dir.join("inbox"),
+        "SELECT blob_id, complete, upload_offset FROM inbox_blobs",
+        "UPDATE inbox_blobs SET upload_offset = ?2 WHERE blob_id = ?1",
+        "inbox blob",
+    )?;
+    Ok(())
+}
+
+fn cleanup_blob_dir(
+    space: &Space,
+    dir: &std::path::Path,
+    select_sql: &str,
+    update_sql: &str,
+    label: &str,
+) -> anyhow::Result<()> {
+    let db = &space.db;
     let rows: Vec<(Vec<u8>, i64, i64)> = db.read_sync(|tx| {
-        let mut st = tx.prepare("SELECT blob_id, complete, upload_offset FROM blobs")?;
+        let mut st = tx.prepare(select_sql)?;
         let v = st
             .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -406,7 +430,7 @@ fn cleanup_space(space: &Space) -> anyhow::Result<()> {
     if removed > 0 {
         tracing::info!(
             space = space.short_id(),
-            "start-up: {removed} orphan blob files removed"
+            "start-up: {removed} orphan {label} files removed"
         );
     }
     for (id, complete, offset) in rows {
@@ -426,10 +450,7 @@ fn cleanup_space(space: &Space) -> anyhow::Result<()> {
             }
         } else if len < offset {
             db.write_sync(|tx| {
-                tx.execute(
-                    "UPDATE blobs SET upload_offset = ?2 WHERE blob_id = ?1",
-                    params![id.to_vec(), len],
-                )?;
+                tx.execute(update_sql, params![id.to_vec(), len])?;
                 Ok(crate::db::Tx::Commit(()))
             })?;
         }

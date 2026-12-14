@@ -90,6 +90,25 @@ pub fn revoke_device(
     }
     fx.pairing.extend(channels);
 
+    // Contact channels created by the device are closed too (§4.15.1).
+    let mut st = tx.prepare(
+        "SELECT channel_id FROM contact_channels WHERE creator = ?1 AND state IN ('open', 'claimed')",
+    )?;
+    let contact_channels: Vec<String> = st
+        .query_map(params![device_id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    for ch in &contact_channels {
+        tx.execute(
+            "UPDATE contact_channels SET state = 'closed' WHERE channel_id = ?1",
+            params![ch],
+        )?;
+        tx.execute(
+            "DELETE FROM contact_messages WHERE channel_id = ?1",
+            params![ch],
+        )?;
+    }
+    fx.pairing.extend(contact_channels);
+
     // History transfers it sends or receives are purged (§8.1).
     let mut st = tx.prepare(
         "SELECT transfer_id FROM transfers WHERE closed_at IS NULL AND (from_device = ?1 OR to_device = ?1)",

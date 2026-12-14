@@ -186,7 +186,7 @@ fn device_set_state_in(tx: &Connection) -> ApiResult<(u64, usize, BTreeSet<[u8; 
     let members = store::members(tx)?;
     let mut n = 0;
     let mut capable = BTreeSet::new();
-    for (i, raw) in rows.iter().enumerate() {
+    for raw in &rows {
         let Ok(set) = DeviceSet::from_bytes(raw) else {
             continue;
         };
@@ -196,7 +196,7 @@ fn device_set_state_in(tx: &Connection) -> ApiResult<(u64, usize, BTreeSet<[u8; 
                 m.sign_pk.as_deref() == Some(e.ed25519.as_slice())
                     && m.kx_pk.as_deref() == Some(e.x25519.as_slice())
             });
-            if live && i == 0 {
+            if live {
                 capable.insert(e.ed25519);
             }
         }
