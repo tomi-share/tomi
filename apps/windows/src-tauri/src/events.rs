@@ -241,7 +241,7 @@ async fn space_changed(app: &AppHandle) {
         let _ = app.emit("contacts-changed", ());
     }
     follow_requests(app, &state).await;
-    announce_new_devices(app, state.core.as_ref()).await;
+    announce_new_devices(app, &state).await;
     ring_for_relay_revocations(app, state.core.as_ref());
     if !may_notify(state.core.as_ref()) {
         return;
@@ -342,13 +342,6 @@ pub fn relay_notices_for_a_visible_window(
     notices.take()
 }
 
-/// The devices of the space as last seen, to tell a newcomer from a device that was already
-/// there. `None` until a first look: that first look only records (a PC that has just joined
-/// finds the whole space "new"). Lost with the process: a device that joined while Tomi was
-/// closed is not announced.
-static KNOWN_DEVICES: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
-    std::sync::Mutex::new(None);
-
 /// Names of the other devices that are not in `known`, which is then brought up to date. The
 /// first call (`known` is `None`) only records.
 fn arrivals(
@@ -388,15 +381,20 @@ fn arrivals(
 
 /// Another device joined the space: a toast with its name (no content), so that a device the
 /// user did not add shows up at once. Nothing in the demo space nor on a PC that has no space.
-async fn announce_new_devices(app: &AppHandle, core: &dyn TomiCore) {
+async fn announce_new_devices(app: &AppHandle, state: &AppState) {
+    let core = state.core.as_ref();
     if !may_notify(core) || core.is_demo() {
-        *crate::lock(&KNOWN_DEVICES) = None;
+        *crate::lock(&state.known_devices) = None;
         return;
     }
     let Ok(devices) = core.devices().await else {
         return;
     };
-    let fresh = arrivals(&mut crate::lock(&KNOWN_DEVICES), &devices);
+    if !may_notify(core) || core.is_demo() {
+        *crate::lock(&state.known_devices) = None;
+        return;
+    }
+    let fresh = arrivals(&mut crate::lock(&state.known_devices), &devices);
     for name in fresh {
         let handle = app.clone();
         show_toast(notify::new_device_toast(&name), None, move |_| {
@@ -408,16 +406,19 @@ async fn announce_new_devices(app: &AppHandle, core: &dyn TomiCore) {
 
 /// Records the devices of the space at start-up, without announcing anything.
 async fn remember_devices(app: &AppHandle) {
-    let core = app.state::<AppState>().core.clone();
+    let state = app.state::<AppState>();
+    let core = state.core.clone();
     if may_notify(core.as_ref()) && !core.is_demo() {
         if let Ok(devices) = core.devices().await {
-            *crate::lock(&KNOWN_DEVICES) = Some(
-                devices
-                    .into_iter()
-                    .filter(|d| d.state == crate::model::DeviceState::Verified)
-                    .map(|d| d.id)
-                    .collect(),
-            );
+            if may_notify(core.as_ref()) && !core.is_demo() {
+                *crate::lock(&state.known_devices) = Some(
+                    devices
+                        .into_iter()
+                        .filter(|d| d.state == crate::model::DeviceState::Verified)
+                        .map(|d| d.id)
+                        .collect(),
+                );
+            }
         }
     }
 }

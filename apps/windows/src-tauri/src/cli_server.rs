@@ -91,19 +91,21 @@ impl CliHost for AppCliHost {
 
 /// Starts and stops the listening. Managed by Tauri.
 pub struct CliServer {
-    imp: Mutex<Running>,
+    imp: Arc<Mutex<Running>>,
     listening: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
 struct Running {
     task: Option<tauri::async_runtime::JoinHandle<()>>,
+    wanted: bool,
+    generation: u64,
 }
 
 impl CliServer {
     pub fn new() -> Self {
         Self {
-            imp: Mutex::new(Running::default()),
+            imp: Arc::new(Mutex::new(Running::default())),
             listening: Arc::new(AtomicBool::new(false)),
         }
     }
@@ -116,22 +118,76 @@ impl CliServer {
     /// Opens the pipe (once: a second call while it listens does nothing). Returns whether the app
     /// listens afterwards. A failure leaves the command line unavailable, nothing else.
     pub async fn start(&self, app: &AppHandle) -> bool {
-        if self.is_listening() {
-            return true;
-        }
         let host: Arc<dyn CliHost> = Arc::new(AppCliHost { app: app.clone() });
-        match imp::open(host, self.listening.clone()).await {
+        self.start_with(|on_exit| imp::open(host, on_exit)).await
+    }
+
+    async fn start_with<F, Fut>(&self, open: F) -> bool
+    where
+        F: FnOnce(Box<dyn FnOnce() + Send + 'static>) -> Fut,
+        Fut: std::future::Future<Output = Option<tauri::async_runtime::JoinHandle<()>>>,
+    {
+        let generation = {
+            let mut state = self.lock();
+            if state.wanted && self.is_listening() {
+                return true;
+            }
+            if let Some(old) = state.task.take() {
+                old.abort();
+            }
+            state.wanted = true;
+            state.generation = state.generation.wrapping_add(1);
+            state.generation
+        };
+        let imp = self.imp.clone();
+        let listening = self.listening.clone();
+        let exited = Arc::new(AtomicBool::new(false));
+        let exited_cb = exited.clone();
+        let on_exit: Box<dyn FnOnce() + Send + 'static> = Box::new(move || {
+            let mut state = crate::lock(&imp);
+            exited_cb.store(true, Ordering::SeqCst);
+            if state.generation == generation {
+                state.task = None;
+                listening.store(false, Ordering::SeqCst);
+            }
+        });
+        let opened = open(on_exit).await;
+        let mut state = self.lock();
+        match opened {
             Some(task) => {
-                self.lock().task = Some(task);
+                // `stop()` or a newer `start()` ran while `open` was awaiting: abort the stale
+                // task immediately instead of leaving an untracked pipe open.
+                if !state.wanted || state.generation != generation {
+                    task.abort();
+                    if state.task.is_none() {
+                        self.listening.store(false, Ordering::SeqCst);
+                    }
+                    return false;
+                }
+                if exited.load(Ordering::SeqCst) {
+                    self.listening.store(false, Ordering::SeqCst);
+                    return false;
+                }
+                state.task = Some(task);
+                self.listening.store(true, Ordering::SeqCst);
                 true
             }
-            None => false,
+            None => {
+                if state.generation == generation {
+                    state.wanted = false;
+                    self.listening.store(false, Ordering::SeqCst);
+                }
+                false
+            }
         }
     }
 
     /// Closes the pipe and drops every connection in flight. Safe to call at any time, twice.
     pub fn stop(&self) {
-        if let Some(task) = self.lock().task.take() {
+        let mut state = self.lock();
+        state.wanted = false;
+        state.generation = state.generation.wrapping_add(1);
+        if let Some(task) = state.task.take() {
             task.abort();
         }
         self.listening.store(false, Ordering::SeqCst);
@@ -155,7 +211,7 @@ mod imp {
     /// The command line is Windows only.
     pub async fn open(
         _host: Arc<dyn CliHost>,
-        _listening: Arc<AtomicBool>,
+        _on_exit: Box<dyn FnOnce() + Send + 'static>,
     ) -> Option<tauri::async_runtime::JoinHandle<()>> {
         None
     }
@@ -187,7 +243,7 @@ mod imp {
     /// Opens the pipe and serves it on Tauri's runtime until aborted.
     pub async fn open(
         host: Arc<dyn CliHost>,
-        listening: Arc<AtomicBool>,
+        on_exit: Box<dyn FnOnce() + Send + 'static>,
     ) -> Option<tauri::async_runtime::JoinHandle<()>> {
         let name = tomi_cli_protocol::pipe_name().ok()?;
         // First instance: never join a pipe somebody else created under this name.
@@ -201,10 +257,9 @@ mod imp {
                 return None;
             }
         };
-        listening.store(true, Ordering::SeqCst);
         Some(tauri::async_runtime::spawn(async move {
             accept_loop(name, first, host).await;
-            listening.store(false, Ordering::SeqCst);
+            on_exit();
         }))
     }
 
@@ -630,5 +685,132 @@ mod imp {
             unsafe { LocalFree(text.cast()) };
             out
         }
+    }
+}
+
+#[cfg(test)]
+mod server_tests {
+    use std::time::Duration;
+
+    use tokio::sync::oneshot;
+
+    use super::*;
+
+    /// Signals on drop, so tests can observe deterministically that a spawned task was aborted.
+    struct DropSignal(Option<oneshot::Sender<()>>);
+
+    impl Drop for DropSignal {
+        fn drop(&mut self) {
+            if let Some(tx) = self.0.take() {
+                let _ = tx.send(());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn stop_during_start_aborts_newly_opened_task_and_stays_not_listening() {
+        let server = Arc::new(CliServer::new());
+        let (entered_tx, entered_rx) = oneshot::channel();
+        let (resume_tx, resume_rx) = oneshot::channel();
+        let (aborted_tx, aborted_rx) = oneshot::channel();
+
+        let start = {
+            let server = server.clone();
+            tokio::spawn(async move {
+                server
+                    .start_with(move |_on_exit| async move {
+                        let _ = entered_tx.send(());
+                        let _ = resume_rx.await;
+                        Some(tauri::async_runtime::spawn(async move {
+                            let _signal = DropSignal(Some(aborted_tx));
+                            std::future::pending::<()>().await;
+                        }))
+                    })
+                    .await
+            })
+        };
+
+        entered_rx.await.unwrap();
+        // `stop()` runs while `open` is still awaiting: the generation moves on and `wanted` drops.
+        server.stop();
+        assert!(!server.is_listening());
+
+        resume_tx.send(()).unwrap();
+        let started = start.await.unwrap();
+        assert!(!started, "stale start must report false after stop");
+        assert!(
+            !server.is_listening(),
+            "stale start must not leave listening=true"
+        );
+        assert!(
+            server.lock().task.is_none(),
+            "stale task must not be stored"
+        );
+        tokio::time::timeout(Duration::from_secs(2), aborted_rx)
+            .await
+            .expect("stale task must be aborted promptly")
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_newer_start_supersedes_an_in_flight_start() {
+        let server = Arc::new(CliServer::new());
+        let (entered_tx, entered_rx) = oneshot::channel();
+        let (resume_tx, resume_rx) = oneshot::channel();
+        let (stale_aborted_tx, stale_aborted_rx) = oneshot::channel();
+        let (fresh_aborted_tx, mut fresh_aborted_rx) = oneshot::channel();
+
+        let stale_start = {
+            let server = server.clone();
+            tokio::spawn(async move {
+                server
+                    .start_with(move |_on_exit| async move {
+                        let _ = entered_tx.send(());
+                        let _ = resume_rx.await;
+                        Some(tauri::async_runtime::spawn(async move {
+                            let _signal = DropSignal(Some(stale_aborted_tx));
+                            std::future::pending::<()>().await;
+                        }))
+                    })
+                    .await
+            })
+        };
+
+        entered_rx.await.unwrap();
+        // A stop followed by a fresh start completes while the earlier start is still in `open`.
+        server.stop();
+        let fresh_started = server
+            .start_with(move |_on_exit| async move {
+                Some(tauri::async_runtime::spawn(async move {
+                    let _signal = DropSignal(Some(fresh_aborted_tx));
+                    std::future::pending::<()>().await;
+                }))
+            })
+            .await;
+        assert!(fresh_started);
+        assert!(server.is_listening());
+
+        // Now the earlier start finishes opening: it must abort itself and leave the fresh one live.
+        resume_tx.send(()).unwrap();
+        assert!(!stale_start.await.unwrap());
+        tokio::time::timeout(Duration::from_secs(2), stale_aborted_rx)
+            .await
+            .expect("superseded task must be aborted")
+            .unwrap();
+        assert!(
+            server.is_listening(),
+            "fresh server must stay listening after stale start resolves"
+        );
+        assert!(
+            fresh_aborted_rx.try_recv().is_err(),
+            "fresh task must still be running"
+        );
+
+        server.stop();
+        assert!(!server.is_listening());
+        tokio::time::timeout(Duration::from_secs(2), fresh_aborted_rx)
+            .await
+            .expect("stop must abort the fresh task")
+            .unwrap();
     }
 }
