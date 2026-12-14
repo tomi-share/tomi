@@ -608,6 +608,8 @@ export const zh: Dictionary = {
     recipientTooLate: "来不及了：这次发送已经发出。在对方回复之前，可以在“已发送给联系人”中撤回。",
     sendToContact: "发送给联系人",
     feedSentTitle: "已发送给联系人",
+    feedSentWaiting: { one: "{n} 个等待中", other: "{n} 个等待中" },
+    feedSentFailed: { one: "{n} 个失败", other: "{n} 个失败" },
     sentOfferTo: "发给 {name}",
     offerSentToast: "已发送，等待对方回复。",
     offerWithdrawnToast: "已撤回发送。",

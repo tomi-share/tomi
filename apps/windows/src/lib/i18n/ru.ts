@@ -656,6 +656,8 @@ export const ru: Dictionary = {
       "Слишком поздно: отправка уже ушла. Отзовите её в разделе «Отправлено контактам», пока нет ответа.",
     sendToContact: "Отправить контакту",
     feedSentTitle: "Отправлено контактам",
+    feedSentWaiting: { one: "ждут ответа: {n}", other: "ждут ответа: {n}" },
+    feedSentFailed: { one: "ошибки: {n}", other: "ошибки: {n}" },
     sentOfferTo: "кому: {name}",
     offerSentToast: "Отправлено. Ждём ответа.",
     offerWithdrawnToast: "Отправка отозвана.",

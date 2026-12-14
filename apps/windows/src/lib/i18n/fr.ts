@@ -634,6 +634,8 @@ export const fr: Dictionary = {
       "Trop tard : l’envoi est déjà parti. Retire-le depuis « Envoyé aux contacts » tant qu’il n’y a pas de réponse.",
     sendToContact: "Envoyer à un contact",
     feedSentTitle: "Envoyé aux contacts",
+    feedSentWaiting: { one: "{n} en attente", other: "{n} en attente" },
+    feedSentFailed: { one: "{n} échec", other: "{n} échecs" },
     sentOfferTo: "pour {name}",
     offerSentToast: "Envoyé. En attente de sa réponse.",
     offerWithdrawnToast: "Envoi retiré.",

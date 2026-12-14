@@ -643,6 +643,8 @@ export const es: Dictionary = {
       "Demasiado tarde: el envío ya salió. Retíralo desde “Enviado a contactos” mientras no haya respuesta.",
     sendToContact: "Enviar a un contacto",
     feedSentTitle: "Enviado a contactos",
+    feedSentWaiting: { one: "{n} en espera", other: "{n} en espera" },
+    feedSentFailed: { one: "{n} con error", other: "{n} con error" },
     sentOfferTo: "para {name}",
     offerSentToast: "Enviado. Esperando su respuesta.",
     offerWithdrawnToast: "Envío retirado.",

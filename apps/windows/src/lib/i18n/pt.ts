@@ -642,6 +642,8 @@ export const pt: Dictionary = {
     recipientTooLate: "Tarde demais: o envio já saiu. Retire-o em “Enviado a contatos” enquanto não houver resposta.",
     sendToContact: "Enviar a um contato",
     feedSentTitle: "Enviado a contatos",
+    feedSentWaiting: { one: "{n} aguardando", other: "{n} aguardando" },
+    feedSentFailed: { one: "{n} com falha", other: "{n} com falha" },
     sentOfferTo: "para {name}",
     offerSentToast: "Enviado. Aguardando a resposta.",
     offerWithdrawnToast: "Envio retirado.",

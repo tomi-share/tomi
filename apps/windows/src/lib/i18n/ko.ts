@@ -607,6 +607,8 @@ export const ko: Dictionary = {
     recipientTooLate: "너무 늦었어요. 전송이 이미 나갔어요. 응답이 오기 전에는 ‘연락처에 보냄’에서 철회할 수 있어요.",
     sendToContact: "연락처에게 보내기",
     feedSentTitle: "연락처에 보냄",
+    feedSentWaiting: { one: "{n}개 대기 중", other: "{n}개 대기 중" },
+    feedSentFailed: { one: "{n}개 실패", other: "{n}개 실패" },
     sentOfferTo: "받는 사람: {name}",
     offerSentToast: "보냈어요. 응답을 기다리는 중이에요.",
     offerWithdrawnToast: "전송을 철회했어요.",

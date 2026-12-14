@@ -622,6 +622,8 @@ export const tr: Dictionary = {
       "Çok geç: gönderim zaten yola çıktı. Yanıt gelmediği sürece “Kişilere gönderilenler” bölümünden geri çekebilirsiniz.",
     sendToContact: "Bir kişiye gönder",
     feedSentTitle: "Kişilere gönderilenler",
+    feedSentWaiting: { one: "{n} bekliyor", other: "{n} bekliyor" },
+    feedSentFailed: { one: "{n} başarısız", other: "{n} başarısız" },
     sentOfferTo: "alıcı: {name}",
     offerSentToast: "Gönderildi. Yanıt bekleniyor.",
     offerWithdrawnToast: "Gönderim geri çekildi.",

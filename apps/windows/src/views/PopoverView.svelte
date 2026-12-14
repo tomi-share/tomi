@@ -18,6 +18,8 @@
   let composer: Composer | undefined = $state();
   let pinned = $state(false);
   let searching = $state(false);
+  /** "Sent to contacts" is unfolded. Not remembered: the popover shows it folded each time it comes up. */
+  let sentOpen = $state(false);
 
   async function togglePin() {
     pinned = !pinned;
@@ -55,6 +57,8 @@
       const settled = await Promise.all([
         feed.start(),
         events.popoverShown(async () => {
+          // Folded again, unless a dialog of one of its cards is open (a pinned popover coming back).
+          if (!feed.hasOverlay) sentOpen = false;
           // Fetch what waits on the relay; the feed follows through the events.
           void api.syncNow().catch(() => {});
           await Promise.all([loadPending(), feed.refresh()]);
@@ -158,7 +162,7 @@
     <FilterChips compact />
 
     <section class="list">
-      <FeedList />
+      <FeedList foldSent bind:sentOpen />
     </section>
   </div>
 </main>

@@ -629,6 +629,8 @@ export const hi: Dictionary = {
       "बहुत देर हो चुकी है: भेजना पहले ही हो गया। जवाब आने तक आप इसे “संपर्कों को भेजा गया” से वापस ले सकते हैं।",
     sendToContact: "संपर्क को भेजें",
     feedSentTitle: "संपर्कों को भेजा गया",
+    feedSentWaiting: { one: "{n} प्रतीक्षा में", other: "{n} प्रतीक्षा में" },
+    feedSentFailed: { one: "{n} विफल", other: "{n} विफल" },
     sentOfferTo: "{name} को",
     offerSentToast: "भेज दिया गया। जवाब की प्रतीक्षा है।",
     offerWithdrawnToast: "भेजना वापस ले लिया गया।",

@@ -628,6 +628,8 @@ export const id: Dictionary = {
     recipientTooLate: "Terlambat: pengiriman sudah keluar. Tarik dari “Dikirim ke kontak” selama belum ada jawaban.",
     sendToContact: "Kirim ke kontak",
     feedSentTitle: "Dikirim ke kontak",
+    feedSentWaiting: { one: "{n} menunggu", other: "{n} menunggu" },
+    feedSentFailed: { one: "{n} gagal", other: "{n} gagal" },
     sentOfferTo: "ke {name}",
     offerSentToast: "Terkirim. Menunggu jawaban.",
     offerWithdrawnToast: "Pengiriman ditarik.",

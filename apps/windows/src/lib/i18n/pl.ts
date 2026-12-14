@@ -652,6 +652,8 @@ export const pl: Dictionary = {
       "Za późno: wysyłka już wyszła. Wycofaj ją w sekcji „Wysłane do kontaktów”, dopóki nie ma odpowiedzi.",
     sendToContact: "Wyślij do kontaktu",
     feedSentTitle: "Wysłane do kontaktów",
+    feedSentWaiting: { one: "oczekujące: {n}", other: "oczekujące: {n}" },
+    feedSentFailed: { one: "błędy: {n}", other: "błędy: {n}" },
     sentOfferTo: "do: {name}",
     offerSentToast: "Wysłano. Czeka na odpowiedź.",
     offerWithdrawnToast: "Wysyłka wycofana.",

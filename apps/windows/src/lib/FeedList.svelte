@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import ItemCard from "./ItemCard.svelte";
   import SentOfferCard from "./SentOfferCard.svelte";
   import { masonryCell } from "./actions";
@@ -6,7 +7,22 @@
   import { msg, plural } from "./i18n";
 
   /** The full window shows the cards in a masonry grid (no gap under a short card), the popover in a column. */
-  let { wide = false }: { wide?: boolean } = $props();
+  /**
+   * `foldSent` (the popover): "Sent to contacts" is one line that says how many offers wait, and unfolds on a
+   * click; `sentOpen` is that state, which the popover folds again each time it is shown. An offer that could not
+   * be sent is said on the line itself, in the error colour: a fold must not hide a failure.
+   */
+  let {
+    wide = false,
+    foldSent = false,
+    sentOpen = $bindable(false),
+  }: { wide?: boolean; foldSent?: boolean; sentOpen?: boolean } = $props();
+
+  const sentWaiting = $derived(
+    feed.sent.filter((r) => r.card.label === "pending" || r.card.label === "uploading").length,
+  );
+  const sentFailed = $derived(feed.sent.filter((r) => r.card.label === "failed").length);
+  const sentListId = $props.id();
 
   const count = $derived(feed.sections.pinned.length + feed.sections.recent.length);
   const empty = $derived(count === 0);
@@ -57,18 +73,43 @@
   {#if feed.sent.length > 0}
     <!-- Not items: what this person offered to contacts, with where each one stands. Never while filtering or searching. -->
     <section class="group" aria-label={msg.contacts.feedSentTitle}>
-      <h3 class="title">{msg.contacts.feedSentTitle}</h3>
-      <ul class="sent">
-        {#each feed.sent as row (row.card.offerId)}
-          <SentOfferCard
-            offer={row.card}
-            recipient={row.recipientName ?? msg.contacts.unknownContact}
-            showRecipient
-            busy={feed.sentBusy}
-            run={(action, success) => feed.actOnSent(action, success)}
-          />
-        {/each}
-      </ul>
+      {#if foldSent}
+        <button
+          type="button"
+          class="fold"
+          class:open={sentOpen}
+          class:failed={sentFailed > 0}
+          aria-expanded={sentOpen}
+          aria-controls="sent-{sentListId}"
+          onclick={() => (sentOpen = !sentOpen)}
+        >
+          {#if !sentOpen}<Icon name="send" size={20} />{/if}
+          <span class="grow ellipsis">
+            {msg.contacts.feedSentTitle}
+            <span class="info">
+              {#if sentFailed > 0}· <span class="bad">{plural(msg.contacts.feedSentFailed, sentFailed)}</span>{/if}
+              {#if sentWaiting > 0}· {plural(msg.contacts.feedSentWaiting, sentWaiting)}{/if}
+              {#if sentFailed === 0 && sentWaiting === 0}· {feed.sent.length}{/if}
+            </span>
+          </span>
+          <span class="chevron"><Icon name="expand_more" size={20} /></span>
+        </button>
+      {:else}
+        <h3 class="title">{msg.contacts.feedSentTitle}</h3>
+      {/if}
+      {#if !foldSent || sentOpen}
+        <ul class="sent" id="sent-{sentListId}">
+          {#each feed.sent as row (row.card.offerId)}
+            <SentOfferCard
+              offer={row.card}
+              recipient={row.recipientName ?? msg.contacts.unknownContact}
+              showRecipient
+              busy={feed.sentBusy}
+              run={(action, success) => feed.actOnSent(action, success)}
+            />
+          {/each}
+        </ul>
+      {/if}
     </section>
   {/if}
 
@@ -118,6 +159,51 @@
   }
   .count {
     margin: 0 var(--space-1);
+  }
+  /* "Sent to contacts" folded into one line (the popover): a filled line while folded, a plain title once open. */
+  .fold {
+    width: 100%;
+    min-height: 40px;
+    justify-content: flex-start;
+    padding: 0 var(--space-2) 0 var(--space-3);
+    border-color: transparent;
+    background: var(--brand-container);
+    color: var(--brand);
+    text-align: left;
+  }
+  .fold:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--brand) 8%, var(--brand-container));
+  }
+  .fold .info {
+    font-weight: 400;
+  }
+  .fold.failed:not(.open) {
+    background: var(--error-bg);
+    color: var(--text);
+  }
+  .fold.failed:not(.open):hover {
+    background: color-mix(in srgb, var(--error) 18%, var(--surface));
+  }
+  .fold .bad {
+    color: var(--error);
+    font-weight: 500;
+  }
+  .fold.open {
+    min-height: 32px;
+    padding-left: var(--space-1);
+    background: transparent;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .fold.open:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .chevron {
+    display: inline-flex;
+    transition: transform var(--dur-short);
+  }
+  .fold.open .chevron {
+    transform: rotate(180deg);
   }
   .cards {
     display: flex;

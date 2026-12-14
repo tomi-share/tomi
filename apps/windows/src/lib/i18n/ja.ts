@@ -608,6 +608,8 @@ export const ja: Dictionary = {
     recipientTooLate: "手遅れです。送信はすでに行われました。返答があるまでは「連絡先に送信済み」から取り下げられます。",
     sendToContact: "連絡先に送信",
     feedSentTitle: "連絡先に送信済み",
+    feedSentWaiting: { one: "{n}件が返答待ち", other: "{n}件が返答待ち" },
+    feedSentFailed: { one: "{n}件が送信失敗", other: "{n}件が送信失敗" },
     sentOfferTo: "送信先：{name}",
     offerSentToast: "送信しました。返答をお待ちください。",
     offerWithdrawnToast: "送信を取り下げました。",

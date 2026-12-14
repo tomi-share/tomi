@@ -627,6 +627,8 @@ export const de: Dictionary = {
       "Zu spät: Die Sendung ist schon unterwegs. Ziehe sie unter „An Kontakte gesendet“ zurück, solange keine Antwort vorliegt.",
     sendToContact: "An einen Kontakt senden",
     feedSentTitle: "An Kontakte gesendet",
+    feedSentWaiting: { one: "{n} wartet", other: "{n} warten" },
+    feedSentFailed: { one: "{n} fehlgeschlagen", other: "{n} fehlgeschlagen" },
     sentOfferTo: "an {name}",
     offerSentToast: "Gesendet. Warte auf die Antwort.",
     offerWithdrawnToast: "Sendung zurückgezogen.",

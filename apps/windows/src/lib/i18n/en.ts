@@ -630,6 +630,8 @@ export const en = {
       "Too late: the transfer has already left. Withdraw it from “Sent to contacts” while they haven't answered.",
     sendToContact: "Send to a contact",
     feedSentTitle: "Sent to contacts",
+    feedSentWaiting: { one: "{n} waiting", other: "{n} waiting" },
+    feedSentFailed: { one: "{n} failed", other: "{n} failed" },
     sentOfferTo: "to {name}",
     offerSentToast: "Sent. Waiting for their answer.",
     offerWithdrawnToast: "Transfer withdrawn.",

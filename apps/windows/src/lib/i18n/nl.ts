@@ -625,6 +625,8 @@ export const nl: Dictionary = {
       "Te laat: de verzending is al vertrokken. Trek hem in via “Naar contacten verstuurd” zolang er geen antwoord is.",
     sendToContact: "Naar een contact sturen",
     feedSentTitle: "Naar contacten verstuurd",
+    feedSentWaiting: { one: "{n} in afwachting", other: "{n} in afwachting" },
+    feedSentFailed: { one: "{n} mislukt", other: "{n} mislukt" },
     sentOfferTo: "naar {name}",
     offerSentToast: "Verstuurd. Wacht op antwoord.",
     offerWithdrawnToast: "Verzending ingetrokken.",
