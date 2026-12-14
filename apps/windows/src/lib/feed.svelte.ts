@@ -660,12 +660,19 @@ class Feed {
     window.addEventListener("blur", onBlur);
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibility);
-    const [jobs] = await Promise.all([
-      api.activeJobs().catch(() => [] as JobView[]),
+    await Promise.all([
+      // Applied as soon as it is known, not once the feed is read: the events of the jobs are
+      // followed from here on, and a snapshot applied late would put back a job that ended
+      // meanwhile, which no later event would ever remove.
+      api
+        .activeJobs()
+        .catch(() => [] as JobView[])
+        .then((jobs) => {
+          this.jobs = jobs;
+        }),
       this.refresh(),
       this.refreshStatus(),
     ]);
-    this.jobs = jobs;
     void this.takeRelayNotices();
     return () => {
       unlisten.forEach((u) => u());
