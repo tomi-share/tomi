@@ -94,9 +94,15 @@ class RealTomiCore(
         changes.tryEmit(Unit)
     }
 
-    /** Guards [lastItems]; [itemsEpoch] invalidates any in-flight [readItems] when a newer read starts or the space is erased. */
+    /**
+     * Guards [lastItems] and the three counters. Each [readItems] takes a number when it starts ([itemReads]); [lastItemsRead] is the
+     * number of the read [lastItems] comes from, so a read that ends after a newer one has answered does not bring an older feed back.
+     * [itemErasures] counts the erasures of the space: a read that started before one must not bring the erased feed back either.
+     */
     private val lastItemsLock = Any()
-    private val itemsEpoch = AtomicLong(0L)
+    private var itemReads = 0L
+    private var lastItemsRead = 0L
+    private var itemErasures = 0L
     private var lastItems: List<TomiItem> = emptyList()
 
     /** Before [init]: the first state read asks the core whether it offers contacts. Shares [changes] and [bridge] with the feed. */
@@ -214,28 +220,34 @@ class RealTomiCore(
     }
 
     private fun clearLastItems() = synchronized(lastItemsLock) {
-        itemsEpoch.incrementAndGet()
+        itemErasures++
         lastItems = emptyList()
     }
 
     /** A failed read, whatever its cause, keeps the last feed instead of showing an empty one (or crashing the collector). */
     internal fun readItems(): List<TomiItem> {
-        val epoch = itemsEpoch.incrementAndGet()
+        val (read, erasures) = synchronized(lastItemsLock) { ++itemReads to itemErasures }
         return try {
             if (native.isPaired()) {
                 val fresh = native.items().mapNotNull { it.toDomain() }
                 synchronized(lastItemsLock) {
-                    if (itemsEpoch.get() == epoch) {
-                        // What did not change keeps its instance (see reuseUnchanged): the screens skip it.
-                        reuseUnchanged(lastItems, fresh).also { lastItems = it }
-                    } else {
+                    if (itemErasures != erasures || read < lastItemsRead) {
+                        // The space was erased meanwhile, or a read that started later has already answered: that feed is the one to show.
                         lastItems
+                    } else {
+                        // A read that started later and still runs does not make this one stale: nothing newer is known yet.
+                        // What did not change keeps its instance (see reuseUnchanged): the screens skip it.
+                        lastItemsRead = read
+                        reuseUnchanged(lastItems, fresh).also { lastItems = it }
                     }
                 }
             } else {
                 // Left the space (or never in one): nothing of the old feed may stay, not even as "the last feed that was read".
                 synchronized(lastItemsLock) {
-                    if (itemsEpoch.get() == epoch) lastItems = emptyList()
+                    if (itemErasures == erasures && read >= lastItemsRead) {
+                        lastItemsRead = read
+                        lastItems = emptyList()
+                    }
                 }
                 emptyList()
             }

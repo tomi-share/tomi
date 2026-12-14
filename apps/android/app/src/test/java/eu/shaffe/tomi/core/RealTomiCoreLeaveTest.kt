@@ -315,6 +315,39 @@ class RealTomiCoreLeaveTest {
         assertTrue("lastItems must stay empty after erasure", withTimeout(5_000) { core.items.first() }.isEmpty())
     }
 
+    /**
+     * Two reads overlap and the older one ends first: nothing newer is known yet, so it answers with the feed it read. Answering with
+     * the feed from before (empty at start-up) would make the notifier take an empty history, then announce every unread item.
+     */
+    @Test
+    fun aReadOvertakenByANewerOneThatStillRunsAnswersWithTheFeedItRead() = runBlocking {
+        val reads = AtomicInteger(0)
+        val entered = listOf(CountDownLatch(1), CountDownLatch(1))
+        val release = listOf(CountDownLatch(1), CountDownLatch(1))
+        val native = pairedNative().apply {
+            itemsImpl = {
+                val read = reads.getAndIncrement()
+                entered[read].countDown()
+                release[read].await(10, TimeUnit.SECONDS)
+                listOf(ffiItem("item-1"))
+            }
+        }
+        val core = core(native)
+        try {
+            val older = async(Dispatchers.IO) { core.readItems() }
+            assertTrue(entered[0].await(5, TimeUnit.SECONDS))
+            val newer = async(Dispatchers.IO) { core.readItems() }
+            assertTrue(entered[1].await(5, TimeUnit.SECONDS))
+
+            release[0].countDown()
+            assertEquals(listOf("item-1"), withTimeout(5_000) { older.await() }.map { it.id })
+            release[1].countDown()
+            assertEquals(listOf("item-1"), withTimeout(5_000) { newer.await() }.map { it.id })
+        } finally {
+            release.forEach { it.countDown() }
+        }
+    }
+
     @Test
     fun aStaleConcurrentReadDoesNotOverwriteANewerSnapshot() = runBlocking {
         val reads = AtomicInteger(0)
