@@ -837,6 +837,8 @@ export const api = {
 
   detectContent: (plain: string, html?: string | null, fileMimes?: string[]) =>
     invoke<Detected>("detect_content", { plain, html, fileMimes }),
+  /** On a paste only: the copying program marked the clipboard as not to be kept (password managers). Content never read. */
+  clipboardSensitive: () => invoke<boolean>("clipboard_sensitive"),
   expiryRules: () => invoke<AllExpiryRules>("expiry_rules"),
   describeFiles: (paths: string[], existingBytes: number, existingCount: number) =>
     invoke<FilesResult>("describe_files", { paths, existingBytes, existingCount }),

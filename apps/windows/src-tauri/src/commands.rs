@@ -436,6 +436,15 @@ pub async fn detect_content(
     })
 }
 
+/// Called by the composer's paste event only (an explicit gesture, `docs/DEV.md` invariant 2):
+/// whether the program that filled the clipboard marked it as not to be kept (password managers).
+/// The composer then hides the content and locks "Hide content" on, as Android does with
+/// `EXTRA_IS_SENSITIVE`. The clipboard content is never read here (`clipboard::flagged_sensitive`).
+#[tauri::command]
+pub async fn clipboard_sensitive() -> AppResult<bool> {
+    blocking(crate::clipboard::flagged_sensitive).await
+}
+
 #[tauri::command]
 pub async fn expiry_rules() -> AppResult<AllExpiryRules> {
     Ok(expiry::all_rules())

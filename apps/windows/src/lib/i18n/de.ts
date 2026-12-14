@@ -81,8 +81,10 @@ export const de: Dictionary = {
     afterReadNoFiles: "„Nach dem Lesen“ ist mit Dateien nicht verfügbar: Sie würden gelöscht, bevor sie geöffnet werden könnten.",
     send: "Senden",
     drop: "Zum Hinzufügen loslassen",
-    looksSecret: "Das sieht nach einem Passwort aus. Verbergen?",
-    markSecret: "Verbergen",
+    hiddenSensitive: "Die Ursprungs-App hat diesen Inhalt als vertraulich markiert: Er wird verborgen gesendet.",
+    hiddenLooksSecret:
+      "Dieser Inhalt sieht nach einem Passwort oder Schlüssel aus: Er wird verborgen. Du kannst das ändern.",
+    hiddenToMyDevices: "Verborgene Inhalte können nicht an einen Kontakt gehen. Der Empfänger ist wieder Meine Geräte.",
     sourceFormat: "Erkanntes Format",
     to: "An {devices}",
     prefillKept: "Der empfangene Link oder Titel wurde nicht übernommen: Das Feld war bereits ausgefüllt.",
@@ -875,6 +877,7 @@ export const de: Dictionary = {
     "error.invalid_url": "Dieser Link ist keine gültige http(s)-Adresse.",
     "error.io": "Fehler beim Dateizugriff.",
     "error.item_too_large": "Die Sendung ist zu groß (höchstens 100 MB und 32 Dateien).",
+    "error.too_large_for_relay": "Zu viele oder zu große Dateien für dein Relay, das weniger annimmt als Tomi. Sende weniger oder kleinere Dateien.",
     "error.not_found": "Eintrag nicht gefunden (er ist vielleicht abgelaufen).",
     "error.not_paired": "Dieser PC ist noch nicht mit deinem Tomi-Raum gekoppelt.",
     // Pairing (spec/pairing-v1.md §11.5). No message holds the code or any byte of a frame.

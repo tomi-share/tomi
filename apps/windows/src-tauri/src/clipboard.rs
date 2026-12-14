@@ -3,8 +3,8 @@
 //! Rules (docs/DEV.md invariants 2 and 4):
 //! - The app never reads clipboard *content* on its own. The only read helper in use is
 //!   the equality check of the 30 s auto-clear of a secret the app itself copied.
-//!   [`flagged_sensitive`] (format *presence* only) is reserved for the explicit paste
-//!   handler but is not called yet (see its doc comment).
+//!   [`flagged_sensitive`] runs on an explicit paste only (the composer's paste event, whose
+//!   text the webview already has): it looks at which formats are there, never at the content.
 //! - Copying a secret, in any shape (text, link, rich text, files, image), marks the
 //!   clipboard as sensitive and schedules a clear (see clip_clears).
 
@@ -49,6 +49,24 @@ pub fn should_clear(seq_unchanged: bool, current_text: Option<&str>, value: &str
     seq_unchanged || current_text.is_some_and(|t| t == value)
 }
 
+/// Whether the formats on the clipboard say "do not keep this" (password managers, and Tomi's
+/// own copies of a secret): the Windows counterpart of Android's `EXTRA_IS_SENSITIVE` and of the
+/// concealed type on Apple.
+///
+/// `exclude_monitor`: [`FORMAT_EXCLUDE_MONITOR`] is there (its value does not matter).
+/// `history` / `cloud`: [`FORMAT_HISTORY`] / [`FORMAT_CLOUD`], `None` when absent, else their
+/// DWORD (`None` inside when it could not be read). Microsoft: 0 means "do not"; a program puts
+/// these formats there to exclude, so a value that cannot be read counts as 0, and only an
+/// explicit non-zero value ("may be kept") leaves the content ordinary.
+pub fn sensitive_from_formats(
+    exclude_monitor: bool,
+    history: Option<Option<u32>>,
+    cloud: Option<Option<u32>>,
+) -> bool {
+    let excludes = |format: Option<Option<u32>>| matches!(format, Some(None | Some(0)));
+    exclude_monitor || excludes(history) || excludes(cloud)
+}
+
 #[cfg(windows)]
 mod imp {
     use super::*;
@@ -62,13 +80,36 @@ mod imp {
         sys(Clipboard::new_attempts(10))
     }
 
-    /// True when the clipboard currently carries `ExcludeClipboardContentFromMonitorProcessing`
-    /// (set by password managers). Only the presence of the format is tested.
-    /// Not called yet: reserved for the explicit "paste a secret" flow.
-    #[allow(dead_code)]
+    /// True when the program that filled the clipboard marked it as not to be kept (see
+    /// [`sensitive_from_formats`]). Called on an explicit paste only. The content is never read:
+    /// only which formats are there and, when one of the two "may it be kept" formats is, its
+    /// 4-byte value (the clipboard is opened for that alone).
     pub fn flagged_sensitive() -> bool {
-        clipboard_win::register_format(FORMAT_EXCLUDE_MONITOR)
-            .is_some_and(|f| clipboard_win::is_format_avail(f.get()))
+        let present = |name: &str| {
+            clipboard_win::register_format(name).filter(|f| clipboard_win::is_format_avail(f.get()))
+        };
+        if present(FORMAT_EXCLUDE_MONITOR).is_some() {
+            return true;
+        }
+        let history = present(FORMAT_HISTORY);
+        let cloud = present(FORMAT_CLOUD);
+        if history.is_none() && cloud.is_none() {
+            return false;
+        }
+        // A clipboard another program keeps open: the values stay unknown, which counts as 0.
+        let opened = open().ok();
+        let value = |format: Option<std::num::NonZeroU32>| {
+            format.map(|f| opened.as_ref().and_then(|_| dword(f.get())))
+        };
+        sensitive_from_formats(false, value(history), value(cloud))
+    }
+
+    /// The DWORD stored under a format; the clipboard must be open.
+    fn dword(format: u32) -> Option<u32> {
+        let mut buf = Vec::new();
+        raw::get_vec(format, &mut buf).ok()?;
+        let bytes: [u8; 4] = buf.get(..4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(bytes))
     }
 
     /// Adds the three "do not keep / do not sync" formats to the content just written.
@@ -277,6 +318,37 @@ mod tests {
     }
 
     #[test]
+    fn a_clipboard_without_the_formats_is_ordinary() {
+        assert!(!sensitive_from_formats(false, None, None));
+    }
+
+    #[test]
+    fn the_monitoring_exclusion_alone_marks_it_sensitive() {
+        assert!(sensitive_from_formats(true, None, None));
+        // Whatever the other two say.
+        assert!(sensitive_from_formats(true, Some(Some(1)), Some(Some(1))));
+    }
+
+    #[test]
+    fn history_or_cloud_at_zero_marks_it_sensitive() {
+        assert!(sensitive_from_formats(false, Some(Some(0)), None));
+        assert!(sensitive_from_formats(false, None, Some(Some(0))));
+        assert!(sensitive_from_formats(false, Some(Some(1)), Some(Some(0))));
+    }
+
+    #[test]
+    fn an_unreadable_value_counts_as_zero() {
+        assert!(sensitive_from_formats(false, Some(None), None));
+        assert!(sensitive_from_formats(false, None, Some(None)));
+    }
+
+    #[test]
+    fn an_explicit_permission_leaves_it_ordinary() {
+        assert!(!sensitive_from_formats(false, Some(Some(1)), None));
+        assert!(!sensitive_from_formats(false, Some(Some(1)), Some(Some(1))));
+    }
+
+    #[test]
     fn format_names_are_the_documented_ones() {
         assert_eq!(
             FORMAT_EXCLUDE_MONITOR,
@@ -347,6 +419,34 @@ mod win32_clipboard {
         for name in [FORMAT_EXCLUDE_MONITOR, FORMAT_HISTORY, FORMAT_CLOUD] {
             assert!(available(name), "{name} (files)");
         }
+        let _c = Clipboard::new_attempts(10).unwrap();
+        raw::empty().unwrap();
+    }
+
+    #[test]
+    #[ignore = "writes to the real Windows clipboard; run manually"]
+    fn the_paste_check_sees_a_secret_copy_and_not_an_ordinary_one() {
+        set_text("tomi-test-secret", true).expect("copy works");
+        assert!(flagged_sensitive(), "a secret copy is flagged");
+        set_text("pas un secret", false).expect("copy works");
+        assert!(!flagged_sensitive(), "an ordinary copy is not");
+
+        // A password manager that only keeps its copy out of the history (DWORD 0).
+        {
+            let _c = Clipboard::new_attempts(10).unwrap();
+            raw::set_string("mot-de-passe").unwrap();
+            let fmt = clipboard_win::register_format(FORMAT_HISTORY).unwrap();
+            raw::set_without_clear(fmt.get(), &0u32.to_le_bytes()).unwrap();
+        }
+        assert!(flagged_sensitive(), "history = 0 is flagged");
+        // And one that explicitly allows it (DWORD 1).
+        {
+            let _c = Clipboard::new_attempts(10).unwrap();
+            raw::set_string("pas un secret").unwrap();
+            let fmt = clipboard_win::register_format(FORMAT_HISTORY).unwrap();
+            raw::set_without_clear(fmt.get(), &1u32.to_le_bytes()).unwrap();
+        }
+        assert!(!flagged_sensitive(), "history = 1 is not");
         let _c = Clipboard::new_attempts(10).unwrap();
         raw::empty().unwrap();
     }

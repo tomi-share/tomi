@@ -40,7 +40,13 @@
   let rich = $state<{ plain: string; html: string | null; format: SourceFormat | null } | null>(null);
   let notes = $state<string[]>([]);
   let dropping = $state(false);
-  let secretHint = $state(false);
+  /**
+   * "Hide content" was ticked by a paste that the copying program marked as not to be kept (a password manager, a
+   * secret copied from Tomi): it cannot be unticked until the field is emptied (Android and Apple `secretLocked`).
+   */
+  let secretLocked = $state(false);
+  /** Why a paste ticked "Hide content", said under the field: the copying program marked it, or it looks like a password. */
+  let secretHint = $state<"none" | "sensitive" | "heuristic">("none");
   let sending = $state(false);
   let area: HTMLTextAreaElement | undefined = $state();
 
@@ -252,7 +258,8 @@
     attachments = [];
     rich = null;
     notes = [];
-    secretHint = false;
+    secretLocked = false;
+    secretHint = "none";
     // A new draft starts on My devices, whoever the last one went to.
     recipient = null;
     pickerOpen = false;
@@ -318,13 +325,19 @@
   }
 
   async function pastedText(plain: string, html: string | null, start: number, end: number) {
+    // Asked before anything is awaited, while the clipboard still holds what is being pasted. Only the formats the
+    // copying program added are looked at, never the content (the webview already gave it).
+    const sensitiveCheck = api.clipboardSensitive().catch(() => false);
     let d;
     try {
       d = await api.detectContent(plain, html);
     } catch {
       d = null;
     }
+    const sensitive = await sensitiveCheck;
     const wasEmpty = text.trim() === "" && url === "";
+    // Before anything else: a sensitive copy is hidden whatever it holds, a link included.
+    if (sensitive) hideByPaste("sensitive");
     // A link becomes a link item, except in a hidden item where it is just the value.
     if (!secret && d?.kind === "link" && d.url && wasEmpty) {
       url = d.url;
@@ -342,16 +355,48 @@
     if (!secret && wasEmpty && d && (d.kind === "richText" || (d.sourceFormat && d.sourceFormat !== "plain"))) {
       rich = { plain, html, format: d.sourceFormat };
     }
-    secretHint = !!d?.looksLikeSecret && !secret;
+    // A suggestion: "Hide content" is ticked and stays editable (Android and Apple `onPasted`).
+    if (!secret && d?.looksLikeSecret) hideByPaste("heuristic");
+  }
+
+  /**
+   * A paste ticked "Hide content" by itself ("sensitive": the copying program marked it, and the box is locked;
+   * "heuristic": it looks like a password). Hidden content never goes to a contact: the recipient is My devices again,
+   * and the window says so (Android and Apple `hiddenContentTurnedOn`).
+   */
+  function hideByPaste(why: "sensitive" | "heuristic"): void {
+    setSecret(true);
+    secretHint = why;
+    if (why === "sensitive") secretLocked = true;
+    if (recipient !== null) {
+      recipient = null;
+      pickerOpen = false;
+      feed.say(msg.composer.hiddenToMyDevices, "info", 6000);
+    }
+  }
+
+  /**
+   * The field was emptied: what a paste decided (the lock of a sensitive copy, the "looks like a password" hint) is taken
+   * back. Not a choice of the person: "Hide content" ticked by hand survives an erased typo, or the value typed again
+   * would be shown and sent in clear (Android and Apple `onTextChange`).
+   */
+  function onTextInput(value: string): void {
+    if (rich && rich.plain.trim() !== value.trim()) rich = null;
+    if (value === "" && (secretLocked || secretHint !== "none")) {
+      secretLocked = false;
+      setSecret(false);
+    }
   }
 
   /**
    * Hides the item. The choice of expiry is kept when it is still offered (as on Android);
    * turning a hidden item back into a plain one drops "Après lecture" to "Jamais".
+   * A box locked by a sensitive paste cannot be unticked.
    */
   function setSecret(on: boolean): void {
+    if (secretLocked && !on) return;
     secret = on;
-    secretHint = false;
+    secretHint = "none";
     showTyped = false;
     if (on) rich = null;
     if (rules) {
@@ -467,19 +512,13 @@
     spellcheck={secret ? false : undefined}
     onpaste={onPaste}
     onkeydown={onKey}
-    oninput={() => {
-      if (rich && rich.plain.trim() !== text.trim()) rich = null;
-    }}
+    oninput={(e) => onTextInput(e.currentTarget.value)}
   ></textarea>
 
-  {#if secretHint}
-    <div class="hint row">
+  {#if secretHint !== "none"}
+    <div class="hint row" role="status">
       <Icon name="visibility_off" size={20} />
-      <span class="grow">{msg.composer.looksSecret}</span>
-      <button onclick={() => setSecret(true)}>{msg.composer.markSecret}</button>
-      <button class="ghost icon" onclick={() => (secretHint = false)} aria-label={msg.common.close}>
-        <Icon name="close" size={20} />
-      </button>
+      <span class="grow">{secretHint === "sensitive" ? msg.composer.hiddenSensitive : msg.composer.hiddenLooksSecret}</span>
     </div>
   {/if}
 
@@ -574,7 +613,7 @@
       <input
         type="checkbox"
         checked={secret}
-        disabled={rrules !== null && !rrules.secretSwitchEnabled}
+        disabled={secretLocked || (rrules !== null && !rrules.secretSwitchEnabled)}
         onchange={(e) => setSecret(e.currentTarget.checked)}
       />
       <span>

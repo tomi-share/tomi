@@ -152,6 +152,7 @@ pub fn run() {
             commands::consume_revealed,
             commands::start_drag,
             commands::detect_content,
+            commands::clipboard_sensitive,
             commands::expiry_rules,
             commands::describe_files,
             commands::pick_files,
