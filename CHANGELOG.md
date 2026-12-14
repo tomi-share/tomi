@@ -120,6 +120,9 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ### Fixed
 - Android: a Markdown view whose rendering never lands is recreated.
+- iOS, macOS: "Undo" of a send really holds the item for its 3 s. The item was already in the outbox, so a sync that ran during
+  the window (the live channel, a wake, another send) sent it and "Undo" came too late; the core now keeps it until the window
+  is over (`enqueue_held`), as on Android.
 - Core: `expect()` is allowed in the demo mock helper so that `clippy --features demo` passes.
 
 ## [0.5.2] - 2026-11-18

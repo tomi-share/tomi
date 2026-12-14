@@ -67,6 +67,16 @@ final class SendCoordinatorTests: XCTestCase {
         XCTAssertEqual(staging.cleaned, ["draft-1"])
     }
 
+    func testTheCoreIsToldToKeepTheItemForTheWholeWindow() async throws {
+        // Otherwise any sync of the core (the live channel, a wake, another send) would send it before the banner is gone.
+        let coordinator = makeCoordinator()
+        _ = try await coordinator.submit(parsed("Bonjour"), secret: false, expiry: .day7)
+        XCTAssertEqual(core.lastHoldMs, SendCoordinator.undoWindowMs)
+
+        _ = try await coordinator.submit(parsed("Bonjour"), secret: false, expiry: .day7, undoWindowMs: 0)
+        XCTAssertEqual(core.lastHoldMs, 0)
+    }
+
     func testAnExpiryNotAllowedFallsBackToNever() async throws {
         let coordinator = makeCoordinator()
         _ = try await coordinator.submit(parsed("Bonjour"), secret: false, expiry: .afterFirstRead)

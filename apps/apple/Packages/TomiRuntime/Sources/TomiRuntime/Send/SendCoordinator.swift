@@ -102,7 +102,8 @@ public final class SendCoordinator {
         // A hidden item carries none: no file of it is even handed to Quick Look for one.
         let attachments = secret ? staged.attachments : await staging.thumbnails(staged.attachments)
         let draft = OutgoingDraftFactory.create(id: id, parsed: parsed, attachments: attachments, secret: secret, expiry: expiry, now: now())
-        try await core.enqueue(draft)
+        // The core keeps the item for the window as well: a sync that comes before the scheduled dispatch must not send it.
+        try await core.enqueue(draft, holdMs: undoWindowMs)
         let deadline = UndoDeadline.startingAt(monotonicMs(), windowMs: undoWindowMs)
         scheduler.schedule(itemId: id, deadline: deadline)
         return Submission(id: id, parsed: parsed, secret: secret, expiry: expiry, skippedFiles: staged.skipped, deadline: deadline)

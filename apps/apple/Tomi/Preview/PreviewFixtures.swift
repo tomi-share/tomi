@@ -156,6 +156,8 @@ final class PreviewCore: TomiCore {
     var contacts: any ContactsCore { contactsCore }
     private(set) var calls: [String] = []
     private(set) var enqueued: [OutgoingDraft] = []
+    /// The undo window handed over with the last draft.
+    private(set) var lastHoldMs: Int64?
     /// What `cancelIfQueued` answers: true while the item has not left.
     var cancelResult = true
     /// What the next `dispatch` calls answer, in order; `.sent` once empty.
@@ -186,8 +188,9 @@ final class PreviewCore: TomiCore {
 
     func getItem(id: String) async throws -> TomiItem? { state.items.first { $0.id == id } }
     func sync(pushToken: String?) async throws { calls.append("sync") }
-    func enqueue(_ draft: OutgoingDraft) async throws {
+    func enqueue(_ draft: OutgoingDraft, holdMs: Int64) async throws {
         calls.append("enqueue:\(draft.id)")
+        lastHoldMs = holdMs
         if let enqueueError { throw enqueueError }
         enqueued.append(draft)
     }
