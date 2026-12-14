@@ -1073,7 +1073,7 @@ impl HistoryIndexReader {
             }
             start = end + 1;
         }
-        self.pending.drain(..start);
+        crate::stream::drain_zeroizing(&mut self.pending, start);
         if self.pending.len() > MAX_HISTORY_LINE_BYTES {
             return Err(CoreError::payload("history index line too long"));
         }

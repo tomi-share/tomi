@@ -8,6 +8,7 @@
 //! space id, a level and a time.
 
 use crate::crypto::{format_uuid, parse_uuid};
+#[cfg(any(feature = "runtime", test))]
 use crate::item::{Item, ReadPolicy};
 
 use super::statements::VerificationLevel;
