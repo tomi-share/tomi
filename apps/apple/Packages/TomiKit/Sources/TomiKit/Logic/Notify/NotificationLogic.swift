@@ -20,8 +20,13 @@ public enum NotificationTapAction: Sendable, Hashable, CaseIterable {
     public static let shortTextMaxChars = 140
 
     public static func forItem(_ item: TomiItem) -> NotificationTapAction {
+        // An "after first read" item that is not hidden: a copy, an open or a share would consume it (delete it everywhere)
+        // without the person having seen it. The card is where it is read, and reading it there is what consumes it.
+        if item.kind != .secret && IncomingNotificationContent.isConcealed(item) { return .openCard }
         switch item.kind {
-        case .secret: return .authenticateAndCopy
+        // A hidden item that holds only files has nothing to copy: the prompt would be answered for nothing. Its card is
+        // where its files are shown.
+        case .secret: return item.text != nil || item.url != nil ? .authenticateAndCopy : .openCard
         case .image: return .previewImage
         // A code file is read in Tomi's own code screen, not handed to another app: open the card.
         case .file: return item.attachments.contains(where: CodeFiles.isCodeFile) ? .openCard : .openFile
@@ -178,9 +183,9 @@ public struct PairingGrace: Sendable {
     }
 }
 
-/// What the notification of a received item says. Hard rule: nothing of a hidden item's content, and since iOS cannot
-/// keep one notification off the lock screen (Android `VISIBILITY_SECRET`), a hidden or unreadable item gets the
-/// generic public title, without even the device name.
+/// What the notification of a received item says. Hard rule: nothing of a concealed item's content (`isConcealed`), and
+/// since iOS cannot keep one notification off the lock screen (Android `VISIBILITY_SECRET`), a concealed item gets the
+/// generic public title, without even the device name, and no button.
 public struct IncomingNotificationContent: Equatable, Sendable {
     /// The group of the notification (Android channels): links, text, files, secrets.
     public enum Group: String, Sendable { case links, text, files, secrets }
@@ -202,14 +207,32 @@ public struct IncomingNotificationContent: Equatable, Sendable {
 
     public static let maxBody = 120
 
+    /// Whether the notification of `item` must say nothing of its content and offer no button (Android
+    /// `NotificationContent.isConcealed`): a hidden item, an item this version cannot read (it may well be a secret), and
+    /// an "after first read" item, which the first copy, open or share DELETES everywhere. The send screens only offer
+    /// that policy for a hidden item, but the core does not require it: another client may send one that is not hidden,
+    /// and a tap on a preview must not consume it.
+    public static func isConcealed(_ item: TomiItem) -> Bool {
+        item.kind == .secret || item.kind == .unreadable || item.readPolicy == .afterFirstRead
+    }
+
     public static func forItem(_ item: TomiItem) -> IncomingNotificationContent {
         let from = item.sourceDevice.name
-        switch item.kind {
-        case .secret:
-            return .init(group: .secrets, titleKey: "notif_public_title", titleArgument: nil, body: .key("notif_body_secret"), secondary: nil)
-        case .unreadable:
+        if isConcealed(item) {
+            let body = switch item.kind {
+            // "Tap to copy" only when the tap copies (a hidden item with files only opens its card).
+            case .secret: NotificationTapAction.forItem(item) == .authenticateAndCopy ? "notif_body_secret" : "notif_body_generic"
             // An unreadable item may well be a secret: treated like one.
-            return .init(group: .secrets, titleKey: "notif_public_title", titleArgument: nil, body: .key("notif_body_unreadable"), secondary: nil)
+            case .unreadable: "notif_body_unreadable"
+            // Consumed by its first read without being hidden: nothing is said of the type either.
+            default: "notif_body_generic"
+            }
+            return .init(group: .secrets, titleKey: "notif_public_title", titleArgument: nil, body: .key(body), secondary: nil)
+        }
+        switch item.kind {
+        case .secret, .unreadable:
+            // Concealed: answered above.
+            return .init(group: .secrets, titleKey: "notif_public_title", titleArgument: nil, body: .key("notif_body_generic"), secondary: nil)
         case .link:
             let body = item.title ?? item.url.flatMap { URL(string: $0)?.host }
             return .init(group: .links, titleKey: "notif_title_link", titleArgument: from,

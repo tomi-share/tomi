@@ -112,11 +112,11 @@ final class IncomingNotifications {
         center.removePendingNotificationRequests(withIdentifiers: itemIds)
     }
 
-    /// The thumbnail the item carries (never a hidden or unreadable item's), made smaller for the notification: shown
-    /// beside it and when it is opened, with no download. iOS keeps its own copy (it moves the file): the temporary one
-    /// is gone at once.
+    /// The thumbnail the item carries (never a concealed item's: hidden, unreadable or "after first read"), made smaller
+    /// for the notification: shown beside it and when it is opened, with no download. iOS keeps its own copy (it moves
+    /// the file): the temporary one is gone at once.
     private static func imageAttachment(_ item: TomiItem) -> UNNotificationAttachment? {
-        guard item.isReadable, !item.secret,
+        guard !IncomingNotificationContent.isConcealed(item),
               let attachment = item.attachments.first(where: { $0.thumbnail != nil }), let data = attachment.thumbnail,
               let small = NotificationImage.make(data)
         else { return nil }

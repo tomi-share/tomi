@@ -202,6 +202,50 @@ final class IncomingNotifierTests: XCTestCase {
         XCTAssertNil(content.secondary, "copying a secret needs the app (biometrics)")
     }
 
+    // Port of the concealed cases of apps/android/app/src/test/java/eu/shaffe/tomi/notify/NotificationContentTest.kt.
+    func testAnAfterFirstReadItemThatIsNotHiddenIsAnnouncedLikeAHiddenOne() {
+        // Another client may send one: its first copy, open or share deletes it everywhere.
+        let texts = TomiItem.readable(id: "r", sourceDevice: office, createdAt: Date(), text: RichText(plain: "une fois"),
+                                      readPolicy: .afterFirstRead)
+        let link = TomiItem.readable(id: "l", sourceDevice: office, createdAt: Date(), url: "https://example.org/a",
+                                     readPolicy: .afterFirstRead)
+        let file = TomiItem.readable(id: "f", sourceDevice: office, createdAt: Date(),
+                                     attachments: [Attachment(name: "a.pdf", mime: "application/pdf", size: 1)],
+                                     readPolicy: .afterFirstRead)
+        for item in [texts, link, file] {
+            XCTAssertTrue(IncomingNotificationContent.isConcealed(item), item.id)
+            let content = IncomingNotificationContent.forItem(item)
+            XCTAssertEqual(content.group, .secrets, item.id)
+            XCTAssertEqual(content.titleKey, "notif_public_title", item.id)
+            XCTAssertNil(content.titleArgument, item.id)
+            XCTAssertEqual(content.body, .key("notif_body_generic"), item.id)
+            XCTAssertNil(content.secondary, item.id)
+            XCTAssertEqual(NotificationTapAction.forItem(item), .openCard, "a tap must not consume \(item.id)")
+        }
+    }
+
+    func testOnlyHiddenUnreadableAndAfterFirstReadItemsAreConcealed() {
+        XCTAssertTrue(IncomingNotificationContent.isConcealed(item("s", secret: true)))
+        XCTAssertTrue(IncomingNotificationContent.isConcealed(
+            TomiItem(id: "u", content: .unreadable(.updateRequired), sourceDevice: office, createdAt: Date())
+        ))
+        XCTAssertFalse(IncomingNotificationContent.isConcealed(item("t")))
+    }
+
+    func testAHiddenItemWithOnlyFilesOpensItsCardAndDoesNotSayTapToCopy() {
+        let files = TomiItem.readable(id: "h", sourceDevice: office, createdAt: Date(),
+                                      attachments: [Attachment(name: "a.pdf", mime: "application/pdf", size: 1)], secret: true)
+        XCTAssertEqual(NotificationTapAction.forItem(files), .openCard)
+        let content = IncomingNotificationContent.forItem(files)
+        XCTAssertEqual(content.titleKey, "notif_public_title")
+        XCTAssertEqual(content.body, .key("notif_body_generic"))
+        XCTAssertNil(content.secondary)
+        // A hidden link has something to copy.
+        let link = TomiItem.readable(id: "k", sourceDevice: office, createdAt: Date(), url: "https://example.org/a", secret: true)
+        XCTAssertEqual(NotificationTapAction.forItem(link), .authenticateAndCopy)
+        XCTAssertEqual(IncomingNotificationContent.forItem(link).body, .key("notif_body_secret"))
+    }
+
     func testTheOtherKindsSayWhatTheyAreAndWhereFrom() {
         let link = IncomingNotificationContent.forItem(
             TomiItem.readable(id: "l", sourceDevice: office, createdAt: Date(), url: "https://example.org/a")
