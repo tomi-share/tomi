@@ -155,7 +155,7 @@
       />
     {/if}
 
-    <FilterChips />
+    <FilterChips compact />
 
     <section class="list">
       <FeedList />

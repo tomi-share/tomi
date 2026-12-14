@@ -69,7 +69,20 @@
   /** What Rust says of the recipient control for this form: whether it is there, who is chosen, what the form may do. */
   let rstate = $state<RecipientState | null>(null);
   let pickerOpen = $state(false);
+  let recipientRow: HTMLElement | undefined = $state();
+  let pickerPanel: HTMLElement | undefined = $state();
   let recipientSeq = 0;
+
+  // A click anywhere else folds the picker away, like a menu.
+  $effect(() => {
+    if (!pickerOpen) return;
+    const away = (e: PointerEvent) => {
+      const at = e.target as Node;
+      if (!pickerPanel?.contains(at) && !recipientRow?.contains(at)) pickerOpen = false;
+    };
+    window.addEventListener("pointerdown", away, true);
+    return () => window.removeEventListener("pointerdown", away, true);
+  });
 
   /** A title, a text or a link. */
   const hasText = $derived(title.trim() !== "" || text.trim() !== "" || url.trim() !== "");
@@ -109,6 +122,8 @@
   function pickRecipient(peer: string | null): void {
     recipient = peer;
     pickerOpen = false;
+    // The choice made, the keys go back to the text.
+    area?.focus();
   }
 
   function hintText(h: RecipientHint): string | null {
@@ -583,11 +598,12 @@
 
   {#if rstate?.showSection}
     <!-- Who it goes to: My devices, or a contact who accepts first (never hidden content). -->
-    <div class="row recipient">
+    <div class="row recipient" bind:this={recipientRow}>
       <span class="muted small">{msg.contacts.recipientLabel}</span>
       <button
         type="button"
         class="chip pick"
+        class:active={toContact}
         aria-haspopup="listbox"
         aria-expanded={pickerOpen}
         disabled={!toContact && rrules !== null && !rrules.contactsEnabled}
@@ -596,9 +612,13 @@
         <span class="who">{toContact ? chosenName : msg.contacts.recipientMyDevices}</span>
         <Icon name="expand_more" size={16} />
       </button>
+      <!-- Which devices "My devices" means, next to the choice it explains. -->
+      {#if !toContact && targets.length > 0}
+        <span class="grow muted small ellipsis" title={targets.join(", ")}>{targets.join(", ")}</span>
+      {/if}
     </div>
     {#if pickerOpen}
-      <div class="picker-panel">
+      <div class="picker-panel" bind:this={pickerPanel}>
         <RecipientPicker myDevices selected={recipient} onpick={pickRecipient} onclose={() => (pickerOpen = false)} />
       </div>
     {/if}
@@ -656,7 +676,8 @@
   {/if}
   {#if toContact}
     <div class="muted small">{format(msg.contacts.recipientToContact, { name: chosenName })}</div>
-  {:else if targets.length > 0}
+  {:else if targets.length > 0 && !rstate?.showSection}
+    <!-- With the recipient control on screen, the devices are named next to it. -->
     <div class="muted small">{format(msg.composer.to, { devices: targets.join(", ") })}</div>
   {/if}
 </section>
@@ -753,10 +774,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* A list that belongs to the chip above it: same surface as the composer, outlined, no grey slab. */
   .picker-panel {
-    padding: var(--space-2);
-    background: var(--surface-alt);
-    border-radius: var(--radius-md);
+    padding: var(--space-1);
+    border: var(--border-width) solid var(--border);
+    border-radius: var(--radius-lg);
   }
   .switch {
     align-items: flex-start;

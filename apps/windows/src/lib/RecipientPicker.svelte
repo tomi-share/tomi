@@ -20,6 +20,9 @@
    * Rust (`recipient.rs`); this draws them and moves the choice with the keys: Up and Down, Home and End,
    * Enter picks, Escape closes (and does not close the popover).
    *
+   * A handful of contacts needs neither a search nor sections: up to `SHORT_LIST` contacts, the picker is
+   * the plain list (My devices, then the contacts by name), and the keys go to the list itself.
+   *
    * A contact whose link is suspended, who has no confirmed device or whom this person blocked is shown
    * with the reason and cannot be picked. The popover may show this: names and nothing else, no code, no
    * device. `modal`: the picker of an item (the "Send to a contact" of its menu) is its own small window
@@ -48,9 +51,19 @@
   const uid = $props.id();
   let seq = 0;
 
+  /** Up to this many contacts, the list is shown whole: no search field, no "Recent", no letters. */
+  const SHORT_LIST = 6;
+  const short = $derived(model !== null && model.total <= SHORT_LIST);
+  /** The lines drawn: on a short list, each contact once, with no header. */
+  const entries = $derived(
+    short
+      ? (model?.entries ?? []).filter((e) => e.kind === "myDevices" || (e.kind === "row" && e.part === "contact"))
+      : (model?.entries ?? []),
+  );
+
   /** The lines that can be picked, in order. */
   const pickable = $derived(
-    (model?.entries ?? []).filter(
+    entries.filter(
       (e) => e.kind === "myDevices" || (e.kind === "row" && e.contact.availability === "ready"),
     ),
   );
@@ -74,8 +87,11 @@
   }
 
   onMount(() => {
-    void load();
-    search?.focus();
+    // The keys go to the search field, or to the list when there is none: known once the lines are read.
+    void load().then(async () => {
+      await tick();
+      (search ?? list)?.focus();
+    });
     return listenAll([events.contactsChanged(() => void load())]);
   });
 
@@ -177,33 +193,40 @@
     {#if c.favourite}
       <span class="fav"><Icon name="star" size={16} label={msg.contacts.favouriteMark} /></span>
     {/if}
+    {#if selected === c.peerSpaceId}<span class="tick" aria-hidden="true"><Icon name="check" size={20} /></span>{/if}
   </button>
 {/snippet}
 
 {#snippet body()}
   <div class="picker">
-    <SearchField
-      bind:input={search}
-      value={query}
-      placeholder={plural(msg.contacts.recipientSearch, model?.total ?? 0)}
-      ariaControls="list-{uid}"
-      ariaActivedescendant={active ? `opt-${uid}-${active}` : undefined}
-      autocomplete="off"
-      oninput={setQuery}
-      onkeydown={onKey}
-    />
+    {#if model && !short}
+      <SearchField
+        bind:input={search}
+        value={query}
+        placeholder={plural(msg.contacts.recipientSearch, model.total)}
+        ariaControls="list-{uid}"
+        ariaActivedescendant={active ? `opt-${uid}-${active}` : undefined}
+        autocomplete="off"
+        oninput={setQuery}
+        onkeydown={onKey}
+      />
+    {/if}
     <div class="listwrap">
+      <!-- With no search field, the list takes the focus and the keys itself. -->
       <div
         id="list-{uid}"
         class="list scroll"
         role="listbox"
         aria-label={msg.contacts.recipientPickerTitle}
+        aria-activedescendant={short && active ? `opt-${uid}-${active}` : undefined}
+        tabindex={short ? 0 : -1}
+        onkeydown={short ? onKey : undefined}
         bind:this={list}
       >
-        {#if model && model.entries.length === 0}
+        {#if model && entries.length === 0}
           <p class="muted empty" role="status">{msg.contacts.emptyFiltered}</p>
         {/if}
-        {#each model?.entries ?? [] as e (e.key)}
+        {#each entries as e (e.key)}
           {#if e.kind === "myDevices"}
             <button
               id="opt-{uid}-{e.key}"
@@ -223,6 +246,7 @@
                 <span class="name">{msg.contacts.recipientMyDevices}</span>
                 <span class="why small">{msg.contacts.recipientDefault}</span>
               </span>
+              {#if selected === null}<span class="tick" aria-hidden="true"><Icon name="check" size={20} /></span>{/if}
             </button>
           {:else if e.kind === "recentHeader"}
             <div class="letter" role="presentation">{msg.sections.recent}</div>
@@ -302,12 +326,20 @@
     text-align: center;
     margin: 0;
   }
+  /* The list holds the focus when there is no search field: the ring goes on the line the keys are on. */
+  .list:focus-visible {
+    outline: none;
+  }
+  .list:focus-visible button.entry.active {
+    outline: var(--focus-width) solid var(--brand);
+    outline-offset: calc(-1 * var(--focus-width));
+  }
   button.entry {
     flex: none;
     width: 100%;
     justify-content: flex-start;
     gap: var(--space-3);
-    min-height: 48px;
+    min-height: 44px;
     padding: var(--space-1) var(--space-3);
     border-color: transparent;
     background: transparent;
@@ -355,6 +387,10 @@
   }
   .fav {
     color: var(--secondary);
+    display: inline-flex;
+  }
+  .tick {
+    flex: none;
     display: inline-flex;
   }
   .index {
