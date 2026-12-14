@@ -285,6 +285,31 @@ final class FeedViewModelTests: XCTestCase {
         XCTAssertEqual(core.calls.last, "unpin:link")
     }
 
+    func testTheSwipeToTheRightPinsAndOffersAnUndo() async throws {
+        let model = makeModel()
+        model.applyPinAction(PreviewFixtures.link, .pin)
+        await eventually { feedback.current?.actionTitle != nil }
+        XCTAssertTrue(model.sections.pinned.contains { $0.id == "link" })
+        XCTAssertEqual(feedback.current?.text, L10n.text("snackbar_pinned"))
+        XCTAssertFalse(core.calls.contains { $0.hasPrefix("markRead") }, "pinning never marks read")
+
+        try XCTUnwrap(feedback.current?.action)()
+        await eventually { !model.sections.pinned.contains { $0.id == "link" } }
+        XCTAssertEqual(core.calls.last, "unpin:link")
+    }
+
+    func testTheSwipeToTheRightUnpinsAPinnedCardAndUndoPinsItAgain() async throws {
+        let model = makeModel()
+        model.applyPinAction(PreviewFixtures.pinned, .unpin)
+        await eventually { feedback.current?.actionTitle != nil }
+        XCTAssertFalse(model.sections.pinned.contains { $0.id == "pinned" })
+        XCTAssertEqual(feedback.current?.text, L10n.text("snackbar_unpinned"))
+
+        try XCTUnwrap(feedback.current?.action)()
+        await eventually { model.sections.pinned.contains { $0.id == "pinned" } }
+        XCTAssertEqual(core.calls.last, "pin:pinned")
+    }
+
     func testDeletingHereNeverDeletesEverywhere() async {
         let model = makeModel()
         model.deleteLocal(PreviewFixtures.files)

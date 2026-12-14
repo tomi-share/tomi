@@ -7,9 +7,11 @@ import Foundation
 ///  - `resting`: offset 0, closed;
 ///  - `open`: offset `-actionsWidthDp` (88 pt), the pill is fully revealed, settled and tappable, nothing is archived yet;
 ///  - `out`: offset `-width`, the card is fully out to the LEFT = the action is committed (archive / un-archive).
-/// There is NO anchor on the right, so a drag to the right can not move the card past `resting`.
+/// There is NO anchor on the right unless the card also has a second action on that side (`openStart` / `outStart`, the
+/// mirror of `open` / `out`, at `+actionsWidthDp` and `+width`): then a drag to the right reveals it the same way (the
+/// pin). Without it a drag to the right can not move the card past `resting`.
 public enum SwipeValue: Sendable, Hashable, CaseIterable {
-    case resting, open, out
+    case resting, open, out, openStart, outStart
 }
 
 /// Where the finger (or the card) is, by distance dragged: `closed` (the pill has not fully entered), `open` (the pill
@@ -19,32 +21,31 @@ public enum SwipeZone: Sendable, Hashable, CaseIterable {
     case closed, open, armed
 }
 
-/// The positions (offsets, negative to the left) of the three resting places (Compose `DraggableAnchors`).
+/// The positions (offsets, negative to the left, positive to the right) of the resting places of a card (Compose
+/// `DraggableAnchors`): rest, and two more for each side that has an action.
 public struct SwipeAnchors: Sendable, Hashable {
-    public let resting: Float
-    public let open: Float
-    public let out: Float
+    private let positions: [SwipeValue: Float]
 
     public init(resting: Float, open: Float, out: Float) {
-        self.resting = resting
-        self.open = open
-        self.out = out
+        positions = [.resting: resting, .open: open, .out: out]
     }
 
-    public var count: Int { 3 }
-
-    public func positionOf(_ value: SwipeValue) -> Float {
-        switch value {
-        case .resting: resting
-        case .open: open
-        case .out: out
-        }
+    init(_ positions: [SwipeValue: Float]) {
+        self.positions = positions
     }
 
-    /// The smallest position (fully out to the left).
-    public var minPosition: Float { min(resting, min(open, out)) }
-    /// The largest position: rest. Nothing on the right.
-    public var maxPosition: Float { max(resting, max(open, out)) }
+    public var count: Int { positions.count }
+
+    /// Where `value` sits; NaN when the card has no such place (a side without an action), as Compose answers.
+    public func positionOf(_ value: SwipeValue) -> Float { positions[value] ?? .nan }
+
+    /// The smallest position: fully out to the left, or rest when the card has no action on that side.
+    public var minPosition: Float { positions.values.min() ?? 0 }
+    /// The largest position: fully out to the right, or rest when the card has no action on that side.
+    public var maxPosition: Float { positions.values.max() ?? 0 }
+
+    /// `offset` kept between the two ends: the card does not move at all towards a side without an action.
+    public func clamp(_ offset: Float) -> Float { min(maxPosition, max(minPosition, offset)) }
 }
 
 /// Pure rules of the swipe-to-archive, free of any gesture code so that they can be unit tested. The behaviour and the
@@ -113,14 +114,43 @@ public enum SwipeArchiveLogic {
         min(actionsWidth, positionalThreshold(width))
     }
 
-    /// The anchors for a card of `width`: rest at 0, open at `-openOffset`, fully out to the left at `-width`. Nothing on
-    /// the right. `openPx` is clamped like `openOffset`.
-    public static func anchors(width: Float, openPx: Float) -> SwipeAnchors {
-        SwipeAnchors(resting: 0, open: -openOffset(actionsWidth: openPx, width: width), out: -width)
+    /// The anchors for a card of `width`: rest at 0, open at `-openOffset`, fully out to the left at `-width`; with
+    /// `hasStart`, their mirrors on the right. A side without an action has no anchor: the card does not move that way
+    /// at all. `openPx` is clamped like `openOffset`.
+    public static func anchors(width: Float, openPx: Float, hasEnd: Bool = true, hasStart: Bool = false) -> SwipeAnchors {
+        var positions: [SwipeValue: Float] = [.resting: 0]
+        if hasEnd {
+            positions[.open] = -openOffset(actionsWidth: openPx, width: width)
+            positions[.out] = -width
+        }
+        if hasStart {
+            positions[.openStart] = openOffset(actionsWidth: openPx, width: width)
+            positions[.outStart] = width
+        }
+        return SwipeAnchors(positions)
     }
 
     /// How far the card is dragged to the left (>= 0). The offset is NaN until the anchors are known: 0 then.
     public static func reveal(_ offset: Float) -> Float { offset.isNaN ? 0 : max(-offset, 0) }
+
+    /// How far the card is dragged to the RIGHT (>= 0): the mirror of `reveal`, for the action of the start side.
+    public static func revealStart(_ offset: Float) -> Float { offset.isNaN ? 0 : max(offset, 0) }
+
+    /// The distance of the drag on whichever side the card is (>= 0): what the stages (`nextZone`) are measured on.
+    public static func magnitude(_ offset: Float) -> Float { max(reveal(offset), revealStart(offset)) }
+
+    /// True when the card is dragged to the right (the start side), false for the left or at rest.
+    public static func isStartSide(_ offset: Float) -> Bool { revealStart(offset) > 0 }
+
+    /// The place the stage `value` has on the start side: `.open` / `.out` become their mirrors.
+    public static func onSide(_ value: SwipeValue, start: Bool) -> SwipeValue {
+        guard start else { return value }
+        switch value {
+        case .open: return .openStart
+        case .out: return .outStart
+        default: return value
+        }
+    }
 
     /// The `SwipeZone` at a `reveal` of this many points, on a card of `width` whose open stage is at `openPx`. A stage is
     /// entered at its distance; once in it (or beyond), it is only left `hysteresis` below: no flicker, no double tick
@@ -147,7 +177,9 @@ public enum SwipeArchiveLogic {
 
     /// The pill is tappable, and a tap on the card body closes instead of opening the item, only when the card is
     /// settled open.
-    public static func isOpenForTaps(settled: SwipeValue, exiting: Bool) -> Bool { settled == .open && !exiting }
+    public static func isOpenForTaps(settled: SwipeValue, exiting: Bool) -> Bool {
+        (settled == .open || settled == .openStart) && !exiting
+    }
 
     /// 0..1 progress of the pill entering (scale, shift and opacity all follow it), for a reveal of `reveal`.
     public static func arrival(reveal: Float, actionsWidth: Float) -> Float {
@@ -205,19 +237,19 @@ public enum SwipeArchiveLogic {
 }
 
 /// The action decided at the release, delivered exactly once: after the exit animation, or on disposal if the card leaves
-/// the screen first.
-public final class PendingDelivery {
-    private var pending: ArchiveAction?
+/// the screen first. One per side of the card (`ArchiveAction` on the left, `PinAction` on the right).
+public final class PendingDelivery<Action> {
+    private var pending: Action?
 
     public init() {}
 
-    public func arm(_ action: ArchiveAction) {
+    public func arm(_ action: Action) {
         pending = action
     }
 
     /// Hands the action to `sink` if there is one not delivered yet. Returns whether it did.
     @discardableResult
-    public func deliver(_ sink: (ArchiveAction) -> Void) -> Bool {
+    public func deliver(_ sink: (Action) -> Void) -> Bool {
         guard let action = pending else { return false }
         pending = nil
         sink(action)

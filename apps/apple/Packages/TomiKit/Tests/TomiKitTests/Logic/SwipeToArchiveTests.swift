@@ -166,7 +166,7 @@ final class SwipeToArchiveTests: XCTestCase {
     func testTheTapOnThePillDeliversTheActionOnlyOnce() {
         // The pill tap and the full swipe share the path: arm at the settle on Out, deliver after the collapse, and the
         // disposal of the row right after (it left the list) must not deliver a second time.
-        let delivery = PendingDelivery()
+        let delivery = PendingDelivery<ArchiveAction>()
         var got: [ArchiveAction] = []
         delivery.arm(.archive)
         XCTAssertTrue(delivery.deliver { got.append($0) }) // after the collapse
@@ -179,7 +179,7 @@ final class SwipeToArchiveTests: XCTestCase {
     // ---- Single delivery of the action ---------------------------------------------------------------------------------
 
     func testTheDecidedActionIsDeliveredExactlyOnce() {
-        let delivery = PendingDelivery()
+        let delivery = PendingDelivery<ArchiveAction>()
         var got: [ArchiveAction] = []
         XCTAssertFalse(delivery.deliver { got.append($0) }) // nothing decided: nothing delivered (disposal of a card never swiped)
         delivery.arm(.archive)
@@ -189,7 +189,7 @@ final class SwipeToArchiveTests: XCTestCase {
     }
 
     func testANewDecisionAfterARestoreIsDeliveredAgain() {
-        let delivery = PendingDelivery()
+        let delivery = PendingDelivery<ArchiveAction>()
         var got: [ArchiveAction] = []
         delivery.arm(.archive)
         delivery.deliver { got.append($0) }

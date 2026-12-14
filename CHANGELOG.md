@@ -96,6 +96,8 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   instead of the rolling `android-dev` / `windows-dev` that the repository's immutable releases refused to update.
 - CI: the relay releases are created with `--latest=false`; "Latest" is reserved for the app release.
 - iOS: long texts get bounded previews; String Catalog and generated design tokens cleaned up.
+- iOS: a card swipes to the right to be pinned (a pinned card, to be unpinned), with the two stages, the tick and the "Undo"
+  banner of the swipe to archive, as on Android. On the Mac, pin and unpin are accessibility actions of the card.
 
 ### Security
 - Core: the epoch-ordering rule no longer relies on relay-chosen positions; a sync page without progress ends the loop; SQLite `secure_delete` and WAL truncation; tombstones kept 90 days and items older than that refused as suspect; space keys erased on a verified signed self-revocation; persisted `rotation_stalled` flag and relay-revocation notices, shown by the three apps (a calm banner while a key rotation keeps failing, and a one-time notice for a device the relay alone removed); relay-announced removals are validated (known verified device, `admin` or `self` only, bounded name and list), and a rotation blocked by a device the relay dropped while this one was away now completes.
