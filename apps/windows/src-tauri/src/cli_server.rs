@@ -721,8 +721,9 @@ mod server_tests {
                     .start_with(move |_on_exit| async move {
                         let _ = entered_tx.send(());
                         let _ = resume_rx.await;
+                        let signal = DropSignal(Some(aborted_tx));
                         Some(tauri::async_runtime::spawn(async move {
-                            let _signal = DropSignal(Some(aborted_tx));
+                            let _signal = signal;
                             std::future::pending::<()>().await;
                         }))
                     })
@@ -767,8 +768,9 @@ mod server_tests {
                     .start_with(move |_on_exit| async move {
                         let _ = entered_tx.send(());
                         let _ = resume_rx.await;
+                        let signal = DropSignal(Some(stale_aborted_tx));
                         Some(tauri::async_runtime::spawn(async move {
-                            let _signal = DropSignal(Some(stale_aborted_tx));
+                            let _signal = signal;
                             std::future::pending::<()>().await;
                         }))
                     })
@@ -781,8 +783,9 @@ mod server_tests {
         server.stop();
         let fresh_started = server
             .start_with(move |_on_exit| async move {
+                let signal = DropSignal(Some(fresh_aborted_tx));
                 Some(tauri::async_runtime::spawn(async move {
-                    let _signal = DropSignal(Some(fresh_aborted_tx));
+                    let _signal = signal;
                     std::future::pending::<()>().await;
                 }))
             })
