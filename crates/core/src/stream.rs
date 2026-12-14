@@ -6,7 +6,7 @@
 
 use std::sync::{Mutex, MutexGuard};
 
-use zeroize::Zeroizing;
+use zeroize::{Zeroize, Zeroizing};
 
 use crate::crypto::{
     aead_open, aead_seal, labels, parse_uuid, random_array, random_key, to_array, Writer, KEY_LEN,
@@ -51,6 +51,21 @@ pub(crate) fn extend_zeroizing(buf: &mut Zeroizing<Vec<u8>>, data: &[u8]) {
         *buf = bigger;
     }
     buf.extend_from_slice(data);
+}
+
+/// Removes the first `count` bytes from a zeroizing buffer without leaving plaintext in
+/// the vacated tail (`Vec::drain` shifts the remaining bytes down and leaves the old tail
+/// untouched in spare capacity, which `Zeroize for Vec<u8>` does not wipe).
+pub(crate) fn drain_zeroizing(buf: &mut Zeroizing<Vec<u8>>, count: usize) {
+    if count == 0 {
+        return;
+    }
+    let old_len = buf.len();
+    let count = count.min(old_len);
+    let remaining = old_len - count;
+    buf.copy_within(count.., 0);
+    buf[remaining..old_len].zeroize();
+    buf.truncate(remaining);
 }
 
 /// Encrypts one chunk with explicit parameters (used by the stream objects and the
@@ -201,7 +216,7 @@ impl ChunkEncryptor {
                 .ok_or_else(|| CoreError::input("too many chunks"))?;
             offset += CHUNK_SIZE;
         }
-        s.pending.drain(..offset);
+        drain_zeroizing(&mut s.pending, offset);
         Ok(out)
     }
 
@@ -214,7 +229,7 @@ impl ChunkEncryptor {
         }
         let ct = encrypt_chunk_raw(&s.key, &s.prefix, &s.aad, s.counter, true, &s.pending)?;
         s.done = true;
-        s.pending.clear();
+        s.pending.zeroize();
         Ok(FinalizedAttachment {
             ciphertext: ct,
             file_key: Zeroizing::new(s.key.to_vec()),
@@ -533,5 +548,18 @@ mod tests {
             roundtrip(size, 10_000);
             roundtrip(size, 200_000);
         }
+    }
+
+    #[test]
+    fn drain_zeroizing_shifts_and_truncates() {
+        let mut buf = Zeroizing::new(b"secret-prefix-tail".to_vec());
+        drain_zeroizing(&mut buf, 0);
+        assert_eq!(&buf[..], b"secret-prefix-tail");
+        drain_zeroizing(&mut buf, 14);
+        assert_eq!(&buf[..], b"tail");
+        extend_zeroizing(&mut buf, b"-more");
+        assert_eq!(&buf[..], b"tail-more");
+        drain_zeroizing(&mut buf, 100);
+        assert!(buf.is_empty());
     }
 }
