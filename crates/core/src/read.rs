@@ -23,15 +23,17 @@
 //! [`crate::Tombstone`]). `at_ms` is bounded by [`READ_AT_MS_MAX`] (2^53 - 1).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use crate::crypto::{
-    format_uuid, labels, new_uuid, parse_uuid, to_array, Reader, SpaceKey, Writer,
+    format_uuid, labels, new_uuid_bytes, parse_uuid, random_array, to_array, Reader, SpaceKey,
+    Writer,
 };
 use crate::device::{device_id_from_ed25519, verify_signature, DeviceKeys, TrustStore};
 use crate::device::{PUBLIC_KEY_LEN, SIGNATURE_LEN};
 use crate::error::{CoreError, Result};
 use crate::format::PAYLOAD_PAD_BLOCK;
-use crate::pin::{seal_item_state, OutgoingItemState, StateStatement, PIN_AT_MS_MAX};
+use crate::pin::{seal_item_state_raw, OutgoingItemState, StateStatement, PIN_AT_MS_MAX};
 
 /// Wire length of a [`ReadStatement`] without its items:
 /// `label || 0x00 || space_id || at_ms || state || count || signer || signature`.
@@ -138,42 +140,70 @@ pub struct ReadStatement {
 }
 
 impl ReadStatement {
-    /// The ids as bytes, checked: 1 to [`READ_MAX_ITEMS`], strictly ascending.
+    /// Parses `item_ids` as bytes, checked: 1 to [`READ_MAX_ITEMS`], strictly ascending.
     fn ids(&self) -> Result<Vec<[u8; 16]>> {
         if self.item_ids.is_empty() || self.item_ids.len() > READ_MAX_ITEMS {
             return Err(CoreError::statement("read: 1 to 100 items"));
         }
-        let ids = self
-            .item_ids
-            .iter()
-            .map(|id| parse_uuid(id, "item id"))
-            .collect::<Result<Vec<_>>>()?;
-        if ids.windows(2).any(|w| w[0] >= w[1]) {
-            return Err(CoreError::statement("read: items not strictly ascending"));
+        let mut ids = Vec::with_capacity(self.item_ids.len());
+        let mut prev: Option<[u8; 16]> = None;
+        for raw in &self.item_ids {
+            let id = parse_uuid(raw, "item id")?;
+            if prev.is_some_and(|p| p >= id) {
+                return Err(CoreError::statement("read: items not strictly ascending"));
+            }
+            prev = Some(id);
+            ids.push(id);
         }
         Ok(ids)
     }
 
-    fn tbs(&self) -> Result<Vec<u8>> {
+    /// Writes `SIG_READ || 0x00 || sid || at_ms || state || count || item_ids...` after
+    /// validating `at_ms` and `item_ids` (1..=[`READ_MAX_ITEMS`], strictly ascending).
+    fn write_tbs_prefix(&self, sid: &[u8; 16], extra_cap: usize) -> Result<Writer> {
         check_at_ms(self.at_ms)?;
-        let sid = parse_uuid(&self.space_id, "space id")?;
-        let ids = self.ids()?;
-        let signer: [u8; PUBLIC_KEY_LEN] = to_array(&self.signer_ed25519, "signer")?;
-        let mut w = Writer::labeled(labels::SIG_READ);
-        w.bytes(&sid)
+        let count = self.item_ids.len();
+        if count == 0 || count > READ_MAX_ITEMS {
+            return Err(CoreError::statement("read: 1 to 100 items"));
+        }
+        let mut w = Writer::labeled_with_capacity(
+            labels::SIG_READ,
+            read_statement_len(count) - SIGNATURE_LEN + extra_cap,
+        );
+        w.bytes(sid)
             .u64(self.at_ms)
             .u8(if self.read { STATE_READ } else { STATE_UNREAD })
-            .u8(u8::try_from(ids.len()).map_err(|_| CoreError::statement("read: too many"))?);
-        for id in &ids {
-            w.bytes(id);
+            .u8(u8::try_from(count).map_err(|_| CoreError::statement("read: too many"))?);
+        let mut prev: Option<[u8; 16]> = None;
+        for raw in &self.item_ids {
+            let id = parse_uuid(raw, "item id")?;
+            if prev.is_some_and(|p| p >= id) {
+                return Err(CoreError::statement("read: items not strictly ascending"));
+            }
+            prev = Some(id);
+            w.bytes(&id);
         }
+        Ok(w)
+    }
+
+    fn tbs_into(&self, extra_cap: usize) -> Result<Vec<u8>> {
+        check_at_ms(self.at_ms)?;
+        let sid = parse_uuid(&self.space_id, "space id")?;
+        let mut w = self.write_tbs_prefix(&sid, extra_cap)?;
+        let signer: [u8; PUBLIC_KEY_LEN] = to_array(&self.signer_ed25519, "signer")?;
         w.bytes(&signer);
+        Ok(w.finish())
+    }
+
+    fn tbs_with_parts(&self, sid: &[u8; 16], signer: &[u8; PUBLIC_KEY_LEN]) -> Result<Vec<u8>> {
+        let mut w = self.write_tbs_prefix(sid, 0)?;
+        w.bytes(signer);
         Ok(w.finish())
     }
 
     /// Bytes to sign.
     pub fn signed_bytes(&self) -> Result<Vec<u8>> {
-        self.tbs()
+        self.tbs_into(0)
     }
 
     /// Wire form `TBS || signature` ([`read_statement_len`] bytes).
@@ -181,7 +211,7 @@ impl ReadStatement {
         if self.signature.len() != SIGNATURE_LEN {
             return Err(CoreError::input("signature: expected 64 bytes"));
         }
-        let mut out = self.tbs()?;
+        let mut out = self.tbs_into(SIGNATURE_LEN)?;
         out.extend_from_slice(&self.signature);
         Ok(out)
     }
@@ -210,13 +240,15 @@ impl ReadStatement {
                 "read: count does not match the length",
             ));
         }
-        let mut ids: Vec<[u8; 16]> = Vec::with_capacity(count);
+        let mut item_ids = Vec::with_capacity(count);
+        let mut prev: Option<[u8; 16]> = None;
         for _ in 0..count {
             let id: [u8; 16] = r.array()?;
-            if ids.last().is_some_and(|last| *last >= id) {
+            if prev.is_some_and(|last| last >= id) {
                 return Err(CoreError::statement("read: items not strictly ascending"));
             }
-            ids.push(id);
+            prev = Some(id);
+            item_ids.push(format_uuid(&id));
         }
         let signer: [u8; PUBLIC_KEY_LEN] = r.array()?;
         let sig = r.take(SIGNATURE_LEN)?;
@@ -224,7 +256,7 @@ impl ReadStatement {
             space_id: format_uuid(&sid),
             at_ms,
             read,
-            item_ids: ids.iter().map(format_uuid).collect(),
+            item_ids,
             signer_ed25519: signer.to_vec(),
             signature: sig.to_vec(),
         })
@@ -234,7 +266,7 @@ impl ReadStatement {
     /// [`TrustStore::verify_read`] (signer trusted and not revoked).
     pub fn verify_signature(&self) -> Result<()> {
         let signer: [u8; PUBLIC_KEY_LEN] = to_array(&self.signer_ed25519, "signer")?;
-        verify_signature(&signer, &self.tbs()?, &self.signature)
+        verify_signature(&signer, &self.tbs_into(0)?, &self.signature)
     }
 
     /// The state this statement sets, for each of its items.
@@ -251,19 +283,73 @@ impl ReadStatement {
     }
 }
 
-/// `item_ids` in the canonical order of a statement (ascending bytes, duplicates removed).
+/// Builds TBS bytes from already-validated binary fields.
+fn build_tbs(
+    sid: &[u8; 16],
+    at_ms: u64,
+    read: bool,
+    ids: &[[u8; 16]],
+    signer: &[u8; PUBLIC_KEY_LEN],
+    extra_cap: usize,
+) -> Result<Vec<u8>> {
+    let count = ids.len();
+    if count == 0 || count > READ_MAX_ITEMS {
+        return Err(CoreError::statement("read: 1 to 100 items"));
+    }
+    let mut w = Writer::labeled_with_capacity(
+        labels::SIG_READ,
+        read_statement_len(count) - SIGNATURE_LEN + extra_cap,
+    );
+    w.bytes(sid)
+        .u64(at_ms)
+        .u8(if read { STATE_READ } else { STATE_UNREAD })
+        .u8(u8::try_from(count).map_err(|_| CoreError::statement("read: too many"))?);
+    for id in ids {
+        w.bytes(id);
+    }
+    w.bytes(signer);
+    Ok(w.finish())
+}
+
+/// `item_ids` as 16-byte UUIDs in canonical order (ascending bytes, duplicates removed).
 /// Fails on an id that is not a canonical UUID.
-fn canonical_ids(item_ids: &[String]) -> Result<Vec<String>> {
+fn canonical_id_bytes<S: AsRef<str>>(item_ids: &[S]) -> Result<Vec<[u8; 16]>> {
     let mut ids = item_ids
         .iter()
-        .map(|id| parse_uuid(id, "item id"))
+        .map(|id| parse_uuid(id.as_ref(), "item id"))
         .collect::<Result<Vec<_>>>()?;
     ids.sort_unstable();
     ids.dedup();
-    Ok(ids.iter().map(format_uuid).collect())
+    Ok(ids)
 }
 
 impl DeviceKeys {
+    /// Signs a read decision from already-canonicalized `raw_ids`, returning both the
+    /// [`ReadStatement`] and its wire bytes `TBS || signature`.
+    fn sign_read_raw(
+        &self,
+        space_id: &str,
+        sid: &[u8; 16],
+        raw_ids: &[[u8; 16]],
+        at_ms: u64,
+        read: bool,
+    ) -> Result<(ReadStatement, Vec<u8>)> {
+        check_at_ms(at_ms)?;
+        let signer = self.ed_public();
+        let mut wire = build_tbs(sid, at_ms, read, raw_ids, &signer, SIGNATURE_LEN)?;
+        let signature = self.sign(&wire);
+        wire.extend_from_slice(&signature);
+        let statement = ReadStatement {
+            space_id: space_id.to_owned(),
+            at_ms,
+            read,
+            item_ids: raw_ids.iter().map(format_uuid).collect(),
+            signer_ed25519: signer.to_vec(),
+            signature,
+        };
+        Ok((statement, wire))
+    }
+
     /// Signs a read (`read = true`) or unread (`false`) decision for `item_ids` (1 to
     /// [`READ_MAX_ITEMS`] after removing duplicates; any order, the statement sorts them).
     /// `at_ms` above [`READ_AT_MS_MAX`] → `malformed_statement`.
@@ -274,30 +360,46 @@ impl DeviceKeys {
         at_ms: u64,
         read: bool,
     ) -> Result<ReadStatement> {
-        let mut s = ReadStatement {
-            space_id: space_id.to_owned(),
-            at_ms,
-            read,
-            item_ids: canonical_ids(item_ids)?,
-            signer_ed25519: self.ed_public().to_vec(),
-            signature: Vec::new(),
-        };
-        s.signature = self.sign(&s.tbs()?);
-        Ok(s)
+        let raw_ids = canonical_id_bytes(item_ids)?;
+        check_at_ms(at_ms)?;
+        let sid = parse_uuid(space_id, "space id")?;
+        let (statement, _wire) = self.sign_read_raw(space_id, &sid, &raw_ids, at_ms, read)?;
+        Ok(statement)
     }
 }
 
 impl TrustStore {
-    /// Verifies a read statement: same space (`space_mismatch`), signer trusted and not
-    /// revoked (`untrusted_signer` / `revoked_device`), signature (`invalid_signature`).
-    /// Revocation is evaluated now, like for a pin (spec §8.8.2).
-    pub fn verify_read(&self, statement: &ReadStatement) -> Result<()> {
-        if parse_uuid(&statement.space_id, "space id")? != self.space_id_bytes() {
+    fn check_read_header(
+        &self,
+        statement: &ReadStatement,
+    ) -> Result<([u8; 16], [u8; PUBLIC_KEY_LEN])> {
+        let sid = parse_uuid(&statement.space_id, "space id")?;
+        if sid != self.space_id_bytes() {
             return Err(CoreError::SpaceMismatch);
         }
         let signer: [u8; PUBLIC_KEY_LEN] = to_array(&statement.signer_ed25519, "signer")?;
         self.require_signer(&signer)?;
-        statement.verify_signature()
+        Ok((sid, signer))
+    }
+
+    /// Verifies a read statement: same space (`space_mismatch`), signer trusted and not
+    /// revoked (`untrusted_signer` / `revoked_device`), signature (`invalid_signature`).
+    /// Revocation is evaluated now, like for a pin (spec §8.8.2).
+    pub fn verify_read(&self, statement: &ReadStatement) -> Result<()> {
+        let (sid, signer) = self.check_read_header(statement)?;
+        let tbs = statement.tbs_with_parts(&sid, &signer)?;
+        verify_signature(&signer, &tbs, &statement.signature)
+    }
+
+    /// Like [`verify_read`](Self::verify_read), returning the parsed item id bytes so the
+    /// caller does not have to parse them again.
+    pub(crate) fn verify_read_ids(&self, statement: &ReadStatement) -> Result<Vec<[u8; 16]>> {
+        let (sid, signer) = self.check_read_header(statement)?;
+        check_at_ms(statement.at_ms)?;
+        let ids = statement.ids()?;
+        let tbs = build_tbs(&sid, statement.at_ms, statement.read, &ids, &signer, 0)?;
+        verify_signature(&signer, &tbs, &statement.signature)?;
+        Ok(ids)
     }
 }
 
@@ -310,9 +412,10 @@ impl TrustStore {
 /// and [`crate::ArchiveBook`]; the registers are independent.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ReadBook {
-    /// By the 16 bytes of the id: this book has an entry for every item ever read, and it is
-    /// copied with the rest of the crypto state at each transaction of the engine.
-    states: BTreeMap<[u8; 16], ReadState>,
+    /// By the 16 bytes of the id, copy-on-write: this book has an entry for every item ever
+    /// read, and `Engine::with_crypto` clones the crypto state at each transaction even when
+    /// `reads` is untouched.
+    states: Arc<BTreeMap<[u8; 16], ReadState>>,
 }
 
 impl ReadBook {
@@ -332,17 +435,43 @@ impl ReadBook {
     pub fn merge(&mut self, item_id: &str, state: ReadState) -> Result<bool> {
         let id = parse_uuid(item_id, "item id")?;
         check_at_ms(state.at_ms)?;
-        match self.states.get_mut(&id) {
-            Some(cur) if !state.supersedes(cur) => Ok(false),
-            Some(cur) => {
-                *cur = state;
-                Ok(true)
+        if self
+            .states
+            .get(&id)
+            .is_some_and(|cur| !state.supersedes(cur))
+        {
+            return Ok(false);
+        }
+        Arc::make_mut(&mut self.states).insert(id, state);
+        Ok(true)
+    }
+
+    /// Verifies a received statement ([`TrustStore::verify_read`]) and merges it for each item
+    /// `keep` accepts (the caller refuses the tombstoned ones). Returns references into
+    /// `statement.item_ids` for the items whose state changed.
+    pub(crate) fn apply_statement_refs<'a>(
+        &mut self,
+        trust: &TrustStore,
+        statement: &'a ReadStatement,
+        mut keep: impl FnMut(&str) -> Result<bool>,
+    ) -> Result<Vec<&'a str>> {
+        let raw_ids = trust.verify_read_ids(statement)?;
+        let state = statement.state();
+        let mut changed = Vec::new();
+        for (id_str, id_bytes) in statement.item_ids.iter().zip(raw_ids) {
+            if self
+                .states
+                .get(&id_bytes)
+                .is_some_and(|cur| !state.supersedes(cur))
+            {
+                continue;
             }
-            None => {
-                self.states.insert(id, state);
-                Ok(true)
+            if keep(id_str)? {
+                Arc::make_mut(&mut self.states).insert(id_bytes, state);
+                changed.push(id_str.as_str());
             }
         }
+        Ok(changed)
     }
 
     /// Verifies a received statement ([`TrustStore::verify_read`]) and merges it for each item
@@ -352,24 +481,73 @@ impl ReadBook {
         &mut self,
         trust: &TrustStore,
         statement: &ReadStatement,
-        mut keep: impl FnMut(&str) -> Result<bool>,
+        keep: impl FnMut(&str) -> Result<bool>,
     ) -> Result<Vec<String>> {
-        trust.verify_read(statement)?;
-        // Checked as a whole before anything is merged: a statement is applied or not.
-        statement.ids()?;
-        let mut changed = Vec::new();
-        for id in &statement.item_ids {
-            if keep(id)? && self.merge(id, statement.state())? {
-                changed.push(id.clone());
-            }
-        }
-        Ok(changed)
+        Ok(self
+            .apply_statement_refs(trust, statement, keep)?
+            .into_iter()
+            .map(str::to_owned)
+            .collect())
     }
 
     /// Drops the state of a deleted item (tombstone). Returns the former state.
     pub fn forget(&mut self, item_id: &str) -> Option<ReadState> {
         let id = parse_uuid(item_id, "item id").ok()?;
-        self.states.remove(&id)
+        if !self.states.contains_key(&id) {
+            return None;
+        }
+        Arc::make_mut(&mut self.states).remove(&id)
+    }
+
+    /// Like [`set_read`](Self::set_read), also returning the wire bytes of the signed
+    /// statement so the caller can store them in the outbox without serializing it again.
+    pub(crate) fn set_read_with_wire<S: AsRef<str>>(
+        &mut self,
+        keys: &DeviceKeys,
+        trust: &TrustStore,
+        current_key: &SpaceKey,
+        item_ids: &[S],
+        read: bool,
+        now_ms: u64,
+    ) -> Result<Option<(OutgoingItemState, Vec<u8>)>> {
+        let raw_ids = canonical_id_bytes(item_ids)?;
+        if raw_ids.is_empty() {
+            return Ok(None);
+        }
+        let me = keys.ed_public();
+        if me != trust.own_ed() {
+            return Err(CoreError::input("keys do not belong to this store"));
+        }
+        trust.require_signer(&me)?;
+        let mut at_ms = 0;
+        for id in &raw_ids {
+            at_ms = at_ms.max(ReadState::next_at_ms(self.states.get(id).copied(), now_ms)?);
+        }
+        let (statement, wire) = keys.sign_read_raw(
+            &trust.space_id(),
+            &trust.space_id_bytes(),
+            &raw_ids,
+            at_ms,
+            read,
+        )?;
+        let eid_bytes = new_uuid_bytes()?;
+        let envelope = seal_item_state_raw(&wire, &eid_bytes, current_key, &random_array()?)?;
+        let state = statement.state();
+        let states = Arc::make_mut(&mut self.states);
+        for id in raw_ids {
+            if states.get(&id).is_none_or(|cur| state.supersedes(cur)) {
+                states.insert(id, state);
+            }
+        }
+        Ok(Some((
+            OutgoingItemState {
+                event_id: format_uuid(&eid_bytes),
+                key_epoch: current_key.epoch(),
+                envelope,
+                statement: StateStatement::Read(statement),
+            },
+            wire,
+        )))
     }
 
     /// User decision on this device: marks `item_ids` read (`read = true`) or unread.
@@ -390,31 +568,9 @@ impl ReadBook {
         read: bool,
         now_ms: u64,
     ) -> Result<Option<OutgoingItemState>> {
-        let ids = canonical_ids(item_ids)?;
-        if ids.is_empty() {
-            return Ok(None);
-        }
-        let me = keys.ed_public();
-        if me != trust.own_ed() {
-            return Err(CoreError::input("keys do not belong to this store"));
-        }
-        trust.require_signer(&me)?;
-        let mut at_ms = 0;
-        for id in &ids {
-            at_ms = at_ms.max(ReadState::next_at_ms(self.state(id), now_ms)?);
-        }
-        let statement = keys.sign_read(&trust.space_id(), &ids, at_ms, read)?;
-        let event_id = new_uuid()?;
-        let envelope = seal_item_state(&statement, &event_id, current_key)?;
-        for id in &ids {
-            self.merge(id, statement.state())?;
-        }
-        Ok(Some(OutgoingItemState {
-            event_id,
-            key_epoch: current_key.epoch(),
-            envelope,
-            statement: StateStatement::Read(statement),
-        }))
+        Ok(self
+            .set_read_with_wire(keys, trust, current_key, item_ids, read, now_ms)?
+            .map(|(out, _)| out))
     }
 }
 

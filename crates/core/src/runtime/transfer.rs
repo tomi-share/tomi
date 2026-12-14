@@ -775,22 +775,30 @@ impl Engine {
                             }
                         }
                         // And the read state (spec §8.11.4), when the sender knew a decision.
+                        let exists = db.item_exists(&id)?;
+                        let mut resolved_read = None;
                         if let Some(at_ms) = h.read_at_ms {
                             let read = crate::ReadState {
                                 read: h.read,
                                 at_ms,
                             };
                             if c.reads.merge(&id, read)? {
-                                if let Some(s) = c.reads.state(&id) {
-                                    db.put_read(&id, s)?;
+                                if exists {
+                                    db.put_read(&id, read)?;
+                                } else {
+                                    db.put_read_record(&id, read)?;
                                 }
+                                resolved_read = Some(read.read);
                             }
                         }
-                        if db.item_exists(&id)? {
+                        if exists {
                             continue;
                         }
                         // The decision this device knows wins over how the sender showed it.
-                        let read = c.reads.state(&id).map_or(h.read, |s| s.read);
+                        let read = match resolved_read {
+                            Some(r) => r,
+                            None => c.reads.state(&id).map_or(h.read, |s| s.read),
+                        };
                         let mut row = ItemRow {
                             item_id: id.clone(),
                             seq: h.origin_seq,

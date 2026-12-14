@@ -986,6 +986,32 @@ impl Engine {
         Ok(out)
     }
 
+    /// Like [`with_crypto`](Self::with_crypto), except that `prepare` runs read-only first
+    /// under the same `inner` lock: when it returns `None`, the crypto state is not cloned and
+    /// no SQLite write transaction is started.
+    pub(crate) fn with_crypto_if<P, R>(
+        &self,
+        prepare: impl FnOnce(&Crypto, &Db<'_>, &Active) -> Result<Option<P>>,
+        apply: impl FnOnce(P, &mut Crypto, &Db<'_>, &Active) -> Result<R>,
+    ) -> Result<Option<R>> {
+        let mut inner = lock(&self.inner)?;
+        let active = inner
+            .active
+            .clone()
+            .ok_or_else(|| CoreError::input("device is not provisioned"))?;
+        let crypto = inner
+            .crypto
+            .as_ref()
+            .ok_or_else(|| CoreError::input("device is not provisioned"))?;
+        let Some(plan) = self.store.read(|db| prepare(crypto, db, &active))? else {
+            return Ok(None);
+        };
+        let mut work = crypto.clone();
+        let out = self.store.tx(|db| apply(plan, &mut work, db, &active))?;
+        inner.crypto = Some(work);
+        Ok(Some(out))
+    }
+
     /// Read-only access to the live crypto state.
     pub(crate) fn read_crypto<R>(
         &self,
@@ -2332,15 +2358,9 @@ impl Engine {
             ItemStateKind::Read(s) => {
                 match c
                     .reads
-                    .apply_statement(&c.trust, s, |id| Ok(!db.is_tombstoned(id)?))
+                    .apply_statement_refs(&c.trust, s, |id| Ok(!db.is_tombstoned(id)?))
                 {
-                    Ok(changed) => {
-                        for id in changed {
-                            if let Some(st) = c.reads.state(&id) {
-                                db.put_read(&id, st)?;
-                            }
-                        }
-                    }
+                    Ok(changed) => db.put_reads(&changed, s.state())?,
                     Err(e) => self.diag(db, "read_refused", e.code())?,
                 }
                 Ok(true)
