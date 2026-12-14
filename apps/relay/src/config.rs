@@ -198,9 +198,10 @@ impl Default for Config {
             pairing_max_message_bytes: 8192,
             max_json_body_bytes: 2_097_152,
             max_envelope_bytes: 1_114_112,
-            max_blob_bytes: 26_279_936,
-            max_item_blob_bytes: 105_119_744,
-            max_blobs_per_item: 32,
+            max_blob_bytes: tomi_core::DEFAULT_MAX_BLOB_BYTES,
+            max_item_blob_bytes: tomi_core::DEFAULT_MAX_ITEM_BLOB_BYTES,
+            // One blob per file: as many as the apps let one item carry.
+            max_blobs_per_item: tomi_core::MAX_ITEM_FILES as u64,
             max_upload_part_bytes: 1_048_576,
             max_ttl_secs: 2_592_000,
             max_devices: 20,

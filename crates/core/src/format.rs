@@ -25,6 +25,24 @@ pub const PAYLOAD_PAD_BLOCK: usize = 256;
 /// Maximum padded payload plaintext length (1 MiB), checked on write and read.
 pub const MAX_PAYLOAD_LEN: usize = 1_048_576;
 
+// Size limits of one item (`api-v1.md` §2.8). They are not part of the format: a reader accepts
+// any number and size of attachments (what a published version could send stays readable); they
+// bound what an app offers and what a device queues.
+
+/// Most files the apps let one item carry, and the relay's default `max_blobs_per_item`.
+pub const MAX_ITEM_FILES: usize = 32;
+/// Largest file the apps let one item carry, plaintext bytes (25 MiB). Its blob fits
+/// [`DEFAULT_MAX_BLOB_BYTES`].
+pub const MAX_ITEM_FILE_BYTES: u64 = 26_214_400;
+/// Largest sum of the files of one item, plaintext bytes (100 MiB). Their blobs fit
+/// [`DEFAULT_MAX_ITEM_BLOB_BYTES`], however many files there are (up to [`MAX_ITEM_FILES`]).
+pub const MAX_ITEM_FILES_BYTES: u64 = 104_857_600;
+/// The relay's default `max_blob_bytes`: 25 MiB and 64 KiB for the encryption overhead.
+pub const DEFAULT_MAX_BLOB_BYTES: u64 = 26_279_936;
+/// The relay's default `max_item_blob_bytes`, the sum of the blobs of one item: 100 MiB and
+/// 256 KiB.
+pub const DEFAULT_MAX_ITEM_BLOB_BYTES: u64 = 105_119_744;
+
 /// `true` if this build can open an envelope of the given `format`.
 pub fn is_format_supported(format: u32) -> bool {
     (FORMAT_MIN..=FORMAT_MAX).contains(&format)
@@ -71,5 +89,18 @@ mod tests {
         assert_eq!(encrypted_attachment_len(65_537), 65_537 + 32);
         // A size announced by a payload is not trusted: no overflow, no wrap-around.
         assert_eq!(encrypted_attachment_len(u64::MAX), u64::MAX);
+    }
+
+    #[test]
+    fn what_the_apps_offer_fits_the_default_limits_of_the_relay() {
+        assert_eq!(MAX_ITEM_FILE_BYTES, 25 * 1024 * 1024);
+        assert_eq!(MAX_ITEM_FILES_BYTES, 100 * 1024 * 1024);
+        assert!(encrypted_attachment_len(MAX_ITEM_FILE_BYTES) <= DEFAULT_MAX_BLOB_BYTES);
+        // Each file costs one tag per chunk, and its last chunk may be a partial one: whatever the
+        // split, the blobs of an item weigh at most this.
+        let n = MAX_ITEM_FILES as u64;
+        let worst =
+            MAX_ITEM_FILES_BYTES + (MAX_ITEM_FILES_BYTES / CHUNK_SIZE as u64 + n) * TAG_LEN as u64;
+        assert!(worst <= DEFAULT_MAX_ITEM_BLOB_BYTES, "{worst}");
     }
 }

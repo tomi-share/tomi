@@ -320,6 +320,13 @@ impl Engine {
         let uploads = self
             .store
             .read(|db| db.blob_uploads("op", &op.op_id.to_string()))?;
+        // `enqueue` checked the files against the limits of that time. A relay that announced
+        // lower ones since would refuse the item (`413`) only once every blob is uploaded: the
+        // same refusal, without uploading up to 100 MiB first.
+        let total = uploads.iter().map(|b| b.size).fold(0, u64::saturating_add);
+        if total > limits.max_item_blob_bytes {
+            return Ok(Outcome::Fail("payload_too_large".into()));
+        }
         for b in &uploads {
             if let Err(e) = self.upload_blob(b) {
                 return step_outcome(e, op.attempts);

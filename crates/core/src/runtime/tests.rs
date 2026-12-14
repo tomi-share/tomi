@@ -6637,6 +6637,129 @@ fn an_attachment_over_the_relay_limit_is_refused_before_anything_is_written() {
     assert!(written.is_empty(), "files written: {written:?}");
 }
 
+/// A draft with one file per size, written under the node's directory.
+fn with_files(w: &World, node: usize, sizes: &[usize]) -> OutgoingDraft {
+    let mut d = text("fichiers");
+    for (i, size) in sizes.iter().enumerate() {
+        let src = w.nodes[node].dir.path().join(format!("f{i}.bin"));
+        std::fs::write(&src, vec![(i % 251) as u8; *size]).unwrap();
+        d.attachments.push(DraftAttachment {
+            path: src.to_string_lossy().into_owned(),
+            name: format!("f{i}.bin"),
+            mime: "application/octet-stream".into(),
+            thumbnail: None,
+        });
+    }
+    d
+}
+
+/// The refusal of `enqueue` for files over the relay's limits, and what it leaves behind: nothing.
+fn assert_refused_and_nothing_left(w: &World, err: &crate::CoreError) {
+    assert!(
+        matches!(err, crate::CoreError::InvalidInput { reason } if reason.starts_with(crate::runtime::TOO_LARGE_FOR_RELAY)),
+        "{err}"
+    );
+    assert!(w.e(0).list_items().unwrap().is_empty());
+    assert!(w.e(0).store.read(|db| db.pending_ops()).unwrap().is_empty());
+    let mut written = Vec::new();
+    walk(&w.nodes[0].dir.path().join("files"), &mut written);
+    assert!(written.is_empty(), "files written: {written:?}");
+}
+
+/// The relay announces new limits: the engine reads them when it opens its next session.
+fn relay_limits(w: &World, change: impl FnOnce(&mut crate::runtime::transport::Limits)) {
+    w.relay.with(|s| change(&mut s.limits));
+    w.e(0).drop_session();
+    w.e(0).ensure_session().unwrap();
+}
+
+#[test]
+fn thirty_two_files_go_and_a_thirty_third_is_refused_before_anything_is_written() {
+    let w = World::new(1, 1);
+    w.e(0).sync().unwrap();
+    assert_eq!(
+        w.e(0).limits().max_blobs_per_item,
+        crate::MAX_ITEM_FILES as u64
+    );
+    let err = w
+        .e(0)
+        .enqueue(with_files(&w, 0, &[10; crate::MAX_ITEM_FILES + 1]))
+        .unwrap_err();
+    assert_refused_and_nothing_left(&w, &err);
+    let id = w
+        .e(0)
+        .enqueue(with_files(&w, 0, &[10; crate::MAX_ITEM_FILES]))
+        .unwrap();
+    assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Sent);
+    assert_eq!(w.relay.count("create_blob"), crate::MAX_ITEM_FILES);
+}
+
+#[test]
+fn files_larger_in_all_than_the_relay_takes_are_refused_before_they_are_queued() {
+    let w = World::new(1, 1);
+    // A relay configured below the defaults: each file fits, both together do not.
+    relay_limits(&w, |l| l.max_item_blob_bytes = 3_000);
+    let err = w
+        .e(0)
+        .enqueue(with_files(&w, 0, &[2_000, 2_000]))
+        .unwrap_err();
+    assert_refused_and_nothing_left(&w, &err);
+    assert_eq!(w.relay.count("create_blob"), 0);
+    // What fits goes.
+    let id = w.e(0).enqueue(with_files(&w, 0, &[2_000])).unwrap();
+    assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Sent);
+}
+
+#[test]
+fn a_relay_that_takes_more_files_than_the_default_gets_them() {
+    let w = World::new(1, 1);
+    relay_limits(&w, |l| l.max_blobs_per_item = 40);
+    let id = w.e(0).enqueue(with_files(&w, 0, &[10; 40])).unwrap();
+    assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Sent);
+    relay_limits(&w, |l| l.max_blobs_per_item = 2);
+    let err = w.e(0).enqueue(with_files(&w, 0, &[10; 3])).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains(crate::runtime::TOO_LARGE_FOR_RELAY),
+        "{err}"
+    );
+}
+
+#[test]
+fn an_item_queued_before_the_relay_lowered_its_limits_fails_without_uploading() {
+    let w = World::new(1, 1);
+    w.e(0).sync().unwrap();
+    let id = w.e(0).enqueue(with_files(&w, 0, &[2_000, 2_000])).unwrap();
+    relay_limits(&w, |l| l.max_item_blob_bytes = 3_000);
+    assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Failed);
+    assert_eq!(w.relay.count("create_blob"), 0);
+    assert_eq!(w.relay.count("post_item"), 0);
+    // Kept in the feed as failed, out of the queue, its uploads forgotten.
+    assert_eq!(
+        w.e(0).get_item(&id).unwrap().unwrap().send_status,
+        Some(SendStatus::Failed)
+    );
+    assert!(w.e(0).store.read(|db| db.pending_ops()).unwrap().is_empty());
+}
+
+#[test]
+fn an_item_the_relay_refuses_as_too_large_is_marked_failed_and_leaves_the_queue() {
+    // What the relay answers when the engine did not know its limits (an older build queued it).
+    let w = World::new(1, 1);
+    w.e(0).sync().unwrap();
+    let id = w.e(0).enqueue(with_files(&w, 0, &[2_000, 2_000])).unwrap();
+    w.relay.with(|s| s.limits.max_item_blob_bytes = 3_000);
+    assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Failed);
+    assert_eq!(w.relay.count("post_item"), 1);
+    assert_eq!(
+        w.e(0).get_item(&id).unwrap().unwrap().send_status,
+        Some(SendStatus::Failed)
+    );
+    assert!(w.e(0).store.read(|db| db.pending_ops()).unwrap().is_empty());
+    // Its blobs are released on the relay (they would be purged as orphans anyway).
+    assert_eq!(w.relay.count("delete_blob"), 2);
+}
+
 #[path = "removal_tests.rs"]
 mod attachment_removal;
 

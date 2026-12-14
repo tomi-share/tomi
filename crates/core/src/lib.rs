@@ -85,8 +85,9 @@ pub use envelope::{
 pub use error::{ContactError, CoreError, Result};
 pub use format::{
     effective_format, encrypted_attachment_len, is_format_supported, API_VERSION,
-    CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE, FORMAT_MAX, FORMAT_MIN, MAX_PAYLOAD_LEN, PAYLOAD_PAD_BLOCK,
-    SPACE_KEY_EPOCH_MAX, TAG_LEN,
+    CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE, DEFAULT_MAX_BLOB_BYTES, DEFAULT_MAX_ITEM_BLOB_BYTES,
+    FORMAT_MAX, FORMAT_MIN, MAX_ITEM_FILES, MAX_ITEM_FILES_BYTES, MAX_ITEM_FILE_BYTES,
+    MAX_PAYLOAD_LEN, PAYLOAD_PAD_BLOCK, SPACE_KEY_EPOCH_MAX, TAG_LEN,
 };
 pub use history::{
     history_part_capacity, history_part_count, history_transfer_len, HistoryDevice, HistoryEntry,

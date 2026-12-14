@@ -344,6 +344,10 @@ accepts an empty item.
 | `thumbnail` | object `{mime, data}` | no | thumbnail (a few KB), `data` in base64 (decision D20) |
 | `removed` | boolean | no | **local copy only**: `true` = attachment removed, entry emptied but kept in place (§8.10.4); never written into an envelope |
 
+The format bounds neither the number of attachments nor their sizes. An emitter keeps to the limits of
+sending (`api-v1.md` §2.8: 32 files, 25 MiB each and 100 MiB in all in the apps, and the limits the relay
+announced); a reader accepts any number and size.
+
 The base64 MUST be canonical (zero padding bits); otherwise `malformed_payload`.
 
 #### 5.4.4 Unknown fields and values

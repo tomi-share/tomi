@@ -1298,7 +1298,11 @@ impl RelayTransport for MockTransport {
             if item.expires_at_ms > s.now() + (s.limits.max_ttl_secs as i64) * 1000 {
                 return api(422, "validation_failed");
             }
+            if item.blob_ids.len() as u64 > s.limits.max_blobs_per_item {
+                return api(422, "validation_failed");
+            }
             let mut blobs = Vec::new();
+            let mut total = 0u64;
             for id in &item.blob_ids {
                 match s.blobs.get(id) {
                     Some(b) if b.owner == caller => {
@@ -1307,6 +1311,10 @@ impl RelayTransport for MockTransport {
                         }
                         if b.attached {
                             return api(409, "blob_attached");
+                        }
+                        total += b.size;
+                        if total > s.limits.max_item_blob_bytes {
+                            return api(413, "payload_too_large");
                         }
                         blobs.push(BlobRef {
                             blob_id: id.clone(),

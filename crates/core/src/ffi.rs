@@ -180,7 +180,9 @@ pub enum TomiError {
     /// The device cannot use the relay until the user acts (revoked, update required...).
     #[error("blocked: {reason}")]
     Blocked { reason: String },
-    /// Invalid argument or state (not provisioned, unknown device...).
+    /// Invalid argument or state (not provisioned, unknown device...). For `enqueue`, a reason
+    /// that starts with `too_large_for_relay` says that the files do not fit the limits the relay
+    /// announced (too many, one too large, or too much in all); nothing was queued.
     #[error("invalid input: {reason}")]
     InvalidInput { reason: String },
     /// Cryptographic, format or pairing failure (`code` is `CoreError::code`).

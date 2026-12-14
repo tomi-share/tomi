@@ -377,8 +377,21 @@ given only to that space (`quota` of `GET /v1/space`).
 
 The `contact_*` limits are published in `GET /v1/hello` `limits` only when the feature is on (additive; a client tolerates their absence).
 
-The limits "25 MiB per file, 100 MiB per item" are limits on the **plaintext**, applied first by the
-client (immediate refusal at upload, D18). The relay applies the limits above to the ciphertext.
+The limits "25 MiB per file, 100 MiB per item, **32 files per item**" are limits on the **plaintext**,
+applied first by the client (immediate refusal at upload, D18): they are what every app offers, and with
+them the blobs fit the defaults above (`tomi-core`: `MAX_ITEM_FILE_BYTES`, `MAX_ITEM_FILES_BYTES`,
+`MAX_ITEM_FILES`). The relay applies the limits above to the ciphertext.
+
+Before it queues an item (§7.7), a client checks its files against the limits the relay **announced**
+(the defaults until it has): the number of files against `max_blobs_per_item`, each blob against
+`max_blob_bytes` and their sum against `max_item_blob_bytes`, from the sizes on the disk and again on what it
+encrypted. Beyond, it refuses the item at once and queues nothing (`tomi-core`: `invalid_input` whose reason
+starts with `too_large_for_relay`), so that an item the relay would refuse never waits in the outbox nor
+uploads its blobs. An item queued under higher limits than those announced since is marked failed without
+uploading anything, as the `413` of the relay would. A relay configured **lower** than the defaults is thus
+followed before any upload; one configured **higher** accepts more, but the apps still offer the limits on the
+plaintext above. These are limits on **sending**: a reader accepts an item whatever the number and size of its
+attachments (`format-v1.md` §5.4.3).
 
 ## 3. Authentication, space, versioning
 

@@ -20,7 +20,7 @@ use crate::runtime::store::{
     cache_file_name, encrypted_file_name, BlobUpload, DeviceRow, DeviceState, FileRow, FileState,
     ItemOrigin, ItemRow, ItemStatus, NewOp, OpKind, SendStatus, CACHE_DIR,
 };
-use crate::runtime::transport::RelayError;
+use crate::runtime::transport::{Limits, RelayError};
 use crate::stream::{ChunkDecryptor, ChunkEncryptor};
 use crate::{DevicePublic, UnreadableReason};
 
@@ -99,6 +99,42 @@ impl std::fmt::Debug for OutgoingDraft {
 
 /// Longest time [`Engine::enqueue_held`] keeps an item away from the outbox.
 pub const MAX_SEND_HOLD_MS: u32 = 60_000;
+
+/// Start of the `invalid_input` reason of [`Engine::enqueue`] when the files of the draft do not
+/// fit the limits the relay announced (`api-v1.md` §2.8): too many files, a file too large, or
+/// too much in all. Stable, so that an app can tell it from the other refusals and say so; the
+/// rest of the reason is for the logs. Nothing is queued or written then.
+pub const TOO_LARGE_FOR_RELAY: &str = "too_large_for_relay";
+
+fn too_large_for_relay(what: &str) -> CoreError {
+    CoreError::input(format!("{TOO_LARGE_FOR_RELAY}: {what}"))
+}
+
+/// The files of a draft against the limits of the relay, from their sizes on the disk, before a
+/// byte is encrypted: the number of files, each blob, and their sum.
+fn check_files_fit(sizes: &[u64], limits: &Limits) -> Result<()> {
+    if u64::try_from(sizes.len()).unwrap_or(u64::MAX) > limits.max_blobs_per_item {
+        return Err(too_large_for_relay(
+            "more files than the relay takes in one item",
+        ));
+    }
+    let mut total = 0u64;
+    for size in sizes {
+        let wire = encrypted_attachment_len(*size);
+        if wire > limits.max_blob_bytes {
+            return Err(too_large_for_relay(
+                "attachment larger than the relay limit",
+            ));
+        }
+        total = total.saturating_add(wire);
+    }
+    if total > limits.max_item_blob_bytes {
+        return Err(too_large_for_relay(
+            "files larger in all than the relay limit",
+        ));
+    }
+    Ok(())
+}
 
 /// Result of [`Engine::dispatch`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -591,6 +627,15 @@ impl Engine {
             return Ok(id);
         }
         let limits = self.limits();
+        // Refused here, before a byte is encrypted, rather than by the relay once every blob is
+        // uploaded (the item would then only be marked failed). The limits are those the relay
+        // announced: one configured lower is followed, one configured higher takes more.
+        let sizes = draft
+            .attachments
+            .iter()
+            .map(|d| Ok(std::fs::metadata(&d.path)?.len()))
+            .collect::<Result<Vec<u64>>>()?;
+        check_files_fit(&sizes, &limits)?;
         let now = self.clock.now_ms();
         let mut attachments = Vec::new();
         let mut staged: Vec<BlobUpload> = Vec::new();
@@ -612,9 +657,13 @@ impl Engine {
                 }
             }
         }
-        if u64::try_from(attachments.len()).unwrap_or(u64::MAX) > limits.max_blobs_per_item {
+        // Again on what was encrypted: a file may have grown since it was measured.
+        let total = staged.iter().map(|b| b.size).fold(0, u64::saturating_add);
+        if total > limits.max_item_blob_bytes {
             cleanup(&staged, &self.store);
-            return Err(CoreError::input("too many attachments for one item"));
+            return Err(too_large_for_relay(
+                "files larger in all than the relay limit",
+            ));
         }
         let item = Item {
             id: id.clone(),
@@ -743,7 +792,9 @@ impl Engine {
         // Refuse before encrypting: a huge file must not be written to disk first and refused
         // afterwards. The check on the real size below stays (the file can still grow).
         if encrypted_attachment_len(src.metadata()?.len()) > max_blob_bytes {
-            return Err(CoreError::input("attachment larger than the relay limit"));
+            return Err(too_large_for_relay(
+                "attachment larger than the relay limit",
+            ));
         }
         let mut out = std::fs::File::create(&dest)?;
         let mut buf = zeroize::Zeroizing::new(vec![0u8; CHUNK_SIZE]);
@@ -757,7 +808,9 @@ impl Engine {
                 // The file grew since the check above: stop at once, do not encrypt it all.
                 read_total += n as u64;
                 if encrypted_attachment_len(read_total) > max_blob_bytes {
-                    return Err(CoreError::input("attachment larger than the relay limit"));
+                    return Err(too_large_for_relay(
+                        "attachment larger than the relay limit",
+                    ));
                 }
                 out.write_all(&enc.update(&buf[..n])?)?;
             }
@@ -779,7 +832,9 @@ impl Engine {
         if ct_len > max_blob_bytes {
             drop(out);
             let _ = std::fs::remove_file(&dest);
-            return Err(CoreError::input("attachment larger than the relay limit"));
+            return Err(too_large_for_relay(
+                "attachment larger than the relay limit",
+            ));
         }
         Ok((
             Attachment {

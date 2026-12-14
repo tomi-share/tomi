@@ -48,7 +48,7 @@ pub mod unified;
 
 pub use actions::{
     AttachmentView, DeliveryState, DeliveryView, DeviceView, DispatchOutcome, DraftAttachment,
-    DraftText, ItemContentView, ItemView, OutgoingDraft, SpaceStatus,
+    DraftText, ItemContentView, ItemView, OutgoingDraft, SpaceStatus, TOO_LARGE_FOR_RELAY,
 };
 pub use contacts::{
     ContactConfirm, ContactDeviceView, ContactExchange, ContactState, ContactView, ExchangePhase,

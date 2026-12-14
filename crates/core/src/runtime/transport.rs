@@ -137,9 +137,9 @@ impl Default for Limits {
     fn default() -> Self {
         Self {
             max_envelope_bytes: 1_114_112,
-            max_blob_bytes: 26_279_936,
-            max_item_blob_bytes: 105_119_744,
-            max_blobs_per_item: 32,
+            max_blob_bytes: crate::DEFAULT_MAX_BLOB_BYTES,
+            max_item_blob_bytes: crate::DEFAULT_MAX_ITEM_BLOB_BYTES,
+            max_blobs_per_item: crate::MAX_ITEM_FILES as u64,
             max_upload_part_bytes: 1_048_576,
             max_ttl_secs: crate::DEFAULT_MAX_TTL_SECS,
             max_devices: 20,
