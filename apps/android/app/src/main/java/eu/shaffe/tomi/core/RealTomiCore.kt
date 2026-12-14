@@ -12,17 +12,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -92,7 +86,13 @@ class RealTomiCore(
     private val departureRunningState = MutableStateFlow(false)
 
     /** One tick per change the core announces (feed, devices, transfers, state); the flows below re-read what they show. */
+    private val changeSeq = AtomicLong(0L)
     private val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    private fun notifyChanges() {
+        changeSeq.incrementAndGet()
+        changes.tryEmit(Unit)
+    }
 
     /** Guards [lastItems]; [itemsEpoch] invalidates any in-flight [readItems] when a newer read starts or the space is erased. */
     private val lastItemsLock = Any()
@@ -101,7 +101,7 @@ class RealTomiCore(
 
     /** Before [init]: the first state read asks the core whether it offers contacts. Shares [changes] and [bridge] with the feed. */
     private val realContacts = RealContacts(
-        native, bridge, changes, notify = { changes.tryEmit(Unit) }, retryDelaysMs = retryDelaysMs, makeThumbnail = makeContactThumbnail,
+        native, bridge, changes, notify = ::notifyChanges, changeVersion = changeSeq::get, retryDelaysMs = retryDelaysMs, makeThumbnail = makeContactThumbnail,
     )
 
     private val joinLock = Any()
@@ -118,7 +118,7 @@ class RealTomiCore(
             object : CoreListener {
                 override fun onChanged() {
                     // Called from a core thread, with no lock held, and expected to return fast: re-reading happens elsewhere.
-                    changes.tryEmit(Unit)
+                    notifyChanges()
                     if (stateReadQueued.compareAndSet(false, true)) {
                         bridge.inBackground {
                             stateReadQueued.set(false)
@@ -146,18 +146,9 @@ class RealTomiCore(
     }
     override val departureRunning: StateFlow<Boolean> = departureRunningState.asStateFlow()
 
-    private val sharingScope = scope + Dispatchers.Unconfined
-    private val sharing = SharingStarted.WhileSubscribed(stopTimeoutMillis = 0, replayExpirationMillis = 0)
+    override val devices: Flow<List<Device>> = bridge.sharedReads(changes, changeSeq::get) { readDevices() }
 
-    override val devices: Flow<List<Device>> = changes.onStart { emit(Unit) }.conflate()
-        .map { bridge.quick { readDevices() } }
-        .distinctUntilChanged()
-        .shareIn(sharingScope, sharing, replay = 1)
-
-    override val items: Flow<List<TomiItem>> = changes.onStart { emit(Unit) }.conflate()
-        .map { bridge.quick { readItems() } }
-        .distinctUntilChanged()
-        .shareIn(sharingScope, sharing, replay = 1)
+    override val items: Flow<List<TomiItem>> = bridge.sharedReads(changes, changeSeq::get) { readItems() }
 
     override val contacts: ContactsCore get() = realContacts
 
@@ -535,7 +526,7 @@ class RealTomiCore(
             refreshState()
             if (!pairedState.value) clearLastItems()
         }
-        changes.tryEmit(Unit)
+        notifyChanges()
     }
 
     override suspend fun pin(id: String) {
@@ -762,7 +753,7 @@ class RealTomiCore(
             throw PairingErrors.coreException(e)
         }
         bridge.quick { refreshState() }
-        changes.tryEmit(Unit)
+        notifyChanges()
     }
 
     /** Back to the real core, unpaired: the state is re-read and the demo feed forgotten ([afterErasure]). */
