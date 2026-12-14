@@ -255,6 +255,12 @@ select {
   line-height: var(--lh-label);
 }
 
+/* A summary is a button: a long press or a double tap on it must not select its text. */
+summary {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
