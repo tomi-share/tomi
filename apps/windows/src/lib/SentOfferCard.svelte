@@ -12,7 +12,8 @@
    * in the feed, who it went to. A click opens its detail (`SentOfferDetail`: the message and the files).
    * "Withdraw" while the recipient has not answered (it asks first), and once it is over "Delete from this
    * device", as the core says: the counterpart of archiving a card of the feed, which on Windows is a menu entry
-   * ("⋮" and right click) and not a swipe. It is local, touches nobody else and asks nothing, so it is drawn in
+   * ("⋮" and right click) and not a swipe. "Withdraw" is a menu entry too (and a button of the detail), not a
+   * button on the card: a card is three lines, in the popover as well. It is local, touches nobody else and asks nothing, so it is drawn in
    * the brand colour, not in red. The rules are in Rust (`contact_view.rs`); the names and the message are
    * content, shown here and nowhere else.
    *
@@ -123,11 +124,6 @@
     </button>
     <Menu bind:this={menu} {entries} label={msg.card.more} />
   </div>
-  {#if offer.action === "withdraw"}
-    <div class="row">
-      <button disabled={busy} onclick={() => (confirmingWithdraw = true)}>{msg.contacts.offerWithdraw}</button>
-    </div>
-  {/if}
 </li>
 
 {#if showDetail}
@@ -193,9 +189,5 @@
   }
   .failed {
     color: var(--error);
-  }
-  .row {
-    gap: var(--space-2);
-    padding-bottom: var(--space-1);
   }
 </style>
