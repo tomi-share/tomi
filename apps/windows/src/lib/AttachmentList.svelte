@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import { api, type AttachmentView, type ItemView } from "./api";
   import { fitName } from "./actions";
   import Dialog from "./Dialog.svelte";
@@ -46,23 +47,33 @@
   // Drag a file out of the window (Explorer, mail...): a pressed move of a few pixels on its row.
   let dragFrom: { x: number; y: number } | null = null;
   let dragged = false;
+  function clearDrag() {
+    if (!dragFrom) return;
+    dragFrom = null;
+    window.removeEventListener("mouseup", clearDrag);
+    window.removeEventListener("blur", clearDrag);
+  }
   function dragDown(e: MouseEvent) {
     if (e.button !== 0) return;
+    clearDrag();
     dragFrom = { x: e.clientX, y: e.clientY };
     dragged = false;
+    window.addEventListener("mouseup", clearDrag, { once: true });
+    window.addEventListener("blur", clearDrag, { once: true });
   }
   function dragMove(e: MouseEvent) {
     if (!dragFrom) return;
     if (e.buttons !== 1) {
-      dragFrom = null;
+      clearDrag();
       return;
     }
     if (Math.hypot(e.clientX - dragFrom.x, e.clientY - dragFrom.y) > 8) {
-      dragFrom = null;
+      clearDrag();
       dragged = true;
       void api.startDrag(item.id).catch(() => {});
     }
   }
+  onDestroy(clearDrag);
 
   /** A click on an attachment (tile, frame, mosaic cell): its own viewer, or nothing for an inert file. */
   function onRow(act: ReturnType<typeof rowAction>, slot: number) {
