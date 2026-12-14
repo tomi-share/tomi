@@ -55,6 +55,10 @@ class Feed {
   filter = $state<ItemFilter>("all");
   query = $state("");
   loaded = $state(false);
+  /**
+   * Unread items as the tray counts them (Rust `view::unread_count`: never an archived or an unreadable item, whatever
+   * the filter shown). It comes from Rust, so the window and the tray cannot disagree.
+   */
   unread = $state(0);
   flash = $state<Flash | null>(null);
   /** Item to highlight (from a toast or a deep link). */
@@ -200,7 +204,6 @@ class Feed {
       const items = await api.listItems(this.filter, this.query);
       if (seq !== this.#seq) return; // a newer request is in flight
       this.items = items;
-      this.unread = items.filter((i) => !i.read).length;
       this.loaded = true;
     } catch (e) {
       if (seq === this.#seq) this.fail(e);
@@ -423,6 +426,7 @@ class Feed {
       this.demo = info.demoEntered;
       this.canEnterDemo = info.canEnterDemo;
       this.rotationStalled = info.rotationStalled && info.status.paired;
+      this.unread = info.unread;
       if (wasPaired && !info.status.paired) this.#forgetEverything();
       this.preferredMode = info.settings.renderMode;
     } catch {
@@ -622,7 +626,10 @@ class Feed {
   /** Subscribes to the Rust events. Returns the cleanup function. */
   async start(): Promise<() => void> {
     const unlisten = await Promise.all([
-      events.itemsChanged(() => this.#scheduleRefresh()),
+      events.itemsChanged((unread) => {
+        this.unread = unread;
+        this.#scheduleRefresh();
+      }),
       events.spaceChanged(() => void this.refreshStatus()),
       events.contactsChanged(() => this.#scheduleRefreshSent()),
       events.relayRevocations(() => void this.takeRelayNotices()),
