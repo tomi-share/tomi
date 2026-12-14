@@ -107,6 +107,8 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 - iOS, macOS: the notification of an "after first read" item that is not hidden (another client can send one) says nothing of
   its content and has no button, like the one of a hidden item, and its tap opens the card instead of copying or opening the
   content, which would have deleted it everywhere unseen. A hidden item that holds only files opens its card too.
+- iOS, macOS: a `tomi-share://send` link opened from a web page no longer replaces a draft in progress (a secret included): the
+  link is added to it and the screen says so, as on Android.
 - iOS, macOS: the share inbox is sealed to a key only the app holds (X25519 and ChaCha20-Poly1305, manifest and files, secrets included): nothing waits there in plaintext any more; a share left by an older build is still sent.
 - Relay: every `X-Forwarded-For` line is read.
 - Android: fresh authentication before adding a device; the screen lock accepted for destructive actions; authentication window closed in the background; guaranteed purge of the decrypted attachment cache; alert when a device joins.
