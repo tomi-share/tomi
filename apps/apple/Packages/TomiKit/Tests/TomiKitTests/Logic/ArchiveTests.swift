@@ -52,7 +52,7 @@ private final class RecordingCore: TomiCore {
 
     func getItem(id: String) async throws -> TomiItem? { fatalError("unused") }
     func sync(pushToken: String?) async throws { fatalError("unused") }
-    func enqueue(_ draft: OutgoingDraft) async throws { fatalError("unused") }
+    func enqueue(_ draft: OutgoingDraft, holdMs: Int64) async throws { fatalError("unused") }
     func dispatch(id: String) async throws -> DispatchResult { fatalError("unused") }
     func cancelIfQueued(id: String) async throws -> Bool { fatalError("unused") }
     func deleteLocal(id: String) async throws { fatalError("unused") }

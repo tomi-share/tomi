@@ -253,11 +253,14 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     }
 
     /// Too large for the relay with its thumbnails (a long rich text and many images): sent again without them, as
-    /// Android (`RealTomiCore.enqueue`) and Windows (`fit_payload`) do.
-    public func enqueue(_ draft: OutgoingDraft) async throws {
+    /// Android (`RealTomiCore.enqueue`) and Windows (`fit_payload`) do. `holdMs`: the undo window, during which the core
+    /// sends the item only through `dispatch` (`enqueue_held`).
+    public func enqueue(_ draft: OutgoingDraft, holdMs: Int64) async throws {
         let ffi = CoreMapping.draft(draft)
+        // The core bounds the hold itself (one minute); the conversion only has to fit its unsigned 32 bits.
+        let hold = UInt32(clamping: max(holdMs, 0))
         do {
-            _ = try await call(on: local) { try $0.enqueue(draft: ffi) }
+            _ = try await call(on: local) { try $0.enqueueHeld(draft: ffi, holdMs: hold) }
         } catch let error as TomiCoreError where error.kind == .invalidInput && ffi.attachments.contains(where: { $0.thumbnail != nil }) {
             var bare = draft
             bare.attachments = draft.attachments.map { attachment in
@@ -267,7 +270,7 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
                 return without
             }
             let retry = CoreMapping.draft(bare)
-            _ = try await call(on: local) { try $0.enqueue(draft: retry) }
+            _ = try await call(on: local) { try $0.enqueueHeld(draft: retry, holdMs: hold) }
         }
     }
 

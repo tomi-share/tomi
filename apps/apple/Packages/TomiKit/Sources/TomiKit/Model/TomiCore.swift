@@ -87,9 +87,14 @@ public protocol TomiCore: AnyObject {
     var contacts: any ContactsCore { get }
 
     /// Stores the draft in the core's persistent outbox; it shows in `items` as queued. Attachment
-    /// files are read before this returns. Nothing is sent yet: the app calls `dispatch` after the
-    /// 3 s undo window.
-    func enqueue(_ draft: OutgoingDraft) async throws
+    /// files are read before this returns. Nothing is sent yet: the app calls `dispatch` after its
+    /// undo window.
+    ///
+    /// `holdMs` is that window. Until it is over the core sends the item only through `dispatch`: a
+    /// `sync` that happens meanwhile (the live channel, a wake, another send) leaves it queued, so
+    /// `cancelIfQueued` still finds it. Once it is over the item is an ordinary queued one, which any
+    /// sync sends (the app may have died before its dispatch).
+    func enqueue(_ draft: OutgoingDraft, holdMs: Int64) async throws
     /// Tries to push a queued item to the relay. Safe to call several times.
     func dispatch(id: String) async throws -> DispatchResult
     /// The "Undo" of the send banner: erases the item if, and only if, it has not left the
@@ -219,4 +224,11 @@ public extension TomiCore {
 extension TomiCore {
     /// A core that registers no push token (test doubles).
     public func registerPush(provider: String, token: String) async throws {}
+}
+
+extension TomiCore {
+    /// `enqueue` with no undo window: the item is an ordinary queued one at once.
+    public func enqueue(_ draft: OutgoingDraft) async throws {
+        try await enqueue(draft, holdMs: 0)
+    }
 }
