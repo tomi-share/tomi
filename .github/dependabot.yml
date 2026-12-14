@@ -33,6 +33,11 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # `@tauri-apps/api` must stay on the minor of the `tauri` crate: `tauri build` refuses a mismatch,
+      # and no pull request check runs it. Its minor is bumped by hand, together with the crate.
+      - dependency-name: "@tauri-apps/api"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       windows-npm-minor-patch:
         update-types: [minor, patch]
