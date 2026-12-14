@@ -310,8 +310,8 @@ class RealTomiCoreLeaveTest {
         assertTrue("the stale read must not emit pre-erasure items", withTimeout(5_000) { inFlight.await() }.isEmpty())
 
         // Even if a later read fails and falls back to lastItems, nothing from before the erasure remains.
-        native.paired = true
         native.itemsImpl = { throw TomiException.Storage("disk") }
+        native.paired = true
         assertTrue("lastItems must stay empty after erasure", withTimeout(5_000) { core.items.first() }.isEmpty())
     }
 

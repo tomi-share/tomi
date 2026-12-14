@@ -1,14 +1,20 @@
 package eu.shaffe.tomi.core
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import uniffi.tomi_core.InternalException
 import uniffi.tomi_core.TomiException
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Runs the blocking calls of the Rust core (SQLite, network) off the caller's thread.
@@ -22,7 +28,7 @@ import uniffi.tomi_core.TomiException
  * a panic of the core (`InternalException`) is an internal error, and a call on a session that the app already released is a cancelled
  * pairing.
  */
-internal class BlockingBridge(internal val scope: CoroutineScope, private val io: CoroutineDispatcher) {
+internal class BlockingBridge(private val scope: CoroutineScope, private val io: CoroutineDispatcher) {
     /** A short blocking call (one local read, one request): not interruptible, the caller is released when it ends. */
     suspend fun <T> quick(block: () -> T): T = withContext(io) { translating(block) }
 
@@ -58,6 +64,102 @@ internal class BlockingBridge(internal val scope: CoroutineScope, private val io
                 // Best effort: a session that cannot be closed at the relay expires there by itself.
             }
         }
+    }
+
+    /**
+     * Turns a change-tick [Flow] into a list flow that coalesces simultaneous reads across active collectors (so
+     * `IncomingNotifier` and `FeedViewModel` share one UniFFI/SQLite read per tick) and drops unchanged snapshots,
+     * while synchronously clearing its cache when the last collector leaves so sequential `.first()` calls never
+     * observe a stale replay from an earlier subscription.
+     */
+    fun <T> sharedReads(ticks: Flow<Unit>, version: (() -> Long)? = null, read: () -> T): Flow<T> {
+        val lock = Any()
+        var subscribers = 0
+        var cachedTick = -1L
+        var cachedValue: Any? = null
+        var hasCached = false
+        var inFlightTick = -1L
+        var inFlight: CompletableDeferred<Result<T>>? = null
+
+        return flow {
+            val localTick = AtomicLong(0L)
+            synchronized(lock) { subscribers += 1 }
+            try {
+                ticks.onStart { emit(Unit) }.collect {
+                    val tick = version?.invoke() ?: localTick.incrementAndGet()
+                    while (true) {
+                        var existing: CompletableDeferred<Result<T>>? = null
+                        var created: CompletableDeferred<Result<T>>? = null
+                        var hit = false
+                        var hitValue: T? = null
+                        synchronized(lock) {
+                            if (version != null && hasCached && cachedTick == tick) {
+                                hit = true
+                                @Suppress("UNCHECKED_CAST")
+                                hitValue = cachedValue as T
+                            } else if (version != null && inFlight != null && inFlightTick == tick) {
+                                existing = inFlight
+                            } else {
+                                val next = CompletableDeferred<Result<T>>()
+                                inFlightTick = tick
+                                inFlight = next
+                                created = next
+                            }
+                        }
+                        if (hit) {
+                            @Suppress("UNCHECKED_CAST")
+                            emit(hitValue as T)
+                            break
+                        }
+                        if (existing != null) {
+                            val outcome = existing.await()
+                            if (outcome.isSuccess) {
+                                emit(outcome.getOrThrow())
+                                break
+                            }
+                            continue
+                        }
+                        val deferred = created!!
+                        val outcome = try {
+                            Result.success(quick(read))
+                        } catch (e: CancellationException) {
+                            synchronized(lock) {
+                                if (inFlight === deferred) inFlight = null
+                            }
+                            deferred.complete(Result.failure(e))
+                            throw e
+                        } catch (e: Throwable) {
+                            synchronized(lock) {
+                                if (inFlight === deferred) inFlight = null
+                            }
+                            deferred.complete(Result.failure(e))
+                            throw e
+                        }
+                        synchronized(lock) {
+                            if (version != null && subscribers > 0 && tick >= cachedTick) {
+                                cachedTick = tick
+                                cachedValue = outcome.getOrThrow()
+                                hasCached = true
+                            }
+                            if (inFlight === deferred) inFlight = null
+                        }
+                        deferred.complete(outcome)
+                        emit(outcome.getOrThrow())
+                        break
+                    }
+                }
+            } finally {
+                synchronized(lock) {
+                    subscribers -= 1
+                    if (subscribers == 0) {
+                        cachedTick = -1L
+                        cachedValue = null
+                        hasCached = false
+                        inFlight = null
+                    }
+                }
+            }
+        }.distinctUntilChanged()
     }
 
     private fun <T> translating(block: () -> T): T = try {
