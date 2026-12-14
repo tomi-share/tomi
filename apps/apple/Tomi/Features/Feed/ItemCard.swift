@@ -19,7 +19,8 @@ struct ItemCard: View {
 
     private var revealed: Bool { model.isRevealed(item) }
     private var outgoing: Bool { item.isOutgoing(localDeviceId: model.localDeviceId) }
-    private var unread: Bool { !item.read && !outgoing }
+    /// An item sent from this device is read until it is marked unread: it then shows the dot like any other.
+    private var unread: Bool { !item.read }
 
     /// The bounded preview of a revealed hidden text in a card (never computed while closed, never cached across views).
     private func revealedSecretHead() -> MarkdownBlocks.Preview? {
@@ -135,7 +136,7 @@ struct ItemCard: View {
                 TomiIcon.archive.image.font(.system(size: 11)).foregroundStyle(TomiColor.textMuted)
                     .accessibilityLabel(Text("archived_badge"))
             }
-            if !item.read && !outgoing {
+            if unread {
                 Circle().fill(TomiColor.brand).frame(width: 8, height: 8)
                     .accessibilityLabel(Text("unread_badge"))
             }
@@ -281,7 +282,7 @@ struct ItemCard: View {
     @ViewBuilder
     private func normalBody(showsReadMore: Bool) -> some View {
         if let title = item.title {
-            limitedText(title, lines: 2, style: .body, weight: item.read || outgoing ? .medium : .semibold, cut: \.title)
+            limitedText(title, lines: 2, style: .body, weight: unread ? .semibold : .medium, cut: \.title)
                 .textSelection(.enabled)
         }
         if let text = item.text {

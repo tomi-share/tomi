@@ -28,6 +28,9 @@ enum class ItemMenuEntry {
     /** "Archiver" / "Désarchiver". */
     Archive,
 
+    /** "Mark as unread" / "Mark as read", on every device ([ItemMenuLogic.canToggleRead]). */
+    ReadState,
+
     /** The detail screen: full content, type, expiry, status. Reachable for every item. */
     Details,
 
@@ -62,9 +65,16 @@ object ItemMenuLogic {
         if (canSendToContact(item, contactsAvailable)) add(ItemMenuEntry.SendToContact)
         add(ItemMenuEntry.Pin)
         if (canArchive) add(ItemMenuEntry.Archive)
+        if (canToggleRead(item)) add(ItemMenuEntry.ReadState)
         add(ItemMenuEntry.Details)
         add(ItemMenuEntry.Delete)
     }
+
+    /**
+     * Whether "Mark as unread" / "Mark as read" is offered (`spec/read-contract.md`, section 3): a readable item that is not "After
+     * reading", which is never "read" while it exists. An item sent from this device can be marked too.
+     */
+    fun canToggleRead(item: TomiItem): Boolean = item.isReadable && item.readPolicy != ReadPolicy.AfterFirstRead
 
     /**
      * Whether "Send to a contact" is offered: the relay offers contacts ([contactsAvailable]), the item can be read and is not hidden (neither a

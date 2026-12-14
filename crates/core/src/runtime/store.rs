@@ -42,6 +42,7 @@ use crate::crypto::{
 use crate::error::{CoreError, Result};
 use crate::keyring::{KeyRingRecord, Supersession};
 use crate::pin::{PinBook, PinState};
+use crate::read::{ReadBook, ReadState};
 use crate::runtime::transport::BlobRef;
 use crate::UnreadableReason;
 
@@ -69,10 +70,12 @@ impl From<std::io::Error> for CoreError {
 }
 
 /// Current schema version (`PRAGMA user_version`).
-pub const SCHEMA_VERSION: i64 = 5;
+pub const SCHEMA_VERSION: i64 = 6;
 
 /// Ordered schema migrations, indexed by starting `user_version`.
-const MIGRATIONS: [&str; 5] = [SCHEMA_V1, MIGRATE_V2, MIGRATE_V3, MIGRATE_V4, MIGRATE_V5];
+const MIGRATIONS: [&str; 6] = [
+    SCHEMA_V1, MIGRATE_V2, MIGRATE_V3, MIGRATE_V4, MIGRATE_V5, MIGRATE_V6,
+];
 
 /// v1 -> v2: count of `stale_key_epoch` answers per operation (bounded resync).
 const MIGRATE_V2: &str = "ALTER TABLE outbox ADD COLUMN stale_attempts INTEGER NOT NULL DEFAULT 0;";
@@ -83,6 +86,20 @@ const MIGRATE_V3: &str = "
 CREATE TABLE archives (
   item_id TEXT PRIMARY KEY,
   archived INTEGER NOT NULL,
+  at_ms INTEGER NOT NULL
+) WITHOUT ROWID;
+";
+
+/// v5 -> v6: the read registry (format-v1 §8.11), the twin of `pins` and `archives`: the signed
+/// time of the last read / unread decision known for an item, which may arrive before the item.
+/// `items.is_read` stays what the feed shows; a decision that wins here is copied there.
+/// Additive: no existing table or column changes. The `read` operations an earlier build left
+/// in `outbox` (the per-device receipt it sent to the relay) are turned into a decision when
+/// the outbox meets them (`Engine::run_op`).
+const MIGRATE_V6: &str = "
+CREATE TABLE reads (
+  item_id TEXT PRIMARY KEY,
+  is_read INTEGER NOT NULL,
   at_ms INTEGER NOT NULL
 ) WITHOUT ROWID;
 ";
@@ -2035,6 +2052,44 @@ impl Db<'_> {
         Ok(())
     }
 
+    // --- reads (twin of pins and archives) -----------------------------------
+
+    pub fn read_book(&self) -> Result<ReadBook> {
+        let mut book = ReadBook::new();
+        let mut st = self
+            .conn
+            .prepare("SELECT item_id, is_read, at_ms FROM reads")?;
+        let rows = st.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, bool>(1)?,
+                r.get::<_, i64>(2)?,
+            ))
+        })?;
+        for row in rows {
+            let (id, read, at) = row?;
+            book.merge(&id, ReadState { read, at_ms: u(at) })?;
+        }
+        Ok(book)
+    }
+
+    /// Records the read decision that won for `item_id` and shows it on the item, if this
+    /// device has it (a decision may arrive before its item).
+    pub fn put_read(&self, item_id: &str, state: ReadState) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO reads (item_id, is_read, at_ms) VALUES (?1,?2,?3)
+             ON CONFLICT(item_id) DO UPDATE SET is_read = excluded.is_read, at_ms = excluded.at_ms",
+            params![item_id, state.read, i(state.at_ms)],
+        )?;
+        self.set_item_read(item_id, state.read)
+    }
+
+    pub fn delete_read(&self, item_id: &str) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM reads WHERE item_id = ?1", [item_id])?;
+        Ok(())
+    }
+
     // --- pending item states ------------------------------------------------
 
     pub fn put_pending_state(
@@ -2862,6 +2917,74 @@ mod tests {
         assert_eq!(s.read(|d| d.archive_book()).unwrap().state(id), Some(later));
         s.tx(|d| d.delete_archive(id)).unwrap();
         assert!(s.read(|d| d.archive_book()).unwrap().state(id).is_none());
+        let v: i64 = s
+            .read(|d| {
+                Ok(d.conn
+                    .pragma_query_value(None, "user_version", |r| r.get(0))?)
+            })
+            .unwrap();
+        assert_eq!(v, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn a_version_5_database_gets_the_read_table_and_keeps_what_it_showed() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("v5.db");
+        let (seen, unseen) = (
+            "00000000-0000-4000-8000-0000000000c1",
+            "00000000-0000-4000-8000-0000000000c2",
+        );
+        {
+            let c = Connection::open(&db).unwrap();
+            c.execute_batch(&format!(
+                "BEGIN;{SCHEMA_V1}{MIGRATE_V2}{MIGRATE_V3}{MIGRATE_V4}{MIGRATE_V5}\
+                 PRAGMA user_version = 5;COMMIT;"
+            ))
+            .unwrap();
+            // An item read by the earlier build, with its receipt still to send, and one not.
+            for (id, read) in [(seen, 1), (unseen, 0)] {
+                c.execute(
+                    "INSERT INTO items (item_id, seq, origin, sender_device_id, created_at_ms,
+                       received_at_ms, key_epoch, state, is_read, blobs_json)
+                     VALUES (?1, 1, 'received', 'd', 1, 1, 1, 'undecryptable', ?2, '[]')",
+                    params![id, read],
+                )
+                .unwrap();
+            }
+            c.execute(
+                "INSERT INTO outbox (kind, item_id, created_at_ms) VALUES ('read', ?1, 5)",
+                [seen],
+            )
+            .unwrap();
+        }
+        let s = Store::open(&db, &dir.path().join("f"), &[1u8; 32]).unwrap();
+        // No decision is invented: what each item showed is kept as it was.
+        assert!(s.read(|d| d.read_book()).unwrap().state(seen).is_none());
+        assert!(s.read(|d| d.item(seen)).unwrap().unwrap().read);
+        assert!(!s.read(|d| d.item(unseen)).unwrap().unwrap().read);
+        // The receipt waits for the outbox, which turns it into a decision.
+        let ops = s.read(|d| d.pending_ops()).unwrap();
+        assert_eq!(ops.len(), 1);
+        assert_eq!(ops[0].kind, OpKind::Read);
+
+        // A decision is recorded and shown on the item; one about an item this device does
+        // not have is kept for when it comes.
+        let unread = ReadState {
+            read: false,
+            at_ms: 9,
+        };
+        s.tx(|d| d.put_read(seen, unread)).unwrap();
+        assert_eq!(s.read(|d| d.read_book()).unwrap().state(seen), Some(unread));
+        assert!(!s.read(|d| d.item(seen)).unwrap().unwrap().read);
+        let early = "00000000-0000-4000-8000-0000000000c3";
+        let read = ReadState {
+            read: true,
+            at_ms: 10,
+        };
+        s.tx(|d| d.put_read(early, read)).unwrap();
+        assert_eq!(s.read(|d| d.read_book()).unwrap().state(early), Some(read));
+        s.tx(|d| d.delete_read(early)).unwrap();
+        assert!(s.read(|d| d.read_book()).unwrap().state(early).is_none());
         let v: i64 = s
             .read(|d| {
                 Ok(d.conn

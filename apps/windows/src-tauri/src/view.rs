@@ -311,16 +311,17 @@ pub fn is_listed(item: &Item, filter: ItemFilter, query: &str) -> bool {
     is_listed_normalized(item, filter, &normalize_query(query))
 }
 
-/// Number of unread items received from other devices, as the tray announces it. An item that
-/// came with a history transfer is not "new": it counts only if the other device had not read
-/// it either. Two kinds never count, because nothing on screen could ever clear them: an item
+/// Number of unread items, as the tray announces it (`spec/read-contract.md` section 3). An
+/// item sent from here is read until the user marks it unread; then it counts like any other.
+/// An item that came with a history transfer is not "new": it counts only if the other device
+/// had not read it either. Two kinds never count, because nothing on screen could ever clear them: an item
 /// the user archived (it is no longer in the feed, so it is never seen) and an unreadable one
 /// (a card with no content to read). Archiving still does not mark read: the item keeps its
 /// dot under "Archives".
 pub fn unread_count(items: &[Item]) -> usize {
     items
         .iter()
-        .filter(|i| !i.read && !i.outgoing && !i.is_shown_archived() && !i.unreadable)
+        .filter(|i| !i.read && !i.is_shown_archived() && !i.unreadable)
         .count()
 }
 
@@ -800,14 +801,19 @@ mod tests {
     }
 
     #[test]
-    fn unread_counts_only_incoming_unread() {
+    fn unread_counts_what_is_shown_unread() {
         let mut a = base();
         let mut b = base();
         b.read = true;
+        // The core gives an item sent from here as read...
         let mut c = base();
         c.outgoing = true;
+        c.read = true;
         a.id = "a".into();
-        assert_eq!(unread_count(&[a, b, c]), 1);
+        assert_eq!(unread_count(&[a.clone(), b.clone(), c.clone()]), 1);
+        // ...until the user marks it unread: it then counts like any other.
+        c.read = false;
+        assert_eq!(unread_count(&[a, b, c]), 2);
     }
 
     #[test]

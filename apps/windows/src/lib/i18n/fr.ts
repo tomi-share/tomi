@@ -140,6 +140,9 @@ export const fr: Dictionary = {
     // Archive (spec/archive-contract.md): same words as Android (strings.xml).
     archive: "Archiver",
     unarchive: "Désarchiver",
+    // Read state (spec/read-contract.md): same words as Android (strings.xml).
+    markUnread: "Marquer comme non lu",
+    markRead: "Marquer comme lu",
     archived: "Archivé",
     archivedToast: "Archivé",
     unarchivedToast: "Désarchivé",

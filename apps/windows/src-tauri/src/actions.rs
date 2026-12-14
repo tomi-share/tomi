@@ -99,9 +99,10 @@ pub async fn attachment_path_of_slot(
     Ok(path)
 }
 
-/// Marks an item read and refreshes the unread dot.
-pub async fn mark_read(app: &AppHandle, id: &str) -> AppResult<()> {
-    app.state::<AppState>().core.mark_read(id).await?;
+/// The content of an item was used (copied, opened, saved): it is read, and an item read
+/// once is consumed (`spec/read-contract.md`). Refreshes the unread dot.
+pub async fn consume(app: &AppHandle, id: &str) -> AppResult<()> {
+    app.state::<AppState>().core.consume(id).await?;
     refresh_badge(app).await;
     Ok(())
 }
@@ -215,7 +216,7 @@ pub async fn copy_item(
     if reveal_must_not_consume(&item) {
         return Ok(());
     }
-    mark_read(app, id).await
+    consume(app, id).await
 }
 
 /// What "Copier" puts on the clipboard for a hidden item: its text, else its link.
@@ -249,7 +250,7 @@ async fn copy_secret_value(
     let v = value.clone();
     let seq = blocking(move || clipboard::set_text(&v, true)).await??;
     schedule_clear(app, clear_tie(item), &value, seq);
-    mark_read(app, &item.id).await
+    consume(app, &item.id).await
 }
 
 /// "Copier" on a hidden item (Windows Hello first).
@@ -367,7 +368,8 @@ async fn reveal_with(
 ) -> AppResult<RevealedSecret> {
     let revealed = RevealedSecret::of(item);
     if reveal_read(item) == RevealRead::MarkNow {
-        core.mark_read(&item.id).await?;
+        // Not read once, or ours: `consume` only marks it read.
+        core.consume(&item.id).await?;
     }
     Ok(revealed)
 }
@@ -390,7 +392,7 @@ pub async fn consume_revealed_with(
     if reveal_read(&item) != RevealRead::ConsumeAfterShow {
         return Err(AppError::new("error.not_consumable"));
     }
-    core.mark_read(id).await?;
+    core.consume(id).await?;
     Ok(())
 }
 
@@ -399,18 +401,6 @@ pub async fn consume_revealed(app: &AppHandle, id: &str) -> AppResult<()> {
     let state = app.state::<AppState>();
     consume_revealed_with(state.core.as_ref(), &state.secret_gate, id).await?;
     refresh_badge(app).await;
-    Ok(())
-}
-
-/// The generic "mark read" of a tap on a card. A hidden item read once is out of its reach:
-/// reading it erases it everywhere, and only `consume_revealed` (behind Windows Hello, once the
-/// value is shown) or an explicit copy / save may do that.
-pub async fn mark_read_checked(core: &dyn crate::core_api::TomiCore, id: &str) -> AppResult<()> {
-    let item = core.get_item(id).await?;
-    if item.secret && item.read_policy == ReadPolicy::AfterFirstRead && !item.outgoing {
-        return Err(AppError::new("error.not_consumable"));
-    }
-    core.mark_read(id).await?;
     Ok(())
 }
 
@@ -454,7 +444,7 @@ pub async fn open_item(app: &AppHandle, id: &str, owner: Option<isize>) -> AppRe
     if reveal_must_not_consume(&item) {
         return Ok(());
     }
-    mark_read(app, id).await
+    consume(app, id).await
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -511,7 +501,7 @@ pub async fn save_item(app: &AppHandle, id: &str) -> AppResult<SaveResult> {
         Ok(out)
     })
     .await??;
-    mark_read(app, id).await?;
+    consume(app, id).await?;
     Ok(SaveResult {
         dir: dir.to_string_lossy().into_owned(),
         paths,
@@ -778,11 +768,11 @@ mod tests {
         let (core, _dir) = core();
         incoming(&core, "s1", draft(true, ReadPolicy::AfterFirstRead)).await;
         incoming(&core, "n1", draft(false, ReadPolicy::Normal)).await;
-        let err = mark_read_checked(&core, "s1").await.unwrap_err();
-        assert_eq!(err.code, "error.not_consumable");
-        assert!(core.get_item("s1").await.is_ok());
-        // An ordinary item is marked read as before.
-        mark_read_checked(&core, "n1").await.unwrap();
+        // The core leaves it alone: neither consumed nor shown read.
+        core.mark_read("s1").await.unwrap();
+        assert!(!core.get_item("s1").await.unwrap().read);
+        // An ordinary item is marked read.
+        core.mark_read("n1").await.unwrap();
         assert!(core.get_item("n1").await.unwrap().read);
     }
 }

@@ -19,6 +19,7 @@
     NO_OVERFLOW,
     consumedButShown,
     canArchive,
+    canToggleRead,
     itemActionFlags,
     kindIcon,
     showsCopyButton,
@@ -55,7 +56,8 @@
 
   const shown = $derived(feed.revealed[item.id] ?? null);
   const revealed = $derived(shown !== null);
-  const unread = $derived(!item.read && !item.outgoing);
+  /** An item sent from here is read until it is marked unread: it then shows the dot too. */
+  const unread = $derived(!item.read);
   /**
    * The "Non lu" dot stays a few seconds after the item is read by being seen, so that the user
    * can tell what was new (the count of the tray is updated at once).
@@ -72,7 +74,7 @@
   });
   /** Reading by looking (see `seenWatch`): never a hidden item, which "Afficher" reads. */
   const readable = $derived(
-    !expanded && !item.read && !item.outgoing && !item.secret && !item.unreadable,
+    !expanded && !item.read && !item.secret && !item.unreadable,
   );
   const focused = $derived(feed.focusId === item.id);
   /** The item is already erased in the core but still shown (read once): only "Masquer" makes sense. */
@@ -121,9 +123,9 @@
 
   // ---- actions
 
-  /** Marks an incoming item read, like a tap on the card does (never a hidden one: showing it does). */
+  /** Marks an unread item read, like a tap on the card does (never a hidden one: showing it does). */
   function opened() {
-    if (!item.read && !item.outgoing && !item.secret && !item.unreadable) {
+    if (!item.read && !item.secret && !item.unreadable) {
       void api.markRead(item.id).catch(() => {});
     }
   }
@@ -244,6 +246,13 @@
       icon: item.pinned ? "push_pin_fill1" : "push_pin",
       onselect: () => void feed.togglePin(item),
     });
+    if (canToggleRead(item)) {
+      list.push({
+        label: item.read ? msg.card.markUnread : msg.card.markRead,
+        icon: item.read ? "mark_unread" : "mark_read",
+        onselect: () => void feed.toggleRead(item),
+      });
+    }
     // A send still queued or failed stays visible: no entry.
     if (canArchive(item)) {
       list.push({

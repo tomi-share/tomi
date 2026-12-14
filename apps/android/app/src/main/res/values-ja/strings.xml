@@ -36,6 +36,10 @@
     <string name="action_unpin">ピン留めを外す</string>
     <string name="action_archive">アーカイブ</string>
     <string name="action_unarchive">アーカイブを解除</string>
+
+    <string name="action_mark_unread">未読にする</string>
+
+    <string name="action_mark_read">既読にする</string>
     <string name="action_share">共有</string>
     <string name="action_details">詳細</string>
     <string name="action_read_more">続きを読む</string>

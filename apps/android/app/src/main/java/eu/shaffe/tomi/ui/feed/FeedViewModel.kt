@@ -253,21 +253,33 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
         safeCore { core.markRead(itemId) }
     }
 
+    /**
+     * The content was used (copied, shared, saved): the item is read, and one "after first read" is consumed (`TomiCore.consume`).
+     * Quiet like [markReadQuietly].
+     */
+    private suspend fun consumeQuietly(itemId: String) {
+        safeCore { core.consume(itemId) }
+    }
+
     /** Called when the user opens/taps a card. Secrets are only marked read once actually revealed or copied. */
     fun onCardOpened(item: TomiItem) {
-        if (!item.shouldMarkReadWhenOpened(core.localDevice.value.id)) return
+        if (!item.shouldMarkReadWhenOpened()) return
         viewModelScope.launch { markReadQuietly(item.id) }
     }
 
     /**
-     * Cards that stayed on screen (see [SeenTracker]) are read. Same rule as a tap: never a hidden item (revealing it is
-     * the read), an unreadable one or one we sent ourselves.
+     * Cards that stayed on screen (see [SeenTracker]) are read, in one decision. Never a hidden item (revealing it is the read) or an
+     * unreadable one, and the core leaves unread an item the person marked unread (`TomiCore.markSeen`).
      */
     fun onItemsSeen(items: List<TomiItem>) {
-        val localId = core.localDevice.value.id
-        val unread = items.filter { it.shouldMarkReadWhenOpened(localId) }
+        val unread = items.filter { it.shouldMarkReadWhenOpened() }.map { it.id }
         if (unread.isEmpty()) return
-        viewModelScope.launch { unread.forEach { markReadQuietly(it.id) } }
+        viewModelScope.launch { safeCore { core.markSeen(unread) } }
+    }
+
+    /** "Mark as unread" / "Mark as read" of the menu of a card: on every device. Any failure is reported, never fatal. */
+    fun toggleRead(item: TomiItem) {
+        viewModelScope.launch { attempt { if (item.read) core.markUnread(item.id) else core.markRead(item.id) } }
     }
 
     fun reveal(item: TomiItem, authenticate: suspend () -> AuthOutcome) {
@@ -277,7 +289,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
                     revealed.update { it + (item.id to item) }
                     scheduleHide(item.id)
                     // An "after first read" secret is consumed here: a failure is told, the secret is on screen anyway.
-                    if (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead) attempt { core.markRead(item.id) }
+                    if (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead) attempt { core.consume(item.id) }
                 }
                 AuthOutcome.Unavailable -> eventChannel.send(FeedEvent.BiometricUnavailable)
                 AuthOutcome.Cancelled, AuthOutcome.Failed -> Unit
@@ -320,7 +332,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
                 plain = item.url ?: return@launch
             }
             container.clipboard.copy(plain, html, sensitive = item.secret)
-            if (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead) markReadQuietly(item.id)
+            if (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead) consumeQuietly(item.id)
             eventChannel.send(if (item.secret) FeedEvent.CopiedSecret else FeedEvent.Copied)
         }
     }
@@ -388,7 +400,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
                 is ShareOutcome.Ready -> {
                     val opened = launch(outcome.payload)
                     // Like a copy, sharing is a read: "after first read" items are consumed, others are marked read.
-                    if (opened && (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead)) markReadQuietly(item.id)
+                    if (opened && (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead)) consumeQuietly(item.id)
                 }
                 ShareOutcome.NothingToShare -> eventChannel.send(FeedEvent.NothingToShare)
                 ShareOutcome.BiometricUnavailable -> eventChannel.send(FeedEvent.BiometricUnavailable)
@@ -406,7 +418,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
             when (val outcome = FileSharing.prepare(item, authenticate, core::attachmentUriOrNull)) {
                 is FileShareOutcome.Ready -> {
                     val opened = launch(outcome.files, outcome.text)
-                    if (opened && (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead)) markReadQuietly(item.id)
+                    if (opened && (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead)) consumeQuietly(item.id)
                 }
                 FileShareOutcome.NothingToShare -> eventChannel.send(FeedEvent.NothingToShare)
                 FileShareOutcome.BiometricUnavailable -> eventChannel.send(FeedEvent.BiometricUnavailable)
@@ -425,7 +437,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
             when (val outcome = FileSharing.prepareFile(item, slot, authenticate, core::attachmentUriOrNull)) {
                 is FileShareOutcome.Ready -> {
                     val opened = launch(outcome.files)
-                    if (opened && (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead)) markReadQuietly(item.id)
+                    if (opened && (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead)) consumeQuietly(item.id)
                 }
                 FileShareOutcome.NothingToShare -> eventChannel.send(FeedEvent.FileUnavailable)
                 FileShareOutcome.BiometricUnavailable -> eventChannel.send(FeedEvent.BiometricUnavailable)
@@ -445,7 +457,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
             when (FileDownloads.download(item, slot, core::attachmentUriOrNull, write)) {
                 FileDownloadResult.Done -> {
                     eventChannel.send(FeedEvent.FileDownloaded)
-                    if (!item.read) markReadQuietly(item.id)
+                    if (!item.read) consumeQuietly(item.id)
                 }
                 FileDownloadResult.Unavailable -> eventChannel.send(FeedEvent.FileUnavailable)
                 FileDownloadResult.Failed -> eventChannel.send(FeedEvent.FileDownloadFailed)
@@ -634,7 +646,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
     fun copyCode(item: TomiItem, text: String) {
         viewModelScope.launch {
             container.clipboard.copy(text, null, sensitive = item.secret)
-            if (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead) markReadQuietly(item.id)
+            if (!item.read || item.readPolicy == ReadPolicy.AfterFirstRead) consumeQuietly(item.id)
             eventChannel.send(if (item.secret) FeedEvent.CopiedSecret else FeedEvent.Copied)
         }
     }

@@ -22,6 +22,9 @@ Contents (see `PROJECT.md` §8):
 - [x] [`archive-contract.md`](archive-contract.md): archive contract for the apps (twin of
       the pin contract: Kotlin and Rust signatures, semantics, exclusion with pins), based on
       `format-v1.md` §8.9; vectors `vectors/v1/archive.json`.
+- [x] [`read-contract.md`](read-contract.md): read state contract for the apps (read on one
+      device = read on all, mark as unread, `markRead` against `consume`), based on
+      `format-v1.md` §8.11; vectors `vectors/v1/read.json`.
 - [ ] [`contacts-v1.md`](contacts-v1.md): contacts and direct offers between two spaces (device sets and anchors, contact
       exchange on the pairing primitives, the sealed and signed offer, allowlist import). **Draft for approval**; relay routes in
       [`api-v1.md`](api-v1.md) §4.15; vectors `vectors/contacts-v1/`. Nothing implemented.

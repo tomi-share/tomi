@@ -669,6 +669,15 @@ mod tests {
         async fn mark_read(&self, id: &str) -> Result<(), CoreError> {
             self.inner.mark_read(id).await
         }
+        async fn mark_seen(&self, ids: &[String]) -> Result<(), CoreError> {
+            self.inner.mark_seen(ids).await
+        }
+        async fn mark_unread(&self, id: &str) -> Result<(), CoreError> {
+            self.inner.mark_unread(id).await
+        }
+        async fn consume(&self, id: &str) -> Result<(), CoreError> {
+            self.inner.consume(id).await
+        }
         async fn pin(&self, id: &str) -> Result<(), CoreError> {
             self.inner.pin(id).await
         }

@@ -200,7 +200,7 @@ class Feed {
       const items = await api.listItems(this.filter, this.query);
       if (seq !== this.#seq) return; // a newer request is in flight
       this.items = items;
-      this.unread = items.filter((i) => !i.read && !i.outgoing).length;
+      this.unread = items.filter((i) => !i.read).length;
       this.loaded = true;
     } catch (e) {
       if (seq === this.#seq) this.fail(e);
@@ -259,8 +259,9 @@ class Feed {
   }
 
   /**
-   * An incoming item stayed on screen (see `seenWatch`): it is read. The ids are gathered for a
-   * moment so that cards seen together are read in one go, never a hidden one (showing it does).
+   * An unread item stayed on screen (see `seenWatch`): it is read, unless the user marked it
+   * unread (the core keeps it so, spec/read-contract.md). The ids are gathered for a moment so
+   * that cards seen together are read in one decision, never a hidden one (showing it does).
    */
   markSeen(id: string): void {
     this.#seenQueue.add(id);
@@ -272,7 +273,16 @@ class Feed {
     this.#seenQueue.clear();
     this.#seenTimer = undefined;
     if (ids.length === 0) return;
-    await Promise.allSettled(ids.map((id) => Promise.resolve().then(() => api.markRead(id))));
+    await api.markSeen(ids).catch(() => {});
+  }
+
+  /** "Mark as unread" / "Mark as read" of the menu of a card: on every device. */
+  async toggleRead(item: ItemView): Promise<void> {
+    try {
+      await (item.read ? api.markUnread(item.id) : api.markRead(item.id));
+    } catch (e) {
+      this.fail(e);
+    }
   }
 
   /** The window is the one the user looks at, and no screen or dialog covers the feed. */

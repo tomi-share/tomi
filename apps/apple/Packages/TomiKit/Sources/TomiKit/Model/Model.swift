@@ -220,12 +220,16 @@ public struct TomiItem: Identifiable, Hashable, Sendable {
 
     public func isOutgoing(localDeviceId: String) -> Bool { sourceDevice.id == localDeviceId }
 
-    /// Whether merely opening the card marks the item read. Never for an item already read or sent
-    /// from this device, a secret (read only once revealed or copied), or an unreadable item (the
-    /// user did not see it, and an "after first read" item could become readable after an update).
-    public func shouldMarkReadWhenOpened(localDeviceId: String) -> Bool {
-        !read && !secret && isReadable && !isOutgoing(localDeviceId: localDeviceId)
+    /// Whether merely opening the card marks the item read. Never for an item already read (one sent
+    /// from this device is read until it is marked unread), a secret (read only once revealed or
+    /// copied), or an unreadable item (the user did not see it).
+    public func shouldMarkReadWhenOpened() -> Bool {
+        !read && !secret && isReadable
     }
+
+    /// Whether "Mark as unread" / "Mark as read" is offered (`spec/read-contract.md`, section 3): a
+    /// readable item that is not "after first read", which is never "read" while it exists.
+    public var canToggleRead: Bool { isReadable && readPolicy != .afterFirstRead }
 
     /// Visual and behavioural category. An unreadable item or a secret always wins over the rest.
     public var kind: ItemKind {

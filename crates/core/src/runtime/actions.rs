@@ -955,6 +955,8 @@ impl Engine {
             db.delete_pin(item_id)?;
             c.archives.forget(item_id);
             db.delete_archive(item_id)?;
+            c.reads.forget(item_id);
+            db.delete_read(item_id)?;
             if let Some(row) = row {
                 if release_on_relay && row.origin == ItemOrigin::Received {
                     let mut op = NewOp::new(OpKind::Ack);
@@ -1013,40 +1015,130 @@ impl Engine {
         Ok(())
     }
 
-    /// Marks the item read on all devices; consumes an `after_first_read` item (erased
-    /// everywhere). An imported item is only marked read here: it never sends an ack, a
-    /// read receipt or a release (`api-v1.md` §7.8). Does nothing for an unreadable item or
-    /// an item sent from here.
+    // -----------------------------------------------------------------------
+    // Read state (spec/read-contract.md)
+    // -----------------------------------------------------------------------
+
+    /// Marks the item read **on all devices** (`format-v1.md` §8.11): the space belongs to one
+    /// person, what they have seen on one device is read on the others. Idempotent; unknown
+    /// id: no effect; immediate local effect; the decision leaves through the outbox as an
+    /// encrypted item state, so the network never fails it and the relay never learns it.
+    ///
+    /// It only marks: no acknowledgement, no release, no download, and it **never consumes**
+    /// an "after first read" item, which it leaves untouched (the explicit act is
+    /// [`consume`](Self::consume)). Does nothing for an unreadable item (nothing was read).
+    /// Errors as [`pin`](Self::pin).
     pub fn mark_read(&self, item_id: &str) -> Result<()> {
-        // The identity this call is made for: the writes below land only if it is still the
-        // live one (no write after an erasure, `api-v1.md` §7.9.6).
-        let a = self.active()?;
+        self.set_read(std::slice::from_ref(&item_id.to_owned()), true, false)
+    }
+
+    /// The items merely stayed on screen: [`mark_read_many`](Self::mark_read_many), except
+    /// that an item the person **marked unread** is left unread. Being displayed again must
+    /// not undo that decision, on this device or on another: only a deliberate act does
+    /// ([`mark_read`](Self::mark_read), [`consume`](Self::consume)).
+    pub fn mark_seen(&self, item_ids: &[String]) -> Result<()> {
+        self.set_read(item_ids, true, true)
+    }
+
+    /// Marks the item unread again on all devices. Same guarantees as
+    /// [`mark_read`](Self::mark_read); also for an item this device sent.
+    pub fn mark_unread(&self, item_id: &str) -> Result<()> {
+        self.set_read(std::slice::from_ref(&item_id.to_owned()), false, false)
+    }
+
+    /// [`mark_read`](Self::mark_read) for several items at once ("mark all as read", a screen
+    /// of cards): one decision, hence one event, for every [`READ_MAX_ITEMS`] of them.
+    ///
+    /// [`READ_MAX_ITEMS`]: crate::READ_MAX_ITEMS
+    pub fn mark_read_many(&self, item_ids: &[String]) -> Result<()> {
+        self.set_read(item_ids, true, false)
+    }
+
+    /// The person opened, revealed, copied or shared the content: the explicit act of
+    /// reading. An "after first read" item received from another device is consumed (erased
+    /// everywhere, [`delete_everywhere`](Self::delete_everywhere)); any other item is marked
+    /// read ([`mark_read`](Self::mark_read)). Does nothing for an unreadable item, nor for an
+    /// "after first read" item this device sent (its author looking at it is not the reading
+    /// it waits for).
+    pub fn consume(&self, item_id: &str) -> Result<()> {
         let Some(row) = self.store.read(|db| db.item(item_id))? else {
             return Ok(());
         };
-        if row.status != ItemStatus::Readable || row.origin == ItemOrigin::Sent {
+        if row.status != ItemStatus::Readable {
             return Ok(());
         }
         if row.read_policy == policy_str(ReadPolicy::AfterFirstRead) {
+            if row.origin == ItemOrigin::Sent {
+                return Ok(());
+            }
             return self.delete_everywhere(item_id);
         }
-        if row.read {
-            return Ok(());
-        }
-        if row.origin == ItemOrigin::Imported {
-            self.live_tx(&a, |db| db.set_item_read(item_id, true))?;
-            self.notify();
-            return Ok(());
-        }
+        self.mark_read(item_id)
+    }
+
+    /// Signs, applies and queues the decision for the items of `item_ids` whose shown state is
+    /// not `read` yet. Skipped: an unknown id, an unreadable item, an "after first read" item
+    /// (it is never "read" while it exists) and, when the items were only `seen`, an item that
+    /// a decision made unread.
+    fn set_read(&self, item_ids: &[String], read: bool, seen: bool) -> Result<()> {
         let now = self.clock.now_ms();
-        self.live_tx(&a, |db| {
-            db.set_item_read(item_id, true)?;
-            let mut op = NewOp::new(OpKind::Read);
-            op.item_id = Some(item_id.to_owned());
-            db.enqueue_op(&op, now)?;
-            Ok(())
+        let changed = self.with_crypto(|c, db, a| {
+            let mut ids = Vec::new();
+            for id in item_ids {
+                let Some(row) = db.item(id)? else { continue };
+                if row.status == ItemStatus::Readable
+                    && row.read_policy != policy_str(ReadPolicy::AfterFirstRead)
+                    && row.read != read
+                    && !(seen && c.reads.state(id).is_some_and(|s| !s.read))
+                    && !ids.contains(id)
+                {
+                    ids.push(id.clone());
+                }
+            }
+            for lot in ids.chunks(crate::READ_MAX_ITEMS) {
+                Self::queue_read(c, db, a, lot, read, now)?;
+            }
+            Ok(!ids.is_empty())
         })?;
-        self.notify();
+        if changed {
+            self.notify();
+        }
+        Ok(())
+    }
+
+    /// Signs one read decision for `item_ids` (at most [`crate::READ_MAX_ITEMS`], whatever
+    /// they show now), applies it locally and queues it.
+    pub(crate) fn queue_read(
+        c: &mut Crypto,
+        db: &crate::runtime::store::Db<'_>,
+        a: &Active,
+        item_ids: &[String],
+        read: bool,
+        now: i64,
+    ) -> Result<()> {
+        let out = c.reads.set_read(
+            &a.keys,
+            &c.trust,
+            c.ring.current()?,
+            item_ids,
+            read,
+            u64::try_from(now).unwrap_or(0),
+        )?;
+        let Some(out) = out else {
+            return Ok(());
+        };
+        for id in item_ids {
+            if let Some(s) = c.reads.state(id) {
+                db.put_read(id, s)?;
+            }
+        }
+        // Not attached to an item: it is about several, and erasing one of them must not
+        // drop the decision for the others (a receiver ignores a deleted item).
+        let mut op = NewOp::new(OpKind::ItemState);
+        op.event_id = Some(out.event_id.clone());
+        op.payload = Some(out.envelope.clone());
+        op.aux = Some(crate::ItemStateWire::wire_bytes(&out.statement)?);
+        db.enqueue_op(&op, now)?;
         Ok(())
     }
 

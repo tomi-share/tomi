@@ -1831,9 +1831,35 @@ impl RustTomiCore {
         self.engine().supports_attachment_removal()
     }
 
-    /// `markRead`; consumes an `after_first_read` item everywhere.
+    /// `markRead`: read on this device = read on all of them (`spec/read-contract.md`).
+    /// Idempotent, immediate local effect, unknown id is a no-op, the network never fails it
+    /// (same errors as `pin`). It only marks: an "after first read" item is left untouched,
+    /// never consumed (`consume` does that), and an unreadable item is not marked.
     pub fn mark_read(&self, id: String) -> FfiResult<()> {
         Ok(self.engine().mark_read(&id)?)
+    }
+
+    /// `markSeen`: the items stayed on screen. `markReadMany`, except that an item the
+    /// person marked unread stays unread.
+    pub fn mark_seen(&self, ids: Vec<String>) -> FfiResult<()> {
+        Ok(self.engine().mark_seen(&ids)?)
+    }
+
+    /// `markUnread`: unread again on all devices. Same guarantees as `markRead`.
+    pub fn mark_unread(&self, id: String) -> FfiResult<()> {
+        Ok(self.engine().mark_unread(&id)?)
+    }
+
+    /// `markReadMany`: `markRead` for several items in one decision ("mark all as read").
+    pub fn mark_read_many(&self, ids: Vec<String>) -> FfiResult<()> {
+        Ok(self.engine().mark_read_many(&ids)?)
+    }
+
+    /// `consume`: the person opened, revealed, copied or shared the content. Erases an
+    /// "after first read" item everywhere (unless this device sent it); marks any other
+    /// item read.
+    pub fn consume(&self, id: String) -> FfiResult<()> {
+        Ok(self.engine().consume(&id)?)
     }
 
     /// `pin`: idempotent, immediate local effect, unknown id is a no-op. The network never
@@ -3126,8 +3152,10 @@ mod tests {
             FfiItemContent::Readable { secret: true, .. }
         ));
         assert_eq!(secret.read_policy, ReadPolicyKind::AfterFirstRead);
-        // Reading it once consumes it, like on the real product.
+        // Marking it read does not consume it; revealing it does, like on the real product.
         core.mark_read(secret.id.clone()).unwrap();
+        assert!(core.get_item(secret.id.clone()).unwrap().is_some());
+        core.consume(secret.id.clone()).unwrap();
         assert!(core.get_item(secret.id.clone()).unwrap().is_none());
         assert_eq!(core.items().unwrap().len(), expected.items);
     }

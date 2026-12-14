@@ -19,6 +19,8 @@
 //!   [`PinStatement`], [`seal_item_state`], [`open_item_state`], [`local_retention`];
 //! * archived items (same mechanism, own statement kind): [`ArchiveBook`], [`ArchiveState`],
 //!   [`ArchiveStatement`];
+//! * the read state of the items (same mechanism, one statement for several items):
+//!   [`ReadBook`], [`ReadState`], [`ReadStatement`];
 //! * history transfer: [`HistoryKey`], [`HistoryTransfer`], [`HistoryPartEncryptor`],
 //!   [`HistoryPartDecryptor`], [`HistoryIndexWriter`], [`HistoryIndexReader`];
 //! * relay authentication: [`DeviceKeys::sign_relay_auth`], [`verify_relay_auth`];
@@ -49,6 +51,7 @@ mod keyring;
 mod local;
 pub mod pairing;
 mod pin;
+mod read;
 mod relay_auth;
 mod relay_url;
 mod stream;
@@ -108,6 +111,10 @@ pub use pin::{
     ItemStateKind, ItemStateWire, LocalRetention, OpenedItemState, OutgoingItemState, PinBook,
     PinState, PinStatement, ReceivedItemState, StateStatement, ITEM_STATE_ENVELOPE_LEN,
     ITEM_STATE_HEADER_LEN, MAX_ITEM_STATE_PADDED_LEN, PIN_AT_MS_MAX, PIN_STATEMENT_LEN,
+};
+pub use read::{
+    read_statement_len, ReadBook, ReadState, ReadStatement, READ_AT_MS_MAX,
+    READ_ITEMS_IN_ONE_BLOCK, READ_MAX_ITEMS, READ_STATEMENT_BASE_LEN,
 };
 pub use relay_auth::{
     relay_auth_message, verify_relay_auth, RELAY_AUTH_MESSAGE_LEN, RELAY_CHALLENGE_LEN,

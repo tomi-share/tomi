@@ -138,6 +138,9 @@ export const zh: Dictionary = {
     // Archive (spec/archive-contract.md): same words as Android (strings.xml).
     archive: "归档",
     unarchive: "取消归档",
+    // Read state (spec/read-contract.md): same words as Android (strings.xml).
+    markUnread: "标记为未读",
+    markRead: "标记为已读",
     archived: "已归档",
     archivedToast: "已归档",
     unarchivedToast: "已取消归档",

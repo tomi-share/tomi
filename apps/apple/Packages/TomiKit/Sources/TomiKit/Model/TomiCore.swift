@@ -105,9 +105,19 @@ public protocol TomiCore: AnyObject {
     func deleteLocal(id: String) async throws
     /// Signed tombstone: relay purge and erasure on every device (best effort).
     func deleteEverywhere(id: String) async throws
-    /// Marks the item read on all devices; consumes an "after first read" item everywhere. Never
-    /// consumes an unreadable item.
+    /// Marks the item read on all devices (`spec/read-contract.md`): a deliberate act that is not a
+    /// use of the content (a tap on the card, "Mark as read"). Never consumes anything: an "after
+    /// first read" item and an unreadable one are left untouched.
     func markRead(id: String) async throws
+    /// The cards merely stayed on screen: `markRead` for all of them in one decision, except an item
+    /// the person marked unread, which stays unread on every device until a deliberate act.
+    func markSeen(ids: [String]) async throws
+    /// "Mark as unread": unread again on all devices, an item sent from this device too.
+    func markUnread(id: String) async throws
+    /// The content was used (revealed, copied, opened, shared, saved): consumes an "after first read"
+    /// item everywhere, unless this device sent it; marks any other item read. Never consumes an
+    /// unreadable item.
+    func consume(id: String) async throws
     /// Gives the relay the push token of this device for the push service `provider` (`"apns"`,
     /// `"apns-sandbox"`), so that it is woken when something arrives while the app is stopped. Needs the network.
     func registerPush(provider: String, token: String) async throws

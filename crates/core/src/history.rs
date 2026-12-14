@@ -38,6 +38,7 @@ use crate::error::{CoreError, Result};
 use crate::format::{CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE, FORMAT_MAX, TAG_LEN};
 use crate::item::{b64_decode, json_category, validate_device_id, Attachment, Item};
 use crate::pin::{PinState, PIN_AT_MS_MAX};
+use crate::read::READ_AT_MS_MAX;
 use crate::stream::{ChunkEncryptor, OpenEndedDecryptor};
 
 type Pk = [u8; PUBLIC_KEY_LEN];
@@ -683,6 +684,11 @@ pub struct HistoryItem {
     /// time), same rules as `pin` (spec §8.9.4). `None` = no archive decision known. The
     /// recipient merges it into its [`crate::ArchiveBook`] even if it already has the item.
     pub archive: Option<ArchiveState>,
+    /// Signed time of the read decision known by the sender (spec §8.11.4); with `read` it is
+    /// the sender's [`crate::ReadState`], which the recipient merges into its
+    /// [`crate::ReadBook`] even if it already has the item. `None` = no decision known:
+    /// `read` is then only how the sender showed the item.
+    pub read_at_ms: Option<u64>,
 }
 
 impl HistoryItem {
@@ -774,6 +780,11 @@ struct WireItemLine<'a> {
     /// Additive field (spec §8.9.4): absent in indexes written before the archive existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     archive: Option<WireArchive>,
+    /// Additive field (spec §8.11.4): the signed time of the read decision that set `read`.
+    /// Absent in indexes written before the read state was shared, and for an item nobody
+    /// decided about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    read_at: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -961,6 +972,9 @@ impl HistoryIndexWriter {
         if entry.archive.is_some_and(|a| a.at_ms > ARCHIVE_AT_MS_MAX) {
             return Err(CoreError::input("archive.at above 2^53 - 1"));
         }
+        if entry.read_at_ms.is_some_and(|at| at > READ_AT_MS_MAX) {
+            return Err(CoreError::input("read_at above 2^53 - 1"));
+        }
         // The original payload bytes when the item was parsed (unknown fields included,
         // spec §5.4.4), minus raw line breaks outside strings: one line per item.
         let raw_json = Zeroizing::new(entry.item.to_json()?);
@@ -996,6 +1010,7 @@ impl HistoryIndexWriter {
                 archived: a.archived,
                 at: a.at_ms,
             }),
+            read_at: entry.read_at_ms,
         })?);
         self.ids.insert(entry.item.id.clone());
         self.files_unavailable += entry
@@ -1232,6 +1247,12 @@ impl HistoryIndexReader {
                     at_ms: a.at,
                 }),
             },
+            read_at_ms: match w.read_at {
+                Some(at) if at > READ_AT_MS_MAX => {
+                    return Err(CoreError::payload("read_at above 2^53 - 1"));
+                }
+                at => at,
+            },
         })))
     }
 }
@@ -1316,6 +1337,7 @@ mod tests {
                         archived: true,
                         at_ms: 77,
                     }),
+                    read_at_ms: it.secret.then_some(88),
                 })
                 .unwrap(),
             );
@@ -1331,6 +1353,7 @@ mod tests {
                 removed_attachments: vec![],
                 pin: None,
                 archive: None,
+                read_at_ms: None,
             })
             .is_err());
         index.extend(w.end_line(3).unwrap());
@@ -1442,6 +1465,7 @@ mod tests {
                 removed_attachments: vec![],
                 pin: None,
                 archive: None,
+                read_at_ms: None,
             })
             .unwrap(),
         );
@@ -1474,6 +1498,7 @@ mod tests {
                 removed_attachments: vec![],
                 pin: None,
                 archive: None,
+                read_at_ms: None,
             })
             .unwrap();
         let mut v: serde_json::Value = serde_json::from_slice(&line).unwrap();
@@ -1523,6 +1548,7 @@ mod tests {
             removed_attachments: removed,
             pin: None,
             archive: None,
+            read_at_ms: None,
         }
     }
 
@@ -1737,6 +1763,7 @@ mod tests {
             removed_attachments: vec![],
             pin: None,
             archive: None,
+            read_at_ms: None,
         };
         assert_eq!(w.item_line(&entry).unwrap_err().code(), "invalid_input");
     }

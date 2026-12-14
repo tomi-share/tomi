@@ -15,6 +15,7 @@ import eu.shaffe.tomi.ui.feed.ItemMenuEntry.Delete
 import eu.shaffe.tomi.ui.feed.ItemMenuEntry.Details
 import eu.shaffe.tomi.ui.feed.ItemMenuEntry.OpenLink
 import eu.shaffe.tomi.ui.feed.ItemMenuEntry.Pin
+import eu.shaffe.tomi.ui.feed.ItemMenuEntry.ReadState
 import eu.shaffe.tomi.ui.feed.ItemMenuEntry.SendToContact
 import eu.shaffe.tomi.ui.feed.ItemMenuEntry.Share
 import org.junit.Assert.assertEquals
@@ -45,19 +46,19 @@ class ItemMenuLogicTest {
 
     @Test
     fun aTextCardDoesNotRepeatItsCopyIcon() {
-        assertEquals(listOf(Share, Pin, Archive, Details, Delete), entries(item(text = RichText("court"))))
+        assertEquals(listOf(Share, Pin, Archive, ReadState, Details, Delete), entries(item(text = RichText("court"))))
     }
 
     @Test
     fun aLinkCardOpensItWithoutRepeatingTheIconOrTheTap() {
         // The copy icon copies the link, the tap opens it: the menu keeps "Ouvrir" (and nothing else about the link).
-        assertEquals(listOf(OpenLink, Share, Pin, Archive, Details, Delete), entries(item(url = "https://a.example")))
+        assertEquals(listOf(OpenLink, Share, Pin, Archive, ReadState, Details, Delete), entries(item(url = "https://a.example")))
     }
 
     @Test
     fun aTextAndLinkCardOffersTheLinkApart() {
         assertEquals(
-            listOf(OpenLink, CopyLink, Share, Pin, Archive, Details, Delete),
+            listOf(OpenLink, CopyLink, Share, Pin, Archive, ReadState, Details, Delete),
             entries(item(text = RichText("court"), url = "https://a.example")),
         )
     }
@@ -65,25 +66,35 @@ class ItemMenuLogicTest {
     @Test
     fun aHiddenItemKeepsCopyInTheMenuBecauseItsCopyIsGated() {
         val secret = item(text = RichText("Hx7!pQ2"), secret = true)
-        assertEquals(listOf(Copy, Share, Pin, Archive, Details, Delete), entries(secret))
+        assertEquals(listOf(Copy, Share, Pin, Archive, ReadState, Details, Delete), entries(secret))
     }
 
     @Test
     fun aHiddenLinkOpensOnlyOnceRevealedAndNeverOffersTheLinkApart() {
         val secret = item(text = RichText("note"), url = "https://a.example", secret = true)
-        assertEquals(listOf(Copy, Share, Pin, Archive, Details, Delete), entries(secret, revealed = false))
-        assertEquals(listOf(Copy, OpenLink, Share, Pin, Archive, Details, Delete), entries(secret, revealed = true))
+        assertEquals(listOf(Copy, Share, Pin, Archive, ReadState, Details, Delete), entries(secret, revealed = false))
+        assertEquals(listOf(Copy, OpenLink, Share, Pin, Archive, ReadState, Details, Delete), entries(secret, revealed = true))
     }
 
     @Test
     fun aFileHasNoCopyNorLinkEntry() {
         val file = item(attachments = listOf(Attachment("a.pdf", "application/pdf", 10)))
-        assertEquals(listOf(Share, Pin, Archive, Details, Delete), entries(file))
+        assertEquals(listOf(Share, Pin, Archive, ReadState, Details, Delete), entries(file))
     }
 
     @Test
     fun anItemThatCannotBeArchivedOrSharedHasNoSuchEntry() {
-        assertEquals(listOf(Pin, Details, Delete), entries(item(text = RichText("court")), canArchive = false, canShare = false))
+        assertEquals(listOf(Pin, ReadState, Details, Delete), entries(item(text = RichText("court")), canArchive = false, canShare = false))
+    }
+
+    @Test
+    fun anItemReadOnceCannotBeMarkedReadOrUnread() {
+        // It is never "read" while it exists: reading it consumes it.
+        val once = item(text = RichText("Hx7!pQ2"), secret = true).copy(readPolicy = ReadPolicy.AfterFirstRead)
+        assertFalse(ReadState in entries(once))
+        assertFalse(ItemMenuLogic.canToggleRead(once))
+        // Read or not, sent from this device or not: any other readable item can.
+        assertTrue(ItemMenuLogic.canToggleRead(item(text = RichText("court")).copy(read = true)))
     }
 
     // --- "Send to a contact": files and nothing else, never a hidden item ---
@@ -98,7 +109,7 @@ class ItemMenuLogicTest {
 
     @Test
     fun aFileItemOffersSendToAContactRightAfterShare() {
-        assertEquals(listOf(Share, SendToContact, Pin, Archive, Details, Delete), withContacts(item(attachments = pdf)))
+        assertEquals(listOf(Share, SendToContact, Pin, Archive, ReadState, Details, Delete), withContacts(item(attachments = pdf)))
     }
 
     @Test

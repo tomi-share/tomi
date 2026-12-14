@@ -201,6 +201,7 @@ use a new label; no raw key serves two purposes.
 | `tomi/v1/aad/item-state` | AAD | §8.8.2 |
 | `tomi/v1/sig/pin` | signed prefix (and content type of an item state) | §8.8.1 |
 | `tomi/v1/sig/archive` | signed prefix (and content type of an item state) | §8.9.1 |
+| `tomi/v1/sig/read` | signed prefix (and content type of an item state) | §8.11.1 |
 | `tomi/v1/sig/attachment-tombstone` | signed prefix | §8.10.1 |
 | `tomi/v1/sig/relay-auth` | **reserved** for the relay authentication challenge (API spec) | — |
 
@@ -1022,7 +1023,7 @@ line is at most 2 097 152 bytes (`malformed_payload` beyond that).
 |-------|--------|--------|
 | `header` | `version` (= 1), `space_id`, `transfer_id`, `as_of_seq`, `source_device` | MUST be the **first** line and match the manifest (`source_device` = `device_id` of the sender), otherwise `malformed_payload`. Only one. |
 | `device` | `device_id`, `name`, `platform`, `revoked` (default `false`) | devices known to the sender, to name the author of an item even if revoked (which `GET /v1/devices` no longer returns) |
-| `item` | `payload` (object §5.4), `origin_seq` (seq of the original `item` event), `received_at` (ms), `read` (default `false`), `kept` (default `false`, "Keep", D33), `files` (default `[]`), `pin` (optional, `{pinned, at}`, §8.8.5), `archive` (optional, `{archived, at}`, §8.9.4), `removed_attachments` (optional, array of slots, §8.10.6) | `payload` is re-read with the rules of §5.4 (repeated keys refused); the exporter puts the payload in **exactly as it received it** (unknown fields included, §5.4.4), except removed entries, which are exported emptied (§8.10.6), with no raw line break outside strings (removed if any), and the importer keeps it as is; two items with the same `id` → `malformed_payload`; `files.length` = `payload.attachments.length`, otherwise `malformed_payload` |
+| `item` | `payload` (object §5.4), `origin_seq` (seq of the original `item` event), `received_at` (ms), `read` (default `false`), `read_at` (optional, ms, §8.11.4), `kept` (default `false`, "Keep", D33), `files` (default `[]`), `pin` (optional, `{pinned, at}`, §8.8.5), `archive` (optional, `{archived, at}`, §8.9.4), `removed_attachments` (optional, array of slots, §8.10.6) | `payload` is re-read with the rules of §5.4 (repeated keys refused); the exporter puts the payload in **exactly as it received it** (unknown fields included, §5.4.4), except removed entries, which are exported emptied (§8.10.6), with no raw line break outside strings (removed if any), and the importer keeps it as is; two items with the same `id` → `malformed_payload`; `files.length` = `payload.attachments.length`, otherwise `malformed_payload` |
 | `end` | `items`, `skipped`: `{unreadable, files_unavailable}` (defaults 0) | MUST be the last line; missing → `history_incomplete`; `items` ≠ number of `item` lines → `malformed_payload`; any data after → `malformed_payload` |
 | other `kind` | | ignored (additive change, §5.4.4); `member` is reserved (§5.8.3); `contact` is reserved: no such line is written (the links of the contacts reach a new device as item states, `contacts-v1.md` §5), and a reader ignores it |
 
@@ -1542,6 +1543,123 @@ attachment (masked on the up-to-date recipient, not deletable by the relay). A d
 "everywhere" only applies to up-to-date devices. The relay must be deployed **before** the
 apps (`api-v1.md` §4.2 and annex B.2).
 
+### 8.11 Read: shared, encrypted item state (decision "Read on one device = read everywhere")
+
+A space belongs to **one person**. What that person has seen on one device is read on all of them:
+"read" is a state of the item for the person, not a receipt of one device. It is therefore a
+**protocol state** like the pin (§8.8) and the archive (§8.9), carried by the same **item state
+event** mechanism (§8.8.2) with its own statement type, and it goes both ways (an item can be marked
+unread again).
+
+It replaces the per-device read receipt of the relay (`POST /v1/items/{item_id}/read` and the `read`
+event, `api-v1.md` §4.8), which told the relay in clear which device read which item and when, and
+which no device ever applied to what it showed. A device no longer calls that route; a `read` event
+written by an older device is accepted and shows nothing (`api-v1.md` §7.3).
+
+A **purely additive** change (§5.4.4): a read statement is state content of an **unknown type** for
+a device that does not know it, with no effect and no error (§8.8.2, step 6); it keeps the raw
+envelope and catches up on the decision after its update. Until then that device keeps showing each
+item as it did (read where it was read, on that device only).
+
+#### 8.11.1 `ReadStatement` statement
+
+One statement is about **1 to 100 items**: reading a screen of cards, or "mark all as read", is one
+event.
+
+```
+TBS = "tomi/v1/sig/read" || 0x00 || uuid16(space_id) || u64be(at_ms) || u8(state) || u8(n)
+      || uuid16(item_id_1) || … || uuid16(item_id_n) || signer_ed_pk (32)
+state : 0x00 = unread, 0x01 = read; any other value → malformed_statement
+at_ms : 0 ≤ at_ms ≤ 2^53 − 1 = 9007199254740991; beyond → malformed_statement
+n     : 1 ≤ n ≤ 100; the length of the statement MUST be 139 + 16·n, otherwise malformed_statement
+items : in strictly ascending order of their 16 bytes (hence no duplicate), otherwise
+        malformed_statement: one decision has one wire form
+wire  = TBS (75 + 16·n) || signature (64)                                // 139 + 16·n bytes
+```
+
+The label (`tomi/v1/sig/read`, 16 bytes, registered in §4.2) is signed: a read statement is never
+read as a pin or an archive statement, nor the reverse (`malformed_statement`, vectors
+`pin_statement_is_not_a_read`, `archive_statement_is_not_a_read`). `at_ms` is at offset 33, the state
+byte at offset 41, the count at offset 42, the items from offset 43. The bound on `at_ms` and the
+checks of shape precede the verification of the signature, as in §8.8.1. Reference implementation:
+`ReadStatement`, `DeviceKeys::sign_read` (which sorts the items and drops duplicates),
+`READ_MAX_ITEMS`, `READ_AT_MS_MAX`.
+
+#### 8.11.2 Item state envelope
+
+That of §8.8.2, unchanged: `K_state_e`, `AAD_state`, padding of §5.3 applied to
+`wire(ReadStatement)`. Up to **7 items** the padded content is one block of 256 bytes and the
+envelope has the **320 bytes** of a pin or an archive: the relay then sees neither the items, nor the
+state, **nor the type**. From 8 items on, the envelope grows by 256 bytes for every further 16 items
+(576 bytes for 8 to 23 items, at most 1 856 bytes for 100 items, within the bound of §8.8.2): its size then tells the relay
+that it is a read statement about roughly that many items, never which ones nor in which direction
+(§12).
+
+The decrypted content starts with `"tomi/v1/sig/read" || 0x00`; no label of an item state is a prefix
+of another once terminated by `0x00`. Opening and verification: steps 1 to 7 of §8.8.2 with
+`ReadStatement` and `TrustStore::verify_read` (same space, signer trusted and not revoked,
+signature); the rule on revocation of kept raw events applies as is. A statement is applied **or
+not as a whole**: one that fails a check changes no item.
+
+#### 8.11.3 Convergence: last-writer-wins, item by item
+
+In a register **independent** of the pin and archive registers: the read state of an item is
+`(read, at_ms)`, total order `(at_ms, read)` lexicographic, `read = true > false` (on a tie, **read**
+wins). A statement sets the same `(read, at_ms)` for each of its items, and **each item converges on
+its own**: a statement may win for one item and lose for another that already has a later state.
+A replayed or old event has no effect.
+
+**No default state.** An item without a known decision is not "unread": each device shows it as it
+first did, **read on the device that sent it, unread on the devices that received it** (and, for an
+imported item, as the sending device showed it, §8.11.4). The first decision, on any device, replaces
+that for all of them. This is the only moment at which two devices may show a different state for the
+same item, and it is intended: sending an item to one's other devices is what makes it new there.
+
+Timestamp of a local decision: `at_ms = max(now_ms, current_at_ms + 1)`, and for a statement about
+several items the **largest** of these values over its items, so that it supersedes every state the
+person saw. A device emits a decision only for the items whose shown state differs (marking read an
+item shown read emits nothing); beyond `2^53 − 1` the decision is refused. The state is kept
+independently of the item (it may arrive before it, and the item is then born in that state). A
+tombstone erases the item **and** its read state; a statement skips the items of the known tombstones
+and applies to the others. Reference implementation: `ReadState`, `ReadBook` (`merge`,
+`apply_statement`, `set_read`, `forget`).
+
+#### 8.11.4 Effects of a read state
+
+A read state is **what the feed shows** (the "unread" dot, the badge, the pending notification, which
+each device removes when the item becomes read, wherever it was read). It does nothing else:
+
+- **It deletes nothing and consumes nothing.** An `after_first_read` item (§5.4.2) is never "read"
+  while it exists: no read decision is emitted for it, in either direction, and one received for it
+  is recorded but does not consume it. Consuming it is the **explicit act** of the person (reveal,
+  copy, open, share), which emits a tombstone (§8.5, `api-v1.md` §4.8): the item then disappears
+  everywhere, with its read state. What "seeing" an item marks as read is an application concern
+  (visible on screen for a moment, opened, copied); a hidden item is never marked by being on screen.
+- It emits no acknowledgement and no `release`, **downloads** nothing, and changes neither the relay
+  purge nor an expiration. It works for an item the relay has purged, and for an item imported by a
+  history transfer, which the relay never held for that device.
+- An **unreadable** item (§9.4) is not marked by the device that cannot read it (nothing was read);
+  a decision received for it is kept and shown.
+- **Archive** (§8.9.4) and read state are independent: archiving never marks as read, and an archived
+  item keeps its state.
+- **Deletion** (local or everywhere, or erasure at expiration): the item and its read state
+  disappear.
+
+**History transfer.** An `item` line of the index (§8.7.3) carries, next to its `read` boolean, the
+optional additive field `read_at`:
+
+```json
+"read": false, "read_at": 1793761200000
+```
+
+`read_at` (ms) is the signed timestamp of the winning decision; with `read` it is the sender's state
+`(read, read_at)`, which the recipient merges as last-writer-wins (§8.11.3), **even if the item is
+already present**. `read_at > 2^53 − 1` → `malformed_payload`. Absent field = no known decision:
+`read` is then only how the sender showed the item, and the recipient shows a new item the same way
+(as before this field existed). An old reader ignores the field (§5.4.4).
+
+Vectors: `spec/vectors/v1/read.json` (see §11). Contract for the apps: `read-contract.md`.
+
 ---
 
 ## 9. Versioning and errors
@@ -1676,7 +1794,10 @@ and on history export), and archive (`archive.json`, §8.9: archive/unarchive st
 of 157 bytes, state envelopes of 320 bytes, convergence, `archive` field of the transfer index,
 failure cases including a pin read as an archive), and attachment removal
 (`attachment-tombstone.json`, §8.10: 189-byte statement, bounds of `slot` and of
-`deleted_at_ms`, failure cases including an item tombstone read as an attachment removal and vice versa, and a revoked signer).
+`deleted_at_ms`, failure cases including an item tombstone read as an attachment removal and vice versa, and a revoked signer),
+and read state (`read.json`, §8.11: read/unread statements about 1, 2 and 8 items, state envelopes of 320
+and 576 bytes, convergence item by item, `read_at` field of the transfer index, failure cases including a count
+that does not match the length, items out of order or repeated, and a pin or an archive read as a read statement).
 `SHA256SUMS` freezes the bytes. A published file is never modified; a **new** file may be added
 (with its line in `SHA256SUMS`) for a compatible addition to format 1.
 
@@ -1747,6 +1868,14 @@ without going through the code of `tomi-core`, then checks the public API on the
   `2^53 − 1`, §8.8.1). A pin kept raw and reopened after the revocation of its
   signer is refused, even if other devices have applied it (§8.8.2, accepted
   exception).
+- **Read state** (§8.11): the same limits as the pin (the relay sees that a device emitted a state
+  event, and when; convergence relies on the clocks of the devices), and one of its own: a statement
+  about **8 items or more** has a larger envelope than a pin, so its size tells the relay that it is a
+  read statement and roughly how many items it is about (by steps of 16), never which ones. A state
+  event that follows the arrival of an item by a few seconds is, most of the time, the reading of that
+  item: the relay can guess it, as it could read it in clear with the per-device receipt this state
+  replaces. Until every device of a space is up to date, a device that predates the read state shows
+  its own readings only, and tells nothing to the others (its `read` receipt is not a decision).
 - **Removal of an attachment** (§8.10): the `item` event in the relay journal keeps the old
   list of blobs (it is not rewritten); the blobs of a history transfer already deposited
   still contain the attachment (masked on the up-to-date recipient, not deletable by the relay,

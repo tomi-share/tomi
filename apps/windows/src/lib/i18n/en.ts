@@ -139,6 +139,9 @@ export const en = {
     // Archive (spec/archive-contract.md): same words as Android (strings.xml).
     archive: "Archive",
     unarchive: "Unarchive",
+    // Read state (spec/read-contract.md): same words as Android (strings.xml).
+    markUnread: "Mark as unread",
+    markRead: "Mark as read",
     archived: "Archived",
     archivedToast: "Archived",
     unarchivedToast: "Unarchived",

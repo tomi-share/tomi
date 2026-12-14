@@ -37,6 +37,10 @@
     <string name="action_unpin">Lepas sematan</string>
     <string name="action_archive">Arsipkan</string>
     <string name="action_unarchive">Batalkan arsip</string>
+
+    <string name="action_mark_unread">Tandai belum dibaca</string>
+
+    <string name="action_mark_read">Tandai sudah dibaca</string>
     <string name="action_share">Bagikan</string>
     <string name="action_details">Detail</string>
     <string name="action_read_more">Selengkapnya</string>

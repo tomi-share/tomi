@@ -830,7 +830,12 @@ export const api = {
     invoke<AttachmentRemoval>("delete_attachment", { id, slot, everywhere }),
   /** The relay takes "remove this file everywhere"; otherwise only "from this PC" is offered. */
   attachmentRemovalEverywhere: () => invoke<boolean>("attachment_removal_everywhere"),
+  /** A deliberate act (a tap on the card, "Mark as read"): read on every device. */
   markRead: (id: string) => invoke<void>("mark_read", { id }),
+  /** Cards that merely stayed on screen: read, except one the user marked unread. */
+  markSeen: (ids: string[]) => invoke<void>("mark_seen", { ids }),
+  /** "Mark as unread", on every device. */
+  markUnread: (id: string) => invoke<void>("mark_unread", { id }),
   /** Consumes a read-once hidden item after its value was displayed (Windows Hello window open). */
   consumeRevealed: (id: string) => invoke<void>("consume_revealed", { id }),
   startDrag: (id: string) => invoke<void>("start_drag", { id }),

@@ -25,6 +25,10 @@ use tomi_core::{
     ATTACHMENT_TOMBSTONE_AT_MS_MAX, ATTACHMENT_TOMBSTONE_LEN, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE,
     FORMAT_MAX, ITEM_STATE_ENVELOPE_LEN, PIN_STATEMENT_LEN,
 };
+use tomi_core::{
+    read_statement_len, ReadBook, ReadState, ReadStatement, READ_ITEMS_IN_ONE_BLOCK,
+    READ_MAX_ITEMS, READ_STATEMENT_BASE_LEN,
+};
 
 type R<T> = Result<T, Box<dyn Error>>;
 
@@ -1202,6 +1206,20 @@ fn main() -> R<()> {
     })?;
     write(&dir, "archive.json", &archives)?;
 
+    // ---------------------------------------------------------------- read (item state)
+    let reads = read_vectors(PinInputs {
+        a: &a,
+        b: &b,
+        c: &c,
+        d: &d,
+        k1: &k1,
+        k2: &k2,
+        rotation_wire: rot.to_bytes()?,
+        history_manifest: hex::decode(hist["manifest"]["wire"].as_str().ok_or("manifest")?)?,
+        id_text,
+    })?;
+    write(&dir, "read.json", &reads)?;
+
     // ---------------------------------------------------------------- attachment tombstone
     write(
         &dir,
@@ -1479,6 +1497,7 @@ fn history_transfer(x: HistoryInputs<'_>) -> R<Value> {
             removed_attachments: vec![],
             pin: None,
             archive: None,
+            read_at_ms: None,
         },
         HistoryItem {
             item: att_item.clone(),
@@ -1490,6 +1509,7 @@ fn history_transfer(x: HistoryInputs<'_>) -> R<Value> {
             removed_attachments: vec![],
             pin: None,
             archive: None,
+            read_at_ms: None,
         },
         HistoryItem {
             item: secret_item.clone(),
@@ -1501,6 +1521,7 @@ fn history_transfer(x: HistoryInputs<'_>) -> R<Value> {
             removed_attachments: vec![],
             pin: None,
             archive: None,
+            read_at_ms: None,
         },
     ];
     let mut w = HistoryIndexWriter::new(&header)?;
@@ -2091,6 +2112,7 @@ fn pin_vectors(x: PinInputs<'_>) -> R<Value> {
             removed_attachments: vec![],
             pin: *pin,
             archive: None,
+            read_at_ms: None,
         })?);
     }
     index.extend(w.end_line(0)?);
@@ -2844,6 +2866,7 @@ fn archive_vectors(x: PinInputs<'_>) -> R<Value> {
             removed_attachments: vec![],
             pin: *pin,
             archive: *archive,
+            read_at_ms: None,
         })?);
     }
     index.extend(w.end_line(0)?);
@@ -3527,6 +3550,586 @@ fn reservation_vectors(a: &Dev, b: &Dev, c: &Dev, k1: &SpaceKey, k2: &SpaceKey) 
             "items": items,
             "item_states": item_states,
             "statements": statements,
+        },
+    }))
+}
+
+// ---------------------------------------------------------------- read (item state)
+
+fn read_state_value(s: &ReadState) -> Value {
+    json!({"read": s.read, "at_ms": s.at_ms})
+}
+
+/// `read.json` (§8.11): the read state shared by the devices. Same devices, same keys and
+/// same first item as `pin.json` and `archive.json`.
+fn read_vectors(x: PinInputs<'_>) -> R<Value> {
+    let PinInputs {
+        a,
+        b,
+        c,
+        d,
+        k1,
+        k2,
+        rotation_wire,
+        history_manifest,
+        id_text,
+    } = x;
+
+    // --- signed statements: one for two items (given out of order), one for a single item
+    let id_other = "0a0b0c0d-0e0f-4011-8213-141516171819";
+    let at_read = T0 as u64 + 7_200_000;
+    let at_unread = T0 as u64 + 10_800_000;
+    let both = [id_text.to_owned(), id_other.to_owned()];
+    let s_read = b.keys.sign_read(SPACE_ID, &both, at_read, true)?;
+    let s_unread = a
+        .keys
+        .sign_read(SPACE_ID, &[id_text.to_owned()], at_unread, false)?;
+    // Eight items: one more than fits the block of a pin (two 256-byte blocks).
+    let eight: Vec<String> = (0u8..8)
+        .map(|i| format!("b0000000-0000-4000-8000-0000000000{:02x}", 0x10 + i))
+        .collect();
+    let s_eight = b.keys.sign_read(SPACE_ID, &eight, at_read + 1, true)?;
+    check(READ_STATEMENT_BASE_LEN == 139, "read statement base length")?;
+    check(READ_ITEMS_IN_ONE_BLOCK == 7, "items in one block")?;
+    check(READ_MAX_ITEMS == 100, "most items of a statement")?;
+    check(
+        s_read.item_ids == [id_other.to_owned(), id_text.to_owned()],
+        "the statement sorts its items",
+    )?;
+    let stmt_value = |name: &str, signer: &str, s: &ReadStatement| -> R<Value> {
+        let wire = s.to_bytes()?;
+        check(
+            wire.len() == read_statement_len(s.item_ids.len()),
+            "read wire length",
+        )?;
+        check(ReadStatement::from_bytes(&wire)? == *s, "read roundtrip")?;
+        Ok(json!({
+            "name": name, "signer": signer, "space_id": s.space_id, "item_ids": s.item_ids,
+            "at_ms": s.at_ms, "read": s.read,
+            "signed_bytes": h(&s.signed_bytes()?), "signature": h(&s.signature),
+            "wire": h(&wire), "wire_len": wire.len(),
+        }))
+    };
+    let statements = vec![
+        stmt_value("read_two_by_b", "B", &s_read)?,
+        stmt_value("unread_one_by_a", "A", &s_unread)?,
+        stmt_value("read_eight_by_b", "B", &s_eight)?,
+    ];
+
+    // --- encrypted envelopes: the shape of a pin up to seven items, one more block beyond
+    let eid1 = "e0000000-0000-4000-8000-0000000000b1";
+    let eid2 = "e0000000-0000-4000-8000-0000000000b2";
+    let eid3 = "e0000000-0000-4000-8000-0000000000b3";
+    type EnvSpec<'s> = (
+        &'s str,
+        &'s str,
+        &'s ReadStatement,
+        &'s SpaceKey,
+        &'s str,
+        Vec<u8>,
+        usize,
+    );
+    let env_specs: [EnvSpec<'_>; 3] = [
+        (
+            "read_two_by_b_epoch1",
+            "read_two_by_b",
+            &s_read,
+            k1,
+            eid1,
+            seq(0x90, 24),
+            ITEM_STATE_ENVELOPE_LEN,
+        ),
+        (
+            "unread_one_by_a_epoch2",
+            "unread_one_by_a",
+            &s_unread,
+            k2,
+            eid2,
+            seq(0xa8, 24),
+            ITEM_STATE_ENVELOPE_LEN,
+        ),
+        (
+            "read_eight_by_b_epoch1",
+            "read_eight_by_b",
+            &s_eight,
+            k1,
+            eid3,
+            seq(0xc0, 24),
+            ITEM_STATE_ENVELOPE_LEN + 256,
+        ),
+    ];
+    let mut envelopes = Vec::new();
+    let mut env_bytes = Vec::new();
+    for (name, stmt_name, s, k, eid, nonce, len) in &env_specs {
+        let inner = s.to_bytes()?;
+        let padded = kat::pad_payload(&inner);
+        let aad = kat::aad_item_state(1, k.epoch(), eid)?;
+        let key = kat::item_state_key(k)?;
+        let ct = kat::xchacha20poly1305_seal(&key, nonce, &aad, &padded)?;
+        let env = kat::seal_item_state(&inner, eid, k, nonce)?;
+        let mut manual = Vec::new();
+        manual.extend_from_slice(&FORMAT_MAX.to_be_bytes());
+        manual.extend_from_slice(&k.epoch().to_be_bytes());
+        manual.extend_from_slice(uuid::Uuid::parse_str(eid)?.as_bytes());
+        manual.extend_from_slice(nonce);
+        manual.extend_from_slice(&ct);
+        check(manual == env, "read item state layout")?;
+        check(env.len() == *len, "read item state length")?;
+        tomi_core::read_item_state_header(&env)?;
+        let opened = tomi_core::open_item_state(&env, eid, k)?;
+        check(
+            opened.state == ItemStateKind::Read((*s).clone()),
+            "read item state opens",
+        )?;
+        envelopes.push(json!({
+            "name": name, "statement": stmt_name, "format": 1, "key_epoch": k.epoch(),
+            "space_key": h(&k.to_bytes()), "event_id": eid, "nonce": h(nonce),
+            "item_state_key": h(&key), "aad": h(&aad), "padded": h(&padded),
+            "ciphertext": h(&ct), "envelope": h(&env), "envelope_len": env.len(),
+        }));
+        env_bytes.push(env);
+    }
+
+    // --- convergence (last-writer-wins on (at_ms, read), item by item)
+    let p = |read: bool, at_ms: u64| ReadState { read, at_ms };
+    let conv_specs = [
+        (
+            "later_unread_wins",
+            "Read at 100, unread at 200: unread.",
+            vec![p(true, 100), p(false, 200)],
+            p(false, 200),
+        ),
+        (
+            "order_independent",
+            "Same events received in reverse order: same result.",
+            vec![p(false, 200), p(true, 100)],
+            p(false, 200),
+        ),
+        (
+            "tie_read_wins",
+            "Same timestamp: read wins.",
+            vec![p(false, 300), p(true, 300)],
+            p(true, 300),
+        ),
+        (
+            "tie_read_wins_reversed",
+            "Same timestamp, reverse order.",
+            vec![p(true, 300), p(false, 300)],
+            p(true, 300),
+        ),
+        (
+            "replay_changes_nothing",
+            "The same event received twice, around a later one.",
+            vec![p(true, 100), p(false, 200), p(true, 100)],
+            p(false, 200),
+        ),
+    ];
+    let mut convergence = Vec::new();
+    for (name, desc, events, expected) in &conv_specs {
+        let mut book = ReadBook::new();
+        for e in events {
+            book.merge(id_text, *e)?;
+        }
+        check(book.state(id_text) == Some(*expected), name)?;
+        convergence.push(json!({
+            "name": name, "description": desc,
+            "events": events.iter().map(read_state_value).collect::<Vec<_>>(),
+            "expected": read_state_value(expected),
+        }));
+    }
+    let next_specs = [
+        (None, 1_000u64, 1_000u64),
+        (Some(p(true, 500)), 1_000, 1_000),
+        (Some(p(true, 5_000)), 1_000, 5_001),
+    ];
+    let mut next_at = Vec::new();
+    for (cur, now, expected) in &next_specs {
+        check(
+            ReadState::next_at_ms(*cur, *now)? == *expected,
+            "read next_at",
+        )?;
+        next_at.push(json!({
+            "current": cur.as_ref().map(read_state_value), "now_ms": now, "expected_at_ms": expected,
+        }));
+    }
+
+    // --- applying a statement: each item converges on its own
+    let store = |me: &Dev, rot: bool| -> R<TrustStore> {
+        let mut s = TrustStore::new(SPACE_ID, &me.public(), 1)?;
+        for o in [a, b, c] {
+            s.add_verified_peer(&o.public())?;
+        }
+        if rot {
+            s.apply_rotation(
+                &tomi_core::KeyRotation::from_bytes(&rotation_wire)?,
+                &me.keys,
+            )?;
+        }
+        Ok(s)
+    };
+    let trust_b = store(b, false)?;
+    let mut book = ReadBook::new();
+    // The second item already has a later "unread": the statement changes only the first.
+    book.merge(id_other, p(false, at_read + 5))?;
+    let changed = book.apply_statement(&trust_b, &s_read, |_| Ok(true))?;
+    check(
+        changed == [id_text.to_owned()],
+        "only the older state changes",
+    )?;
+    check(
+        book.state(id_other) == Some(p(false, at_read + 5)),
+        "the later state is kept",
+    )?;
+    // Then the unread decision of A, later: the first item is unread again.
+    let changed = book.apply_statement(&trust_b, &s_unread, |_| Ok(true))?;
+    check(changed == [id_text.to_owned()], "unread again")?;
+    let apply = json!({
+        "description": "A statement sets the same (at_ms, read) for each of its items, and each item converges on its own. Starting from `before`, applying the statements in `apply` (any order) gives `after`. A device skips the items it knows as deleted and applies the others.",
+        "before": [{"item_id": id_other, "state": read_state_value(&p(false, at_read + 5))}],
+        "apply": ["read_two_by_b", "unread_one_by_a"],
+        "after": [
+            {"item_id": id_other, "state": read_state_value(&p(false, at_read + 5))},
+            {"item_id": id_text, "state": read_state_value(&p(false, at_unread))},
+        ],
+    });
+
+    // --- epoch ordering rule (same as for an item, a pin and an archive)
+    let rotation_seq = 1_793_750_400_200u64;
+    let mut ring = SpaceKeyRing::new(k1.clone());
+    check(
+        matches!(
+            ring.open_received_state(&env_bytes[1], eid2, rotation_seq + 2),
+            ReceivedItemState::Unreadable(UnreadableReason::KeyPending)
+        ),
+        "read key pending",
+    )?;
+    ring.add_rotation_key(k2.clone(), rotation_seq, T0 as u64 + 7_300_000)?;
+    let epoch_cases = vec![
+        json!({"name": "epoch1_before_rotation", "envelope_of": "read_two_by_b_epoch1", "seq": rotation_seq - 1, "expected": "opened"}),
+        json!({"name": "epoch1_after_rotation", "envelope_of": "read_two_by_b_epoch1", "seq": rotation_seq + 1, "expected": "suspect_epoch"}),
+        json!({"name": "epoch2_after_rotation", "envelope_of": "unread_one_by_a_epoch2", "seq": rotation_seq + 2, "expected": "opened"}),
+    ];
+    for case in &epoch_cases {
+        let (env, eid) = if case["envelope_of"] == "read_two_by_b_epoch1" {
+            (&env_bytes[0], eid1)
+        } else {
+            (&env_bytes[1], eid2)
+        };
+        let got = match ring.open_received_state(env, eid, case["seq"].as_u64().ok_or("seq")?) {
+            ReceivedItemState::Opened(_) => "opened",
+            ReceivedItemState::Unreadable(r) => r.code(),
+        };
+        check(
+            Some(got) == case["expected"].as_str(),
+            "epoch rule for read states",
+        )?;
+    }
+
+    // --- history index with the `read_at` field (manifest of history-transfer.json)
+    let m = HistoryTransfer::from_bytes(&history_manifest)?;
+    let header = HistoryHeader::for_transfer(&m)?;
+    let mk_item = |id: &str, src: &Dev, title: &str, plain: &str| tomi_core::Item {
+        id: id.into(),
+        source_device: src.keys.device_id(),
+        created_at_ms: T0,
+        expires_at_ms: None,
+        read_policy: tomi_core::ReadPolicy::UntilExpiry,
+        secret: false,
+        title: Some(title.into()),
+        text: Some(tomi_core::ItemText {
+            plain: plain.into(),
+            html: None,
+            markdown: None,
+            source_format: tomi_core::SourceFormat::Plain,
+        }),
+        url: None,
+        attachments: vec![],
+        raw_payload: None,
+    };
+    // (item, read, read_at): a decision to read, a decision to unread, and two items nobody
+    // decided about (shown read, shown unread), whose line has no `read_at`.
+    let hist_items = [
+        (
+            mk_item(
+                "1a1b1c1d-1e1f-4021-8223-242526272829",
+                a,
+                "Lu sur un appareil",
+                "lu partout",
+            ),
+            true,
+            Some(at_read),
+        ),
+        (
+            mk_item(
+                "2a2b2c2d-2e2f-4031-8233-343536373839",
+                c,
+                "Remis en non lu",
+                "à relire",
+            ),
+            false,
+            Some(at_unread),
+        ),
+        (
+            mk_item(
+                "3a3b3c3d-3e3f-4041-8243-444546474849",
+                a,
+                "Envoyé d'ici",
+                "aucune décision",
+            ),
+            true,
+            None,
+        ),
+        (
+            mk_item(
+                "4a4b4c4d-4e4f-4051-8253-545556575859",
+                b,
+                "Jamais ouvert",
+                "aucune décision",
+            ),
+            false,
+            None,
+        ),
+    ];
+    let mut w = HistoryIndexWriter::new(&header)?;
+    let mut index = w.header_line()?;
+    for (k, (item, read, read_at)) in hist_items.iter().enumerate() {
+        index.extend(w.item_line(&HistoryItem {
+            item: item.clone(),
+            origin_seq: 1_793_750_400_400 + k as u64,
+            received_at_ms: T0 + 1_000,
+            read: *read,
+            kept: false,
+            files: vec![],
+            removed_attachments: vec![],
+            pin: None,
+            archive: None,
+            read_at_ms: *read_at,
+        })?);
+    }
+    index.extend(w.end_line(0)?);
+    let mut reader = HistoryIndexReader::new(&m)?;
+    let entries = reader.feed(&index)?;
+    reader.finish()?;
+    let mut expected_states = Vec::new();
+    for ((item, read, read_at), e) in hist_items.iter().zip(&entries) {
+        let HistoryEntry::Item(hi) = e else {
+            return Err("item entry expected".into());
+        };
+        check(
+            hi.read == *read && hi.read_at_ms == *read_at && hi.item.id == item.id,
+            "history read state",
+        )?;
+        expected_states.push(json!({
+            "item_id": item.id,
+            "read": read,
+            "state": read_at.map(|at| read_state_value(&p(*read, at))),
+        }));
+    }
+
+    // --- kinds: a read statement is neither a pin nor an archive
+    let read_wire = s_read.to_bytes()?;
+    let pin_wire = b
+        .keys
+        .sign_pin(SPACE_ID, id_text, at_read, true)?
+        .to_bytes()?;
+    let arc_wire = b
+        .keys
+        .sign_archive(SPACE_ID, id_text, at_read, true)?
+        .to_bytes()?;
+    check(
+        ReadStatement::from_bytes(&pin_wire).is_err()
+            && ReadStatement::from_bytes(&arc_wire).is_err()
+            && PinStatement::from_bytes(&read_wire).is_err()
+            && ArchiveStatement::from_bytes(&read_wire).is_err(),
+        "a read statement is no pin and no archive",
+    )?;
+
+    // --- failures
+    // Offsets in the wire form: label 16 + 0x00, space_id at 17, at_ms at 33, state at 41,
+    // count at 42, items from 43.
+    let resign = |tbs: &[u8]| -> R<Vec<u8>> {
+        let sig = kat::ed25519_sign(&b.ed_seed, tbs)?;
+        kat::ed25519_verify(&b.public().ed25519, tbs, &sig)?;
+        Ok([tbs, &sig[..]].concat())
+    };
+    let tbs = read_wire[..read_wire.len() - 64].to_vec();
+    let mut flipped_state = read_wire.clone();
+    flipped_state[41] = 0x00;
+    let mut bad_state = tbs.clone();
+    bad_state[41] = 0x02;
+    let bad_state = resign(&bad_state)?;
+    let mut too_late = tbs.clone();
+    too_late[33..41].copy_from_slice(&(1u64 << 53).to_be_bytes());
+    let too_late = resign(&too_late)?;
+    let mut wrong_count = tbs.clone();
+    wrong_count[42] = 1;
+    let wrong_count = resign(&wrong_count)?;
+    let mut unsorted = tbs.clone();
+    let (first, second) = (tbs[43..59].to_vec(), tbs[59..75].to_vec());
+    unsorted[43..59].copy_from_slice(&second);
+    unsorted[59..75].copy_from_slice(&first);
+    let unsorted = resign(&unsorted)?;
+    let mut twice = tbs.clone();
+    twice[59..75].copy_from_slice(&first);
+    let twice = resign(&twice)?;
+    // No item: count 0 and nothing between the count and the signer.
+    let mut none = tbs[..43].to_vec();
+    none[42] = 0;
+    none.extend_from_slice(&tbs[75..]);
+    let none = resign(&none)?;
+    let from_d = d
+        .keys
+        .sign_read(SPACE_ID, &both, at_read, true)?
+        .to_bytes()?;
+    let from_c = c
+        .keys
+        .sign_read(SPACE_ID, &both, at_read, true)?
+        .to_bytes()?;
+    let other_space = b
+        .keys
+        .sign_read("6f2a1d3b-8c4e-4f90-8b72-1d3e5f7a9b21", &both, at_read, true)?
+        .to_bytes()?;
+    let setup = |rot: bool| {
+        let mut v = json!({"self": "B", "key_epoch": 1, "members": ["A", "B", "C"]});
+        if rot {
+            v["apply_rotation"] = json!("rotation.json");
+        }
+        v
+    };
+    let stmt_case = |name: &str, desc: &str, wire: &[u8], rot: bool, expected: &str| json!({"name": name, "description": desc, "wire": h(wire), "trust_setup": setup(rot), "expected_error": expected});
+    let statement_failures = vec![
+        stmt_case(
+            "state_flipped",
+            "State byte (offset 41) changed from 01 to 00 after signing.",
+            &flipped_state,
+            false,
+            "invalid_signature",
+        ),
+        stmt_case(
+            "unknown_state_byte",
+            "State byte 02, valid signature by B.",
+            &bad_state,
+            false,
+            "malformed_statement",
+        ),
+        stmt_case(
+            "at_ms_above_2_53_minus_1",
+            "at_ms = 2^53 = 9007199254740992 (offset 33), valid signature by B: bound at_ms <= 2^53 - 1.",
+            &too_late,
+            false,
+            "malformed_statement",
+        ),
+        stmt_case(
+            "count_does_not_match_the_length",
+            "Count byte (offset 42) says 1, the statement carries 2 items; valid signature by B.",
+            &wrong_count,
+            false,
+            "malformed_statement",
+        ),
+        stmt_case(
+            "items_not_ascending",
+            "The two items swapped; valid signature by B.",
+            &unsorted,
+            false,
+            "malformed_statement",
+        ),
+        stmt_case(
+            "item_twice",
+            "The same item twice; valid signature by B.",
+            &twice,
+            false,
+            "malformed_statement",
+        ),
+        stmt_case(
+            "no_item",
+            "Count 0 and no item (139 bytes); valid signature by B.",
+            &none,
+            false,
+            "malformed_statement",
+        ),
+        stmt_case(
+            "untrusted_signer",
+            "Valid statement signed by D, which is not a member.",
+            &from_d,
+            false,
+            "untrusted_signer",
+        ),
+        stmt_case(
+            "revoked_signer",
+            "Statement signed by C, presented to B after rotation.json (C revoked).",
+            &from_c,
+            true,
+            "revoked_device",
+        ),
+        stmt_case(
+            "other_space",
+            "Statement signed by B for another space.",
+            &other_space,
+            false,
+            "space_mismatch",
+        ),
+        stmt_case(
+            "pin_statement_is_not_a_read",
+            "A pin statement (label tomi/v1/sig/pin) read as a read statement.",
+            &pin_wire,
+            false,
+            "malformed_statement",
+        ),
+        stmt_case(
+            "archive_statement_is_not_a_read",
+            "An archive statement (label tomi/v1/sig/archive) read as a read statement.",
+            &arc_wire,
+            false,
+            "malformed_statement",
+        ),
+    ];
+    for case in &statement_failures {
+        let st = store(b, case["trust_setup"].get("apply_rotation").is_some())?;
+        let w = hex::decode(case["wire"].as_str().ok_or("wire")?)?;
+        let got = ReadStatement::from_bytes(&w).and_then(|s| st.verify_read(&s));
+        check(
+            got.err().map(|e| e.code()) == case["expected_error"].as_str(),
+            case["name"].as_str().ok_or("name")?,
+        )?;
+    }
+    // A statement cut by one byte, correctly encrypted: the envelope opens, the content does not.
+    let short_inner =
+        kat::seal_item_state(&read_wire[..read_wire.len() - 1], eid1, k1, &seq(0x90, 24))?;
+    check(
+        tomi_core::open_item_state(&short_inner, eid1, k1)
+            .err()
+            .map(|e| e.code())
+            == Some("malformed_statement"),
+        "inner read statement of a wrong length",
+    )?;
+    trust_b.verify_read(&s_read)?;
+    trust_b.verify_read(&s_unread)?;
+    trust_b.verify_read(&s_eight)?;
+
+    Ok(json!({
+        "frozen": FROZEN_NOTE,
+        "description": "Shared, encrypted read state (§8.11): signed read/unread statement about 1 to 100 items (139 + 16·n bytes, label tomi/v1/sig/read, items in ascending order), item state envelope encrypted under K_state (320 bytes up to 7 items, as for a pin; 256 more for each further 16 items), last-writer-wins convergence on (at_ms, read) item by item, epoch ordering rule, read_at field of the history transfer index (manifest of history-transfer.json), and failure cases. Devices in device.json, rotation in rotation.json, item state keys in pin.json.",
+        "space_id": SPACE_ID,
+        "statements": statements,
+        "envelopes": envelopes,
+        "convergence": convergence,
+        "next_at": next_at,
+        "apply": apply,
+        "epoch_rule": {"rotation_seq": rotation_seq, "rotation": "rotation.json (epoch 1 -> 2)", "cases": epoch_cases,
+                        "key_pending": {"envelope_of": "unread_one_by_a_epoch2", "ring_epochs": [1], "expected": "key_pending"}},
+        "history_index": {
+            "manifest_from": "history-transfer.json",
+            "index": String::from_utf8(index.clone())?,
+            "expected_states": expected_states,
+        },
+        "failures": {
+            "envelope": [{
+                "name": "inner_read_wrong_length",
+                "description": "Read statement truncated by one byte, correctly encrypted.",
+                "envelope": h(&short_inner), "announced_event_id": eid1,
+                "open_with_key_epoch": 1, "expected_error": "malformed_statement",
+            }],
+            "statement": statement_failures,
         },
     }))
 }

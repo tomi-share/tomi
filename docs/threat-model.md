@@ -61,8 +61,10 @@ Listed exactly in `spec/api-v1.md` §1.2. In short, per space: the device identi
 to the operator who has to choose which device to revoke), platforms, public keys, app versions, activity and presence
 times, push tokens; per item: its identifier, the sending device, creation and expiry times, the key epoch, the envelope
 size (rounded up to a 256-byte block), and its position in the log; per file: its encrypted size, accurate to within 16 bytes
-per chunk, and the number of files; delivery and **read receipts** with their time; deletions, with their time; and for pin
-and archive changes, that a device emitted *some* state event, and when (not which item and not what the state means).
+per chunk, and the number of files; delivery receipts with their time; deletions, with their time; and for pin,
+archive and **read-state** changes, that a device emitted *some* state event, and when (not which item and not what the
+state means; a state event larger than a pin's is a read state about more than 7 items). The relay no longer learns which
+device read which item: only a device that has not been updated since still sends it a read receipt.
 It does not see the number of items in a history transfer or their types. A relay hosting several spaces sees the metadata
 of all of them. There is no padding of files and no dummy traffic: the pattern of when you send, how much, and from which
 device is visible to whoever runs the relay.

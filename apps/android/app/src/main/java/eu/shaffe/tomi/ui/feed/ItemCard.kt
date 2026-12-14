@@ -26,9 +26,11 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
+import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -152,6 +154,8 @@ class CardActions(
     val onTogglePin: () -> Unit = {},
     /** Archives the item, or un-archives an archived one (the same call as the swipe, through the core contract). */
     val onToggleArchive: () -> Unit = {},
+    /** "Mark as unread" / "Mark as read", on every device. */
+    val onToggleRead: () -> Unit = {},
     val onDeleteLocal: () -> Unit = {},
     val onDeleteEverywhere: () -> Unit = {},
     /** Removes ONE attachment (by its slot) from the item: this device only, or everywhere. The detail's file rows call it. */
@@ -223,7 +227,8 @@ fun ItemCard(
     val shape = TomiTheme.shapes.card
     val kind = item.kind()
     val outgoing = item.isOutgoing(localDeviceId)
-    val unread = !item.read && !outgoing
+    // An item sent from this device is read until it is marked unread: it then shows the dot like any other.
+    val unread = !item.read
     val textMode = item.text?.let { RenderModes.resolve(it, preferredMode) }
     var confirmDelete by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -540,6 +545,9 @@ private fun cardAccessibilityActions(
                 ItemMenuEntry.Archive -> add(
                     action(if (item.isShownAsArchived()) R.string.action_unarchive else R.string.action_archive, actions.onToggleArchive),
                 )
+                ItemMenuEntry.ReadState -> add(
+                    action(if (item.read) R.string.action_mark_unread else R.string.action_mark_read, actions.onToggleRead),
+                )
                 ItemMenuEntry.Details -> add(
                     action(R.string.action_details) {
                         actions.onCardOpened()
@@ -615,6 +623,12 @@ private fun ItemMenu(
                         onClick = run(actions.onToggleArchive),
                     )
                 }
+                // The icon is the unread dot of the card: filled to put it back, empty to clear it.
+                ItemMenuEntry.ReadState -> DropdownMenuItem(
+                    text = { Text(stringResource(if (item.read) R.string.action_mark_unread else R.string.action_mark_read)) },
+                    leadingIcon = { Icon(if (item.read) Icons.Filled.Circle else Icons.Outlined.Circle, contentDescription = null) },
+                    onClick = run(actions.onToggleRead),
+                )
                 // The detail screen stays reachable for every item (full content, type, expiry, status), even when a tap on the
                 // card does something else.
                 ItemMenuEntry.Details -> DropdownMenuItem(

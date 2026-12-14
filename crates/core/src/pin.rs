@@ -36,6 +36,7 @@ use crate::envelope::{pad_payload, unpad_payload};
 use crate::error::{CoreError, Result};
 use crate::format::{is_format_supported, FORMAT_MAX, FORMAT_MIN, PAYLOAD_PAD_BLOCK, TAG_LEN};
 use crate::keyring::{SpaceKeyRing, UnreadableReason};
+use crate::read::ReadStatement;
 
 /// Wire length of a [`PinStatement`]: `TBS (89) || signature (64)`.
 pub const PIN_STATEMENT_LEN: usize =
@@ -283,6 +284,9 @@ pub enum ItemStateKind {
     /// An archive / unarchive decision (still to be checked with
     /// [`TrustStore::verify_archive`], spec §8.9).
     Archive(ArchiveStatement),
+    /// A read / unread decision about one or several items (still to be checked with
+    /// [`TrustStore::verify_read`], spec §8.11).
+    Read(ReadStatement),
     /// The link to a contact, as one device of the person records it for the others
     /// (`contacts-v1.md` §5.1). Still to be checked with [`LinkStatement::verify`].
     Link(Box<LinkStatement>),
@@ -316,6 +320,12 @@ impl ItemStateWire for ArchiveStatement {
     }
 }
 
+impl ItemStateWire for ReadStatement {
+    fn wire_bytes(&self) -> Result<Vec<u8>> {
+        self.to_bytes()
+    }
+}
+
 impl ItemStateWire for LinkStatement {
     fn wire_bytes(&self) -> Result<Vec<u8>> {
         Ok(self.to_bytes().to_vec())
@@ -339,6 +349,7 @@ impl ItemStateWire for OfferOutcome {
 pub enum StateStatement {
     Pin(PinStatement),
     Archive(ArchiveStatement),
+    Read(ReadStatement),
     Link(Box<LinkStatement>),
     OutgoingOffer(Box<OutgoingOffer>),
     OfferOutcome(Box<OfferOutcome>),
@@ -351,6 +362,8 @@ impl StateStatement {
             Ok(Self::Pin(PinStatement::from_bytes(bytes)?))
         } else if starts_with_label(bytes, labels::SIG_ARCHIVE) {
             Ok(Self::Archive(ArchiveStatement::from_bytes(bytes)?))
+        } else if starts_with_label(bytes, labels::SIG_READ) {
+            Ok(Self::Read(ReadStatement::from_bytes(bytes)?))
         } else if starts_with_label(bytes, labels::CONTACT_SIG_LINK) {
             Ok(Self::Link(Box::new(LinkStatement::from_bytes(bytes)?)))
         } else if starts_with_label(bytes, labels::CONTACT_SIG_OUTGOING_OFFER) {
@@ -371,6 +384,7 @@ impl StateStatement {
         match self {
             Self::Pin(s) => s.at_ms,
             Self::Archive(s) => s.at_ms,
+            Self::Read(s) => s.at_ms,
             Self::Link(s) => s.record.at_ms,
             Self::OutgoingOffer(s) => s.record.at_ms,
             Self::OfferOutcome(s) => s.record.at_ms,
@@ -378,12 +392,12 @@ impl StateStatement {
     }
 
     /// The item this decision is about; `None` for the records of contacts, which are about a
-    /// link or an offer and no item.
+    /// link or an offer and no item, and for a read decision, which may be about several.
     pub fn item_id(&self) -> Option<&str> {
         match self {
             Self::Pin(s) => Some(&s.item_id),
             Self::Archive(s) => Some(&s.item_id),
-            Self::Link(_) | Self::OutgoingOffer(_) | Self::OfferOutcome(_) => None,
+            Self::Read(_) | Self::Link(_) | Self::OutgoingOffer(_) | Self::OfferOutcome(_) => None,
         }
     }
 }
@@ -393,6 +407,7 @@ impl ItemStateWire for StateStatement {
         match self {
             Self::Pin(s) => s.to_bytes(),
             Self::Archive(s) => s.to_bytes(),
+            Self::Read(s) => s.to_bytes(),
             Self::Link(s) => s.wire_bytes(),
             Self::OutgoingOffer(s) => s.wire_bytes(),
             Self::OfferOutcome(s) => s.wire_bytes(),
@@ -526,6 +541,8 @@ pub fn open_item_state(
         ItemStateKind::Pin(PinStatement::from_bytes(inner)?)
     } else if starts_with_label(inner, labels::SIG_ARCHIVE) {
         ItemStateKind::Archive(ArchiveStatement::from_bytes(inner)?)
+    } else if starts_with_label(inner, labels::SIG_READ) {
+        ItemStateKind::Read(ReadStatement::from_bytes(inner)?)
     } else if starts_with_label(inner, labels::CONTACT_SIG_LINK) {
         ItemStateKind::Link(Box::new(LinkStatement::from_bytes(inner)?))
     } else if starts_with_label(inner, labels::CONTACT_SIG_OUTGOING_OFFER) {

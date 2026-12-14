@@ -58,6 +58,9 @@ private final class InvitingCore: TomiCore {
     func deleteLocal(id: String) async throws { fatalError("unused") }
     func deleteEverywhere(id: String) async throws { fatalError("unused") }
     func markRead(id: String) async throws { fatalError("unused") }
+    func markSeen(ids: [String]) async throws { fatalError("unused") }
+    func markUnread(id: String) async throws { fatalError("unused") }
+    func consume(id: String) async throws { fatalError("unused") }
     func attachmentPath(itemId: String, slot: Int) async throws -> String? { fatalError("unused") }
     func deleteAttachment(itemId: String, slot: Int, everywhere: Bool) async throws -> AttachmentRemoval { fatalError("unused") }
     func supportsAttachmentRemoval() async -> Bool { fatalError("unused") }

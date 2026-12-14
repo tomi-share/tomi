@@ -274,7 +274,7 @@ extension FeedViewModel {
     func copyCode(_ item: TomiItem, text: String) {
         SensitiveClipboard.copy(plain: text, sensitive: item.secret)
         Task {
-            if !item.read || item.readPolicy == .afterFirstRead { try? await core.markRead(id: item.id) }
+            if !item.read || item.readPolicy == .afterFirstRead { try? await core.consume(id: item.id) }
         }
         feedback.show(L10n.text(item.secret ? "snackbar_copied_secret" : "ios_snackbar_copied"))
     }

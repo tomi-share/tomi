@@ -302,13 +302,12 @@ final class AppContainer {
         core.enterForeground()
     }
 
-    /// Received items not read yet (the dot of the menu bar icon, the badge of the Dock icon).
+    /// Items not read yet (the dot of the menu bar icon, the badge of the Dock icon), `spec/read-contract.md` section 3.
+    /// An item sent from this device is read until it is marked unread. Two kinds never count, because nothing on
+    /// screen could clear them: an archived item (it keeps its dot under "Archives") and an unreadable one.
     var unreadCount: Int {
         guard let core, core.state.loaded, core.state.isPaired else { return 0 }
-        let local = core.state.localDevice?.id
-        return core.state.items.filter { item in
-            !item.read && !item.archived && local.map { !item.isOutgoing(localDeviceId: $0) } ?? true
-        }.count
+        return core.state.items.filter { !$0.read && !$0.archived && $0.isReadable }.count
     }
 
     /// The surface that shows the app (the popover, the window) is left, or closed: what a hidden item showed is

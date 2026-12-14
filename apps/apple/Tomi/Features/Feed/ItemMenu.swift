@@ -76,6 +76,15 @@ struct ItemMenu: View {
                 )
             }
         }
+        if item.canToggleRead {
+            // The symbol is the unread dot of the card: filled to put it back, empty to clear it.
+            Button { model.toggleRead(item) } label: {
+                Label(
+                    L10n.text(item.read ? "action_mark_unread" : "action_mark_read"),
+                    systemImage: item.read ? "circle.fill" : "circle"
+                )
+            }
+        }
         Button(action: onDetails) {
             Label(L10n.text("action_details"), systemImage: "info.circle")
         }

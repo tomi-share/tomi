@@ -37,6 +37,10 @@
     <string name="action_unpin">Dejar de fijar</string>
     <string name="action_archive">Archivar</string>
     <string name="action_unarchive">Desarchivar</string>
+
+    <string name="action_mark_unread">Marcar como no leído</string>
+
+    <string name="action_mark_read">Marcar como leído</string>
     <string name="action_share">Compartir</string>
     <string name="action_details">Detalles</string>
     <string name="action_read_more">Leer más</string>

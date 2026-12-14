@@ -354,41 +354,44 @@ impl Engine {
         std::fs::create_dir_all(&dir)?;
 
         let hk = HistoryKey::generate()?;
-        let (rows, devices, pins, archives, recipient_ed, skipped) = self.read_crypto(|c, _| {
-            self.store.read(|db| {
-                let mut rows: Vec<ItemRow> = Vec::new();
-                let mut skipped = 0u64;
-                for r in db.items()? {
-                    match r.status {
-                        ItemStatus::Readable
-                            if r.send_status
-                                .is_none_or(|s| s == crate::runtime::store::SendStatus::Sent) =>
-                        {
-                            rows.push(r);
+        let (rows, devices, pins, archives, reads, recipient_ed, skipped) =
+            self.read_crypto(|c, _| {
+                self.store.read(|db| {
+                    let mut rows: Vec<ItemRow> = Vec::new();
+                    let mut skipped = 0u64;
+                    for r in db.items()? {
+                        match r.status {
+                            ItemStatus::Readable
+                                if r.send_status.is_none_or(|s| {
+                                    s == crate::runtime::store::SendStatus::Sent
+                                }) =>
+                            {
+                                rows.push(r);
+                            }
+                            // Still in the outbox: it will reach the recipient through the log.
+                            ItemStatus::Readable => {}
+                            ItemStatus::Unreadable(_) => skipped += 1,
                         }
-                        // Still in the outbox: it will reach the recipient through the log.
-                        ItemStatus::Readable => {}
-                        ItemStatus::Unreadable(_) => skipped += 1,
                     }
-                }
-                rows.sort_by_key(|r| (r.seq, r.created_at_ms));
-                let devices = db.devices()?;
-                let peer = c
-                    .trust
-                    .members()
-                    .into_iter()
-                    .find(|m| m.device_id().is_ok_and(|id| id == t.peer_device_id))
-                    .ok_or_else(|| CoreError::input("recipient is not a trusted member"))?;
-                Ok((
-                    rows,
-                    devices,
-                    c.pins.clone(),
-                    c.archives.clone(),
-                    peer.ed25519,
-                    skipped,
-                ))
-            })
-        })?;
+                    rows.sort_by_key(|r| (r.seq, r.created_at_ms));
+                    let devices = db.devices()?;
+                    let peer = c
+                        .trust
+                        .members()
+                        .into_iter()
+                        .find(|m| m.device_id().is_ok_and(|id| id == t.peer_device_id))
+                        .ok_or_else(|| CoreError::input("recipient is not a trusted member"))?;
+                    Ok((
+                        rows,
+                        devices,
+                        c.pins.clone(),
+                        c.archives.clone(),
+                        c.reads.clone(),
+                        peer.ed25519,
+                        skipped,
+                    ))
+                })
+            })?;
 
         // 1. Index, written through a temporary encryption (no plaintext index on disk).
         let header = HistoryHeader {
@@ -473,6 +476,7 @@ impl Engine {
                 removed_attachments: removed.iter().copied().collect(),
                 pin: pins.state(&row.item_id),
                 archive: archives.state(&row.item_id),
+                read_at_ms: reads.state(&row.item_id).map(|s| s.at_ms),
             };
             push(writer.item_line(&entry)?)?;
             items_total += 1;
@@ -770,9 +774,23 @@ impl Engine {
                                 }
                             }
                         }
+                        // And the read state (spec §8.11.4), when the sender knew a decision.
+                        if let Some(at_ms) = h.read_at_ms {
+                            let read = crate::ReadState {
+                                read: h.read,
+                                at_ms,
+                            };
+                            if c.reads.merge(&id, read)? {
+                                if let Some(s) = c.reads.state(&id) {
+                                    db.put_read(&id, s)?;
+                                }
+                            }
+                        }
                         if db.item_exists(&id)? {
                             continue;
                         }
+                        // The decision this device knows wins over how the sender showed it.
+                        let read = c.reads.state(&id).map_or(h.read, |s| s.read);
                         let mut row = ItemRow {
                             item_id: id.clone(),
                             seq: h.origin_seq,
@@ -788,7 +806,7 @@ impl Engine {
                             payload_expires_at_ms: None,
                             secret: false,
                             read_policy: "until_expiry".into(),
-                            read: h.read,
+                            read,
                             kept: h.kept,
                             blobs: Vec::new(),
                             ring: false,

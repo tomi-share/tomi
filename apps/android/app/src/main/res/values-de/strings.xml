@@ -36,6 +36,10 @@
     <string name="action_unpin">Lösen</string>
     <string name="action_archive">Archivieren</string>
     <string name="action_unarchive">Aus Archiv holen</string>
+
+    <string name="action_mark_unread">Als ungelesen markieren</string>
+
+    <string name="action_mark_read">Als gelesen markieren</string>
     <string name="action_share">Teilen</string>
     <string name="action_details">Details</string>
     <string name="action_read_more">Weiterlesen</string>

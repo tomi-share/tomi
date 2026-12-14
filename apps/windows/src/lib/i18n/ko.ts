@@ -137,6 +137,9 @@ export const ko: Dictionary = {
     // Archive (spec/archive-contract.md): same words as Android (strings.xml).
     archive: "보관",
     unarchive: "보관 해제",
+    // Read state (spec/read-contract.md): same words as Android (strings.xml).
+    markUnread: "읽지 않음으로 표시",
+    markRead: "읽음으로 표시",
     archived: "보관됨",
     archivedToast: "보관됨",
     unarchivedToast: "보관 해제됨",
