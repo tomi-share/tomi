@@ -469,10 +469,34 @@ final class SendViewModelTests: XCTestCase {
         XCTAssertEqual(model.notice, "notice_params_dropped", "the parameters the link carried and Tomi ignores")
         XCTAssertFalse(model.secret, "a link never chooses to hide for the user")
         XCTAssertFalse(core.calls.contains { $0.hasPrefix("enqueue") }, "`tomi-share://send` never sends")
-        model.prefill(title: nil, url: nil, text: "seul", droppedParameters: false)
-        XCTAssertEqual(model.title, "")
-        XCTAssertEqual(model.text, "seul")
-        XCTAssertNil(model.notice)
+        // On an empty draft (a second link on the first one would be added to it).
+        let empty = makeModel()
+        empty.prefill(title: nil, url: nil, text: "seul", droppedParameters: false)
+        XCTAssertEqual(empty.title, "")
+        XCTAssertEqual(empty.text, "seul")
+        XCTAssertNil(empty.notice)
+    }
+
+    func testALinkNeverReplacesADraftInProgress() {
+        // Any web page can open `tomi-share://send`: what is being written (a secret included) stays, the link is added.
+        let model = makeModel()
+        model.onTitleChange("Mon titre")
+        model.onTextChange("mot de passe: hunter2")
+        model.onSecretChange(true)
+        model.prefill(title: "Page", url: "https://a.example", text: nil, droppedParameters: false)
+        XCTAssertEqual(model.title, "Mon titre")
+        XCTAssertEqual(model.text, "mot de passe: hunter2\nhttps://a.example")
+        XCTAssertTrue(model.secret, "the draft keeps its \"Hide content\" switch")
+        XCTAssertEqual(model.notice, "notice_link_appended_to_draft")
+
+        let files = makeModel()
+        files.onAttach([SharedFile(url: root.appendingPathComponent("f.txt"), name: "f.txt", mime: "text/plain", size: 1)])
+        let attached = files.attachments.count
+        files.prefill(title: nil, url: nil, text: nil, droppedParameters: false)
+        XCTAssertEqual(files.attachments.count, attached, "a link that adds nothing leaves the draft alone")
+        files.prefill(title: nil, url: "https://a.example", text: nil, droppedParameters: false)
+        XCTAssertEqual(files.attachments.count, attached)
+        XCTAssertEqual(files.text, "https://a.example")
     }
 
     func testWhatLooksLikeAPasswordIsHiddenButCanBeShown() {

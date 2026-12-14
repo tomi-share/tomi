@@ -82,7 +82,7 @@ content" switch, expiry choice, "Send" button.
 | **Global shortcut** | Opens the popover on the feed; closes it if it is already in front. `⌘V` on the feed then opens the send screen with what was pasted, `⌘↩` sends (shortcut, paste, send). Adjustable (decision A4): Control, or two keys among Command, Option and Control. |
 | **System "Share" menu** | macOS share extension: Safari, Finder, Photos, any app. Same drop box as the iOS extension; as Tomi runs all the time, the send leaves at once. It is the equivalent of "Send to › Tomi". |
 | **Services menu** | "Send with Tomi" on a selected text or on files (contextual menu of the Finder). Prefills the composer. |
-| **`tomi-share://send?…`** | Prefills, never sends (same refusals as everywhere: no secret in a URL). Same parser as iOS (`DeepLink`). |
+| **`tomi-share://send?…`** | Prefills, never sends (same refusals as everywhere: no secret in a URL). Same parser as iOS (`DeepLink`). A draft in progress is kept: the link is added to it and the screen says so (`DeepLinkPrefill`). |
 | **Shortcuts / Spotlight** | The "Send with Tomi" intent of iOS (App Intents) works as is. |
 | **Command line** | `open -a Tomi fichier.pdf` prefills the composer. |
 

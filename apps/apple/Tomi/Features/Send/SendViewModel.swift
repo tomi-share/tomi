@@ -119,17 +119,30 @@ final class SendViewModel {
         suggestion = nil
     }
 
-    /// `tomi-share://send` pre-fill: only fills the fields, never sends.
+    /// `tomi-share://send` pre-fill: only fills the fields, never sends. A draft in progress is kept: the link is appended
+    /// to it (`DeepLinkPrefill`), and the draft stays as it is (secret switch, attachments, expiry and recipient included).
     func prefill(title: String?, url: String?, text: String?, droppedParameters: Bool) {
         suggestion = nil
+        let merged = DeepLinkPrefill.apply(
+            currentTitle: self.title, currentText: self.text, hasAttachments: !attachments.isEmpty, title: title, url: url, text: text
+        )
+        if merged.keepsDraft {
+            // Never reset, not even when the link adds nothing. Not changed while it is being handed to the core either.
+            guard merged.appended, editable else { return }
+            self.title = merged.title
+            self.text = merged.text
+            pastedHTML = nil
+            notice = "notice_link_appended_to_draft"
+            return
+        }
         dropSnapshot()
         submission = nil
         contactSubmission = nil
         // A new draft starts on the person's own devices, whoever the previous one was for.
         recipient = .myDevices
-        self.title = title ?? ""
+        self.title = merged.title
         removeAllAttachments()
-        self.text = [url, text].compactMap { $0 }.joined(separator: "\n")
+        self.text = merged.text
         pastedHTML = nil
         resetSecret()
         notice = droppedParameters ? "notice_params_dropped" : nil
