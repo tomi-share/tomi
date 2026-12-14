@@ -94,7 +94,7 @@ fn is_news(item: &Item) -> bool {
 async fn show_toast(
     content: notify::ToastContent,
     tag: Option<String>,
-    on_action: impl Fn(Option<String>) + Send + 'static,
+    on_action: impl Fn(Option<String>) + Send + Sync + 'static,
 ) {
     let _ = actions::blocking(move || notify::show(content, tag.as_deref(), on_action)).await;
 }
