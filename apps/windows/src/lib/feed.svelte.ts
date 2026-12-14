@@ -271,7 +271,8 @@ class Feed {
     const ids = [...this.#seenQueue];
     this.#seenQueue.clear();
     this.#seenTimer = undefined;
-    await Promise.allSettled(ids.map((id) => api.markRead(id)));
+    if (ids.length === 0) return;
+    await Promise.allSettled(ids.map((id) => Promise.resolve().then(() => api.markRead(id))));
   }
 
   /** The window is the one the user looks at, and no screen or dialog covers the feed. */
@@ -385,6 +386,8 @@ class Feed {
 
   hideAllValues(): void {
     for (const id of Object.keys(this.revealed)) this.hideValues(id);
+    for (const timer of this.#revealTimers.values()) clearTimeout(timer);
+    this.#revealTimers.clear();
   }
 
   /**
@@ -424,6 +427,12 @@ class Feed {
   #forgetEverything(): void {
     clearTimeout(this.#queryTimer);
     this.#queryTimer = undefined;
+    clearTimeout(this.#seenTimer);
+    this.#seenTimer = undefined;
+    this.#seenQueue.clear();
+    clearTimeout(this.#focusTimer);
+    this.#focusTimer = undefined;
+    this.focusId = null;
     clearRenderCache();
     this.hideAllValues();
     this.held = {};
@@ -467,7 +476,10 @@ class Feed {
   say(text: string, kind: Flash["kind"] = "info", ms?: number, action?: Flash["action"]): void {
     this.flash = { text, kind, action };
     clearTimeout(this.#flashTimer);
-    this.#flashTimer = setTimeout(() => (this.flash = null), ms ?? (kind === "error" ? 6000 : 2500));
+    this.#flashTimer = setTimeout(() => {
+      this.#flashTimer = undefined;
+      this.flash = null;
+    }, ms ?? (kind === "error" ? 6000 : 2500));
   }
 
   fail(e: unknown): void {
@@ -496,6 +508,7 @@ class Feed {
   /** Closes the snackbar (its button was pressed). */
   clearFlash(): void {
     clearTimeout(this.#flashTimer);
+    this.#flashTimer = undefined;
     this.flash = null;
   }
 
@@ -564,7 +577,10 @@ class Feed {
   focus(id: string): void {
     this.focusId = id;
     clearTimeout(this.#focusTimer);
-    this.#focusTimer = setTimeout(() => (this.focusId = null), 3500);
+    this.#focusTimer = setTimeout(() => {
+      this.#focusTimer = undefined;
+      this.focusId = null;
+    }, 3500);
   }
 
   /** Keeps a card on screen after the core erased its item (read once, values shown). */
@@ -655,8 +671,20 @@ class Feed {
       unlisten.forEach((u) => u());
       stopWatching();
       clearTimeout(this.#refreshTimer);
+      this.#refreshTimer = undefined;
+      this.#refreshDirty = false;
       clearTimeout(this.#sentTimer);
+      this.#sentTimer = undefined;
+      this.#sentDirty = false;
       clearTimeout(this.#queryTimer);
+      this.#queryTimer = undefined;
+      clearTimeout(this.#flashTimer);
+      this.#flashTimer = undefined;
+      clearTimeout(this.#focusTimer);
+      this.#focusTimer = undefined;
+      clearTimeout(this.#seenTimer);
+      this.#seenTimer = undefined;
+      if (this.#seenQueue.size > 0) void this.#flushSeen();
       window.removeEventListener("blur", onBlur);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibility);

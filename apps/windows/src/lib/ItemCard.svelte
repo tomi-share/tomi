@@ -81,6 +81,7 @@
   const tap = $derived(tapAction(item, revealed, overflow));
   const readMore = $derived(!expanded && showsReadMore(item, revealed, overflow));
   const kindLabel = $derived(itemKindLabel(item));
+  const timestamp = $derived(formatTimestamp(item.createdAt, clock.day));
 
   $effect(() => {
     if (focused && el) el.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -318,7 +319,7 @@
     </span>
     <span class="meta grow ellipsis">
       {#if item.provenance}{format(msg.contacts.sourceFromContact, { name: item.provenance.petname })}{:else if item.outgoing}{msg.card.thisPc}{:else}{format(msg.card.from, { device: item.sourceDevice.name })}{/if}
-      · <span class="tnum">{formatTimestamp(item.createdAt)}</span>
+      · <span class="tnum">{timestamp}</span>
     </span>
     {#if item.pinned}
       <span class="pin"><Icon name="push_pin_fill1" size={16} label={msg.card.pinned} /></span>

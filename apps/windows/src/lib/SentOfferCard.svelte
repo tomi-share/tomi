@@ -79,7 +79,7 @@
           ? null
           : format(msg.card.expiresIn, { when: formatRemainingTime(offer.expiresAt - clock.now) });
     } else if (offer.detail === "changedAt") {
-      detail = formatTimestamp(offer.changedAt);
+      detail = formatTimestamp(offer.changedAt, clock.day);
     }
     return detail ? format(msg.contacts.offerStateDetail, { state: label, detail }) : label;
   });

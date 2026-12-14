@@ -49,7 +49,7 @@
 
   /** "2 files · 4.1 MB · when it came · expires in 7 d": the expiry only while there is time left. */
   function whenAndExpiry(c: RequestCard): string {
-    const parts = [countAndSize(c) ?? msg.contacts.offerMessageFallback, formatTimestamp(c.receivedAt)];
+    const parts = [countAndSize(c) ?? msg.contacts.offerMessageFallback, formatTimestamp(c.receivedAt, clock.day)];
     if (c.expiresAt > clock.now) {
       parts.push(format(msg.card.expiresIn, { when: formatRemainingTime(c.expiresAt - clock.now) }));
     }
@@ -232,7 +232,7 @@
           <div class="grow">
             <p class="name">{senderName(a)}</p>
             <p class="muted small">
-              {format(msg.contacts.offerStateDetail, { state: answeredText(a.line), detail: formatTimestamp(a.receivedAt) })}
+              {format(msg.contacts.offerStateDetail, { state: answeredText(a.line), detail: formatTimestamp(a.receivedAt, clock.day) })}
             </p>
           </div>
           <button class="ghost" disabled={contacts.working[a.offerId] === true} onclick={() => dismiss(a)}>
