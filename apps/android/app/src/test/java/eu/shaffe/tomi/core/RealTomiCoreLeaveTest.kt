@@ -23,6 +23,7 @@ import uniffi.tomi_core.FfiRefusalReason
 import uniffi.tomi_core.TomiException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The departure through the real adapter, on the JVM, against a stand-in of the UniFFI object (NativeFakes.kt): every outcome of the core
@@ -37,19 +38,18 @@ class RealTomiCoreLeaveTest {
         scope.cancel()
     }
 
-    private fun core(native: NativeFake) = RealTomiCore(native, scope, { true }, { listOf("Pixel 8") }, Dispatchers.IO, emptyList(), emptyList())
+    private fun core(native: NativeFake) =
+        RealTomiCore(native, scope, { true }, { listOf("Pixel 8") }, Dispatchers.IO, emptyList(), emptyList())
+
+    private fun ffiItem(id: String) = uniffi.tomi_core.FfiItem(
+        id,
+        uniffi.tomi_core.FfiItemContent.Readable(null, uniffi.tomi_core.TextContent("hello", null, null, uniffi.tomi_core.TextFormat.PLAIN), null, emptyList(), false),
+        "dev-pc", "PC-Bureau", 1_800_000_000_000L, null, uniffi.tomi_core.ReadPolicyKind.NORMAL, false, false, emptyList(), false, null, false, null,
+    )
 
     private fun pairedNative() = NativeFake().apply {
         paired = true
-        itemsImpl = {
-            listOf(
-                uniffi.tomi_core.FfiItem(
-                    "item-1",
-                    uniffi.tomi_core.FfiItemContent.Readable(null, uniffi.tomi_core.TextContent("hello", null, null, uniffi.tomi_core.TextFormat.PLAIN), null, emptyList(), false),
-                    "dev-pc", "PC-Bureau", 1_800_000_000_000L, null, uniffi.tomi_core.ReadPolicyKind.NORMAL, false, false, emptyList(), false, null, false, null,
-                ),
-            )
-        }
+        itemsImpl = { listOf(ffiItem("item-1")) }
     }
 
     /** What the real core does once it erased everything. */
@@ -280,5 +280,71 @@ class RealTomiCoreLeaveTest {
         }
         core(native).sync()
         assertFalse(native.calls.contains("maybeRotate"))
+    }
+
+    @Test
+    fun anErasureInvalidatesAnInFlightReadAndKeepsLastItemsEmpty() = runBlocking {
+        val enteredRead = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        val native = pairedNative().apply {
+            itemsImpl = {
+                enteredRead.countDown()
+                releaseRead.await(10, TimeUnit.SECONDS)
+                listOf(ffiItem("item-1"))
+            }
+            leaveImpl = {
+                erased()
+                FfiDepartureOutcome.Erased
+            }
+        }
+        val core = core(native)
+
+        val inFlight = async(Dispatchers.Default) { core.items.first() }
+        assertTrue(enteredRead.await(5, TimeUnit.SECONDS))
+
+        assertEquals(DepartureResult.Erased, core.leaveSpace())
+        assertFalse(core.isPaired.value)
+
+        // The pre-erasure read finishes afterwards: it must neither emit stale items nor repopulate lastItems.
+        releaseRead.countDown()
+        assertTrue("the stale read must not emit pre-erasure items", withTimeout(5_000) { inFlight.await() }.isEmpty())
+
+        // Even if a later read fails and falls back to lastItems, nothing from before the erasure remains.
+        native.paired = true
+        native.itemsImpl = { throw TomiException.Storage("disk") }
+        assertTrue("lastItems must stay empty after erasure", withTimeout(5_000) { core.items.first() }.isEmpty())
+    }
+
+    @Test
+    fun aStaleConcurrentReadDoesNotOverwriteANewerSnapshot() = runBlocking {
+        val reads = AtomicInteger(0)
+        val firstEntered = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val native = pairedNative().apply {
+            itemsImpl = {
+                if (reads.incrementAndGet() == 1) {
+                    firstEntered.countDown()
+                    releaseFirst.await(10, TimeUnit.SECONDS)
+                    listOf(ffiItem("item-old"))
+                } else {
+                    listOf(ffiItem("item-new"))
+                }
+            }
+        }
+        val core = core(native)
+
+        val staleRead = async(Dispatchers.IO) { core.readItems() }
+        assertTrue(firstEntered.await(5, TimeUnit.SECONDS))
+
+        // A newer read completes while the older one is still in flight.
+        assertEquals(listOf("item-new"), core.readItems().map { it.id })
+
+        // The older read finishes afterwards: it must not overwrite lastItems with item-old.
+        releaseFirst.countDown()
+        assertEquals(listOf("item-new"), withTimeout(5_000) { staleRead.await() }.map { it.id })
+
+        // Force fallback to lastItems: the newer snapshot must remain intact.
+        native.itemsImpl = { throw TomiException.Storage("disk") }
+        assertEquals(listOf("item-new"), withTimeout(5_000) { core.items.first() }.map { it.id })
     }
 }
