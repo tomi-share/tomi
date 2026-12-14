@@ -6,10 +6,11 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -73,7 +74,7 @@ internal class BlockingBridge(private val scope: CoroutineScope, private val io:
      * while synchronously clearing its cache when the last collector leaves so sequential `.first()` calls never
      * observe a stale replay from an earlier subscription.
      */
-    fun <T> sharedReads(ticks: Flow<Unit>, version: (() -> Long)? = null, read: () -> T): Flow<T> {
+    fun <T> sharedReads(ticks: SharedFlow<Unit>, version: (() -> Long)? = null, read: () -> T): Flow<T> {
         val lock = Any()
         var subscribers = 0
         var cachedTick = -1L
@@ -86,9 +87,9 @@ internal class BlockingBridge(private val scope: CoroutineScope, private val io:
             val localTick = AtomicLong(0L)
             synchronized(lock) { subscribers += 1 }
             try {
-                // conflate(): the changes are listened to from the start, in their own coroutine. Without it the first read would run
-                // inside onStart, before the subscription, and a change announced during that read would be lost.
-                ticks.onStart { emit(Unit) }.conflate().collect {
+                // onSubscription: the first read starts once the changes are listened to, so one announced during it is not lost.
+                // conflate(): they are received in their own coroutine, and a burst makes one read.
+                ticks.onSubscription { emit(Unit) }.conflate().collect {
                     val tick = version?.invoke() ?: localTick.incrementAndGet()
                     while (true) {
                         var existing: CompletableDeferred<Result<T>>? = null

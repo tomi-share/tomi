@@ -2,11 +2,15 @@ package eu.shaffe.tomi.core
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -61,5 +65,24 @@ class SharedReadsTest {
             releaseFirst.countDown()
             second.cancel()
         }
+    }
+
+    /**
+     * The first read waits for the subscription: were it made before, a change announced in between would reach nobody. The
+     * subscription is slowed here, which a loaded machine does on its own now and then.
+     */
+    @OptIn(ExperimentalForInheritanceCoroutinesApi::class)
+    @Test
+    fun theFirstReadStartsOnceTheCollectorListens() = runBlocking {
+        val ticks = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        val slow = object : SharedFlow<Unit> by ticks {
+            override suspend fun collect(collector: FlowCollector<Unit>): Nothing {
+                delay(300)
+                ticks.collect(collector)
+            }
+        }
+        val flow = BlockingBridge(scope, Dispatchers.IO).sharedReads(slow) { ticks.subscriptionCount.value }
+
+        assertEquals(1, withTimeout(5_000) { flow.first() })
     }
 }

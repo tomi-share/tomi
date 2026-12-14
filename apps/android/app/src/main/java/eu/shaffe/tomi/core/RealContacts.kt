@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,7 +35,7 @@ import java.util.concurrent.atomic.AtomicReference
 internal class RealContacts(
     private val native: RustTomiCoreInterface,
     private val bridge: BlockingBridge,
-    changes: Flow<Unit>,
+    changes: SharedFlow<Unit>,
     private val notify: () -> Unit = {},
     changeVersion: (() -> Long)? = null,
     private val retryDelaysMs: List<Long> = PairingErrors.DEFAULT_RETRY_DELAYS_MS,
