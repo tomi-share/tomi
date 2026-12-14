@@ -522,6 +522,16 @@ impl SendStatus {
     }
 }
 
+/// Lightweight metadata of an item for read-state and consume checks (skips `sealed`,
+/// `raw_envelope` and `blobs_json`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ItemReadMeta {
+    pub status: ItemStatus,
+    pub after_first_read: bool,
+    pub origin: ItemOrigin,
+    pub read: bool,
+}
+
 /// A row of `items`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemRow {
@@ -1402,6 +1412,32 @@ impl Db<'_> {
         raw.map(RawItemRow::into_row).transpose()
     }
 
+    /// Lightweight metadata of one item for read-state and consume checks (no `sealed`,
+    /// `raw_envelope` or `blobs_json` decoding).
+    pub(crate) fn item_read_meta(&self, item_id: &str) -> Result<Option<ItemReadMeta>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT state, read_policy, origin, is_read FROM items WHERE item_id = ?1",
+        )?;
+        let raw = st
+            .query_row([item_id], |r| {
+                let status = ItemStatus::parse(r.get_ref(0)?.as_str()?);
+                let after_first_read = r.get_ref(1)?.as_str()? == "after_first_read";
+                let origin = ItemOrigin::parse(r.get_ref(2)?.as_str()?);
+                let read: bool = r.get(3)?;
+                Ok((status, after_first_read, origin, read))
+            })
+            .optional()?;
+        match raw {
+            Some((status, after_first_read, origin, read)) => Ok(Some(ItemReadMeta {
+                status: status?,
+                after_first_read,
+                origin: origin?,
+                read,
+            })),
+            None => Ok(None),
+        }
+    }
+
     /// Number of items (cheap: no row is decoded).
     pub fn item_count(&self) -> Result<u64> {
         let mut st = self.conn.prepare_cached("SELECT count(*) FROM items")?;
@@ -1554,10 +1590,9 @@ impl Db<'_> {
     }
 
     pub fn set_item_read(&self, item_id: &str, read: bool) -> Result<()> {
-        self.conn.execute(
-            "UPDATE items SET is_read = ?2 WHERE item_id = ?1",
-            params![item_id, read],
-        )?;
+        self.conn
+            .prepare_cached(Self::UPDATE_ITEM_READ_SQL)?
+            .execute(params![item_id, read])?;
         Ok(())
     }
 
@@ -2054,21 +2089,22 @@ impl Db<'_> {
 
     // --- reads (twin of pins and archives) -----------------------------------
 
+    const UPSERT_READ_SQL: &'static str =
+        "INSERT INTO reads (item_id, is_read, at_ms) VALUES (?1,?2,?3)
+         ON CONFLICT(item_id) DO UPDATE SET is_read = excluded.is_read, at_ms = excluded.at_ms";
+    const UPDATE_ITEM_READ_SQL: &'static str = "UPDATE items SET is_read = ?2 WHERE item_id = ?1";
+
     pub fn read_book(&self) -> Result<ReadBook> {
         let mut book = ReadBook::new();
         let mut st = self
             .conn
             .prepare("SELECT item_id, is_read, at_ms FROM reads")?;
-        let rows = st.query_map([], |r| {
-            Ok((
-                r.get::<_, String>(0)?,
-                r.get::<_, bool>(1)?,
-                r.get::<_, i64>(2)?,
-            ))
-        })?;
-        for row in rows {
-            let (id, read, at) = row?;
-            book.merge(&id, ReadState { read, at_ms: u(at) })?;
+        let mut rows = st.query([])?;
+        while let Some(r) = rows.next()? {
+            let id = r.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
+            let read: bool = r.get(1)?;
+            let at: i64 = r.get(2)?;
+            book.merge(id, ReadState { read, at_ms: u(at) })?;
         }
         Ok(book)
     }
@@ -2076,17 +2112,39 @@ impl Db<'_> {
     /// Records the read decision that won for `item_id` and shows it on the item, if this
     /// device has it (a decision may arrive before its item).
     pub fn put_read(&self, item_id: &str, state: ReadState) -> Result<()> {
-        self.conn.execute(
-            "INSERT INTO reads (item_id, is_read, at_ms) VALUES (?1,?2,?3)
-             ON CONFLICT(item_id) DO UPDATE SET is_read = excluded.is_read, at_ms = excluded.at_ms",
-            params![item_id, state.read, i(state.at_ms)],
-        )?;
-        self.set_item_read(item_id, state.read)
+        self.put_reads(&[item_id], state)
+    }
+
+    /// Records the read decision `state` for `item_ids` in `reads` and updates `items.is_read`,
+    /// reusing the two cached statements across the batch.
+    pub(crate) fn put_reads<S: AsRef<str>>(&self, item_ids: &[S], state: ReadState) -> Result<()> {
+        if item_ids.is_empty() {
+            return Ok(());
+        }
+        let mut st_read = self.conn.prepare_cached(Self::UPSERT_READ_SQL)?;
+        let mut st_item = self.conn.prepare_cached(Self::UPDATE_ITEM_READ_SQL)?;
+        let at_ms = i(state.at_ms);
+        for id in item_ids {
+            let id = id.as_ref();
+            st_read.execute(params![id, state.read, at_ms])?;
+            st_item.execute(params![id, state.read])?;
+        }
+        Ok(())
+    }
+
+    /// Records the read decision in `reads` without touching `items` (when the caller knows the
+    /// item row is not present yet, e.g. importing a new item from a history transfer).
+    pub(crate) fn put_read_record(&self, item_id: &str, state: ReadState) -> Result<()> {
+        self.conn
+            .prepare_cached(Self::UPSERT_READ_SQL)?
+            .execute(params![item_id, state.read, i(state.at_ms)])?;
+        Ok(())
     }
 
     pub fn delete_read(&self, item_id: &str) -> Result<()> {
         self.conn
-            .execute("DELETE FROM reads WHERE item_id = ?1", [item_id])?;
+            .prepare_cached("DELETE FROM reads WHERE item_id = ?1")?
+            .execute([item_id])?;
         Ok(())
     }
 

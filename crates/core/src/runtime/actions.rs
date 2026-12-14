@@ -317,13 +317,6 @@ pub enum SpaceStatus {
     Blocked(String),
 }
 
-fn policy_str(p: ReadPolicy) -> &'static str {
-    match p {
-        ReadPolicy::UntilExpiry => "until_expiry",
-        ReadPolicy::AfterFirstRead => "after_first_read",
-    }
-}
-
 struct ViewContext {
     names: HashMap<String, String>,
     verified_peers: Vec<(String, String)>,
@@ -1029,7 +1022,7 @@ impl Engine {
     /// [`consume`](Self::consume)). Does nothing for an unreadable item (nothing was read).
     /// Errors as [`pin`](Self::pin).
     pub fn mark_read(&self, item_id: &str) -> Result<()> {
-        self.set_read(std::slice::from_ref(&item_id.to_owned()), true, false)
+        self.set_read(&[item_id], true, false)
     }
 
     /// The items merely stayed on screen: [`mark_read_many`](Self::mark_read_many), except
@@ -1043,7 +1036,7 @@ impl Engine {
     /// Marks the item unread again on all devices. Same guarantees as
     /// [`mark_read`](Self::mark_read); also for an item this device sent.
     pub fn mark_unread(&self, item_id: &str) -> Result<()> {
-        self.set_read(std::slice::from_ref(&item_id.to_owned()), false, false)
+        self.set_read(&[item_id], false, false)
     }
 
     /// [`mark_read`](Self::mark_read) for several items at once ("mark all as read", a screen
@@ -1061,17 +1054,20 @@ impl Engine {
     /// "after first read" item this device sent (its author looking at it is not the reading
     /// it waits for).
     pub fn consume(&self, item_id: &str) -> Result<()> {
-        let Some(row) = self.store.read(|db| db.item(item_id))? else {
+        let Some(meta) = self.store.read(|db| db.item_read_meta(item_id))? else {
             return Ok(());
         };
-        if row.status != ItemStatus::Readable {
+        if meta.status != ItemStatus::Readable {
             return Ok(());
         }
-        if row.read_policy == policy_str(ReadPolicy::AfterFirstRead) {
-            if row.origin == ItemOrigin::Sent {
+        if meta.after_first_read {
+            if meta.origin == ItemOrigin::Sent {
                 return Ok(());
             }
             return self.delete_everywhere(item_id);
+        }
+        if meta.read {
+            return self.read_crypto(|_, _| Ok(()));
         }
         self.mark_read(item_id)
     }
@@ -1080,27 +1076,46 @@ impl Engine {
     /// not `read` yet. Skipped: an unknown id, an unreadable item, an "after first read" item
     /// (it is never "read" while it exists) and, when the items were only `seen`, an item that
     /// a decision made unread.
-    fn set_read(&self, item_ids: &[String], read: bool, seen: bool) -> Result<()> {
+    fn set_read<S: AsRef<str>>(&self, item_ids: &[S], read: bool, seen: bool) -> Result<()> {
+        if item_ids.is_empty() {
+            return self.read_crypto(|_, _| Ok(()));
+        }
         let now = self.clock.now_ms();
-        let changed = self.with_crypto(|c, db, a| {
-            let mut ids = Vec::new();
-            for id in item_ids {
-                let Some(row) = db.item(id)? else { continue };
-                if row.status == ItemStatus::Readable
-                    && row.read_policy != policy_str(ReadPolicy::AfterFirstRead)
-                    && row.read != read
-                    && !(seen && c.reads.state(id).is_some_and(|s| !s.read))
-                    && !ids.contains(id)
-                {
-                    ids.push(id.clone());
+        let changed = self.with_crypto_if(
+            |c, db, _a| {
+                let mut dedup =
+                    (item_ids.len() > 1).then(|| HashSet::with_capacity(item_ids.len()));
+                let mut ids = Vec::new();
+                for raw in item_ids {
+                    let id = raw.as_ref();
+                    if let Some(set) = dedup.as_mut() {
+                        if !set.insert(id) {
+                            continue;
+                        }
+                    }
+                    if seen && c.reads.state(id).is_some_and(|s| !s.read) {
+                        continue;
+                    }
+                    let Some(meta) = db.item_read_meta(id)? else {
+                        continue;
+                    };
+                    if meta.status == ItemStatus::Readable
+                        && !meta.after_first_read
+                        && meta.read != read
+                    {
+                        ids.push(id.to_owned());
+                    }
                 }
-            }
-            for lot in ids.chunks(crate::READ_MAX_ITEMS) {
-                Self::queue_read(c, db, a, lot, read, now)?;
-            }
-            Ok(!ids.is_empty())
-        })?;
-        if changed {
+                Ok((!ids.is_empty()).then_some(ids))
+            },
+            |ids, c, db, a| {
+                for lot in ids.chunks(crate::READ_MAX_ITEMS) {
+                    Self::queue_read(c, db, a, lot, read, now)?;
+                }
+                Ok(())
+            },
+        )?;
+        if changed.is_some() {
             self.notify();
         }
         Ok(())
@@ -1108,15 +1123,15 @@ impl Engine {
 
     /// Signs one read decision for `item_ids` (at most [`crate::READ_MAX_ITEMS`], whatever
     /// they show now), applies it locally and queues it.
-    pub(crate) fn queue_read(
+    pub(crate) fn queue_read<S: AsRef<str>>(
         c: &mut Crypto,
         db: &crate::runtime::store::Db<'_>,
         a: &Active,
-        item_ids: &[String],
+        item_ids: &[S],
         read: bool,
         now: i64,
     ) -> Result<()> {
-        let out = c.reads.set_read(
+        let out = c.reads.set_read_with_wire(
             &a.keys,
             &c.trust,
             c.ring.current()?,
@@ -1124,22 +1139,15 @@ impl Engine {
             read,
             u64::try_from(now).unwrap_or(0),
         )?;
-        let Some(out) = out else {
+        let Some((out, wire)) = out else {
             return Ok(());
         };
-        for id in item_ids {
-            if let Some(s) = c.reads.state(id) {
-                db.put_read(id, s)?;
-            }
+        if let crate::StateStatement::Read(s) = &out.statement {
+            db.put_reads(&s.item_ids, s.state())?;
         }
         // Not attached to an item: it is about several, and erasing one of them must not
         // drop the decision for the others (a receiver ignores a deleted item).
-        let mut op = NewOp::new(OpKind::ItemState);
-        op.event_id = Some(out.event_id.clone());
-        op.payload = Some(out.envelope.clone());
-        op.aux = Some(crate::ItemStateWire::wire_bytes(&out.statement)?);
-        db.enqueue_op(&op, now)?;
-        Ok(())
+        Self::enqueue_item_state_wire(db, None, out, wire, now)
     }
 
     // -----------------------------------------------------------------------
@@ -1203,21 +1211,32 @@ impl Engine {
         if let Some(s) = c.pins.state(item_id) {
             db.put_pin(item_id, s)?;
         }
-        Self::enqueue_item_state(db, item_id, &out, now)?;
+        Self::enqueue_item_state(db, Some(item_id), out, now)?;
         Ok(true)
     }
 
     fn enqueue_item_state(
         db: &crate::runtime::store::Db<'_>,
-        item_id: &str,
-        out: &crate::OutgoingItemState,
+        item_id: Option<&str>,
+        out: crate::OutgoingItemState,
+        now: i64,
+    ) -> Result<()> {
+        let wire = crate::ItemStateWire::wire_bytes(&out.statement)?;
+        Self::enqueue_item_state_wire(db, item_id, out, wire, now)
+    }
+
+    fn enqueue_item_state_wire(
+        db: &crate::runtime::store::Db<'_>,
+        item_id: Option<&str>,
+        out: crate::OutgoingItemState,
+        wire: Vec<u8>,
         now: i64,
     ) -> Result<()> {
         let mut op = NewOp::new(OpKind::ItemState);
-        op.item_id = Some(item_id.to_owned());
-        op.event_id = Some(out.event_id.clone());
-        op.payload = Some(out.envelope.clone());
-        op.aux = Some(crate::ItemStateWire::wire_bytes(&out.statement)?);
+        op.item_id = item_id.map(str::to_owned);
+        op.event_id = Some(out.event_id);
+        op.payload = Some(out.envelope);
+        op.aux = Some(wire);
         db.enqueue_op(&op, now)?;
         Ok(())
     }
@@ -1285,7 +1304,7 @@ impl Engine {
         if let Some(s) = c.archives.state(item_id) {
             db.put_archive(item_id, s)?;
         }
-        Self::enqueue_item_state(db, item_id, &out, now)?;
+        Self::enqueue_item_state(db, Some(item_id), out, now)?;
         Ok(true)
     }
 

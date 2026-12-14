@@ -326,7 +326,11 @@ pub(crate) struct Writer(Vec<u8>);
 impl Writer {
     /// Starts a buffer with `label || 0x00`.
     pub(crate) fn labeled(label: &[u8]) -> Self {
-        let mut w = Self(Vec::with_capacity(label.len() + 128));
+        Self::labeled_with_capacity(label, label.len() + 128)
+    }
+    /// Starts a buffer of capacity `cap` with `label || 0x00`.
+    pub(crate) fn labeled_with_capacity(label: &[u8], cap: usize) -> Self {
+        let mut w = Self(Vec::with_capacity(cap.max(label.len() + 1)));
         w.bytes(label);
         w.u8(0);
         w
@@ -423,13 +427,18 @@ pub(crate) fn format_uuid(bytes: &[u8; 16]) -> String {
     uuid::Uuid::from_bytes(*bytes).hyphenated().to_string()
 }
 
-/// Generates a random UUID v4 string (item id, space id, blob id).
-pub(crate) fn new_uuid() -> Result<String> {
+/// Generates 16 random UUID v4 bytes (RFC 9562 §5.4).
+pub(crate) fn new_uuid_bytes() -> Result<[u8; 16]> {
     let mut b: [u8; 16] = random_array()?;
     // RFC 9562 §5.4: version 4, variant 10.
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
-    Ok(format_uuid(&b))
+    Ok(b)
+}
+
+/// Generates a random UUID v4 string (item id, space id, blob id).
+pub(crate) fn new_uuid() -> Result<String> {
+    Ok(format_uuid(&new_uuid_bytes()?))
 }
 
 /// New random item id (UUID v4).

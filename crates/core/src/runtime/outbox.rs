@@ -261,12 +261,13 @@ impl Engine {
             // (`POST /v1/items/{id}/read`, no longer called): the reading it stood for becomes
             // a shared decision (`format-v1.md` §8.11), which the next pass sends.
             OpKind::Read => {
-                let id = op.item_id.clone().unwrap_or_default();
+                let id = op.item_id.as_deref().unwrap_or("");
                 let now = self.clock.now_ms();
                 self.with_crypto(|c, db, a| {
-                    let still_read = db.item(&id)?.is_some_and(|row| row.read);
-                    if still_read && c.reads.state(&id).is_none() {
-                        Self::queue_read(c, db, a, std::slice::from_ref(&id), true, now)?;
+                    if c.reads.state(id).is_none()
+                        && db.item_read_meta(id)?.is_some_and(|meta| meta.read)
+                    {
+                        Self::queue_read(c, db, a, &[id], true, now)?;
                         self.dirty_again
                             .store(true, std::sync::atomic::Ordering::SeqCst);
                     }
