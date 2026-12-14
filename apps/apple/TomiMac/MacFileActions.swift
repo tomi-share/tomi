@@ -60,7 +60,12 @@ enum MacFileActions {
 
     /// The share menu for `items` (a text, a file). `folder`: erased once the share is over (the copy of a file).
     static func share(items: [Any], subject: String?, sensitive: Bool, folder: URL?) -> Bool {
-        guard let view = NSApp.keyWindow?.contentView else {
+        // After a Touch ID or password prompt, `keyWindow` can momentarily be nil before the app regains focus:
+        // fall back to `mainWindow` or any visible app window so a gated secret share does not fail silently.
+        let anchorWindow = NSApp.keyWindow
+            ?? NSApp.mainWindow
+            ?? NSApp.windows.first(where: { $0.isVisible && $0.contentView != nil })
+        guard let view = anchorWindow?.contentView else {
             if let folder { try? FileManager.default.removeItem(at: folder) }
             return false
         }
