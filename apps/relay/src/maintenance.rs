@@ -413,10 +413,19 @@ async fn purge_space(st: &AppState, space: &Arc<Space>, now: i64) -> Report {
 async fn warn_if_nearly_full(st: &AppState, now: i64) {
     let mut total = 0u64;
     for space in st.spaces.list() {
-        let Ok(used) = space.db.read(|tx| store::used_bytes(tx)).await else {
+        let Ok((used, inbox)) = space
+            .db
+            .read(|tx| {
+                Ok((
+                    store::used_bytes(tx)?,
+                    crate::routes::contacts::inbox_bytes(tx),
+                ))
+            })
+            .await
+        else {
             continue;
         };
-        total = total.saturating_add(used);
+        total = total.saturating_add(used).saturating_add(inbox);
         let Some(max) = st.spaces.space_max(&space.id, &st.cfg) else {
             continue;
         };

@@ -402,7 +402,15 @@ pub(crate) async fn relay_status(st: &AppState) -> Result<Value, ApiError> {
     let all = st.spaces.list();
     let mut used = 0u64;
     for s in &all {
-        used = used.saturating_add(s.db.read(|tx| store::used_bytes(tx)).await?);
+        let (space_used, inbox) =
+            s.db.read(|tx| {
+                Ok((
+                    store::used_bytes(tx)?,
+                    crate::routes::contacts::inbox_bytes(tx),
+                ))
+            })
+            .await?;
+        used = used.saturating_add(space_used).saturating_add(inbox);
     }
     let fcm = push_state(st).await?;
     let routing = Arc::clone(st.spaces.routing());
