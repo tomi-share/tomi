@@ -9,6 +9,11 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-14
+
+Android and Windows apps (`v0.2.0`, after `0.2.0-beta.1` to `0.2.0-beta.7`). The relay and core changes below are the ones these
+apps were built with; the relay itself is still in beta (`relay-v0.6.0-beta.16`).
+
 ### Added
 - Contacts (Android, iOS, macOS, Windows, relay, core): send files directly to another person's space on the same relay.
   A contact is added in person or on a live call, every transfer is accepted or refused by the recipient and re-imported
