@@ -445,7 +445,7 @@ struct FeedScreen: View {
                         LazyVStack(alignment: .leading, spacing: TomiSpace.s3) {
                             if !sections.pinned.isEmpty {
                                 if !flat { sectionHeader("section_pinned", count: sections.pinned.count, icon: .pinned) }
-                                ForEach(sections.pinned) { item in card(item, swipe: false) }
+                                ForEach(sections.pinned) { item in card(item) }
                             }
                             if showsSent {
                                 sectionHeader("feed_sent_title", count: sent.count, icon: nil)
@@ -461,7 +461,7 @@ struct FeedScreen: View {
                                 if !flat {
                                     sectionHeader(model.filter == .archives ? "section_archives" : "section_recent", count: nil, icon: nil)
                                 }
-                                ForEach(sections.recent) { item in card(item, swipe: true) }
+                                ForEach(sections.recent) { item in card(item) }
                             }
                         }
                         .padding(.horizontal, TomiSpace.screen)
@@ -523,8 +523,8 @@ struct FeedScreen: View {
     }
 
     /// The card, and where it is in the scroll view: `SeenReading` reads it once it stayed on screen.
-    private func card(_ item: TomiItem, swipe: Bool) -> some View {
-        cardContent(item, swipe: swipe)
+    private func card(_ item: TomiItem) -> some View {
+        cardContent(item)
             #if os(macOS)
             .overlay {
                 if keyboardSelection == item.id {
@@ -539,11 +539,16 @@ struct FeedScreen: View {
             .onDisappear { reading.disappeared(item.id) }
     }
 
+    /// Every card of the lists is wrapped in the same swipe: to the left it archives (un-archives an archived card), to the
+    /// right it pins (unpins a pinned one). A card has the side it can use only: a pinned one swipes to the right alone, an
+    /// archived one to the left alone.
     @ViewBuilder
-    private func cardContent(_ item: TomiItem, swipe: Bool) -> some View {
+    private func cardContent(_ item: TomiItem) -> some View {
         let open = { onOpenItem(item.id) }
-        if swipe, let action = ArchiveSwipe.swipeAction(item, localDeviceId: model.localDeviceId) {
-            SwipeToArchive(item: item, action: action, model: model) {
+        let action = ArchiveSwipe.swipeAction(item, localDeviceId: model.localDeviceId)
+        let pinAction = ArchiveSwipe.pinSwipeAction(item)
+        if action != nil || pinAction != nil {
+            SwipeToArchive(item: item, action: action, pinAction: pinAction, model: model) {
                 ItemCard(item: item, model: model, onOpenDetail: open)
             }
         } else {

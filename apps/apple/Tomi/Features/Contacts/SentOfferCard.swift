@@ -57,8 +57,8 @@ struct SentOfferCard: View {
         #if os(iOS)
         if deletable {
             SwipeToAct(
-                id: offer.offerId, openId: $openSwipe, icon: TomiIcon.delete.image, label: Text("action_delete_local"),
-                perform: { onDismiss(offer.offerId) }
+                id: offer.offerId, openId: $openSwipe,
+                end: SwipeSide(icon: TomiIcon.delete.image, label: Text("action_delete_local"), perform: { onDismiss(offer.offerId) })
             ) { card }
         } else {
             card

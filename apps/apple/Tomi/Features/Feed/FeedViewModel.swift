@@ -314,6 +314,34 @@ final class FeedViewModel {
         }
     }
 
+    /// Pins or unpins (the swipe to the right), then offers "Annuler": the card changed section, so the banner tells where
+    /// it went. Never marks the item read.
+    func applyPinAction(_ item: TomiItem, _ action: PinAction) {
+        if openSwipeItemId == item.id { openSwipeItemId = nil }
+        Task {
+            do {
+                try await ArchiveSwipe.perform(core, action, itemId: item.id)
+                feedback.show(
+                    L10n.text(action == .pin ? "snackbar_pinned" : "snackbar_unpinned"),
+                    actionTitle: L10n.text("action_undo")
+                ) { self.undoPin(action, itemId: item.id) }
+            } catch {
+                feedback.show(L10n.text("snackbar_pin_failed"))
+            }
+        }
+    }
+
+    /// "Annuler" of the pin banner: the inverse call on the core.
+    private func undoPin(_ action: PinAction, itemId: String) {
+        Task {
+            do {
+                try await ArchiveSwipe.perform(core, action.inverse, itemId: itemId)
+            } catch {
+                feedback.show(L10n.text("snackbar_pin_failed"))
+            }
+        }
+    }
+
     /// Archives or brings back (swipe and menu), then offers "Annuler". Never marks the item read.
     func applyArchiveAction(_ item: TomiItem, _ action: ArchiveAction? = nil) {
         let action = action ?? ArchiveSwipe.menuAction(item)
