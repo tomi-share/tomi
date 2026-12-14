@@ -492,7 +492,10 @@ final class AppContainer {
             feedback.show(L10n.text("toast_item_not_found"))
             return
         }
-        switch response.action {
+        // A concealed item has no button; one left on a notification posted by an earlier version acts like a tap, so
+        // that "Copy" never consumes an "after first read" item unseen.
+        let action = IncomingNotificationContent.isConcealed(item) ? nil : response.action
+        switch action {
         case IncomingNotifications.actionCopy?:
             feed.copy(item)
         case IncomingNotifications.actionView?:

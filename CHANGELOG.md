@@ -104,6 +104,9 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 - Android, iOS, Windows: the notice of a device removed by the relay alone is taken from the core only while a screen can show it (Android: while the feed is started; iOS: in the foreground; Mac: while the popover or window is open; Windows: when a visible window asks), so a background sync can no longer take it and lose it with the process.
 - Android, iOS, Windows: the "new device" alert is raised only for a device whose certificate the space accepted, so a relay cannot make up an alert by listing a device nobody added, and a known device the relay makes look unverified for a moment is not announced again; the device name is bounded in the Android alert like on the other two; Android and iOS show "not verified" next to such a device in the list, as Windows does.
 - Windows: a session lock, disconnect or sleep now masks at once the secrets a window had revealed or typed, instead of leaving them on screen until their 15 s end.
+- iOS, macOS: the notification of an "after first read" item that is not hidden (another client can send one) says nothing of
+  its content and has no button, like the one of a hidden item, and its tap opens the card instead of copying or opening the
+  content, which would have deleted it everywhere unseen. A hidden item that holds only files opens its card too.
 - iOS, macOS: the share inbox is sealed to a key only the app holds (X25519 and ChaCha20-Poly1305, manifest and files, secrets included): nothing waits there in plaintext any more; a share left by an older build is still sent.
 - Relay: every `X-Forwarded-For` line is read.
 - Android: fresh authentication before adding a device; the screen lock accepted for destructive actions; authentication window closed in the background; guaranteed purge of the decrypted attachment cache; alert when a device joins.
