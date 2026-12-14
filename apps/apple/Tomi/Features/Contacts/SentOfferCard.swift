@@ -20,9 +20,9 @@ struct SentOfferCard: View {
     let busy: Bool
     let onWithdraw: (String) -> Void
     let onDismiss: (String) -> Void
+    @Binding var openSwipe: String?
     @State private var confirmingWithdraw = false
     @State private var showingDetail = false
-    @State private var openSwipe: String?
 
     /// The card can be deleted from this device now.
     private var deletable: Bool { OfferCards.action(offer) == .dismiss && !busy }

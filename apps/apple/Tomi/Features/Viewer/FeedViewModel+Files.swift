@@ -217,7 +217,10 @@ extension FeedViewModel {
 
     private static var screenCaptured: Bool {
         #if os(iOS)
-        UIApplication.shared.connectedScenes.contains { ($0 as? UIWindowScene)?.screen.isCaptured == true }
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "TomiDebugScreenCaptured") { return true }
+        #endif
+        return UIApplication.shared.connectedScenes.contains { ($0 as? UIWindowScene)?.screen.isCaptured == true }
         #else
         // macOS does not tell: the window that shows a hidden item is kept out of captures instead.
         false

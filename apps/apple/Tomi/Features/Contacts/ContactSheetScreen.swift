@@ -29,6 +29,7 @@ struct ContactSheetScreen: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var pending: PendingConfirmation?
+    @State private var openSwipe: String?
     @Environment(\.scenePhase) private var scenePhase
 
     init(
@@ -146,7 +147,8 @@ struct ContactSheetScreen: View {
                         SentOfferCard(
                             offer: offer, recipientName: contact.petname, showRecipient: false, busy: ui.busy,
                             onWithdraw: { id in Task { await model.withdraw(id) } },
-                            onDismiss: { id in Task { await model.dismissOffer(id) } }
+                            onDismiss: { id in Task { await model.dismissOffer(id) } },
+                            openSwipe: $openSwipe
                         )
                     }
                 }

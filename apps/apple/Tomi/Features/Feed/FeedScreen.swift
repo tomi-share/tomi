@@ -452,7 +452,8 @@ struct FeedScreen: View {
                                 ForEach(sent) { row in
                                     SentOfferCard(
                                         offer: row.offer, recipientName: row.recipientName, showRecipient: true, busy: false,
-                                        onWithdraw: { model.withdrawOffer($0) }, onDismiss: { model.dismissOffer($0) }
+                                        onWithdraw: { model.withdrawOffer($0) }, onDismiss: { model.dismissOffer($0) },
+                                        openSwipe: Binding(get: { model.openSwipeItemId }, set: { model.openSwipeItemId = $0 })
                                     )
                                 }
                             }
