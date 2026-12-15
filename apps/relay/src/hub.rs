@@ -9,6 +9,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 
 use crate::db::lock;
+use crate::push::Urgency;
 
 /// Close codes of §5.4.
 pub mod close {
@@ -29,10 +30,16 @@ pub const MAX_CONNECTIONS_PER_DEVICE: usize = 3;
 /// A message from the hub to the task that owns a connection.
 #[derive(Debug)]
 pub enum Down {
-    /// `{"type":"wake","seq":N,"ring":b}`.
-    Wake { seq: i64, ring: bool },
+    /// `{"type":"wake","seq":N,"ring":b}`. `push` is the push to ask for if the device does not
+    /// confirm the message (§6.3); `None` for an event that no push announces.
+    Wake {
+        seq: i64,
+        ring: bool,
+        push: Option<Urgency>,
+    },
     /// `{"type":"inbox","seq":N}`: the inbox of the space changed (`api-v1.md` §4.15.7).
-    Inbox { seq: i64 },
+    /// `push` as for `Wake`.
+    Inbox { seq: i64, push: Urgency },
     /// Close with a code; `ack` fires once the close frame has been written.
     Close {
         code: u16,
@@ -98,26 +105,29 @@ impl Hub {
         lock(&self.conns).get(device).map_or(0, Vec::len)
     }
 
-    /// Sends a `wake` to every connection of `device`. Returns whether one existed.
-    pub fn wake(&self, device: &str, seq: i64, ring: bool) -> bool {
+    /// Sends a `wake` to every connection of `device`. Returns whether one existed. That is not a
+    /// delivery yet (a phone can be gone without a word): the task of the connection asks for
+    /// `push` itself if the device does not confirm.
+    pub fn wake(&self, device: &str, seq: i64, ring: bool, push: Option<Urgency>) -> bool {
         let map = lock(&self.conns);
         let Some(list) = map.get(device) else {
             return false;
         };
         for c in list {
-            let _ = c.tx.send(Down::Wake { seq, ring });
+            let _ = c.tx.send(Down::Wake { seq, ring, push });
         }
         !list.is_empty()
     }
 
-    /// Sends an `inbox` message to every connection of `device`. Returns whether one existed.
-    pub fn inbox(&self, device: &str, seq: i64) -> bool {
+    /// Sends an `inbox` message to every connection of `device`. Returns whether one existed
+    /// (`push` as for [`wake`](Self::wake)).
+    pub fn inbox(&self, device: &str, seq: i64, push: Urgency) -> bool {
         let map = lock(&self.conns);
         let Some(list) = map.get(device) else {
             return false;
         };
         for c in list {
-            let _ = c.tx.send(Down::Inbox { seq });
+            let _ = c.tx.send(Down::Inbox { seq, push });
         }
         !list.is_empty()
     }
@@ -181,12 +191,16 @@ mod tests {
         let hub = Hub::new();
         let (id, mut rx) = hub.register("dev");
         assert!(hub.has_connection("dev"));
-        assert!(hub.wake("dev", 5, true));
+        assert!(hub.wake("dev", 5, true, None));
         assert!(matches!(
             rx.recv().await,
-            Some(Down::Wake { seq: 5, ring: true })
+            Some(Down::Wake {
+                seq: 5,
+                ring: true,
+                push: None
+            })
         ));
-        assert!(!hub.wake("other", 1, false));
+        assert!(!hub.wake("other", 1, false, None));
         let h = std::sync::Arc::new(hub);
         let h2 = h.clone();
         let closer =

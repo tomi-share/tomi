@@ -2,17 +2,20 @@
 //! messages telling a device to read the log. The first message authenticates (no token in
 //! the URL, ever).
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use axum::extract::ws::{CloseFrame, Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequestParts, Request, State};
 use axum::response::Response;
 use serde_json::{json, Value};
+use tokio::sync::mpsc;
 use tokio::time::Instant;
 
 use crate::error::{ApiError, ApiResult, Code};
 use crate::gate::{gate, lookup_session, Auth, Ctx, Gate, Rl};
 use crate::hub::{close, Down};
+use crate::push::Urgency;
 use crate::spaces::Route;
 use crate::state::AppState;
 use crate::store;
@@ -88,6 +91,55 @@ fn auth_failure(e: &ApiError) -> (u16, &'static str) {
     }
 }
 
+/// The messages of a connection that the device has not confirmed yet (§5.3). A socket that looks
+/// open may lead to a phone that is gone: a `wake` written to it is lost without an error. So a
+/// ping follows each message, with a number in its payload that the pong brings back (RFC 6455
+/// §5.5.3). A client answers it only once it has read what came before.
+#[derive(Default)]
+struct Unconfirmed {
+    /// Number of the last message, the payload of every ping (the heartbeat's too: a device may
+    /// answer only the latest ping).
+    last: u64,
+    waiting: VecDeque<(u64, Instant, Urgency)>,
+}
+
+impl Unconfirmed {
+    fn add(&mut self, deadline: Instant, push: Urgency) {
+        self.last += 1;
+        self.waiting.push_back((self.last, deadline, push));
+    }
+
+    fn ping(&self) -> Message {
+        Message::Ping(self.last.to_be_bytes().to_vec().into())
+    }
+
+    /// A pong: everything up to its number was read. Any other payload confirms nothing.
+    fn confirm(&mut self, payload: &[u8]) {
+        if let Ok(n) = <[u8; 8]>::try_from(payload).map(u64::from_be_bytes) {
+            // A number never sent is not an answer to a ping of this connection.
+            if n <= self.last {
+                self.waiting.retain(|(id, _, _)| *id > n);
+            }
+        }
+    }
+
+    fn deadline(&self) -> Option<Instant> {
+        self.waiting.front().map(|(_, at, _)| *at)
+    }
+
+    /// The push that replaces all that is not confirmed; nothing waits any more.
+    fn take(&mut self) -> Option<Urgency> {
+        self.waiting.drain(..).map(|(_, _, push)| push).max()
+    }
+}
+
+async fn sleep_until(at: Option<Instant>) {
+    match at {
+        Some(t) => tokio::time::sleep_until(t).await,
+        None => std::future::pending().await,
+    }
+}
+
 async fn connection(st: AppState, mut socket: WebSocket) {
     // 1. The first message, within the time allowed.
     let first = tokio::time::timeout(st.timing.ws_auth_timeout, socket.recv()).await;
@@ -147,6 +199,7 @@ async fn connection(st: AppState, mut socket: WebSocket) {
         .is_err()
     {
         st.hub.unregister(&dev.device_id, conn_id);
+        push_what_is_left(&st, &dev.device_id, &mut Unconfirmed::default(), &mut rx);
         return;
     }
 
@@ -159,17 +212,15 @@ async fn connection(st: AppState, mut socket: WebSocket) {
         st.timing.ws_ping_interval,
     );
     let mut pong_deadline: Option<Instant> = None;
+    let mut unconfirmed = Unconfirmed::default();
     loop {
-        let pong_wait = async {
-            match pong_deadline {
-                Some(t) => tokio::time::sleep_until(t).await,
-                None => std::future::pending::<()>().await,
-            }
-        };
         tokio::select! {
             msg = socket.recv() => match msg {
                 None | Some(Err(_) | Ok(Message::Close(_))) => break,
-                Some(Ok(Message::Pong(_))) => pong_deadline = None,
+                Some(Ok(Message::Pong(payload))) => {
+                    pong_deadline = None;
+                    unconfirmed.confirm(&payload);
+                }
                 Some(Ok(Message::Ping(_))) => {}
                 Some(Ok(Message::Text(t))) => {
                     // After `ready`, client messages are ignored (reserved), but not unbounded.
@@ -189,19 +240,27 @@ async fn connection(st: AppState, mut socket: WebSocket) {
                     // Several wake-ups already waiting are merged into one of each kind; a close that
                     // arrives meanwhile is kept and done right after.
                     let (mut wake, mut inbox, mut closing) = (None::<(i64, bool)>, None::<i64>, None);
+                    let mut push = None::<Urgency>;
                     let mut next = Some(first);
                     while let Some(m) = next.take() {
                         match m {
-                            Down::Wake { seq, ring } => {
+                            Down::Wake { seq, ring, push: p } => {
                                 wake = Some(wake.map_or((seq, ring), |(s, r)| (s.max(seq), r | ring)));
+                                push = push.max(p);
                             }
-                            Down::Inbox { seq } => inbox = Some(inbox.map_or(seq, |s| s.max(seq))),
+                            Down::Inbox { seq, push: p } => {
+                                inbox = Some(inbox.map_or(seq, |s| s.max(seq)));
+                                push = push.max(Some(p));
+                            }
                             close @ Down::Close { .. } => {
                                 closing = Some(close);
                                 break;
                             }
                         }
                         next = rx.try_recv().ok();
+                    }
+                    if let Some(p) = push {
+                        unconfirmed.add(Instant::now() + st.timing.ws_confirm_timeout, p);
                     }
                     let mut dead = false;
                     if let Some((seq, ring)) = wake {
@@ -211,6 +270,9 @@ async fn connection(st: AppState, mut socket: WebSocket) {
                     if let (false, Some(seq)) = (dead, inbox) {
                         let m = json!({ "type": "inbox", "seq": seq });
                         dead = socket.send(Message::Text(m.to_string().into())).await.is_err();
+                    }
+                    if !dead && push.is_some() {
+                        dead = socket.send(unconfirmed.ping()).await.is_err();
                     }
                     if dead {
                         break;
@@ -226,14 +288,21 @@ async fn connection(st: AppState, mut socket: WebSocket) {
                 }
             },
             _ = ping.tick() => {
-                if socket.send(Message::Ping(Vec::new().into())).await.is_err() {
+                if socket.send(unconfirmed.ping()).await.is_err() {
                     break;
                 }
                 pong_deadline.get_or_insert(Instant::now() + st.timing.ws_pong_timeout);
             }
-            () = pong_wait => {
+            () = sleep_until(pong_deadline) => {
                 // No answer to the ping: the connection is dead; drop it without a handshake.
                 break;
+            }
+            () = sleep_until(unconfirmed.deadline()) => {
+                // Probably dead, or a client busy with a long sync: the push goes out, and the
+                // heartbeat alone decides whether the connection is dropped.
+                if let Some(urgency) = unconfirmed.take() {
+                    st.push.notify_unconfirmed(&dev.device_id, urgency);
+                }
             }
             () = &mut expiry => {
                 finish(&mut socket, close::SESSION_EXPIRED, "session_expired").await;
@@ -242,4 +311,70 @@ async fn connection(st: AppState, mut socket: WebSocket) {
         }
     }
     st.hub.unregister(&dev.device_id, conn_id);
+    push_what_is_left(&st, &dev.device_id, &mut unconfirmed, &mut rx);
+}
+
+/// After a connection ended and left the hub: what the device did not confirm, or what still waited
+/// to be written, is pushed, unless the device is already back on another connection (it catches up
+/// by itself after `ready`).
+fn push_what_is_left(
+    st: &AppState,
+    device: &str,
+    unconfirmed: &mut Unconfirmed,
+    rx: &mut mpsc::UnboundedReceiver<Down>,
+) {
+    let mut push = unconfirmed.take();
+    while let Ok(m) = rx.try_recv() {
+        push = push.max(match m {
+            Down::Wake { push, .. } => push,
+            Down::Inbox { push, .. } => Some(push),
+            Down::Close { .. } => None,
+        });
+    }
+    if let Some(urgency) = push {
+        st.push.notify(device, urgency);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pong_of(u: &Unconfirmed) -> Vec<u8> {
+        match u.ping() {
+            Message::Ping(p) => p.to_vec(),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_pong_confirms_what_was_sent_before_its_ping_and_nothing_after() {
+        let mut u = Unconfirmed::default();
+        let at = Instant::now();
+        u.confirm(&pong_of(&u));
+        u.add(at, Urgency::High);
+        let first = pong_of(&u);
+        u.add(at, Urgency::Normal);
+        u.confirm(&first);
+        assert_eq!(
+            u.take(),
+            Some(Urgency::Normal),
+            "the second one still waits"
+        );
+        assert_eq!((u.take(), u.deadline()), (None, None), "pushed once");
+        u.add(at, Urgency::High);
+        let last = pong_of(&u);
+        u.confirm(&last);
+        assert_eq!(u.take(), None);
+    }
+
+    #[test]
+    fn a_pong_that_answers_no_ping_confirms_nothing() {
+        let mut u = Unconfirmed::default();
+        u.add(Instant::now(), Urgency::High);
+        u.confirm(b"");
+        u.confirm(b"hello");
+        u.confirm(&u64::MAX.to_be_bytes());
+        assert_eq!(u.take(), Some(Urgency::High));
+    }
 }

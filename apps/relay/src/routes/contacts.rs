@@ -1131,7 +1131,7 @@ pub async fn ring_inbox(
         .await;
     if let Ok(Some((devices, seq))) = found {
         for (d, u) in devices {
-            if !st.hub.inbox(&d, seq) {
+            if !st.hub.inbox(&d, seq, u) {
                 st.push.notify(&d, u);
             }
         }

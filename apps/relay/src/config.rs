@@ -491,6 +491,8 @@ pub struct Timing {
     pub ws_ping_interval: Duration,
     /// Time allowed for the answer to a ping (§5.3).
     pub ws_pong_timeout: Duration,
+    /// Time allowed for a device to confirm a `wake` or an `inbox` before it is pushed (§5.3).
+    pub ws_confirm_timeout: Duration,
     /// Minimum interval between two FCM sends to the same device (§6.3).
     pub push_min_interval: Duration,
     /// Longest long-poll wait of the pairing channel (§4.6).
@@ -503,6 +505,7 @@ impl Default for Timing {
             ws_auth_timeout: Duration::from_secs(10),
             ws_ping_interval: Duration::from_secs(25),
             ws_pong_timeout: Duration::from_secs(20),
+            ws_confirm_timeout: Duration::from_secs(10),
             push_min_interval: Duration::from_secs(2),
             max_long_poll: Duration::from_secs(25),
         }
@@ -641,6 +644,7 @@ mod tests {
         assert_eq!(t.ws_auth_timeout, Duration::from_secs(10));
         assert_eq!(t.ws_ping_interval, Duration::from_secs(25));
         assert_eq!(t.ws_pong_timeout, Duration::from_secs(20));
+        assert_eq!(t.ws_confirm_timeout, Duration::from_secs(10));
         assert_eq!(t.push_min_interval, Duration::from_secs(2));
         assert_eq!(t.max_long_poll, Duration::from_secs(25));
     }

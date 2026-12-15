@@ -174,7 +174,24 @@ impl PushSender for ProviderSenders {
 /// A request to wake a device.
 struct WakeReq {
     device: String,
+    wake: Wakeup,
+}
+
+/// What is asked for one device; merged while a send has to wait.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Wakeup {
     urgency: Urgency,
+    /// Send even though a WebSocket of the device is registered: it did not confirm a message.
+    unconfirmed: bool,
+}
+
+impl Wakeup {
+    fn merge(self, other: Self) -> Self {
+        Self {
+            urgency: self.urgency.max(other.urgency),
+            unconfirmed: self.unconfirmed || other.unconfirmed,
+        }
+    }
 }
 
 /// Entry point of the push doorbell. Cheap to clone from the application state.
@@ -216,10 +233,23 @@ impl PushDispatcher {
 
     /// Asks for a wake-up of `device` (the dispatcher decides whether and when to send).
     pub fn notify(&self, device: &str, urgency: Urgency) {
+        self.ask(device, urgency, false);
+    }
+
+    /// The same for a device whose registered WebSocket did not confirm a message in time (§6.3):
+    /// that connection is probably dead, so it does not hold the push back.
+    pub fn notify_unconfirmed(&self, device: &str, urgency: Urgency) {
+        self.ask(device, urgency, true);
+    }
+
+    fn ask(&self, device: &str, urgency: Urgency, unconfirmed: bool) {
         if let Some(tx) = &self.tx {
             let _ = tx.send(WakeReq {
                 device: device.to_owned(),
-                urgency,
+                wake: Wakeup {
+                    urgency,
+                    unconfirmed,
+                },
             });
         }
     }
@@ -230,7 +260,7 @@ struct DevState {
     /// End of the last real send: the anti-burst window starts there.
     last_sent: Option<Instant>,
     /// Wake-ups merged while the window was open or a send was running (highest urgency).
-    pending: Option<Urgency>,
+    pending: Option<Wakeup>,
     in_flight: bool,
 }
 
@@ -270,10 +300,10 @@ impl Worker {
                     let st = devices.entry(req.device.clone()).or_default();
                     let in_window = st.last_sent.is_some_and(|t| now.duration_since(t) < self.min_interval);
                     if st.in_flight || in_window {
-                        st.pending = Some(st.pending.map_or(req.urgency, |p| p.max(req.urgency)));
+                        st.pending = Some(st.pending.map_or(req.wake, |p| p.merge(req.wake)));
                     } else {
                         st.in_flight = true;
-                        self.spawn_send(req.device, req.urgency, done_tx.clone());
+                        self.spawn_send(req.device, req.wake, done_tx.clone());
                     }
                 }
                 Some((dev, sent)) = done_rx.recv() => {
@@ -281,10 +311,10 @@ impl Worker {
                         st.in_flight = false;
                         if sent {
                             st.last_sent = Some(Instant::now());
-                        } else if let Some(u) = st.pending.take() {
+                        } else if let Some(wake) = st.pending.take() {
                             // Nothing was sent (no token, or a WebSocket is open): no window to wait for.
                             st.in_flight = true;
-                            self.spawn_send(dev, u, done_tx.clone());
+                            self.spawn_send(dev, wake, done_tx.clone());
                         }
                     }
                 }
@@ -295,9 +325,9 @@ impl Worker {
                             && !st.in_flight
                             && st.last_sent.is_none_or(|t| now.duration_since(t) >= self.min_interval);
                         if is_due {
-                            if let Some(u) = st.pending.take() {
+                            if let Some(wake) = st.pending.take() {
                                 st.in_flight = true;
-                                self.spawn_send(dev.clone(), u, done_tx.clone());
+                                self.spawn_send(dev.clone(), wake, done_tx.clone());
                             }
                         }
                     }
@@ -315,20 +345,21 @@ impl Worker {
     fn spawn_send(
         &self,
         device: String,
-        urgency: Urgency,
+        wake: Wakeup,
         done: mpsc::UnboundedSender<(String, bool)>,
     ) {
         let w = self.clone();
         tokio::spawn(async move {
-            let sent = w.send(&device, urgency).await;
+            let sent = w.send(&device, wake).await;
             let _ = done.send((device, sent));
         });
     }
 
-    /// One wake-up: only a device with a token and **no** open WebSocket is woken (§6.3).
+    /// One wake-up: only a device with a token and **no** open WebSocket is woken, or one whose
+    /// WebSocket did not confirm a message (§6.3).
     /// Returns whether a message was really sent (it then opens the anti-burst window).
-    async fn send(&self, device: &str, urgency: Urgency) -> bool {
-        if self.hub.has_connection(device) {
+    async fn send(&self, device: &str, wake: Wakeup) -> bool {
+        if !wake.unconfirmed && self.hub.has_connection(device) {
             return false;
         }
         let Some(space) = self.spaces.by_device(device) else {
@@ -363,7 +394,7 @@ impl Worker {
         };
         let mut delay = Duration::from_secs(1);
         for attempt in 1..=3 {
-            match self.sender.wake(&target, urgency).await {
+            match self.sender.wake(&target, wake.urgency).await {
                 Ok(()) => {
                     self.record(key, Outcome::Success).await;
                     return true;

@@ -2064,7 +2064,8 @@ removed), rings the **devices of the recipient space** that the offer concerns. 
 The doorbell reaches a device through its connection or its provider, with no data:
 
 - WebSocket (§5.2): `{ "type": "inbox", "seq": <inbox_seq> }`; the client calls `GET /v1/contacts/inbox`. An unknown type is ignored
-  by older clients. A device with an open connection is not pushed (§6.3). The doorbell carries no history: a client that
+  by older clients. A device with an open connection is not pushed, unless it does not confirm the message (§5.3, §6.3).
+  The doorbell carries no history: a client that
   (re)connects its WebSocket (and therefore catches up the log on `ready`, §5.1 step 4) **treats the inbox as possibly changed**
   and calls `GET /v1/contacts/inbox` too, because an `inbox` message sent while it was disconnected is lost. A client also forgets
   the `seq` it last heard when its relay or its space changes.
@@ -2159,6 +2160,12 @@ Clients MUST ignore an unknown `type`.
   considers the connection dead and closes the TCP connection without a closing handshake.
 - The client considers the connection dead if it receives **no frame** (ping, message) for 60 s, and reconnects (§5.5).
 - The client MAY send its own pings; the relay answers them.
+- **Confirmation of a doorbell.** A connection that looks open may lead to a device that is gone (app frozen, network
+  lost): what is written to it is lost without an error. So the relay sends a ping right after each `wake` that has a
+  push doorbell (§4.10) and each `inbox`. The payload of its pings (the heartbeat's included) is a counter of that
+  connection; the **pong** that brings it back (RFC 6455 §5.5.3) confirms every message sent before that ping.
+  Without it within 10 s, or if the connection ends first, the device is pushed (§6.3). This alone never closes the
+  connection. A client has nothing to add: it reads the frames in order and answers pings with their payload.
 - When the session expires, the relay closes with `4002`. The client opens a new session, then reconnects.
 
 ### 5.4 Close codes
@@ -2250,7 +2257,11 @@ nothing is sent and the token is kept). Android devices use FCM or UnifiedPush, 
 relay does not care which, a device registers one at a time (§4.5).
 
 When to send:
-- only to devices that have a push token **and no open authenticated WebSocket connection**;
+- only to devices that have a push token **and no open authenticated WebSocket connection**, or whose connection did
+  not **confirm** the `wake` or the `inbox` (§5.3): not within 10 s (the push then goes out although the connection is
+  still registered), or the connection ended before (the push goes out unless the device is already back on another
+  connection: it catches up on `ready`). A push may therefore double a doorbell that was handled late: the client
+  syncs and finds nothing new;
 - for the events marked "yes" in the FCM doorbell column of §4.10, never to the author of the event;
 - **anti-burst**: at most one send per device every 2 s; wake-ups that occur during this delay are merged into a
   single send (urgency = the highest) at the end of the delay.
@@ -4006,6 +4017,7 @@ clock). "Member" = a device with a valid session, unless stated otherwise.
 - **A74** Given no recipient present, then `ring: true` for all recipients and `false` for the sender.
 - **A75** Given a presence signalled 121 s ago with no refresh, then the device is no longer present.
 - **A76** Given an Android device with no WebSocket and an FCM token, when an item that must make it ring arrives, then exactly one call to `PushSender::wake(High)`; for a `read`, `wake(Normal)`; for an `ack`, no call. With an open WebSocket, no FCM call.
+- **A76b** Given a device with a token and a WebSocket that stays registered but answers no ping, when an item arrives, then exactly one push; the same if the connection ends before the `wake` was confirmed; none if the pong came back, or if the device already has another connection when the first one ends.
 - **A77** Given 5 items within 1 s for the same device, then at most 2 FCM calls (2 s anti-burst).
 - **A78** Given an FCM `UNREGISTERED` response, then the device's token is deleted and `push = false` in `GET /v1/devices`.
 - **A79** The body sent to FCM, captured by a fake server, contains `"data": {"w": "1"}` and no variable field other than `token` and `priority`.

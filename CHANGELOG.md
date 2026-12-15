@@ -9,6 +9,12 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+### Fixed
+- Relay: an item sent just after a phone left Tomi, or lost its network, could arrive without any notification. The relay
+  still counted the phone's connection as open, wrote the doorbell to it and asked for no push. It now checks that the phone
+  received each doorbell and sends the push otherwise (after 10 s, or when the connection ends). Needs an update of the relay,
+  not of the apps. `spec/api-v1.md` §5.3, §6.3.
+
 ## [0.2.0] - 2026-12-14
 
 Android and Windows apps (`v0.2.0`, after `0.2.0-beta.1` to `0.2.0-beta.7`). The relay and core changes below are the ones these

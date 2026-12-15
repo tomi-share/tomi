@@ -225,6 +225,7 @@ pub fn fast_timing() -> Timing {
         ws_auth_timeout: Duration::from_millis(400),
         ws_ping_interval: Duration::from_millis(300),
         ws_pong_timeout: Duration::from_millis(300),
+        ws_confirm_timeout: Duration::from_millis(200),
         push_min_interval: Duration::from_millis(500),
         max_long_poll: Duration::from_secs(25),
     }

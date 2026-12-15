@@ -106,6 +106,19 @@ unreadable one and an "after first read" one show nothing of themselves (`Notifi
 shown while the app is on screen. **Contact requests** (`docs/contacts-direct-sharing.md` §14.8) wake the app the same way, with the same constant payload (the relay rings the contact-capable devices only): `syncAfterWake` also waits for `RequestNotifier` to know the requests already held, then hands it the number of new requests the sync reported (`TomiCore.sync` returns a `SyncReport`), and the app posts ONE generic "New request" notification (channel `contact_requests`; no name, file, size or count; no button, never "Accept"; the tap opens the Requests screen), unless the app is on screen. A wake-up that arrives while a sync runs is queued behind it. A failed sync (offline) is not
 retried by the job: the next wake-up, the doorbell or the cursor catch-up covers it.
 
+**Just after the app left the screen.** Its WebSocket can stay registered at the relay for up to 45 s (process frozen, network
+changed), and a doorbell written to it is lost. The relay therefore asks the phone to confirm each doorbell and sends the push after
+10 s without an answer, or as soon as the connection ends (`spec/api-v1.md` §5.3, §6.3; `Unconfirmed` in
+`apps/relay/src/routes/ws.rs`). Nothing to do in the app. A relay older than this loses the push of an item that arrives in that window.
+
+**Presence plays no part today.** The relay can keep a phone quiet while another device is in use (§6.1, §6.2), but no app sends
+`PUT /v1/me/presence`: every item rings everywhere, with high urgency.
+
+**If no notification comes**, in this order: the Notifications screen names a service ("On, through ..."; if the screen is not in the
+menu, the relay does not send through any service of this build); `push` is `true` for the phone in `tomi-relay admin devices`;
+`tomi-relay admin status` lists the service; the notifications of Tomi and of the distributor are allowed by Android, and neither app
+is restricted by the battery settings. With Tomi on screen there is no notification, this is intended.
+
 ## 6. Settings, and the hint in the feed
 
 Notifications (menu "..." of the feed, hidden in the demo): the switch (on by default), a line naming the service in use

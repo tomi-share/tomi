@@ -268,8 +268,77 @@ async fn up4_no_post_while_a_websocket_is_open() {
     let mut ws = Ws::open(addr, &devs[1]).await;
     env.send_item(&devs[0], &[]).await.1.ok(201);
     assert_eq!(ws.recv_json(1000).await.unwrap()["type"], "wake");
-    env.settle(300).await;
+    // Reading answers the pings: the `wake` is confirmed, whatever the delay.
+    assert_eq!(ws.recv_json(700).await, None);
     assert!(distributor.posts().is_empty(), "the doorbell is open");
+    drop(ws);
+    env.settle(300).await;
+    assert!(distributor.posts().is_empty(), "nothing was left to push");
+    let _ = stop.send(());
+}
+
+#[tokio::test]
+async fn up4b_a_socket_that_only_looks_open_does_not_swallow_the_push() {
+    let distributor = FakeDistributor::new(200);
+    let env = env_with_unifiedpush(&distributor).await;
+    let (devs, _) = env.space_of(2).await;
+    register_up(&env, &devs[1], "https://ntfy.example.org/upBBB").await;
+    let (addr, stop, _server) = serve(&env).await;
+    // The phone froze or lost its network: the socket stays, nobody reads it.
+    let ws = Ws::open(addr, &devs[1]).await;
+    env.send_item(&devs[0], &[]).await.1.ok(201);
+    // Past the confirmation delay, and past the end of the connection (pong timeout).
+    env.settle(1300).await;
+    let posts = distributor.posts();
+    assert_eq!(posts.len(), 1, "pushed, and only once");
+    assert_eq!(posts[0].2, br#"{"w":"1"}"#);
+    assert!(posts[0]
+        .1
+        .iter()
+        .any(|(k, v)| k.eq_ignore_ascii_case("urgency") && v == "high"));
+    drop(ws);
+    let _ = stop.send(());
+}
+
+#[tokio::test]
+async fn up4c_a_socket_closed_before_the_wake_was_read_is_pushed() {
+    let distributor = FakeDistributor::new(200);
+    let env = env_with_unifiedpush(&distributor).await;
+    let (devs, _) = env.space_of(2).await;
+    register_up(&env, &devs[1], "https://ntfy.example.org/upBBB").await;
+    let (addr, stop, _server) = serve(&env).await;
+    // The app leaves the screen just as the item arrives.
+    let ws = Ws::open(addr, &devs[1]).await;
+    env.send_item(&devs[0], &[]).await.1.ok(201);
+    drop(ws);
+    env.settle(500).await;
+    assert_eq!(distributor.posts().len(), 1);
+    let _ = stop.send(());
+}
+
+#[tokio::test]
+async fn up4d_a_device_back_on_another_connection_is_not_pushed() {
+    let distributor = FakeDistributor::new(200);
+    let env = Env::with({
+        let d = distributor.clone();
+        move |cfg, opts| {
+            cfg.unifiedpush = true;
+            opts.push = PushChoice::FromConfig;
+            opts.unifiedpush_http = Some(d.clone());
+            // Only the end of the first connection is looked at here.
+            opts.timing.ws_confirm_timeout = std::time::Duration::from_secs(30);
+        }
+    })
+    .await;
+    let (devs, _) = env.space_of(2).await;
+    register_up(&env, &devs[1], "https://ntfy.example.org/upBBB").await;
+    let (addr, stop, _server) = serve(&env).await;
+    let first = Ws::open(addr, &devs[1]).await;
+    env.send_item(&devs[0], &[]).await.1.ok(201);
+    let mut second = Ws::open(addr, &devs[1]).await;
+    drop(first);
+    assert_eq!(second.recv_json(700).await, None);
+    assert!(distributor.posts().is_empty(), "it caught up after `ready`");
     let _ = stop.send(());
 }
 

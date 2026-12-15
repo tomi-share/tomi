@@ -303,7 +303,8 @@ async fn a76_push_goes_to_sleeping_devices_only_and_by_urgency() {
     let mut ws = Ws::open(addr, b).await;
     env.send_item(a, &[]).await.1.ok(201);
     assert_eq!(ws.recv_json(1000).await.unwrap()["type"], "wake");
-    env.settle(300).await;
+    // Reading answers the ping that follows the `wake`, as an app does.
+    assert_eq!(ws.recv_json(500).await, None);
     assert!(
         env.push.calls().iter().all(|(t, _)| t != "tok-B"),
         "{:?}",

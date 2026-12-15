@@ -322,8 +322,10 @@ impl Inner {
         }
         for w in fx.wakes {
             for t in w.targets {
-                let delivered = self.hub.wake(&t.device, w.seq, t.ring);
-                if !delivered && w.fcm {
+                // With a connection, its task asks for the push if the device does not confirm.
+                let push = w.fcm.then_some(t.urgency);
+                let connected = self.hub.wake(&t.device, w.seq, t.ring, push);
+                if !connected && w.fcm {
                     self.push.notify(&t.device, t.urgency);
                 }
             }

@@ -183,7 +183,7 @@ without push, and retries on every return to the foreground.
 If nothing arrives, check in this order: is `push` `true` for the iPhone in `tomi-relay admin devices` (the token is
 registered); the relay log at the time of sending (`auth_error`: key, key identifier or team; token deleted: wrong
 environment or wrong `apns_topic`); did the iPhone have an open WebSocket (app on screen: no push, this is
-intended).
+intended; a connection that does not confirm the doorbell within 10 s is pushed all the same, `api-v1.md` §5.3).
 
 ## 8. What is left to do
 
