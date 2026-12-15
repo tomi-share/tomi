@@ -564,6 +564,50 @@ async fn a79_the_message_sent_to_fcm_is_constant() {
     assert!(!all.contains(&devs[0].id) && !all.contains("seq") && !all.contains("item"));
 }
 
+/// A76b through the real FCM sender: the socket of the phone stays registered, nobody reads it.
+#[tokio::test]
+async fn a76b_a_socket_that_only_looks_open_is_woken_through_fcm() {
+    let dir = tempfile::tempdir().unwrap();
+    let account = dir.path().join("service-account.json");
+    std::fs::write(
+        &account,
+        rsa_key::service_account_json("https://oauth.test/token"),
+    )
+    .unwrap();
+    let google = Arc::new(FakeGoogle::default());
+    let g = google.clone();
+    let env = Env::in_dir(dir, move |cfg, opts| {
+        cfg.fcm_service_account_file = Some(account.clone());
+        opts.push = PushChoice::FromConfig;
+        opts.fcm_http = Some(g.clone());
+    })
+    .await;
+    let (devs, _) = env.space_of(2).await;
+    register_push(&env, &devs[1], "fcm-token-of-B").await;
+    let (addr, stop, _server) = serve(&env).await;
+    let ws = Ws::open(addr, &devs[1]).await;
+    env.send_item(&devs[0], &[]).await.1.ok(201);
+    // Past the confirmation delay, and past the end of the connection (pong timeout).
+    env.settle(1300).await;
+
+    let sends: Vec<Value> = google
+        .posts
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|p| p.0.contains("/messages:send"))
+        .map(|p| serde_json::from_slice(&p.2).unwrap())
+        .collect();
+    assert_eq!(sends.len(), 1, "pushed, and only once");
+    let message = &sends[0]["message"];
+    assert_eq!(message["token"], "fcm-token-of-B");
+    // HIGH is what lets Google wake a phone that sleeps (Doze).
+    assert_eq!(message["android"]["priority"], "HIGH");
+    assert_eq!(message["data"], json!({ "w": "1" }));
+    drop(ws);
+    let _ = stop.send(());
+}
+
 // ===== restart (A61) =============================================================
 
 fn same_device(d: &Dev) -> Dev {

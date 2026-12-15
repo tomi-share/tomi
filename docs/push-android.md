@@ -187,8 +187,8 @@ join a space, open Notifications (it must say "On, through ntfy"), close Tomi, s
 
 - Decide whether a `play` APK is published (and where). Today only `foss` is.
 - On-device tests of both services against a deployed relay (see 8), including the FCM token with automatic initialisation off.
-- A Firebase project for the official application id, and its service account on the official relay, before any `play` build
-  is distributed.
+- The Firebase project exists and CI builds the `play` APK with its values (`TOMI_FCM_*`, artifact `android-apk` of a release run). Its
+  service account must be on the relay before any `play` build is distributed.
 - A distributor that requires Web Push encryption (RFC 8291) is not served: the relay sends a plain POST.
 - UnifiedPush transient failures are not in the relay's health (a broken relay egress would not show in `admin status`).
 - No end-to-end instrumented test of the service callbacks; the decisions are unit-tested (`PushManagerTest`), the connector
