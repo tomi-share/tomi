@@ -9,17 +9,23 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
-### Added
-- Releases: every app release now holds two Android APKs. `tomi-android-X.Y.Z.apk` (`foss`, UnifiedPush, no Google services library) is
-  the one published until now; `tomi-android-play-X.Y.Z.apk` (`play`) adds notifications through Google (Firebase Cloud Messaging),
-  with no other app to install. Same application id and signing key: one installs over the other. The `play` build does not update
-  itself. [`docs/RELEASES.md`](docs/RELEASES.md), [`docs/push-android.md`](docs/push-android.md).
-
 ### Fixed
 - Relay: an item sent just after a phone left Tomi, or lost its network, could arrive without any notification. The relay
   still counted the phone's connection as open, wrote the doorbell to it and asked for no push. It now checks that the phone
   received each doorbell and sends the push otherwise (after 10 s, or when the connection ends). Needs an update of the relay,
   not of the apps. `spec/api-v1.md` §5.3, §6.3.
+
+## [0.2.1] - 2026-12-16
+
+Android and Windows apps (`v0.2.1`). The Windows app only changes its version number.
+
+### Added
+- Releases: every app release now holds two Android APKs. `tomi-android-X.Y.Z.apk` (`foss`, UnifiedPush, no Google services library) is
+  the one published until now; `tomi-android-play-X.Y.Z.apk` (`play`) adds notifications through Google (Firebase Cloud Messaging),
+  with no other app to install. Same application id and signing key: one installs over the other.
+  [`docs/RELEASES.md`](docs/RELEASES.md), [`docs/push-android.md`](docs/push-android.md).
+- Android: the `play` build can update itself from GitHub Releases like the `foss` one (opt-in, confirmed each time), with a manifest of
+  its own (`latest-android-play.json`): a copy is only ever offered the APK of its own build. [`docs/updates.md`](docs/updates.md).
 
 ## [0.2.0] - 2026-12-14
 
