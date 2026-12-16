@@ -17,12 +17,16 @@ No account, no cloud drive, no "send to myself" chat to dig through. Just your d
 
 ## Highlights
 
-- **End-to-end encrypted.** Content is encrypted and signed on your devices. The relay never sees content or keys.
-- **Made for one person.** A *space* holds only your own devices. No accounts, recipients or per-device
-  permissions in version 1.
+- **End-to-end encrypted.** Content is encrypted on your devices. The relay never sees content or keys.
+- **Made for one person.** A *space* holds only your own devices. No accounts, and no recipients or per-device
+  permissions inside a space.
+- **Contacts, if you want them.** You can also send a text, a link or files to another person on the same relay, who accepts
+  or refuses each time. Off by default on the relay, and it changes who you trust: see the
+  [threat model](docs/threat-model.md#contacts-devices).
 - **Text, links, files and images.** Markdown and HTML are rendered safely (no network access from content).
 - **Secrets stay secret.** Passwords can be hidden: the title is encrypted too, and revealing, copying or sharing one
-  requires biometrics or Windows Hello. Copied secrets are wiped from the clipboard after 30 seconds.
+  requires biometrics or the screen lock (Windows Hello or the account password on Windows). Copied secrets are wiped from
+  the clipboard after 30 seconds.
 - **Control how long it lives.** Never (the default), after reading, 1 hour, 1 day, 7 days or 30 days.
 - **Pin, archive, search** across devices. Pins and archives sync like everything else.
 - **Pair in seconds.** Scan a QR code or type a two-word code, then confirm a 6-digit verification code on both
@@ -34,11 +38,11 @@ No account, no cloud drive, no "send to myself" chat to dig through. Just your d
 ## How it works
 
 <p align="center">
-  <img src="docs/images/how-it-works.svg" alt="Your PC encrypts and signs content, the blind relay forwards opaque bytes, your phone decrypts it" width="100%">
+  <img src="docs/images/how-it-works.svg" alt="Your PC encrypts content, the blind relay forwards opaque bytes, your phone decrypts it" width="100%">
 </p>
 
 1. **Pair** your devices once. They share a secret space key that never leaves them.
-2. **Send** something from any device. It is encrypted and signed locally, then handed to the relay.
+2. **Send** something from any device. It is encrypted locally, then handed to the relay.
 3. **Receive** it on your other devices: the relay rings a doorbell over WebSocket, each device fetches the
    envelope and decrypts it locally.
 
@@ -49,8 +53,8 @@ can read. The details are in [`PROJECT.md`](PROJECT.md) and in the [specificatio
 
 | Platform | How to get it | Notes |
 |---|---|---|
-| Android | [Latest release](https://github.com/tomi-share/tomi/releases/latest) (`.apk`) | Signed with the project's release key, never a debug build ([how it is checked](docs/RELEASES.md#android-release-signing)); no release published yet |
-| Windows | [Latest release](https://github.com/tomi-share/tomi/releases/latest) (`.exe` installer) | Unsigned for now (SmartScreen will warn): [verify the download](docs/RELEASES.md#verifying-a-download); no release published yet |
+| Android | [Latest release](https://github.com/tomi-share/tomi/releases/latest) (`.apk`) | Signed with the project's release key, never a debug build ([how it is checked](docs/RELEASES.md#android-release-signing)) |
+| Windows | [Latest release](https://github.com/tomi-share/tomi/releases/latest) (`.exe` installer) | Unsigned for now (SmartScreen will warn): [verify the download](docs/RELEASES.md#verifying-a-download) |
 | iOS | Build from source (`apps/apple`) | TestFlight / App Store distribution is planned |
 | Relay | [`relay-vX.Y.Z`](https://github.com/tomi-share/tomi/releases) (Linux and Windows binaries) | Deployment guide in [`infra/`](infra/README.md) |
 

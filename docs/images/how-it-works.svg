@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- How Tomi works: devices encrypt, the blind relay only forwards opaque bytes. Colours follow design/tomi/tokens.json (light and dark). -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 290" width="960" height="290" role="img" aria-label="Your devices encrypt content and sign it. The blind relay only forwards opaque bytes. Your other devices decrypt it.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 290" width="960" height="290" role="img" aria-label="Your devices encrypt content. The blind relay only forwards opaque bytes. Your other devices decrypt it.">
 <style>
   :root { --bg:#F6F4EF; --card:#FFFFFF; --alt:#ECE9E2; --text:#1B2130; --muted:#565C6B; --line:#858996; --brand:#2E4C80; --brand-bg:#E3E9F4; }
   @media (prefers-color-scheme: dark) { :root { --bg:#121620; --card:#1A1F2B; --alt:#242A38; --text:#E9E7E1; --muted:#A6ABB8; --line:#6F7587; --brand:#A9BFEA; --brand-bg:#24324A; } }
@@ -20,7 +20,7 @@
 <rect class="box" x="30" y="70" width="230" height="130" rx="14"/>
 <text class="t" x="145" y="115" text-anchor="middle">Your PC</text>
 <text class="m" x="145" y="143" text-anchor="middle">text, links, files, secrets</text>
-<text class="m" x="145" y="167" text-anchor="middle">encrypted and signed here</text>
+<text class="m" x="145" y="167" text-anchor="middle">encrypted here</text>
 
 <!-- Relay -->
 <rect class="relay" x="360" y="70" width="240" height="130" rx="14"/>
