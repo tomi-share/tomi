@@ -1,11 +1,12 @@
 //! Automatic cleanup of old items (`format-v1.md` §8.8.6): a **local** setting of this device,
-//! off by default. Nothing of it is on the wire, the relay sees nothing and no other device
-//! changes: a cleaned up item is exactly one the person deleted "on this device".
+//! off by default. No state of it is on the wire and no other device changes: a cleaned up item
+//! is one the person deleted "on this device".
 //!
-//! An item is never deleted without having been **announced** (listed by
-//! [`Engine::pending_cleanup`]) for at least [`CLEANUP_NOTICE_MS`] on this device, and only at
-//! the end of a sync that succeeded, so that what another device decided (a pin) is applied
-//! first. Which items are exempt is decided in one place, `Db::cleanup_candidates`.
+//! An item is never deleted before the app has **shown** its notice
+//! ([`Engine::mark_cleanup_shown`]) and [`CLEANUP_NOTICE_MS`] have passed since a successful
+//! sync dated it, and only at the end of such a sync, so that what another device decided (a
+//! pin) is applied first. Which items are exempt is decided in one place,
+//! `Db::cleanup_candidates`. It deletes user data: in doubt, the item is kept.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -14,7 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::error::Result;
 use crate::runtime::engine::{is_final_state, Active, Crypto, Engine};
-use crate::runtime::store::Db;
+use crate::runtime::store::{CleanupCandidate, CleanupStart, Db};
 use crate::{ReceivedItemState, UnreadableReason};
 
 const DAY_MS: i64 = 86_400_000;
@@ -22,8 +23,11 @@ const DAY_MS: i64 = 86_400_000;
 /// Age (since it was last written to) past which a partial download is dropped, wanted or not.
 const STALE_PARTIAL: Duration = Duration::from_secs(24 * 3_600);
 
-/// How long an item stays announced before it may be deleted.
+/// How long after its notice an item may be deleted.
 pub const CLEANUP_NOTICE_MS: i64 = 7 * DAY_MS;
+
+/// Most items deleted by one sync; the rest goes with the next ones.
+pub(crate) const CLEANUP_MAX_PER_RUN: usize = 50;
 
 /// `meta` key of the setting. Absent: [`CleanupPeriod::Never`].
 const PERIOD_KEY: &str = "cleanup_period";
@@ -41,7 +45,7 @@ pub enum CleanupPeriod {
 }
 
 impl CleanupPeriod {
-    /// Age (since `created_at`) at which an item is old enough; `None` for [`Self::Never`].
+    /// Age at which an item is old enough; `None` for [`Self::Never`].
     pub fn age_ms(self) -> Option<i64> {
         match self {
             CleanupPeriod::Never => None,
@@ -71,13 +75,14 @@ impl CleanupPeriod {
     }
 }
 
-/// An item announced as "about to be deleted".
+/// An item about to be deleted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingCleanup {
     pub item_id: String,
     /// From when this device may delete it (the next successful sync after that date does), ms
-    /// since the Unix epoch. In the past when nothing has synced since.
-    pub delete_at_ms: i64,
+    /// since the Unix epoch, on the device clock. `None` while its week has not started: the app
+    /// has not reported the notice as shown, or no sync has succeeded since.
+    pub delete_at_ms: Option<i64>,
 }
 
 /// Names and paths of what a directory holds; empty when it is not there.
@@ -98,51 +103,45 @@ fn stored_period(db: &Db<'_>) -> Result<CleanupPeriod> {
         .map_or(CleanupPeriod::Never, |s| CleanupPeriod::parse(&s)))
 }
 
-/// Whether an item created at `created_at_ms` is to be announced under an age limit of `age`:
+/// Whether an item aged from `aged_from_ms` is to be listed under an age limit of `age`:
 /// [`CLEANUP_NOTICE_MS`] before it reaches it, so that in the steady state it goes at that age.
-fn in_window(created_at_ms: i64, age: i64, now: i64) -> bool {
-    now >= created_at_ms
+fn in_window(aged_from_ms: i64, age: i64, now: i64) -> bool {
+    now >= aged_from_ms
         .saturating_add(age)
         .saturating_sub(CLEANUP_NOTICE_MS)
 }
 
-/// Brings the announcements in line with the items: records the ones that just became due for
-/// an announcement, forgets those that no longer are (kept, exempt, setting lengthened or off),
-/// so that they start over if they come back. Returns the announced items, soonest first.
-fn reconcile(db: &Db<'_>, period: CleanupPeriod, now: i64) -> Result<Vec<PendingCleanup>> {
+/// The items to list, oldest first. Forgets the notices of the items that no longer are among
+/// them (kept, exempt, setting lengthened or off), so that they start over if they come back.
+/// It never records a notice.
+fn reconcile(db: &Db<'_>, period: CleanupPeriod, now: i64) -> Result<Vec<CleanupCandidate>> {
     let Some(age) = period.age_ms() else {
         db.clear_cleanup_notices()?;
         return Ok(Vec::new());
     };
+    let mut listed = db.cleanup_candidates()?;
+    listed.retain(|c| in_window(c.aged_from_ms, age, now));
+    listed.sort_by(|a, b| (a.aged_from_ms, &a.item_id).cmp(&(b.aged_from_ms, &b.item_id)));
     let mut stale = db.cleanup_notice_ids()?;
-    let mut out = Vec::new();
-    for c in db.cleanup_candidates()? {
-        if !in_window(c.created_at_ms, age, now) {
-            continue;
-        }
+    for c in &listed {
         stale.remove(&c.item_id);
-        let announced = match c.announced_at_ms {
-            // The first announcement stands, even if it is "in the future" (the clock was set
-            // back): that only keeps the item longer.
-            Some(at) => at,
-            None => {
-                db.put_cleanup_notice(&c.item_id, now)?;
-                now
-            }
-        };
-        out.push(PendingCleanup {
-            delete_at_ms: c
-                .created_at_ms
-                .saturating_add(age)
-                .max(announced.saturating_add(CLEANUP_NOTICE_MS)),
-            item_id: c.item_id,
-        });
     }
     for id in stale {
         db.delete_cleanup_notice(&id)?;
     }
-    out.sort_by(|a, b| (a.delete_at_ms, &a.item_id).cmp(&(b.delete_at_ms, &b.item_id)));
-    Ok(out)
+    Ok(listed)
+}
+
+/// Whether an item may be deleted now: old enough by both clocks, and its week, started by a
+/// sync, has passed on **each** of them. A device clock set forward, or a relay that lies about
+/// the time, therefore shortens nothing.
+fn is_due(c: &CleanupCandidate, age: i64, device_now: i64, relay_now: i64) -> bool {
+    let Some(start) = c.notice.and_then(|n| n.started) else {
+        return false;
+    };
+    c.aged_from_ms.saturating_add(age) <= device_now.min(relay_now)
+        && device_now >= start.device_ms.saturating_add(CLEANUP_NOTICE_MS)
+        && relay_now >= start.relay_ms.saturating_add(CLEANUP_NOTICE_MS)
 }
 
 /// Why nothing may be deleted right now, even though the sync succeeded: a history transfer is
@@ -251,11 +250,12 @@ impl Engine {
         self.store.read(stored_period)
     }
 
-    /// Changes the setting. It deletes nothing by itself: the items it now covers are announced
-    /// ([`pending_cleanup`](Self::pending_cleanup)) and go at least 7 days later. Turning it off
-    /// forgets the announcements. Allowed before the device is in a space.
+    /// Changes the setting. It deletes nothing by itself: the items it now covers are listed by
+    /// [`pending_cleanup`](Self::pending_cleanup), and go no sooner than 7 days after their
+    /// notice was shown. Turning it off forgets the notices. Allowed before the device is in a
+    /// space.
     pub fn set_cleanup_period(&self, period: CleanupPeriod) -> Result<()> {
-        let now = self.cleanup_announce_now();
+        let now = self.cleanup_now();
         self.store.tx(|db| {
             match period.stored() {
                 Some(v) => db.meta_set(PERIOD_KEY, v.as_bytes())?,
@@ -268,10 +268,48 @@ impl Engine {
     }
 
     /// The items about to be deleted from this device, soonest first. Empty when the setting
-    /// is off. Listing an item that just became due announces it: its 7 days start here.
+    /// is off. Listing them starts nothing: see [`mark_cleanup_shown`](Self::mark_cleanup_shown).
     pub fn pending_cleanup(&self) -> Result<Vec<PendingCleanup>> {
-        let now = self.cleanup_announce_now();
-        self.store.tx(|db| reconcile(db, stored_period(db)?, now))
+        let now = self.cleanup_now();
+        // To express the date the relay clock gives on the device clock.
+        let offset = self.server_now_ms().saturating_sub(self.clock.now_ms());
+        self.store.tx(|db| {
+            let period = stored_period(db)?;
+            let age = period.age_ms().unwrap_or(0);
+            let mut out: Vec<PendingCleanup> = reconcile(db, period, now)?
+                .into_iter()
+                .map(|c| PendingCleanup {
+                    delete_at_ms: c.notice.and_then(|n| n.started).map(|s| {
+                        c.aged_from_ms.saturating_add(age).max(
+                            s.device_ms
+                                .max(s.relay_ms.saturating_sub(offset))
+                                .saturating_add(CLEANUP_NOTICE_MS),
+                        )
+                    }),
+                    item_id: c.item_id,
+                })
+                .collect();
+            // Stable: the items with no date yet stay last, oldest first.
+            out.sort_by_key(|p| p.delete_at_ms.unwrap_or(i64::MAX));
+            Ok(out)
+        })
+    }
+
+    /// The app reports that it **showed** the person the notice for these items (ids from
+    /// [`pending_cleanup`](Self::pending_cleanup)): only then can they be deleted, 7 days after
+    /// the next successful sync. Call it from what is on screen, never from background work.
+    /// Ids that are not listed are ignored, and reporting an item again changes nothing.
+    pub fn mark_cleanup_shown(&self, item_ids: &[String]) -> Result<()> {
+        let now = self.cleanup_now();
+        let shown: HashSet<&str> = item_ids.iter().map(String::as_str).collect();
+        self.store.tx(|db| {
+            for c in reconcile(db, stored_period(db)?, now)? {
+                if shown.contains(c.item_id.as_str()) {
+                    db.put_cleanup_notice(&c.item_id)?;
+                }
+            }
+            Ok(())
+        })
     }
 
     /// How many items `period` would put in [`pending_cleanup`](Self::pending_cleanup) if it
@@ -281,12 +319,12 @@ impl Engine {
         let Some(age) = period.age_ms() else {
             return Ok(0);
         };
-        let now = self.cleanup_announce_now();
+        let now = self.cleanup_now();
         self.store.read(|db| {
             let n = db
                 .cleanup_candidates()?
                 .iter()
-                .filter(|c| in_window(c.created_at_ms, age, now))
+                .filter(|c| in_window(c.aged_from_ms, age, now))
                 .count();
             Ok(u32::try_from(n).unwrap_or(u32::MAX))
         })
@@ -295,7 +333,7 @@ impl Engine {
     /// "Keep all": pins every item about to be deleted, on all devices like [`pin`](Self::pin).
     /// Returns how many were pinned.
     pub fn keep_pending_cleanup(&self) -> Result<u32> {
-        let seen = self.cleanup_announce_now();
+        let listed_at = self.cleanup_now();
         let now = self.clock.now_ms();
         // Nothing to keep needs no space (setting off, device not provisioned).
         if self.pending_cleanup()?.is_empty() {
@@ -303,8 +341,8 @@ impl Engine {
         }
         let kept = self.with_crypto(|c, db, a| {
             let mut kept = 0u32;
-            for p in reconcile(db, stored_period(db)?, seen)? {
-                if Self::queue_pin(c, db, a, &p.item_id, true, now)? {
+            for item in reconcile(db, stored_period(db)?, listed_at)? {
+                if Self::queue_pin(c, db, a, &item.item_id, true, now)? {
                     kept = kept.saturating_add(1);
                 }
             }
@@ -316,44 +354,75 @@ impl Engine {
         Ok(kept)
     }
 
-    /// The time an announcement is made at: the later of the device and relay clocks.
-    fn cleanup_announce_now(&self) -> i64 {
-        self.clock.now_ms().max(self.server_now_ms())
+    /// The time the lists are built at: the earlier of the device and estimated relay clocks.
+    fn cleanup_now(&self) -> i64 {
+        self.clock.now_ms().min(self.server_now_ms())
     }
 
-    /// Deletes what is due. **Only** called at the end of a sync that read the whole log and
-    /// reached the relay. An item is due when both the device clock and the relay clock say so:
-    /// a device clock set forward, or a relay that lies about the time, deletes nothing early.
+    /// Starts the week of the shown notices and deletes what is due. **Only** called at the end
+    /// of a sync that read the whole log and reached the relay.
     pub(crate) fn run_cleanup(&self) -> Result<()> {
         if self.cleanup_period()? == CleanupPeriod::Never || self.blocked().is_some() {
             return Ok(());
         }
+        let listed_at = self.cleanup_now();
+        let any_shown = self.store.tx(|db| {
+            Ok(reconcile(db, stored_period(db)?, listed_at)?
+                .iter()
+                .any(|c| c.notice.is_some()))
+        })?;
+        // Nothing to date or delete: the relay is not asked for the time.
+        if !any_shown {
+            return Ok(());
+        }
+        // Asked now: the offset kept since the session opened is wrong as soon as someone
+        // changes the device clock.
+        let relay_now = self.authed(|| self.transport.space())?.server_time_ms;
         let _serial = self.serial(&self.dispatch_lock);
-        let now = self.clock.now_ms();
-        let seen = self.cleanup_announce_now();
-        let due_before = now.min(self.server_now_ms());
+        let device_now = self.clock.now_ms();
         // One transaction: a pin made meanwhile is either seen here or comes after.
         let (deleted, files, staged) = self.with_crypto(|c, db, _a: &Active| {
-            let pending = reconcile(db, stored_period(db)?, seen)?;
             let mut deleted = false;
             let mut files = Vec::new();
             let mut staged = Vec::new();
+            let period = stored_period(db)?;
+            db.start_cleanup_notices(CleanupStart {
+                device_ms: device_now,
+                relay_ms: relay_now,
+            })?;
+            let listed = reconcile(db, period, device_now.min(relay_now))?;
+            let Some(age) = period.age_ms() else {
+                return Ok((deleted, files, staged));
+            };
             if !deletion_must_wait(c, db)? {
-                for p in pending.iter().filter(|p| p.delete_at_ms <= due_before) {
+                let mut count = 0;
+                for item in listed
+                    .iter()
+                    .filter(|i| is_due(i, age, device_now, relay_now))
+                {
+                    if count == CLEANUP_MAX_PER_RUN {
+                        break;
+                    }
                     // Something of this item still has to reach the relay.
-                    if !db.ops_for_item(&p.item_id)?.is_empty() {
+                    if !db.ops_for_item(&item.item_id)?.is_empty() {
                         continue;
                     }
-                    let (f, s) = Self::remove_item_rows(c, db, &p.item_id, true, now)?;
+                    // A release is owed only for a file the relay still holds for this device.
+                    let release = db
+                        .remote_file_expiry(&item.item_id)?
+                        .is_some_and(|expires| expires > relay_now);
+                    let (f, s) = Self::remove_item_rows(c, db, &item.item_id, release, device_now)?;
                     files.extend(f);
                     staged.extend(s);
                     deleted = true;
+                    count += 1;
                 }
             }
             Ok((deleted, files, staged))
         })?;
         if deleted {
             self.erase_removed_files(files, staged);
+            self.notify();
         }
         Ok(())
     }

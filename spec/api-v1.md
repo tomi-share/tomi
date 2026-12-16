@@ -2623,7 +2623,7 @@ Periodic task (at startup and once a day):
   locally erase items whose payload expiration has passed (never according to the relay deadline),
   pinned ones included: a pin never extends an explicit expiration;
   the cleanup of old items (format-v1.md §8.8.6) is separate: off by default, it deletes on this device
-  only, and only at the end of a sync that succeeded;
+  only, only at the end of a sync that succeeded, and only 7 days after the app showed its notice;
   space_keys.discard_expired(now, max_ttl_secs + 1 d, epochs still needed by the raw items)
 ```
 
@@ -2692,6 +2692,8 @@ full_resync():
                                No key is erased (that needs a verified signed rotation, format-v1.md §8.3 step 6)
                                The same applies, with `rotation_required` or without, after a restore of the relay
                                (`s.head_seq` below the cursor), before the rotation of §7.5.1
+  hold every local item out of the cleanup of old items (format-v1.md §8.8.6): a pin or an archive made in the
+                               part of the log skipped here is not known; a history transfer (§7.8) ends the hold
   cursor = s.head_seq      // never lower than the current cursor, except after `cursor_ahead` (relay restored): the
                            // cursor then follows the head and every superseded epoch is frozen (§7.3)
   display once: "Des éléments plus anciens n'ont pas pu être récupérés" (UI label)

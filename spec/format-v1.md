@@ -1337,12 +1337,25 @@ authenticated as coming from the sender (§8.7.2). The recipient merges the stat
 
 A device can delete its own copy of old items. This is a **local setting of each device**, "delete
 old items": **never** (default) / **2 weeks** (14 days) / **1 month** (30 days) / **3 months**
-(90 days). It is not a protocol state: **nothing on the wire changes**, the setting is not
-synchronised, the relay learns nothing new, **no tombstone is signed**. A cleaned up item is
-exactly one the person deleted "on this device" (the `local` scope of §8.5, never sent): its id is remembered, so that
-a replayed event or an import does not bring it back, a received item is released on the relay
-as such a deletion releases it, and every other device keeps its copy. The default expiry stays
-"never": an item the relay or another device still holds is not affected.
+(90 days). It is not a protocol state: **no new message, field or event**, the setting is not
+synchronised, **no tombstone is signed**. A cleaned up item is one the person deleted "on this
+device" (the `local` scope of §8.5, never sent): every other device keeps its copy, and the default
+expiry stays "never", so an item the relay or another device still holds is not affected.
+
+**The app MUST say, in the setting, that an item which exists only on this device is deleted too,
+and is then lost.** Nothing tells the core that another copy exists: an item never received by
+another device, or one the relay has purged since, is cleaned up like the others.
+
+The id of a cleaned up item is remembered as for any local deletion, so that a replayed event or a
+history transfer does not bring it back, **for as long as local tombstones are kept**
+(`max_ttl` + 60 days, 90 days by default). After that, a history transfer from a device that still
+has the item brings it back; it is then old, and gets a new notice.
+
+**What the relay sees.** As for a local deletion (§8.5), a `release` may be sent, here only for a
+received item that still has a file **not downloaded** by this device and whose relay copy has
+**not expired**: the relay learns that this device no longer needs that item. Nothing else is sent
+about an item. When a notice is waiting, the device reads the space state (`GET /v1/space`) after a
+synchronisation, for the relay's time.
 
 **Exempt**, whatever their age:
 
@@ -1352,46 +1365,59 @@ as such a deletion releases it, and every other device keeps its copy. The defau
 - items with an **explicit expiration**, "after first read" included: it already governs them;
 - items this device wrote that the relay has **not accepted** (queued, failed, expired before
   sending): this may be the only copy;
-- **unreadable** items (§9.4): they are never deleted.
+- **unreadable** items (§9.4): they are never deleted;
+- items present on the device at a **full resync** (`api-v1.md` §7.5): a pin or an archive made in
+  the part of the log that was skipped is not known. They stay exempt until a history transfer
+  (§8.7) brings their states to this device.
 
-**Age** counts from `created_at` (the authenticated date of the payload, §5.4), **not** from the
-date this device received the item. It is the same on every device, so one setting gives one
-result everywhere, and it is the date the feed shows. Reception would not work: a history
-transfer (§8.7) keeps the sender's `received_at`, and a resync or a late delivery would make an
-old item look new. A device that has just imported a long history therefore finds old items
-eligible at once; the announcement below gives the person a week.
+**Age** counts from the **later of `created_at` and `received_at`**. For a received item,
+`created_at` is the relay's clear copy of the date, which is **not authenticated**: taking the
+later date means it cannot make an item older than its arrival here. An item imported by a history
+transfer keeps the `received_at` of the device that sent the history (and the `created_at` of its
+payload), so a device that has just imported a long history finds old items eligible at once; the
+notice below gives the person a week. Both dates depend on the device: **the same setting does not
+give the same result on every device**.
 
-**Announcement.** No item is deleted without having been listed as "about to be deleted" for at
-least **7 days on this device**. A device records, locally, when an item entered that state,
-which happens 7 days before it reaches the period (or at once, if it is already older):
+**Notice.** No item is deleted before the app has **shown** the person that it is about to be, and
+**7 days** have passed since. A device lists an item as "about to be deleted" from 7 days before it
+reaches the period (or at once, if it is already older). Listing it, and synchronising in the
+background, start nothing: the app reports what it actually displayed (`mark_cleanup_shown`), and
+the **next successful synchronisation** dates the week, with the relay time it reads then and with
+the device clock. Before that, the notice has no date: a clock that is wrong or changed before the
+synchronisation has no effect.
 
 ```
-announced when : not exempt, and now ≥ created_at + period − 7 days
-deleted from   : max(created_at + period, announced_at + 7 days)
+listed when  : not exempt, and now ≥ aged_from + period − 7 days
+week starts  : at the first successful synchronisation after the notice was shown
+deleted when : aged_from + period passed, and 7 days elapsed since the week started
+               on the device clock AND on the relay clock
 ```
 
-The announcement **starts over** when the item left that state in between: kept or archived (any
-new pin or archive decision about it, from any device, even undone at once), the setting turned
-off, or lengthened so that the item is no longer within 7 days of it. It also starts over for
-every item after a **full resync** (`api-v1.md` §7.5): a pin made in the part of the log that
-was skipped is not known. Shortening the period does not move the date of an item already
-announced, which has had, or will have, its 7 days.
+The notice **starts over** (it must be shown again) when the item left the list in between: kept or
+archived (any new pin or archive decision about it, from any device, even undone at once), the
+setting turned off, or lengthened so that the item is no longer within 7 days of it. Shortening the
+period changes nothing for an item whose week has started: its date stays, even if it is past, and
+the item then goes at the next synchronisation. Only the items the shorter period newly covers
+need a notice and a week of their own.
 
-**When deletion runs.** Only at the end of a synchronisation that **succeeded** and read the log
-to its end, so that a pin made on another device is applied first: never offline, never after a
-failed pass (explicit expiry, in contrast, is enforced offline too). It also waits while:
+**When deletion runs.** Only at the end of a synchronisation that **succeeded**, read the log to its
+end and left no other pass asked for, so that a pin made on another device is applied first: never
+offline, never after a failed pass (explicit expiry, in contrast, is enforced offline too). The
+relay time must be read then; a cleanup that fails deletes nothing more and does not fail the
+synchronisation. A run deletes a bounded number of items (50, oldest first), the rest goes with the
+next ones. It also waits while:
 
 - an item state is held that this device cannot read yet (§8.8.2: unknown format, or a space key
   not received): it may be a pin;
 - a history transfer is reading or writing items on this device;
 - for one item, an operation about it still waits in the outgoing queue.
 
-The dates use the device clock; an item is deleted only when **both** the device clock and the
-estimated relay clock (`api-v1.md` §4.8) are past the date, and an announcement is dated by the
-later of the two. A device clock set forward therefore deletes nothing early.
+An item is old enough only when **both** the device clock and the relay clock are past the date,
+and the week is measured on each of them. A device clock set forward therefore deletes nothing
+early, and one set back only delays.
 
-Reference implementation: `Engine::set_cleanup_period`, `pending_cleanup`, `preview_cleanup`,
-`keep_pending_cleanup` (which pins, §8.8.3).
+Reference implementation: `Engine::set_cleanup_period`, `pending_cleanup`, `mark_cleanup_shown`,
+`preview_cleanup`, `keep_pending_cleanup` (which pins, §8.8.3).
 
 ### 8.9 Archive: shared, encrypted item state (decision "Archive")
 
@@ -1474,7 +1500,7 @@ The archive **hides** an item from "Recent"; it does nothing else:
   consumed at its first reading.
 - **It protects against the local cleanup of old items** (§8.8.6), as the pin does: filing an
   item away is keeping it, and nothing may disappear from a place the person no longer looks
-  at. Unarchiving starts the 7-day announcement over.
+  at. Unarchiving starts the notice and its 7 days over.
 - An archived **secret** remains masked, title included; none of its content leaves either in the state
   or in the index. An **unreadable** item is archivable (the state is kept independently of the item).
   An item still in the outgoing queue or failed to send is not archivable on the application side

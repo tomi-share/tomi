@@ -540,8 +540,9 @@ impl From<runtime::CleanupPeriod> for FfiCleanupPeriod {
 pub struct FfiPendingCleanup {
     pub item_id: String,
     /// From when it may be deleted (the next successful sync after that date does it), ms since
-    /// the Unix epoch.
-    pub delete_at_ms: i64,
+    /// the Unix epoch. `None` while its week has not started: the notice was not reported as
+    /// shown (`mark_cleanup_shown`), or no sync has succeeded since.
+    pub delete_at_ms: Option<i64>,
 }
 
 /// A relay migration declared by another device of the space, waiting for the user.
@@ -2077,14 +2078,15 @@ impl RustTomiCore {
     }
 
     /// `setCleanupPeriod`: deletes nothing by itself. The items it now covers appear in
-    /// `pending_cleanup` and go at least 7 days later, at the end of a successful `sync`.
-    /// `Never` forgets the announcements. Allowed before pairing.
+    /// `pending_cleanup` and go no sooner than 7 days after `mark_cleanup_shown`, at the end of a
+    /// successful `sync`. `Never` forgets the notices. Allowed before pairing. The app MUST say in
+    /// the setting that an item which exists only on this device is deleted too, for good.
     pub fn set_cleanup_period(&self, period: FfiCleanupPeriod) -> FfiResult<()> {
         Ok(self.engine().set_cleanup_period(period.into())?)
     }
 
     /// `pendingCleanup`: the items about to be deleted, soonest first (the count is its size).
-    /// Listing an item that just became due announces it: its 7 days start here.
+    /// Listing them starts nothing.
     pub fn pending_cleanup(&self) -> FfiResult<Vec<FfiPendingCleanup>> {
         Ok(self
             .engine()
@@ -2095,6 +2097,13 @@ impl RustTomiCore {
                 delete_at_ms: p.delete_at_ms,
             })
             .collect())
+    }
+
+    /// `markCleanupShown`: the app **showed** the person the notice for these items. Their 7 days
+    /// start at the next successful `sync`. Call it from what is on screen, never from background
+    /// work. Unknown ids are ignored; reporting an item again changes nothing.
+    pub fn mark_cleanup_shown(&self, item_ids: Vec<String>) -> FfiResult<()> {
+        Ok(self.engine().mark_cleanup_shown(&item_ids)?)
     }
 
     /// `previewCleanup`: how many items `period` would list if chosen now. Changes nothing.

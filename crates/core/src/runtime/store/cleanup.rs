@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 
 use super::Db;
 use crate::error::Result;
@@ -11,19 +11,36 @@ use crate::error::Result;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CleanupCandidate {
     pub item_id: String,
-    pub created_at_ms: i64,
-    /// When this device announced it, if it has.
-    pub announced_at_ms: Option<i64>,
+    /// What the age counts from: the later of `created_at` and `received_at`. The first one is,
+    /// for a received item, the relay's unsigned field: it must not be able to make an item old.
+    pub aged_from_ms: i64,
+    /// The notice of this item, if the app has shown it.
+    pub notice: Option<CleanupNotice>,
+}
+
+/// A notice the app has shown. `started` is when its week started, on the device clock and on
+/// the relay clock; `None` while no successful sync has dated it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CleanupNotice {
+    pub started: Option<CleanupStart>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct CleanupStart {
+    pub device_ms: i64,
+    pub relay_ms: i64,
 }
 
 impl Db<'_> {
     /// Every item that is **not exempt** from the cleanup, whatever its age. Exempt:
     /// unreadable (never deleted), hidden (secret), with an expiration or "after first read"
     /// (that already governs it), not sent (queued, failed, expired before sending: this may
-    /// be the only copy), pinned (that is "keep") and archived.
+    /// be the only copy), pinned (that is "keep"), archived, and held since a full resync (a pin
+    /// or an archive may have been lost).
     pub(crate) fn cleanup_candidates(&self) -> Result<Vec<CleanupCandidate>> {
         let mut st = self.conn.prepare_cached(
-            "SELECT i.item_id, i.created_at_ms, n.announced_at_ms
+            "SELECT i.item_id, MAX(i.created_at_ms, i.received_at_ms),
+                    n.item_id IS NOT NULL, n.started_device_ms, n.started_relay_ms
              FROM items i
              LEFT JOIN cleanup_notices n ON n.item_id = i.item_id
              WHERE i.state = 'readable'
@@ -34,13 +51,24 @@ impl Db<'_> {
                AND NOT EXISTS (SELECT 1 FROM pins p
                                WHERE p.item_id = i.item_id AND p.pinned <> 0)
                AND NOT EXISTS (SELECT 1 FROM archives a
-                               WHERE a.item_id = i.item_id AND a.archived <> 0)",
+                               WHERE a.item_id = i.item_id AND a.archived <> 0)
+               AND NOT EXISTS (SELECT 1 FROM cleanup_holds h WHERE h.item_id = i.item_id)",
         )?;
         let rows = st.query_map([], |r| {
+            let shown: bool = r.get(2)?;
+            let device_ms: Option<i64> = r.get(3)?;
+            let relay_ms: Option<i64> = r.get(4)?;
             Ok(CleanupCandidate {
                 item_id: r.get(0)?,
-                created_at_ms: r.get(1)?,
-                announced_at_ms: r.get(2)?,
+                aged_from_ms: r.get(1)?,
+                notice: shown.then(|| CleanupNotice {
+                    started: device_ms
+                        .zip(relay_ms)
+                        .map(|(device_ms, relay_ms)| CleanupStart {
+                            device_ms,
+                            relay_ms,
+                        }),
+                }),
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -54,12 +82,22 @@ impl Db<'_> {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
-    pub(crate) fn put_cleanup_notice(&self, item_id: &str, at_ms: i64) -> Result<()> {
+    /// Records that the app showed the notice of an item. One already recorded is untouched.
+    pub(crate) fn put_cleanup_notice(&self, item_id: &str) -> Result<()> {
+        self.conn
+            .prepare_cached("INSERT OR IGNORE INTO cleanup_notices (item_id) VALUES (?1)")?
+            .execute([item_id])?;
+        Ok(())
+    }
+
+    /// Starts the week of every notice that has not started.
+    pub(crate) fn start_cleanup_notices(&self, start: CleanupStart) -> Result<()> {
         self.conn
             .prepare_cached(
-                "INSERT OR REPLACE INTO cleanup_notices (item_id, announced_at_ms) VALUES (?1,?2)",
+                "UPDATE cleanup_notices SET started_device_ms = ?1, started_relay_ms = ?2
+                 WHERE started_relay_ms IS NULL",
             )?
-            .execute(params![item_id, at_ms])?;
+            .execute(params![start.device_ms, start.relay_ms])?;
         Ok(())
     }
 
@@ -70,11 +108,44 @@ impl Db<'_> {
         Ok(())
     }
 
-    /// Every announcement starts over.
+    /// Every notice is forgotten.
     pub(crate) fn clear_cleanup_notices(&self) -> Result<()> {
         self.conn
             .prepare_cached("DELETE FROM cleanup_notices")?
             .execute([])?;
         Ok(())
+    }
+
+    /// Exempts every item present now: a part of the log is about to be skipped.
+    pub(crate) fn hold_all_from_cleanup(&self) -> Result<()> {
+        self.conn
+            .prepare_cached(
+                "INSERT OR IGNORE INTO cleanup_holds (item_id) SELECT item_id FROM items",
+            )?
+            .execute([])?;
+        self.clear_cleanup_notices()
+    }
+
+    /// A history transfer brought the states of this item: the hold ends.
+    pub(crate) fn release_cleanup_hold(&self, item_id: &str) -> Result<()> {
+        self.conn
+            .prepare_cached("DELETE FROM cleanup_holds WHERE item_id = ?1")?
+            .execute([item_id])?;
+        Ok(())
+    }
+
+    /// The relay expiry of the item, when a file of it is still only on the relay.
+    pub(crate) fn remote_file_expiry(&self, item_id: &str) -> Result<Option<i64>> {
+        Ok(self
+            .conn
+            .prepare_cached(
+                "SELECT i.relay_expires_at_ms FROM items i
+                 WHERE i.item_id = ?1
+                   AND EXISTS (SELECT 1 FROM item_files f
+                               WHERE f.item_id = i.item_id AND f.state = 'remote')",
+            )?
+            .query_row([item_id], |r| r.get::<_, Option<i64>>(0))
+            .optional()?
+            .flatten())
     }
 }

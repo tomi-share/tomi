@@ -1407,9 +1407,19 @@ impl Engine {
             }
         }
         // The automatic cleanup (§8.8.6) deletes only once everything the other devices decided
-        // has been read: never offline, never after a pass that stopped short.
-        if caught_up && !report.offline {
-            self.run_cleanup()?;
+        // has been read: never offline, never after a pass that stopped short, never while the
+        // rounds left work behind.
+        if caught_up
+            && !report.offline
+            && !self.sync_dirty.load(Ordering::SeqCst)
+            && !self.dirty_again.load(Ordering::SeqCst)
+        {
+            // The sync itself succeeded: a cleanup that fails deletes less, never more.
+            if let Err(e) = self.run_cleanup() {
+                let _ = self
+                    .store
+                    .tx(|db| self.diag(db, "cleanup_failed", e.code()));
+            }
         }
         report.cursor = self.store.read(|db| db.cursor())?;
         report.outbox_pending = self.pending_count();
@@ -2853,9 +2863,10 @@ impl Engine {
                 }
             }
             db.set_cursor(space.head_seq)?;
-            // What was decided in the part of the log that was skipped (a pin, maybe) is not
-            // known: every item about to be cleaned up is announced afresh (§8.8.6).
-            db.clear_cleanup_notices()?;
+            // What was decided in the part of the log that is skipped (a pin, maybe) is not
+            // known: the items present now are held out of the cleanup until a history
+            // transfer brings their states (§8.8.6).
+            db.hold_all_from_cleanup()?;
             // Also persists the ring (frozen supersessions included).
             Self::persist_crypto(c, db)
         })?;
