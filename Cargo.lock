@@ -2025,7 +2025,7 @@ dependencies = [
 
 [[package]]
 name = "tomi-cli"
-version = "0.6.0-beta.16"
+version = "0.6.0-beta.17"
 dependencies = [
  "anyhow",
  "tomi-cli-protocol",
@@ -2034,7 +2034,7 @@ dependencies = [
 
 [[package]]
 name = "tomi-cli-protocol"
-version = "0.6.0-beta.16"
+version = "0.6.0-beta.17"
 dependencies = [
  "serde",
  "serde_json",
@@ -2043,7 +2043,7 @@ dependencies = [
 
 [[package]]
 name = "tomi-core"
-version = "0.6.0-beta.16"
+version = "0.6.0-beta.17"
 dependencies = [
  "base64 0.23.1",
  "chacha20poly1305",
@@ -2072,7 +2072,7 @@ dependencies = [
 
 [[package]]
 name = "tomi-relay"
-version = "0.6.0-beta.16"
+version = "0.6.0-beta.17"
 dependencies = [
  "anyhow",
  "async-trait",
