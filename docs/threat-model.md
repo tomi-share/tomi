@@ -71,14 +71,17 @@ behavior is tracked in [`FEATURES.md`](FEATURES.md).
 Listed exactly in `spec/api-v1.md` §1.2. In short, per space: the device identifiers, **names** (in clear: they are useful
 to the operator who has to choose which device to revoke), platforms, public keys, app versions, activity and presence
 times, push tokens; per item: its identifier, the sending device, creation and expiry times, the key epoch, the envelope
-size (rounded up to a 256-byte block), and its position in the log; per file: its exact size (files are not
-padded, and encryption adds a fixed 16 bytes per chunk), and the number of files; delivery receipts with their time; deletions, with their time; and for pin,
+size (rounded up to a 256-byte block), and its position in the log; per file: its size rounded up (a file is
+padded before it leaves, to at least 4 KiB, and by about 1 % on average above 64 KiB, 3.2 % at most: `spec/format-v1.md`
+§6.7), and the number of files; delivery receipts with their time; deletions, with their time; and for pin,
 archive and **read-state** changes, that a device emitted *some* state event, and when (not which item and not what the
 state means; a state event larger than a pin's is a read state about more than 7 items). The relay no longer learns which
 device read which item: only a device that has not been updated since still sends it a read receipt.
 It does not see the number of items in a history transfer or their types. A relay hosting several spaces sees the metadata
-of all of them. There is no padding of files and no dummy traffic: the pattern of when you send, how much, and from which
-device is visible to whoever runs the relay.
+of all of them. The padding hides the exact size of a file, not its order of magnitude, and three cases keep the exact size:
+the files offered to a contact (and their copy once accepted), the files sent by a device that has not been updated, and a
+file so close to a limit of the relay that no padding fits. There is no dummy traffic: the pattern of when you send, roughly
+how much, and from which device is visible to whoever runs the relay.
 
 ### What it can do (availability and ordering are out of scope)
 
@@ -520,10 +523,10 @@ Open at the time of writing. [`FEATURES.md`](FEATURES.md) (section "Open gaps") 
 - **iOS data protection is the "after first unlock" class** for the database and the Keychain item, because the app must work
   in the background.
 - **Metadata is visible to the relay:** device names (in clear, unsigned), platforms, public keys, activity and presence
-  times, exact file sizes, the number of files, envelope sizes, delivery
+  times, file sizes (rounded up; exact for the files offered to a contact), the number of files, envelope sizes, delivery
   times, deletion times, and the fact and time of pin, archive or read-state changes (which item was read, and when, only from a
   device that has not been updated since the read state is shared). With contacts, also which space sends to which, when, how
-  much, and the answer. There is no padding of files and no dummy traffic.
+  much, and the answer. There is no dummy traffic.
 - **A contact's devices are not shown and not confirmed.** If one is stolen, or one is added by somebody else, what you send to
   that contact reaches it until they remove it, and nothing tells you (see "Contacts (devices)").
 - **The two notices are best-effort.** The `rotation_stalled` banner and the "removed by the relay" notice are shown by the
@@ -563,7 +566,7 @@ Not commitments. In rough order of value for cost:
 7. **An optional printable recovery key** for the "all devices lost" case (`format-v1.md` §13).
 8. **Windows code signing** (SignPath Foundation or an alternative), the update channel (done, see above; its key and the first real update still to be tried),
    and an attestation for the relay binaries.
-9. **Less metadata for the relay** (for example signed or hidden device names, padding of file sizes). This changes the
+9. **Less metadata for the relay** (for example signed or hidden device names, padding of the files offered to a contact). This changes the
    protocol and the operator's ability to choose which device to revoke.
 10. Longer term, groups of people on top of one space per person (contacts link two spaces, not more)
     ([`multi-person-evolution.md`](multi-person-evolution.md)): a different threat model, to be written when it exists.
