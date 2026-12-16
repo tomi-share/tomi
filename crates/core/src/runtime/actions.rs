@@ -10,13 +10,13 @@ use crate::contacts::provenance::provenance_of_item;
 use crate::crypto::{new_blob_id, new_item_id};
 use crate::envelope::seal_item;
 use crate::error::{CoreError, Result};
-use crate::format::{encrypted_attachment_len, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE};
+use crate::format::{encrypted_attachment_len, PaddingLevel, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE};
 use crate::item::{Attachment, Item, ItemText, ReadPolicy, SourceFormat, Thumbnail};
 use crate::runtime::engine::{
     jitter_i64, lock, Active, BlobGate, Blocked, Crypto, Engine, FEATURE_PUSH_LISTED,
 };
 use crate::runtime::outbox::StepErr;
-use crate::runtime::padding::open_stream;
+use crate::runtime::padding::{open_stream, pad_copy};
 use crate::runtime::store::{
     cache_file_name, encrypted_file_name, BlobUpload, DeviceRow, DeviceState, FileRow, FileState,
     ItemOrigin, ItemRow, ItemStatus, NewOp, OpKind, SendStatus, CACHE_DIR,
@@ -659,6 +659,10 @@ impl Engine {
                 "files larger in all than the relay limit",
             ));
         }
+        if let Err(e) = self.pad_staged(&mut attachments, &mut staged, &limits) {
+            cleanup(&staged, &self.store);
+            return Err(e);
+        }
         let item = Item {
             id: id.clone(),
             source_device: a.device_id.clone(),
@@ -685,6 +689,24 @@ impl Engine {
         }
         self.notify();
         Ok(id)
+    }
+
+    /// Hides the exact size of the files of a new item from the relay (`format-v1.md` §6.7), as
+    /// far as its limits allow: files that fit without padding always leave.
+    fn pad_staged(
+        &self,
+        attachments: &mut [Attachment],
+        staged: &mut [BlobUpload],
+        limits: &Limits,
+    ) -> Result<()> {
+        let sizes: Vec<u64> = attachments.iter().map(|a| a.size).collect();
+        let level =
+            PaddingLevel::fitting(&sizes, limits.max_blob_bytes, limits.max_item_blob_bytes);
+        for (att, up) in attachments.iter_mut().zip(staged) {
+            att.blob_size = pad_copy(&self.store.file_path(&up.path), level.blob_len(att.size))?;
+            up.size = att.blob_len();
+        }
+        Ok(())
     }
 
     /// Stores an item this device makes in the feed as queued, with its files (already staged,

@@ -86,9 +86,84 @@ pub(crate) fn padded_file_len_finer(size: u64, finer: u32) -> u64 {
     size.checked_next_multiple_of(step).unwrap_or(size)
 }
 
+/// Number of times the step of the padding may be halved to fit a total, before doing without.
+const PADDING_REDUCTIONS: u32 = 8;
+
+/// How much the files of one item, or of one history transfer, are padded (spec §6.7): as much as
+/// the limits of the relay leave room for. Padding never makes a file be refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct PaddingLevel {
+    /// `None`: no padding.
+    finer: Option<u32>,
+    max_blob: u64,
+}
+
+impl PaddingLevel {
+    /// The largest padding with which the blobs of files of these `sizes` hold in `max_total`.
+    pub(crate) fn fitting(sizes: &[u64], max_blob: u64, max_total: u64) -> Self {
+        (0..=PADDING_REDUCTIONS)
+            .map(|finer| Self {
+                finer: Some(finer),
+                max_blob,
+            })
+            .find(|level| {
+                let total = sizes
+                    .iter()
+                    .map(|s| level.blob_len(*s))
+                    .fold(0, u64::saturating_add);
+                total <= max_total
+            })
+            .unwrap_or(Self {
+                finer: None,
+                max_blob,
+            })
+    }
+
+    /// Length of the blob of a file of `size` bytes, never below its chunks.
+    pub(crate) fn blob_len(self, size: u64) -> u64 {
+        let exact = encrypted_attachment_len(size);
+        self.finer.map_or(exact, |finer| {
+            encrypted_attachment_len(padded_file_len_finer(size, finer))
+                .min(self.max_blob)
+                .max(exact)
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_padding_gives_way_to_the_limits() {
+        let mib = 1 << 20;
+        let fit = |sizes: &[u64], max_total| {
+            let level = PaddingLevel::fitting(sizes, DEFAULT_MAX_BLOB_BYTES, max_total);
+            let blobs: Vec<u64> = sizes.iter().map(|s| level.blob_len(*s)).collect();
+            assert!(blobs
+                .iter()
+                .zip(sizes)
+                .all(|(b, s)| *b >= encrypted_attachment_len(*s) && *b <= DEFAULT_MAX_BLOB_BYTES));
+            (level.finer, blobs.iter().sum::<u64>())
+        };
+        // Room for everything: the full padding.
+        assert_eq!(
+            fit(&[5_000, 100], DEFAULT_MAX_ITEM_BLOB_BYTES),
+            (Some(0), 5_136 + 4_112)
+        );
+        // Accepted without padding, too large with the full one: a smaller one.
+        let six = [17_400_000u64; 6];
+        let (finer, total) = fit(&six, DEFAULT_MAX_ITEM_BLOB_BYTES);
+        assert!(finer.is_some_and(|f| f > 0), "{finer:?}");
+        assert!(total <= DEFAULT_MAX_ITEM_BLOB_BYTES);
+        // The largest item of the apps fits with its padding.
+        assert_eq!(fit(&[25 * mib; 4], DEFAULT_MAX_ITEM_BLOB_BYTES).0, Some(0));
+        // No room at all: the exact lengths.
+        assert_eq!(fit(&[2_000], 2_016), (None, 2_016));
+        // A relay with a low limit per file: the padding stops there.
+        let low = PaddingLevel::fitting(&[70_000], 70_100, u64::MAX);
+        assert_eq!(low.blob_len(70_000), 70_100);
+    }
 
     #[test]
     fn padded_lengths() {

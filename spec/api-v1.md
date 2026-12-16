@@ -391,7 +391,9 @@ starts with `too_large_for_relay`), so that an item the relay would refuse never
 uploads its blobs. An item queued under higher limits than those announced since is marked failed without
 uploading anything, as the `413` of the relay would. A relay configured **lower** than the defaults is thus
 followed before any upload; one configured **higher** accepts more, but the apps still offer the limits on the
-plaintext above. These are limits on **sending**: a reader accepts an item whatever the number and size of its
+plaintext above. The padding of the files (`format-v1.md` §6.7) counts in the sizes the relay measures, so it only takes the
+room these limits leave: files that fit without padding are sent, with less of it or none. The same goes for a
+history transfer and `max_transfer_bytes` (§4.13). These are limits on **sending**: a reader accepts an item whatever the number and size of its
 attachments (`format-v1.md` §5.4.3).
 
 ## 3. Authentication, space, versioning

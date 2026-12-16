@@ -2580,6 +2580,12 @@ fn history_export_and_import_end_to_end() {
     // The file was re-encrypted, transferred and decrypted on B.
     let p = w.e(1).attachment_path(&ids[2], 0).unwrap().unwrap();
     assert_eq!(std::fs::read(p).unwrap(), file);
+    // Its blob was padded, and B fetched it whole.
+    let row = w.e(1).store.read(|db| db.files(&ids[2])).unwrap().remove(0);
+    let padded = crate::encrypted_attachment_len(crate::padded_file_len(file.len() as u64));
+    assert_eq!(row.blob_size, Some(padded));
+    let enc = w.e(1).store.file_path(row.path.as_deref().unwrap());
+    assert_eq!(std::fs::metadata(enc).unwrap().len(), padded);
     // No ack / read / release was sent for the imported items.
     assert_eq!(w.relay.count("ack_item"), 0);
     assert_eq!(w.relay.count("read_item"), 0);
@@ -2829,7 +2835,7 @@ fn attachments_are_never_in_clear_at_rest() {
     let enc0 = w.e(0).store.file_path(&format!("files/{id}_0.enc"));
     assert_eq!(
         std::fs::metadata(&enc0).unwrap().len(),
-        crate::encrypted_attachment_len(data.len() as u64)
+        crate::encrypted_attachment_len(crate::padded_file_len(data.len() as u64))
     );
     assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Sent);
     assert!(enc0.exists(), "the sender keeps its encrypted copy");
@@ -6693,6 +6699,67 @@ fn files_larger_in_all_than_the_relay_takes_are_refused_before_they_are_queued()
     // What fits goes.
     let id = w.e(0).enqueue(with_files(&w, 0, &[2_000])).unwrap();
     assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Sent);
+}
+
+/// Lengths of the blobs of an item, as the relay announces them.
+fn blobs_on_the_relay(w: &World, node: usize, id: &str) -> Vec<u64> {
+    let row = w.e(node).store.read(|db| db.item(id)).unwrap().unwrap();
+    row.blobs.iter().map(|b| b.size).collect()
+}
+
+#[test]
+fn the_relay_does_not_see_the_exact_size_of_the_files() {
+    let w = World::new(2, 2);
+    let sizes = [0, 1, 4_096, 5_000, 5_001, 70_000];
+    let id = w.e(0).enqueue(with_files(&w, 0, &sizes)).unwrap();
+    assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Sent);
+    w.e(1).sync().unwrap();
+    let seen = blobs_on_the_relay(&w, 1, &id);
+    assert_eq!(seen, vec![4_112, 4_112, 4_112, 5_136, 5_136, 71_712]);
+    for (i, size) in sizes.iter().enumerate() {
+        let idx = i as u32;
+        let p = w.e(1).attachment_path(&id, idx).unwrap().unwrap();
+        assert_eq!(
+            std::fs::read(p).unwrap(),
+            vec![(i % 251) as u8; *size],
+            "{size}"
+        );
+        // Downloaded to the end: the requests do not tell where the file stops.
+        let enc = w.e(1).store.file_path(&format!("files/{id}_{i}.enc"));
+        assert_eq!(std::fs::metadata(enc).unwrap().len(), seen[i], "{size}");
+        // The sender opens its own copy as well.
+        let own = w.e(0).attachment_path(&id, idx).unwrap().unwrap();
+        assert_eq!(std::fs::metadata(own).unwrap().len(), *size as u64);
+    }
+}
+
+#[test]
+fn files_that_fit_only_without_their_full_padding_still_leave() {
+    let w = World::new(2, 2);
+    // 70 000 bytes: 70 032 encrypted, 71 712 with the full padding.
+    relay_limits(&w, |l| l.max_item_blob_bytes = 2 * 70_100);
+    let id = w
+        .e(0)
+        .enqueue(with_files(&w, 0, &[70_000, 70_000]))
+        .unwrap();
+    assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Sent);
+    relay_limits(&w, |l| l.max_item_blob_bytes = 2 * 70_032);
+    let exact = w
+        .e(0)
+        .enqueue(with_files(&w, 0, &[70_000, 70_000]))
+        .unwrap();
+    assert_eq!(w.e(0).dispatch(&exact).unwrap(), DispatchOutcome::Sent);
+    w.e(1).sync().unwrap();
+    let reduced = blobs_on_the_relay(&w, 1, &id);
+    assert!(
+        reduced.iter().all(|b| (70_033..=70_100).contains(b)),
+        "{reduced:?}"
+    );
+    assert_eq!(blobs_on_the_relay(&w, 1, &exact), vec![70_032, 70_032]);
+    for id in [&id, &exact] {
+        let p = w.e(1).attachment_path(id, 1).unwrap().unwrap();
+        assert_eq!(std::fs::read(p).unwrap(), vec![1u8; 70_000]);
+    }
 }
 
 #[test]

@@ -1847,6 +1847,13 @@ impl Db<'_> {
         Ok(out)
     }
 
+    /// Sizes of all the files of the feed, whether this device has them or not.
+    pub(crate) fn all_file_sizes(&self) -> Result<Vec<u64>> {
+        let mut st = self.conn.prepare_cached("SELECT size FROM item_files")?;
+        let rows = st.query_map([], |r| r.get::<_, i64>(0))?;
+        rows.map(|r| Ok(u(r?))).collect()
+    }
+
     /// `done` file rows whose path is a legacy plaintext file (does not end with `.enc`).
     pub(crate) fn legacy_plaintext_files(&self) -> Result<Vec<FileRow>> {
         let mut st = self.conn.prepare_cached(

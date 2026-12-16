@@ -23,7 +23,7 @@ use zeroize::Zeroizing;
 
 use crate::crypto::{new_blob_id, new_uuid};
 use crate::error::{CoreError, Result};
-use crate::format::CHUNK_CIPHERTEXT_SIZE;
+use crate::format::{PaddingLevel, CHUNK_CIPHERTEXT_SIZE};
 use crate::history::{
     HistoryDevice, HistoryEntry, HistoryHeader, HistoryIndexReader, HistoryIndexWriter,
     HistoryItem, HistoryPart, HistoryPartDecryptor, HistoryPartEncryptor, HistoryTransfer,
@@ -33,7 +33,7 @@ use crate::item::Attachment;
 use crate::runtime::actions::{local_attachment, read_full};
 use crate::runtime::engine::{fill_readable, is_final_state, is_transfer_id, Engine};
 use crate::runtime::outbox::{answer_proves_nothing, StepErr};
-use crate::runtime::padding::open_stream;
+use crate::runtime::padding::{open_stream, pad_copy};
 use crate::runtime::store::{
     BlobUpload, Db, DeviceRow, DeviceState, FileRow, FileState, ItemOrigin, ItemRow, ItemStatus,
     TransferRow,
@@ -419,6 +419,24 @@ impl Engine {
                 revoked: matches!(d.state, DeviceState::Revoked | DeviceState::RevokedByRelay),
             })?)?;
         }
+        // The padding of the files (spec §6.7) is settled before the first line is written, since
+        // the lines carry the lengths. The index comes on top of the files: its size is estimated
+        // from the sealed items, generously.
+        let sizes = self.store.read(|db| db.all_file_sizes())?;
+        let index_estimate = rows
+            .iter()
+            .map(|r| r.sealed.as_ref().map_or(0, Vec::len) as u64 + 1_024)
+            .sum::<u64>()
+            + 512 * sizes.len() as u64
+            + (1 << 20);
+        let padding = PaddingLevel::fitting(
+            &sizes,
+            limits.max_blob_bytes,
+            limits
+                .max_transfer_bytes
+                .unwrap_or(u64::MAX)
+                .saturating_sub(index_estimate),
+        );
         let mut file_uploads: Vec<BlobUpload> = Vec::new();
         let mut items_total = 0u64;
         let mut files_total = 0u64;
@@ -446,16 +464,18 @@ impl Engine {
                     Some((file, src)) => {
                         let blob_id = new_blob_id()?;
                         let rel = format!("{dir_rel}/{blob_id}");
+                        let dest = self.store.file_path(&rel);
                         let fin = reencrypt_file(
                             &src,
                             &local_attachment(att, &file),
-                            &self.store.file_path(&rel),
+                            &dest,
                             &row.item_id,
                             idx,
                         )?;
+                        let blob_size = pad_copy(&dest, padding.blob_len(fin.size))?;
                         file_uploads.push(BlobUpload {
                             blob_id: blob_id.clone(),
-                            size: encrypted_attachment_len(fin.size),
+                            size: blob_size.unwrap_or(encrypted_attachment_len(fin.size)),
                             path: rel,
                         });
                         files_total += 1;
@@ -463,7 +483,7 @@ impl Engine {
                             blob_id,
                             file_key: fin.file_key.to_vec(),
                             nonce_prefix: fin.nonce_prefix,
-                            blob_size: None,
+                            blob_size,
                         })
                     }
                 });
