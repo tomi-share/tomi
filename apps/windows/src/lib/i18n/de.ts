@@ -433,7 +433,7 @@ export const de: Dictionary = {
     more: "Aktionen für {device}",
     rename: "Umbenennen",
     renameLabel: "Gerätename",
-    renameHint: "Diesen Namen sehen deine anderen Geräte (und auch das Relay: Gib nichts Vertrauliches ein).",
+    renameHint: "Deine anderen Geräte sehen diesen Namen, der Administrator des Relays auch: Gib nichts Vertrauliches ein.",
     renameSave: "Speichern",
     renameSaving: "Wird gespeichert…",
     renamed: "Gerät umbenannt.",
@@ -647,7 +647,7 @@ export const de: Dictionary = {
     relayUnknown: "Das Relay antwortet gerade nicht. Prüfe deine Verbindung, Tomi versucht es automatisch erneut.",
     back: "Zurück",
     deviceName: "Name dieses PCs",
-    deviceNameHint: "Diesen Namen sehen deine anderen Geräte.",
+    deviceNameHint: "Deine anderen Geräte sehen diesen Namen, der Administrator des Relays auch: Gib nichts Vertrauliches ein.",
     pending: "Eine unterbrochene Kopplung wird geprüft…",
     resumedProvisioned: "Die unterbrochene Kopplung ist abgeschlossen: Dieser PC gehört zu deinem Raum.",
     resumedDiscarded:

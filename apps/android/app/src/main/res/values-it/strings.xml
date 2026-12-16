@@ -577,6 +577,7 @@
     <string name="create_where_ok">Ho capito</string>
     <string name="create_name_label">Nome di questo dispositivo</string>
     <string name="create_name_edit">Modifica il nome</string>
+    <string name="device_name_hint">Gli altri tuoi dispositivi vedono questo nome, e anche l’amministratore del relay: non inserire nulla di riservato.</string>
     <string name="create_submit">Crea il mio spazio</string>
     <string name="create_join_instead">Entra nello spazio esistente</string>
     <string name="create_done_title">Il tuo spazio è pronto</string>

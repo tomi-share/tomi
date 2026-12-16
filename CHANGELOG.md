@@ -9,7 +9,12 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+### Added
+- Android, iOS, macOS: the name of the device can be changed before it joins a space, as it already could when creating one and on
+  Windows. The app used to send the name of the phone without asking.
+
 ### Changed
+- All apps: wherever a device is named (create, join, rename), the screen says that the administrator of the relay sees the name too.
 - All apps (core): the relay no longer learns the exact size of a file shared between your devices, only a range of a few percent.
   Random bytes follow the encrypted file (about 1 % more data on average, 4 KiB at least), also in a history transfer. Apps already
   installed open these files. Files sent to a contact keep their exact size. `spec/format-v1.md` §6.7.

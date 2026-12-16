@@ -137,7 +137,7 @@ class CreateSpaceViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun onDeviceNameChange(value: String) {
-        deviceName = value.take(MAX_NAME)
+        deviceName = value.take(MAX_DEVICE_NAME_INPUT)
         error = null
     }
 
@@ -194,6 +194,5 @@ class CreateSpaceViewModel(private val container: AppContainer) : ViewModel() {
     private companion object {
         // The token of the relay is 8 groups of 4 characters (api-v1.md 3.1); a margin for the way it is pasted.
         const val MAX_TOKEN = 128
-        const val MAX_NAME = 64
     }
 }

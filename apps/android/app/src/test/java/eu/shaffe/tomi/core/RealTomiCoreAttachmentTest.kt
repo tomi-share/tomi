@@ -35,7 +35,7 @@ class RealTomiCoreAttachmentTest {
     }
 
     private fun core(native: NativeFake, uriOf: (String, String?, String?) -> String? = { path, _, _ -> "content://tomi.test$path" }) =
-        RealTomiCore(native, scope, { true }, { listOf("Pixel 8") }, Dispatchers.IO, emptyList(), emptyList(), attachmentUriOf = uriOf)
+        RealTomiCore(native, scope, { true }, Dispatchers.IO, emptyList(), emptyList(), attachmentUriOf = uriOf)
 
     private fun attachment(slot: UInt, name: String, mime: String) = FfiAttachment(slot, name, mime, 1u, null, null, null, true)
 

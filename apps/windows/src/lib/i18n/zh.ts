@@ -432,7 +432,7 @@ export const zh: Dictionary = {
     more: "{device} 的操作",
     rename: "重命名",
     renameLabel: "设备名称",
-    renameHint: "这是你的其他设备看到的名称（中继也能看到：请勿填写任何机密信息）。",
+    renameHint: "你的其他设备能看到这个名称，中继管理员也能看到：请勿填写任何机密信息。",
     renameSave: "保存",
     renameSaving: "正在保存…",
     renamed: "已重命名设备。",
@@ -628,7 +628,7 @@ export const zh: Dictionary = {
     relayUnknown: "中继目前没有响应。请检查网络连接，Tomi 会自动重试。",
     back: "返回",
     deviceName: "这台电脑的名称",
-    deviceNameHint: "这是你的其他设备看到的名称。",
+    deviceNameHint: "你的其他设备能看到这个名称，中继管理员也能看到：请勿填写任何机密信息。",
     pending: "正在检查一次中断的配对…",
     resumedProvisioned: "中断的配对已完成：这台电脑已加入你的空间。",
     resumedDiscarded:

@@ -238,3 +238,47 @@ struct RelayCheckCard: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+/// The name of this device, prefilled by the app: a card with a pencil that opens the edition in an alert. It says who
+/// sees the name, the administrator of the relay included, before anything is sent. Shared by "Crée ton espace" and
+/// "Rejoins ton espace" (Android `DeviceNameField`); the name is checked when the space is created or joined.
+struct DeviceNameCard: View {
+    let name: String
+    let disabled: Bool
+    let onChange: (String) -> Void
+    @State private var editing = false
+    @State private var draft = ""
+
+    var body: some View {
+        TomiCard {
+            HStack(spacing: TomiSpace.s3) {
+                SystemActions.thisDeviceIcon.font(.system(size: 20)).foregroundStyle(TomiColor.textMuted)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("create_name_label").tomiText(.caption).foregroundStyle(TomiColor.textMuted)
+                    Text(verbatim: name).tomiText(.subtitle).foregroundStyle(TomiColor.text)
+                    Text("device_name_hint").tomiText(.caption).foregroundStyle(TomiColor.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                Button {
+                    draft = name
+                    editing = true
+                } label: {
+                    Image(systemName: "pencil").foregroundStyle(TomiColor.text).frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .disabled(disabled)
+                .accessibilityLabel(Text("create_name_edit"))
+            }
+        }
+        .alert(L10n.text("create_name_label"), isPresented: $editing) {
+            TextField(L10n.text("create_name_label"), text: $draft)
+            Button(L10n.text("action_save")) { onChange(draft) }
+            Button(L10n.text("action_cancel"), role: .cancel) {}
+        } message: {
+            Text("device_name_hint")
+        }
+    }
+}

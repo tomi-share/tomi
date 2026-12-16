@@ -234,6 +234,8 @@ private fun ScanContent(
                 )
                 OtherDevicePath()
             }
+            // Before the scan and the link, which join at once: the name leaves with them.
+            if (!scanning) DeviceNameField(viewModel.deviceName, viewModel::onDeviceNameChange, enabled = !working)
             PendingLinkCard(viewModel, working)
             if (scanning && !working) {
                 val previewDescription = stringResource(R.string.pair_scan_preview_description)
@@ -397,6 +399,7 @@ private fun CodeEntryContent(viewModel: PairingViewModel, working: Boolean, onSc
                 enabled = !working,
                 imeAction = ImeAction.Done,
             )
+            DeviceNameField(viewModel.deviceName, viewModel::onDeviceNameChange, enabled = !working)
             PairingStatus(viewModel, working)
         }
         BottomActions {

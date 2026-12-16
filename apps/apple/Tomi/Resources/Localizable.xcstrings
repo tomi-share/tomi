@@ -32381,6 +32381,101 @@
         }
       }
     },
+    "device_name_hint" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine anderen Geräte sehen diesen Namen, der Administrator des Relays auch: Gib nichts Vertrauliches ein."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your other devices see this name, and so does the administrator of the relay: do not put anything confidential in it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus otros dispositivos ven este nombre, y también el administrador del retransmisor: no pongas nada confidencial."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes autres appareils voient ce nom, l’administrateur du relais aussi : n’y mets rien de confidentiel."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "आपके दूसरे डिवाइस यह नाम देखते हैं, और रिले का एडमिनिस्ट्रेटर भी: इसमें कोई गोपनीय जानकारी न डालें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Perangkat Anda yang lain melihat nama ini, begitu juga administrator relai: jangan cantumkan informasi sensitif."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gli altri tuoi dispositivi vedono questo nome, e anche l’amministratore del relay: non inserire nulla di riservato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この名前はほかのデバイスに表示され、リレーの管理者にも見えます。機密情報は入れないでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 이름은 다른 기기와 릴레이 관리자에게도 보여요. 기밀 정보는 넣지 마세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je andere apparaten zien deze naam, en de beheerder van de relay ook: zet er niets vertrouwelijks in."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tę nazwę widzą twoje pozostałe urządzenia, a także administrator przekaźnika: nie umieszczaj w niej niczego poufnego."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seus outros dispositivos veem este nome, e o administrador do retransmissor também: não coloque nada confidencial."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это имя видят другие ваши устройства, а также администратор ретранслятора: не указывайте в нём ничего конфиденциального."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu adı diğer cihazlarınız ve aktarıcının yöneticisi de görür: gizli kalması gereken bir şey yazmayın."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的其他设备能看到这个名称，中继管理员也能看到：请勿填写任何机密信息。"
+          }
+        }
+      }
+    },
     "devices_add" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -40,7 +40,7 @@ class RealTomiCoreDemoTest {
     )
 
     private fun core(native: NativeFake, demoConfig: (() -> DemoConfig)? = { config }) = RealTomiCore(
-        native, scope, { true }, { listOf("Galaxy S23") }, Dispatchers.IO, emptyList(), emptyList(), demoConfig = demoConfig,
+        native, scope, { true }, Dispatchers.IO, emptyList(), emptyList(), demoConfig = demoConfig,
     )
 
     private fun demoItem() = uniffi.tomi_core.FfiItem(
@@ -95,7 +95,7 @@ class RealTomiCoreDemoTest {
             opensTheDemo()
         }
         val core = core(native)
-        val pairing = async(Dispatchers.IO) { core.pairWithCode("4821-crayon-renard") }
+        val pairing = async(Dispatchers.IO) { core.pairWithCode("4821-crayon-renard", PHONE_NAME) }
         assertTrue(join.enteredWait.await(5, TimeUnit.SECONDS))
 
         core.enterDemo()

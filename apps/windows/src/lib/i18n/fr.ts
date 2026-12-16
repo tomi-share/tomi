@@ -440,7 +440,7 @@ export const fr: Dictionary = {
     more: "Actions pour {device}",
     rename: "Renommer",
     renameLabel: "Nom de l'appareil",
-    renameHint: "C'est le nom que tes autres appareils verront (le relais aussi : n'y mets rien de secret).",
+    renameHint: "Tes autres appareils voient ce nom, l'administrateur du relais aussi : n'y mets rien de confidentiel.",
     renameSave: "Enregistrer",
     renameSaving: "Enregistrement…",
     renamed: "Appareil renommé.",
@@ -654,7 +654,7 @@ export const fr: Dictionary = {
     relayUnknown: "Le relais ne répond pas pour l'instant. Vérifie ta connexion, Tomi réessaie automatiquement.",
     back: "Retour",
     deviceName: "Nom de ce PC",
-    deviceNameHint: "C'est le nom que tes autres appareils verront.",
+    deviceNameHint: "Tes autres appareils voient ce nom, l'administrateur du relais aussi : n'y mets rien de confidentiel.",
     pending: "Un appairage interrompu est en cours de vérification…",
     resumedProvisioned: "L'appairage interrompu est terminé : ce PC fait partie de ton espace.",
     resumedDiscarded:

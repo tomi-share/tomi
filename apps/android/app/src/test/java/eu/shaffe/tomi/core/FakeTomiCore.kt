@@ -343,12 +343,12 @@ class FakeTomiCore(
         }
     }
 
-    override suspend fun pairWithQr(payload: String): PairingResult {
+    override suspend fun pairWithQr(payload: String, deviceName: String): PairingResult {
         delay(PAIRING_LATENCY_MS)
         return if (payload.isBlank()) PairingResult.Failure(PairingFailure.InvalidCode) else awaitVerification(relay?.let(RelayAddress::authority) ?: DEFAULT_RELAY_AUTHORITY)
     }
 
-    override suspend fun pairWithCode(code: String, relayUrl: String?): PairingResult {
+    override suspend fun pairWithCode(code: String, deviceName: String, relayUrl: String?): PairingResult {
         delay(PAIRING_LATENCY_MS)
         if (code.trim().length < MIN_CODE_LENGTH) return PairingResult.Failure(PairingFailure.InvalidCode)
         // Like the core: no relay at all (none on the device, none typed) is refused before anything is sent.

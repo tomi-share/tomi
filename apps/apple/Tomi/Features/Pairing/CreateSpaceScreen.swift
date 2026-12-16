@@ -15,8 +15,6 @@ struct CreateSpaceScreen: View {
     @State private var cameraDenied = false
     @State private var revealed = false
     @State private var showsHelp = false
-    @State private var editingName = false
-    @State private var nameDraft = ""
     @FocusState private var tokenFocused: Bool
 
     var body: some View {
@@ -42,11 +40,6 @@ struct CreateSpaceScreen: View {
             }
         }
         .sheet(isPresented: $showsHelp) { WhereIsTheKeySheet() }
-        .alert(L10n.text("create_name_label"), isPresented: $editingName) {
-            TextField(L10n.text("create_name_label"), text: $nameDraft)
-            Button(L10n.text("action_save")) { model.onDeviceNameChange(nameDraft) }
-            Button(L10n.text("action_cancel"), role: .cancel) {}
-        }
         .task { await model.loadDeviceRelay() }
         .onDisappear { model.clear() }
         .sensitiveScreen()
@@ -67,7 +60,7 @@ struct CreateSpaceScreen: View {
                         Label(L10n.text("create_where_button"), systemImage: "info.circle")
                     }
                     .buttonStyle(.tomiText)
-                    nameCard
+                    DeviceNameCard(name: model.deviceName, disabled: model.busy) { model.onDeviceNameChange($0) }
                     // The relay that gets the token: required when the device has none, folded otherwise.
                     RelayField(
                         text: model.relayText, onChange: { model.onRelayChange($0) },
@@ -169,30 +162,6 @@ struct CreateSpaceScreen: View {
                 .accessibilityLabel(Text(revealed ? "action_hide" : "action_reveal"))
             }
             .tomiFieldBox(focused: tokenFocused)
-        }
-    }
-
-    private var nameCard: some View {
-        TomiCard {
-            HStack(spacing: TomiSpace.s3) {
-                SystemActions.thisDeviceIcon.font(.system(size: 20)).foregroundStyle(TomiColor.textMuted)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("create_name_label").tomiText(.caption).foregroundStyle(TomiColor.textMuted)
-                    Text(verbatim: model.deviceName).tomiText(.subtitle).foregroundStyle(TomiColor.text)
-                }
-                .accessibilityElement(children: .combine)
-                Spacer(minLength: 0)
-                Button {
-                    nameDraft = model.deviceName
-                    editingName = true
-                } label: {
-                    Image(systemName: "pencil").foregroundStyle(TomiColor.text).frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .disabled(model.busy)
-                .accessibilityLabel(Text("create_name_edit"))
-            }
         }
     }
 }

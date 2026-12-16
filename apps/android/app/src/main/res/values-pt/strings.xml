@@ -578,6 +578,7 @@
     <string name="create_where_ok">Entendi</string>
     <string name="create_name_label">Nome deste dispositivo</string>
     <string name="create_name_edit">Editar o nome</string>
+    <string name="device_name_hint">Seus outros dispositivos veem este nome, e o administrador do retransmissor também: não coloque nada confidencial.</string>
     <string name="create_submit">Criar meu espaço</string>
     <string name="create_join_instead">Entrar no espaço existente</string>
     <string name="create_done_title">Seu espaço está pronto</string>

@@ -563,6 +563,8 @@
     <string name="create_where_ok">Got it</string>
     <string name="create_name_label">Name of this device</string>
     <string name="create_name_edit">Edit the name</string>
+    <!-- Under the name of a device wherever it is chosen or changed (create, join, rename). -->
+    <string name="device_name_hint">Your other devices see this name, and so does the administrator of the relay: do not put anything confidential in it.</string>
     <string name="create_submit">Create my space</string>
     <string name="create_join_instead">Join the existing space</string>
     <string name="create_done_title">Your space is ready</string>

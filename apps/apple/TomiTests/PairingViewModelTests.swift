@@ -16,7 +16,7 @@ final class PairingViewModelTests: XCTestCase {
         core = PreviewCore(items: [], localDevice: PreviewFixtures.phone)
         core.state.isPaired = false
         core.relay = relay
-        let model = PairingViewModel(core: { [unowned self] in core }, reader: FakeLinkReader())
+        let model = PairingViewModel(core: { [unowned self] in core }, suggestedName: "Alice's iPhone", reader: FakeLinkReader())
         await model.loadDeviceRelay()
         return model
     }
@@ -38,6 +38,30 @@ final class PairingViewModelTests: XCTestCase {
         model.onCodeChange("   ")
         model.joinWithCode()
         XCTAssertEqual(model.error, "pair_error_code_format")
+        XCTAssertTrue(core.calls.isEmpty)
+    }
+
+    func testTheDeviceJoinsWithTheNameOfThePhoneUnlessAnotherIsChosen() async {
+        let model = await makeModel()
+        core.pairingResult = .failure(.network)
+        XCTAssertEqual(model.deviceName, "Alice's iPhone")
+        model.onCodeChange("7-crayon-lune")
+        model.joinWithCode()
+        await settle()
+        XCTAssertEqual(core.joinedName, "Alice's iPhone")
+        model.onDeviceNameChange(" Phone 1 ")
+        model.joinWithCode()
+        await settle()
+        XCTAssertEqual(core.joinedName, "Phone 1")
+    }
+
+    func testANameTheCoreRefusesStopsBeforeTheJoin() async {
+        let model = await makeModel()
+        model.onDeviceNameChange("   ")
+        model.onCodeChange("7-crayon-lune")
+        model.joinWithCode()
+        XCTAssertEqual(model.error, "create_error_name")
+        XCTAssertEqual(model.phase, .input)
         XCTAssertTrue(core.calls.isEmpty)
     }
 

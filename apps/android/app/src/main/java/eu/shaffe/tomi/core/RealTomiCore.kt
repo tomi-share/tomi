@@ -49,13 +49,11 @@ import java.util.concurrent.atomic.AtomicLong
  * carries one is kept, printed or put in a message (a generated data class prints all its fields).
  *
  * @param validDeviceName the rule of the core for a device name (`uniffi.tomi_core.isValidDeviceName`).
- * @param deviceNameCandidates names to try, in order, for this device when it joins a space ([DeviceNames.choose]).
  */
 class RealTomiCore(
     private val native: RustTomiCoreInterface,
     private val scope: CoroutineScope,
     private val validDeviceName: (String) -> Boolean,
-    private val deviceNameCandidates: () -> List<String?>,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val retryDelaysMs: List<Long> = PairingErrors.DEFAULT_RETRY_DELAYS_MS,
     private val resumeBackoffMs: List<Long> = DEFAULT_RESUME_BACKOFF_MS,
@@ -584,20 +582,22 @@ class RealTomiCore(
 
     // --- Pairing: the new device ---------------------------------------------------------------------------------------------
 
-    override suspend fun pairWithCode(code: String, relayUrl: String?): PairingResult = joinWith(code, relayUrl)
+    override suspend fun pairWithCode(code: String, deviceName: String, relayUrl: String?): PairingResult =
+        joinWith(code, deviceName, relayUrl)
 
-    override suspend fun pairWithQr(payload: String): PairingResult = joinWith(payload, null)
+    override suspend fun pairWithQr(payload: String, deviceName: String): PairingResult = joinWith(payload, deviceName, null)
 
     override suspend fun relayUrl(): String? = coreCall { native.relayUrl() }
 
-    private suspend fun joinWith(codeOrLink: String, relayUrl: String?): PairingResult {
+    private suspend fun joinWith(codeOrLink: String, deviceName: String, relayUrl: String?): PairingResult {
         // A previous attempt that nobody settled is closed first: one pairing at a time, and the relay counts the open channels.
         abandonJoin()
 
         // The core reports an unreadable code, an invalid device name and "already provisioned" with the same InvalidInput. The last two
         // are settled here, before the call, so that what the call reports is only about the code.
         if (bridge.quick { native.isPaired() }) return alreadyPaired()
-        val name = bridge.quick { DeviceNames.choose(deviceNameCandidates(), validDeviceName) }
+        // The screen checks the name before; here it is only made safe, so that it is never what the core refuses.
+        val name = bridge.quick { DeviceNames.choose(listOf(deviceName), validDeviceName) }
 
         val session: FfiJoinSession = try {
             // The claim is one short request. It is not interrupted: a session that came back after a cancellation would leak otherwise.

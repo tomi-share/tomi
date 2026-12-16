@@ -264,8 +264,9 @@ interface TomiCore {
      * Joins a space with the link of a scanned QR code or of an App Link. A success is [PairingResult.AwaitingVerification]: the device
      * only joins the space after [confirmPairing]. Suspends for the network and for the other device (seconds). The link never starts
      * anything by itself: the caller calls this when the user pressed "Rejoindre". Cancelling the coroutine abandons the pairing.
+     * [deviceName] is the name this device takes in the space, which the relay sees too ([isValidDeviceName]).
      */
-    suspend fun pairWithQr(payload: String): PairingResult
+    suspend fun pairWithQr(payload: String, deviceName: String): PairingResult
 
     /**
      * Joins a space with a short code typed by the user (e.g. `7-crayon-renard`). Same result as [pairWithQr]. [relayUrl] is the relay typed
@@ -273,7 +274,7 @@ interface TomiCore {
      * not trusted: it is shown in full on the verification screen ([PairingResult.AwaitingVerification.relayAuthority]) and the core keeps
      * it only once the pairing succeeded. [PairingFailure.RelayNotConfigured] when there is no relay at all.
      */
-    suspend fun pairWithCode(code: String, relayUrl: String? = null): PairingResult
+    suspend fun pairWithCode(code: String, deviceName: String, relayUrl: String? = null): PairingResult
 
     /**
      * The user compared the 6-digit codes and they are identical. Finishes the pairing; [importHistory] is the single yes/no answer to

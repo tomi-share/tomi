@@ -72,7 +72,6 @@ class RealCoreHostIntegrationTest {
             native = RustTomiCore.open(config),
             scope = scope,
             validDeviceName = ::isValidDeviceName,
-            deviceNameCandidates = { listOf("Test phone") },
             resumeBackoffMs = emptyList(),
             retryDelaysMs = emptyList(),
         )
@@ -104,25 +103,25 @@ class RealCoreHostIntegrationTest {
     @Test
     fun aCodeThatCannotBeReadIsAnInvalidCodeAndConsumesNothing() = runBlocking {
         val core = open()
-        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core.pairWithCode("not a code at all"))
-        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core.pairWithCode("4821-crayon"))
-        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core.pairWithQr("https://relay.example.org/l/pair?code=4821-crayon-renard"))
-        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core.pairWithQr("http://relay.example.org/l/pair#4821-crayon-renard"))
+        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core.pairWithCode("not a code at all", PHONE_NAME))
+        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core.pairWithCode("4821-crayon", PHONE_NAME))
+        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core.pairWithQr("https://relay.example.org/l/pair?code=4821-crayon-renard", PHONE_NAME))
+        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core.pairWithQr("http://relay.example.org/l/pair#4821-crayon-renard", PHONE_NAME))
     }
 
     @Test
     fun aLinkOfAnotherRelayIsReadAndTriedThere() = runBlocking {
         // Any relay is accepted from a link (it is shown on the verification screen, not trusted): this one refuses the connection.
         val core = open(relay = null)
-        assertEquals(PairingResult.Failure(PairingFailure.Network), core.pairWithQr("https://127.0.0.1:1/l/pair#4821-crayon-renard"))
-        assertEquals(PairingResult.Failure(PairingFailure.Network), core.pairWithCode("4821-crayon-renard", "https://127.0.0.1:1"))
+        assertEquals(PairingResult.Failure(PairingFailure.Network), core.pairWithQr("https://127.0.0.1:1/l/pair#4821-crayon-renard", PHONE_NAME))
+        assertEquals(PairingResult.Failure(PairingFailure.Network), core.pairWithCode("4821-crayon-renard", PHONE_NAME, "https://127.0.0.1:1"))
         assertNull("nothing is kept before the pairing succeeded", core.relayUrl())
     }
 
     @Test
     fun aReadableCodeWithoutARelayIsANetworkFailureNotACodeError() = runBlocking {
         val core = open()
-        assertEquals(PairingResult.Failure(PairingFailure.Network), core.pairWithCode("4821-crayon-renard"))
+        assertEquals(PairingResult.Failure(PairingFailure.Network), core.pairWithCode("4821-crayon-renard", PHONE_NAME))
         assertFalse(core.isPaired.value)
     }
 
@@ -130,7 +129,7 @@ class RealCoreHostIntegrationTest {
     fun aBuildWithoutRelayWaitsForOneFromTheLinkTheQrCodeOrTheField() = runBlocking {
         val core = open(relay = null)
         assertNull(core.relayUrl())
-        assertEquals(PairingResult.Failure(PairingFailure.RelayNotConfigured), core.pairWithCode("4821-crayon-renard"))
+        assertEquals(PairingResult.Failure(PairingFailure.RelayNotConfigured), core.pairWithCode("4821-crayon-renard", PHONE_NAME))
         val e = try {
             core.createSpace(SensitiveText("h7k2-m9qv-d4xr-8tbn-c3wz-p6fj-a5ye-q2ns"), "Test phone")
             null

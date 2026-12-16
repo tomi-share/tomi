@@ -434,7 +434,7 @@ export const it: Dictionary = {
     more: "Azioni per {device}",
     rename: "Rinomina",
     renameLabel: "Nome del dispositivo",
-    renameHint: "È il nome che vedranno gli altri tuoi dispositivi (anche il relay: non inserire nulla di riservato).",
+    renameHint: "Gli altri tuoi dispositivi vedono questo nome, e anche l’amministratore del relay: non inserire nulla di riservato.",
     renameSave: "Salva",
     renameSaving: "Salvataggio…",
     renamed: "Dispositivo rinominato.",
@@ -666,7 +666,7 @@ export const it: Dictionary = {
     relayUnknown: "Il relay non risponde al momento. Controlla la connessione, Tomi riprova automaticamente.",
     back: "Indietro",
     deviceName: "Nome di questo PC",
-    deviceNameHint: "È il nome che vedranno gli altri tuoi dispositivi.",
+    deviceNameHint: "Gli altri tuoi dispositivi vedono questo nome, e anche l’amministratore del relay: non inserire nulla di riservato.",
     pending: "Verifica di un abbinamento interrotto…",
     resumedProvisioned: "L’abbinamento interrotto è completato: questo PC fa parte del tuo spazio.",
     resumedDiscarded:

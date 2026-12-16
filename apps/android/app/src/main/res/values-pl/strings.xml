@@ -593,6 +593,7 @@
     <string name="create_where_ok">Rozumiem</string>
     <string name="create_name_label">Nazwa tego urządzenia</string>
     <string name="create_name_edit">Zmień nazwę</string>
+    <string name="device_name_hint">Tę nazwę widzą twoje pozostałe urządzenia, a także administrator przekaźnika: nie umieszczaj w niej niczego poufnego.</string>
     <string name="create_submit">Utwórz moją przestrzeń</string>
     <string name="create_join_instead">Dołącz do istniejącej przestrzeni</string>
     <string name="create_done_title">Twoja przestrzeń jest gotowa</string>

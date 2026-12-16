@@ -433,7 +433,7 @@ export const es: Dictionary = {
     more: "Acciones de {device}",
     rename: "Cambiar nombre",
     renameLabel: "Nombre del dispositivo",
-    renameHint: "Es el nombre que verán tus otros dispositivos (y también el retransmisor: no pongas nada confidencial).",
+    renameHint: "Tus otros dispositivos ven este nombre, y también el administrador del retransmisor: no pongas nada confidencial.",
     renameSave: "Guardar",
     renameSaving: "Guardando…",
     renamed: "Se cambió el nombre del dispositivo.",
@@ -663,7 +663,7 @@ export const es: Dictionary = {
     relayUnknown: "El retransmisor no responde en este momento. Revisa tu conexión; Tomi lo vuelve a intentar automáticamente.",
     back: "Atrás",
     deviceName: "Nombre de este equipo",
-    deviceNameHint: "Es el nombre que verán tus otros dispositivos.",
+    deviceNameHint: "Tus otros dispositivos ven este nombre, y también el administrador del retransmisor: no pongas nada confidencial.",
     pending: "Comprobando una vinculación interrumpida…",
     resumedProvisioned: "La vinculación interrumpida se completó: este equipo forma parte de tu espacio.",
     resumedDiscarded:

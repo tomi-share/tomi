@@ -23,7 +23,7 @@ class SyncReportTest {
         scope.cancel()
     }
 
-    private fun core(native: NativeFake) = RealTomiCore(native, scope, { true }, { listOf("Pixel 8") }, Dispatchers.IO, emptyList(), emptyList())
+    private fun core(native: NativeFake) = RealTomiCore(native, scope, { true }, Dispatchers.IO, emptyList(), emptyList())
 
     private fun report(newRequests: UInt) = FfiSyncReport(false, 0u, 0u, 0u, false, 0u, false, false, newRequests = newRequests)
 

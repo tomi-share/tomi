@@ -563,6 +563,8 @@
     <string name="create_where_ok">Compris</string>
     <string name="create_name_label">Nom de cet appareil</string>
     <string name="create_name_edit">Modifier le nom</string>
+    <!-- Under the name of a device wherever it is chosen or changed (create, join, rename). -->
+    <string name="device_name_hint">Tes autres appareils voient ce nom, l’administrateur du relais aussi&#160;: n’y mets rien de confidentiel.</string>
     <string name="create_submit">Créer mon espace</string>
     <string name="create_join_instead">Rejoindre l’espace existant</string>
     <string name="create_done_title">Ton espace est prêt</string>

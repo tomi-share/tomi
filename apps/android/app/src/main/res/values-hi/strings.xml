@@ -561,6 +561,7 @@
     <string name="create_where_ok">ठीक है</string>
     <string name="create_name_label">इस डिवाइस का नाम</string>
     <string name="create_name_edit">नाम बदलें</string>
+    <string name="device_name_hint">आपके दूसरे डिवाइस यह नाम देखते हैं, और रिले का एडमिनिस्ट्रेटर भी: इसमें कोई गोपनीय जानकारी न डालें।</string>
     <string name="create_submit">मेरा स्पेस बनाएँ</string>
     <string name="create_join_instead">मौजूदा स्पेस से जुड़ें</string>
     <string name="create_done_title">आपका स्पेस तैयार है</string>

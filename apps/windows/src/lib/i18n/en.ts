@@ -440,7 +440,7 @@ export const en = {
     more: "Actions for {device}",
     rename: "Rename",
     renameLabel: "Device name",
-    renameHint: "This is the name your other devices will see (the relay too: do not put anything confidential in it).",
+    renameHint: "Your other devices see this name, and so does the administrator of the relay: do not put anything confidential in it.",
     renameSave: "Save",
     renameSaving: "Saving…",
     renamed: "Device renamed.",
@@ -650,7 +650,7 @@ export const en = {
     relayUnknown: "The relay is not responding right now. Check your connection, Tomi tries again automatically.",
     back: "Back",
     deviceName: "Name of this PC",
-    deviceNameHint: "This is the name your other devices will see.",
+    deviceNameHint: "Your other devices see this name, and so does the administrator of the relay: do not put anything confidential in it.",
     pending: "An interrupted pairing is being checked…",
     resumedProvisioned: "The interrupted pairing is complete: this PC is part of your space.",
     resumedDiscarded:

@@ -432,7 +432,7 @@ export const ja: Dictionary = {
     more: "{device}の操作",
     rename: "名前を変更",
     renameLabel: "デバイス名",
-    renameHint: "ほかのデバイスに表示される名前です（リレーにも見えるため、機密情報は入れないでください）。",
+    renameHint: "この名前はほかのデバイスに表示され、リレーの管理者にも見えます。機密情報は入れないでください。",
     renameSave: "保存",
     renameSaving: "保存しています…",
     renamed: "デバイスの名前を変更しました。",
@@ -628,7 +628,7 @@ export const ja: Dictionary = {
     relayUnknown: "リレーが現在応答していません。接続を確認してください。Tomiは自動的に再試行します。",
     back: "戻る",
     deviceName: "このPCの名前",
-    deviceNameHint: "ほかのデバイスに表示される名前です。",
+    deviceNameHint: "この名前はほかのデバイスに表示され、リレーの管理者にも見えます。機密情報は入れないでください。",
     pending: "中断されたペアリングを確認しています…",
     resumedProvisioned: "中断されたペアリングが完了しました。このPCはスペースに加わっています。",
     resumedDiscarded:

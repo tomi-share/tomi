@@ -29,7 +29,7 @@ class SendErrorsTest {
         val native = object : NativeFake() {
             override fun enqueueHeld(draft: FfiDraft, holdMs: UInt): String = throw TomiException.InvalidInput(reason)
         }
-        val core = RealTomiCore(native, scope, { true }, { listOf("Pixel 8") }, Dispatchers.IO, emptyList(), emptyList())
+        val core = RealTomiCore(native, scope, { true }, Dispatchers.IO, emptyList(), emptyList())
         try {
             core.enqueue(OutgoingDraft(id = "draft-1", text = RichText("hello")), 0)
         } catch (e: TomiCoreException) {

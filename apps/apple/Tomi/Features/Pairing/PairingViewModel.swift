@@ -37,6 +37,10 @@ final class PairingViewModel {
     /// while no pairing is under way.
     private(set) var deviceRelay: String?
 
+    /// The name the user typed, nil while the one of the phone is kept.
+    private var typedName: String?
+
+    private let suggestedName: String?
     private let core: () -> (any TomiCore)?
     private let reader: any LinkReading
     private let clock = ContinuousClock()
@@ -44,9 +48,10 @@ final class PairingViewModel {
     private var attempt = 0
     private var job: Task<Void, Never>?
 
-    /// `core` is read at each step: the debug demo entry may replace it.
-    init(core: @escaping () -> (any TomiCore)?, reader: any LinkReading = DeepLinkParser.reader) {
+    /// `core` is read at each step: the debug demo entry may replace it. `suggestedName`: the name of the phone.
+    init(core: @escaping () -> (any TomiCore)?, suggestedName: String?, reader: any LinkReading = DeepLinkParser.reader) {
         self.core = core
+        self.suggestedName = suggestedName
         self.reader = reader
     }
 
@@ -79,6 +84,23 @@ final class PairingViewModel {
 
     private func reloadDeviceRelay() {
         Task { await loadDeviceRelay() }
+    }
+
+    // MARK: Name of this device
+
+    /// The name this device takes in the space: the one of the phone, which the user can change before joining.
+    var deviceName: String {
+        typedName ?? DeviceNames.choose([suggestedName], isValid: accepts)
+    }
+
+    func onDeviceNameChange(_ value: String) {
+        typedName = CreateSpaceViewModel.limitedName(value)
+        error = nil
+    }
+
+    /// The rule of the core.
+    private func accepts(_ name: String) -> Bool {
+        core()?.isValidDeviceName(name) ?? true
     }
 
     // MARK: Input
@@ -123,6 +145,11 @@ final class PairingViewModel {
     /// the field is.
     private func join(code: String) {
         guard phase == .input else { return }
+        let name = deviceName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard accepts(name) else {
+            error = "create_error_name"
+            return
+        }
         let choice = relayChoice
         self.code = code
         if let key = choice.errorKey {
@@ -132,7 +159,7 @@ final class PairingViewModel {
             return
         }
         let relay = choice.urlToPass
-        start { try await $0.pairWithCode(code: code, relayUrl: relay) }
+        start { try await $0.pairWithCode(code: code, deviceName: name, relayUrl: relay) }
     }
 
     // MARK: Verify, history, waiting

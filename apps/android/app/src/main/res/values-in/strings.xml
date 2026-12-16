@@ -546,6 +546,7 @@
     <string name="create_where_ok">Mengerti</string>
     <string name="create_name_label">Nama perangkat ini</string>
     <string name="create_name_edit">Ubah nama</string>
+    <string name="device_name_hint">Perangkat Anda yang lain melihat nama ini, begitu juga administrator relai: jangan cantumkan informasi sensitif.</string>
     <string name="create_submit">Buat ruang saya</string>
     <string name="create_join_instead">Gabung ke ruang yang ada</string>
     <string name="create_done_title">Ruang Anda sudah siap</string>

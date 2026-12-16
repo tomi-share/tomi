@@ -432,7 +432,7 @@ export const id: Dictionary = {
     more: "Tindakan untuk {device}",
     rename: "Ganti nama",
     renameLabel: "Nama perangkat",
-    renameHint: "Ini nama yang akan dilihat perangkat Anda yang lain (juga relai: jangan cantumkan informasi sensitif).",
+    renameHint: "Perangkat Anda yang lain melihat nama ini, begitu juga administrator relai: jangan cantumkan informasi sensitif.",
     renameSave: "Simpan",
     renameSaving: "Menyimpan…",
     renamed: "Nama perangkat diubah.",
@@ -648,7 +648,7 @@ export const id: Dictionary = {
     relayUnknown: "Relai tidak merespons saat ini. Periksa koneksi Anda, Tomi akan mencoba lagi secara otomatis.",
     back: "Kembali",
     deviceName: "Nama PC ini",
-    deviceNameHint: "Ini nama yang akan dilihat perangkat Anda yang lain.",
+    deviceNameHint: "Perangkat Anda yang lain melihat nama ini, begitu juga administrator relai: jangan cantumkan informasi sensitif.",
     pending: "Penyambungan yang terputus sedang diperiksa…",
     resumedProvisioned: "Penyambungan yang terputus telah selesai: PC ini kini menjadi bagian dari ruang Anda.",
     resumedDiscarded:

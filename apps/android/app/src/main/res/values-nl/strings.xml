@@ -561,6 +561,7 @@
     <string name="create_where_ok">Begrepen</string>
     <string name="create_name_label">Naam van dit apparaat</string>
     <string name="create_name_edit">Naam wijzigen</string>
+    <string name="device_name_hint">Je andere apparaten zien deze naam, en de beheerder van de relay ook: zet er niets vertrouwelijks in.</string>
     <string name="create_submit">Mijn ruimte aanmaken</string>
     <string name="create_join_instead">Deelnemen aan de bestaande ruimte</string>
     <string name="create_done_title">Je ruimte is klaar</string>

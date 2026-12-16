@@ -593,6 +593,7 @@
     <string name="create_where_ok">Понятно</string>
     <string name="create_name_label">Имя этого устройства</string>
     <string name="create_name_edit">Изменить имя</string>
+    <string name="device_name_hint">Это имя видят другие ваши устройства, а также администратор ретранслятора: не указывайте в нём ничего конфиденциального.</string>
     <string name="create_submit">Создать моё пространство</string>
     <string name="create_join_instead">Присоединиться к существующему пространству</string>
     <string name="create_done_title">Ваше пространство готово</string>
