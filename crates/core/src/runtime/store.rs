@@ -48,6 +48,7 @@ use crate::runtime::transport::BlobRef;
 use crate::UnreadableReason;
 
 mod cleanup;
+pub(crate) use cleanup::{CleanupCandidate, CleanupStart};
 mod contacts;
 pub use contacts::{
     ContactLinkRow, ContactRequestRow, NewContactRequest, OutgoingBlob, OutgoingOfferRow,
@@ -106,14 +107,20 @@ CREATE TABLE reads (
 ) WITHOUT ROWID;
 ";
 
-/// v6 -> v7: the items announced as "about to be deleted" by the automatic cleanup (format-v1
-/// §8.8.6). Additive: no existing table or column changes. The triggers make an announcement
-/// start over whatever wrote the change (this device, another one, a history transfer): any new
-/// pin or archive decision about the item forgets it, and so does the deletion of the item.
+/// v6 -> v7: the automatic cleanup (format-v1 §8.8.6). Additive: no existing table or column
+/// changes. `cleanup_notices`: the items whose notice the app has shown, with the date their week
+/// started (NULL until a successful sync dates it). `cleanup_holds`: the items present when a
+/// part of the log was skipped. The triggers make a notice start over whatever wrote the change
+/// (this device, another one, a history transfer): any new pin or archive decision about the item
+/// forgets it, and so does the deletion of the item.
 const MIGRATE_V7: &str = "
 CREATE TABLE cleanup_notices (
   item_id TEXT PRIMARY KEY,
-  announced_at_ms INTEGER NOT NULL
+  started_device_ms INTEGER,
+  started_relay_ms INTEGER
+) WITHOUT ROWID;
+CREATE TABLE cleanup_holds (
+  item_id TEXT PRIMARY KEY
 ) WITHOUT ROWID;
 CREATE TRIGGER cleanup_notice_pin_new AFTER INSERT ON pins
 BEGIN DELETE FROM cleanup_notices WHERE item_id = NEW.item_id; END;
@@ -126,7 +133,10 @@ CREATE TRIGGER cleanup_notice_archive_changed AFTER UPDATE ON archives
 WHEN OLD.archived <> NEW.archived OR OLD.at_ms <> NEW.at_ms
 BEGIN DELETE FROM cleanup_notices WHERE item_id = NEW.item_id; END;
 CREATE TRIGGER cleanup_notice_item_gone AFTER DELETE ON items
-BEGIN DELETE FROM cleanup_notices WHERE item_id = OLD.item_id; END;
+BEGIN
+  DELETE FROM cleanup_notices WHERE item_id = OLD.item_id;
+  DELETE FROM cleanup_holds WHERE item_id = OLD.item_id;
+END;
 ";
 
 /// v7 -> v8: the length of the transferred blob of an imported file, padding included

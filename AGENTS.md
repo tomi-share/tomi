@@ -62,7 +62,7 @@ Identifiers: application id `eu.shaffe.tomi`, URL scheme `tomi-share://`.
   prevent relay purge, bounded by `at_ms <= 2^53-1`.
 - **Cleanup of old items** (`format-v1.md` §8.8.6): a per-device setting, off by default in the core, that deletes the
   local copy only. "Keep" is the pin. Pinned, archived, hidden, expiring, unsent and unreadable items are never taken,
-  and nothing goes without having been announced for 7 days.
+  and nothing goes until 7 days after the app has shown its notice.
 - **Hidden title**; no multi-person ACLs in v1 (future direction: one space per person + groups).
 - **Format detection (Markdown vs HTML).** Each platform detects the format of pasted or shared text itself
   (`apps/windows/src-tauri/src/detect.rs`, `ContentDetectors.kt`, `ContentDetectors.swift`): keep the three aligned, and

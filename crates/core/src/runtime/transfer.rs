@@ -1219,6 +1219,9 @@ impl Engine {
                                 }
                             }
                         }
+                        // The sender said what it knows of the pin and the archive: an item held out of
+                        // the cleanup since a full resync is no longer (spec §8.8.6).
+                        db.release_cleanup_hold(&id)?;
                         // And the read state (spec §8.11.4), when the sender knew a decision.
                         let exists = db.item_exists(&id)?;
                         let mut resolved_read = None;

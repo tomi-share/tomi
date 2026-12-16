@@ -293,6 +293,8 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun keepPendingCleanup(): UInt = unexpected()
 
+    override fun markCleanupShown(itemIds: List<String>) = unexpected()
+
     override fun unarchive(id: String) = unexpected()
 
     override fun provision(data: ProvisionData) = unexpected()
