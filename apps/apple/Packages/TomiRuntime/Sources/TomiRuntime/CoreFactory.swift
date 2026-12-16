@@ -97,6 +97,6 @@ public enum CoreFactory {
         if case .real = mode {
             entry = DemoEntry(filesDir: paths.demo.path, assetsDir: demoAssets?.path, appVersion: appVersion, deviceName: deviceName)
         }
-        return RustTomiCoreAdapter(core: core, deviceName: deviceName, demoEntry: entry)
+        return RustTomiCoreAdapter(core: core, demoEntry: entry)
     }
 }

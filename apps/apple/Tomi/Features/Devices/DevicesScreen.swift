@@ -74,6 +74,8 @@ struct DevicesScreen: View {
             Button(L10n.text("action_cancel"), role: .cancel) { renaming = nil }
             Button(L10n.text("action_save")) { rename() }
                 .disabled(newName.isBlank)
+        } message: {
+            Text("device_name_hint")
         }
         .alert(
             revoking.map { L10n.text("devices_revoke_title", $0.name) } ?? "",

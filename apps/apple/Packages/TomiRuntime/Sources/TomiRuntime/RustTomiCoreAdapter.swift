@@ -104,8 +104,6 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     /// Moves at every cancel, even while the claim runs (no session yet): a claim that returns after it is closed.
     private var joinGeneration = 0
     private let joinControl = CoreQueue(label: "eu.shaffe.tomi.core.join.cancel", qos: .userInitiated)
-    /// The name this device asks for when it joins a space (the core's rule decides, `DeviceNames.choose`).
-    private let deviceName: String?
     /// What `enterDemo` opens the demo with (nil: this adapter never enters it).
     private let demoEntry: DemoEntry?
     /// The Rust core can enter the demo (built with it, and not itself a demo core).
@@ -121,9 +119,8 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     /// The current doorbell is being stopped by the app (not closed by the core).
     private var doorbellStopRequested = false
 
-    public init(core: RustTomiCore, deviceName: String? = nil, demoEntry: DemoEntry? = nil) {
+    public init(core: RustTomiCore, demoEntry: DemoEntry? = nil) {
         self.core = core
-        self.deviceName = deviceName
         self.demoEntry = demoEntry
         self.supportsDemoEntry = core.supportsDemoEntry()
         self.contactsAdapter = RustContacts(core: core, local: local)
@@ -461,9 +458,9 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     }
 
     /// The code and the relay that goes with it (the link's or the field's, nil: the device's own). Never logged.
-    public func pairWithCode(code: String, relayUrl: String?) async throws -> PairingResult {
+    public func pairWithCode(code: String, deviceName: String, relayUrl: String?) async throws -> PairingResult {
         if state.isPaired { return .alreadyPaired }
-        if !isDemo { return await joinWith(code, relayUrl: relayUrl) }
+        if !isDemo { return await joinWith(code, deviceName: deviceName, relayUrl: relayUrl) }
         return try await call(on: pairing) { CoreMapping.pairing(try $0.pairWithCode(code: code, relayUrl: relayUrl)) }
     }
 
@@ -491,7 +488,7 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     /// Claims the code, then waits for the inviter's side to be verified: the codes to compare. `relayUrl` is the relay
     /// of the link or of the "Relais" field (not trusted: the core points at it for this session only and the prompt
     /// carries its authority, which the screen shows in full).
-    private func joinWith(_ codeOrLink: String, relayUrl: String?) async -> PairingResult {
+    private func joinWith(_ codeOrLink: String, deviceName: String, relayUrl: String?) async -> PairingResult {
         // A previous attempt that nobody settled is closed first: one pairing at a time, and the relay counts the
         // open channels.
         await abandonJoin()
@@ -501,7 +498,8 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
             await refresh()
             return .alreadyPaired
         }
-        let name = DeviceNames.choose([deviceName, DeviceNames.fallback], isValid: coreAcceptsDeviceName)
+        // The screen checks the name before; here it is only made safe, so that it is never what the core refuses.
+        let name = DeviceNames.choose([deviceName], isValid: coreAcceptsDeviceName)
         let generation = joinGeneration
         let session: FfiJoinSession
         do {

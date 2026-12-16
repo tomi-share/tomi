@@ -39,7 +39,7 @@ class RealTomiCoreLeaveTest {
     }
 
     private fun core(native: NativeFake) =
-        RealTomiCore(native, scope, { true }, { listOf("Pixel 8") }, Dispatchers.IO, emptyList(), emptyList())
+        RealTomiCore(native, scope, { true }, Dispatchers.IO, emptyList(), emptyList())
 
     private fun ffiItem(id: String) = uniffi.tomi_core.FfiItem(
         id,

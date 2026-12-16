@@ -433,7 +433,7 @@ export const pl: Dictionary = {
     more: "Działania dla urządzenia {device}",
     rename: "Zmień nazwę",
     renameLabel: "Nazwa urządzenia",
-    renameHint: "Tę nazwę zobaczą twoje pozostałe urządzenia (a także przekaźnik: nie umieszczaj w niej niczego poufnego).",
+    renameHint: "Tę nazwę widzą twoje pozostałe urządzenia, a także administrator przekaźnika: nie umieszczaj w niej niczego poufnego.",
     renameSave: "Zapisz",
     renameSaving: "Zapisywanie…",
     renamed: "Zmieniono nazwę urządzenia.",
@@ -672,7 +672,7 @@ export const pl: Dictionary = {
     relayUnknown: "Przekaźnik w tej chwili nie odpowiada. Sprawdź połączenie, Tomi spróbuje ponownie automatycznie.",
     back: "Wstecz",
     deviceName: "Nazwa tego komputera",
-    deviceNameHint: "Tę nazwę zobaczą twoje pozostałe urządzenia.",
+    deviceNameHint: "Tę nazwę widzą twoje pozostałe urządzenia, a także administrator przekaźnika: nie umieszczaj w niej niczego poufnego.",
     pending: "Sprawdzanie przerwanego parowania…",
     resumedProvisioned: "Przerwane parowanie zostało ukończone: ten komputer należy do twojej przestrzeni.",
     resumedDiscarded:

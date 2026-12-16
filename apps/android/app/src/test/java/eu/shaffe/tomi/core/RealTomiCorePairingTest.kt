@@ -38,11 +38,10 @@ class RealTomiCorePairingTest {
 
     private fun core(
         native: NativeFake,
-        candidates: List<String?> = listOf("Pixel 8"),
         valid: (String) -> Boolean = { true },
         retry: List<Long> = emptyList(),
         resume: List<Long> = emptyList(),
-    ) = RealTomiCore(native, scope, valid, { candidates }, Dispatchers.IO, retry, resume)
+    ) = RealTomiCore(native, scope, valid, Dispatchers.IO, retry, resume)
 
     private suspend fun failureOf(block: suspend () -> Unit): PairingFailure {
         try {
@@ -60,7 +59,7 @@ class RealTomiCorePairingTest {
     fun joiningShowsTheVerificationCodeOfTheCoreAndJoinsNothingYet() = runBlocking {
         val join = JoinFake(onWaitForInviter = { joinPrompt(history = FfiHistoryOffer(812u, 340_000_000u)) })
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
-        val awaiting = core(native).pairWithCode("4821-crayon-renard") as PairingResult.AwaitingVerification
+        val awaiting = core(native).pairWithCode("4821-crayon-renard", PHONE_NAME) as PairingResult.AwaitingVerification
 
         assertEquals(PairingPeer("PC-Bureau", DevicePlatform.Windows), awaiting.peer)
         assertEquals("482913", awaiting.verificationCode.digits)
@@ -77,7 +76,7 @@ class RealTomiCorePairingTest {
     fun theRelayOfThePairingIsHandedOverInFullToTheScreen() = runBlocking {
         val join = JoinFake(onWaitForInviter = { joinPrompt(relayAuthority = "mon-relais.example.net:8443") })
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
-        val awaiting = core(native).pairWithCode("4821-crayon-renard", "https://mon-relais.example.net:8443") as PairingResult.AwaitingVerification
+        val awaiting = core(native).pairWithCode("4821-crayon-renard", PHONE_NAME, "https://mon-relais.example.net:8443") as PairingResult.AwaitingVerification
         assertEquals("mon-relais.example.net:8443", awaiting.relayAuthority)
         // The relay that was typed goes to the core with the code; nothing is kept by the app.
         assertEquals("https://mon-relais.example.net:8443", native.lastJoinRelay)
@@ -86,7 +85,7 @@ class RealTomiCorePairingTest {
     @Test
     fun aLinkIsGivenWithoutAnotherRelayBecauseItNamesItsOwn() = runBlocking {
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> JoinFake() } }
-        core(native).pairWithQr("https://relay.example.org/l/pair#4821-crayon-renard")
+        core(native).pairWithQr("https://relay.example.org/l/pair#4821-crayon-renard", PHONE_NAME)
         assertNull(native.lastJoinRelay)
     }
 
@@ -99,7 +98,7 @@ class RealTomiCorePairingTest {
     @Test
     fun noHistoryOfferMeansNoHistoryQuestion() = runBlocking {
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> JoinFake(onWaitForInviter = { joinPrompt(history = null, members = null) }) } }
-        val awaiting = core(native).pairWithCode("4821-crayon-renard") as PairingResult.AwaitingVerification
+        val awaiting = core(native).pairWithCode("4821-crayon-renard", PHONE_NAME) as PairingResult.AwaitingVerification
         assertEquals(0, awaiting.historyItemCount)
         assertNull(awaiting.memberCount)
     }
@@ -107,7 +106,7 @@ class RealTomiCorePairingTest {
     @Test
     fun theDeviceIsCheckedAsPairedBeforeTheCodeIsGivenToTheCore() = runBlocking {
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> JoinFake() } }
-        core(native).pairWithCode("4821-crayon-renard")
+        core(native).pairWithCode("4821-crayon-renard", PHONE_NAME)
         val beforeJoin = native.calls.subList(0, native.calls.indexOf("joinSpace"))
         // One check when the core is built, one before the call.
         assertEquals(2, beforeJoin.count { it == "isPaired" })
@@ -116,32 +115,32 @@ class RealTomiCorePairingTest {
     @Test
     fun anAlreadyPairedDeviceNeverCallsJoinSpace() = runBlocking {
         val native = NativeFake().apply { paired = true }
-        assertEquals(PairingResult.AlreadyPaired, core(native).pairWithCode("4821-crayon-renard"))
+        assertEquals(PairingResult.AlreadyPaired, core(native).pairWithCode("4821-crayon-renard", PHONE_NAME))
         assertFalse(native.calls.contains("joinSpace"))
     }
 
     @Test
-    fun theNameGivenToTheCoreIsTheFirstCandidateItAccepts() = runBlocking {
-        var given: Pair<String, String>? = null
-        val native = NativeFake().apply { joinSpaceImpl = { code, name -> given = code to name; JoinFake() } }
-        val core = core(native, candidates = listOf(null, "   ", "Mon   téléphone", "Pixel"), valid = { it != "Mon téléphone" })
-        core.pairWithQr("https://relay.example.org/l/pair#4821-crayon-renard")
-        // The first usable candidate is cleaned (one space) then refused by the rule of the core: the next one is used.
-        assertEquals("https://relay.example.org/l/pair#4821-crayon-renard" to "Pixel", given)
+    fun theChosenNameIsTheOneGivenToTheCore() = runBlocking {
+        val given = mutableListOf<Pair<String, String>>()
+        val native = NativeFake().apply { joinSpaceImpl = { code, name -> given += code to name; JoinFake() } }
+        val core = core(native)
+        core.pairWithQr("https://relay.example.org/l/pair#4821-crayon-renard", "Phone 1")
+        core.pairWithCode("4821-crayon-renard", " Phone   2 ")
+        assertEquals(listOf("https://relay.example.org/l/pair#4821-crayon-renard" to "Phone 1", "4821-crayon-renard" to "Phone 2"), given)
     }
 
     @Test
     fun withoutAnyUsableNameTheDeviceIsCalledAndroid() = runBlocking {
         var given = ""
         val native = NativeFake().apply { joinSpaceImpl = { _, name -> given = name; JoinFake() } }
-        core(native, candidates = listOf(null, ""), valid = { false }).pairWithCode("4821-crayon-renard")
+        core(native, valid = { false }).pairWithCode("4821-crayon-renard", PHONE_NAME)
         assertEquals("Android", given)
     }
 
     @Test
     fun anUnreadableCodeIsReportedOnlyOnceTheDeviceAndItsNameAreOutOfTheWay() = runBlocking {
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> throw TomiException.InvalidInput("unreadable") } }
-        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core(native).pairWithCode("zzz"))
+        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core(native).pairWithCode("zzz", PHONE_NAME))
     }
 
     @Test
@@ -154,7 +153,7 @@ class RealTomiCorePairingTest {
             }
         }
         val core = core(native)
-        assertEquals(PairingResult.AlreadyPaired, core.pairWithCode("4821-crayon-renard"))
+        assertEquals(PairingResult.AlreadyPaired, core.pairWithCode("4821-crayon-renard", PHONE_NAME))
         assertTrue(core.isPaired.value)
     }
 
@@ -171,14 +170,14 @@ class RealTomiCorePairingTest {
         )
         for ((error, expected) in cases) {
             val native = NativeFake().apply { joinSpaceImpl = { _, _ -> throw error } }
-            assertEquals(error.message, PairingResult.Failure(expected), core(native).pairWithCode("4821-crayon-renard"))
+            assertEquals(error.message, PairingResult.Failure(expected), core(native).pairWithCode("4821-crayon-renard", PHONE_NAME))
         }
     }
 
     @Test
     fun aPanicOfTheCoreIsAnUnexpectedFailureNotACrash() = runBlocking {
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> throw uniffi.tomi_core.InternalException("panic") } }
-        assertEquals(PairingResult.Failure(PairingFailure.Unexpected), core(native).pairWithCode("4821-crayon-renard"))
+        assertEquals(PairingResult.Failure(PairingFailure.Unexpected), core(native).pairWithCode("4821-crayon-renard", PHONE_NAME))
 
         val inviting = NativeFake().apply { paired = true; startInvitationImpl = { throw uniffi.tomi_core.InternalException("panic") } }
         assertEquals(PairingFailure.Unexpected, failureOf { core(inviting).startInvitation() })
@@ -188,7 +187,7 @@ class RealTomiCorePairingTest {
     fun aSessionThatTheAppAlreadyReleasedIsACancelledPairing() = runBlocking {
         val join = JoinFake(onWaitForInviter = { throw IllegalStateException("JoinFake object has already been destroyed") })
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
-        assertEquals(PairingResult.Failure(PairingFailure.Cancelled), core(native).pairWithCode("4821-crayon-renard"))
+        assertEquals(PairingResult.Failure(PairingFailure.Cancelled), core(native).pairWithCode("4821-crayon-renard", PHONE_NAME))
 
         val invite = InviteFake(onWaitForPeer = { throw IllegalStateException("InviteFake object has already been destroyed") })
         val inviting = NativeFake().apply { paired = true; startInvitationImpl = { invite } }
@@ -200,7 +199,7 @@ class RealTomiCorePairingTest {
     fun aWrongCodeEndsTheWaitAndReleasesTheSession() = runBlocking {
         val join = JoinFake(onWaitForInviter = { throw pairingError("pairing_failed") })
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
-        assertEquals(PairingResult.Failure(PairingFailure.WrongCode), core(native).pairWithCode("4821-crayon-renard"))
+        assertEquals(PairingResult.Failure(PairingFailure.WrongCode), core(native).pairWithCode("4821-crayon-renard", PHONE_NAME))
         assertTrue(join.closed.await(5, TimeUnit.SECONDS))
     }
 
@@ -209,7 +208,7 @@ class RealTomiCorePairingTest {
         val join = JoinFake(onWaitForInviter = { throw TomiException.Network("offline") })
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
         // The code is spent once claimed: the user needs a new one, so this is not the plain "network" failure of a claim that failed.
-        assertEquals(PairingResult.Failure(PairingFailure.Interrupted), core(native, retry = listOf(0L)).pairWithCode("4821-crayon-renard"))
+        assertEquals(PairingResult.Failure(PairingFailure.Interrupted), core(native, retry = listOf(0L)).pairWithCode("4821-crayon-renard", PHONE_NAME))
         assertEquals(2, join.events.count { it == "waitForInviter" })
         assertTrue(join.closed.await(5, TimeUnit.SECONDS))
     }
@@ -221,7 +220,7 @@ class RealTomiCorePairingTest {
             if (attempts.incrementAndGet() < 3) throw TomiException.Network("offline") else joinPrompt()
         })
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
-        val result = core(native, retry = listOf(0L, 0L)).pairWithCode("4821-crayon-renard")
+        val result = core(native, retry = listOf(0L, 0L)).pairWithCode("4821-crayon-renard", PHONE_NAME)
         assertTrue(result is PairingResult.AwaitingVerification)
         assertEquals(3, join.events.count { it == "waitForInviter" })
     }
@@ -237,7 +236,7 @@ class RealTomiCorePairingTest {
         })
         native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
         val core = core(native)
-        core.pairWithCode("4821-crayon-renard")
+        core.pairWithCode("4821-crayon-renard", PHONE_NAME)
         assertFalse(core.isPaired.value)
 
         core.confirmPairing(importHistory = true)
@@ -254,7 +253,7 @@ class RealTomiCorePairingTest {
         val join = JoinFake()
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
         val core = core(native)
-        core.pairWithCode("4821-crayon-renard")
+        core.pairWithCode("4821-crayon-renard", PHONE_NAME)
         core.confirmPairing(importHistory = false)
         assertTrue(join.events.contains("confirm(false)"))
     }
@@ -264,7 +263,7 @@ class RealTomiCorePairingTest {
         val join = JoinFake(onWaitDone = { throw pairingError("pairing_cancelled") })
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
         val core = core(native)
-        core.pairWithCode("4821-crayon-renard")
+        core.pairWithCode("4821-crayon-renard", PHONE_NAME)
         assertEquals(PairingFailure.Cancelled, failureOf { core.confirmPairing(importHistory = true) })
         assertTrue(join.closed.await(5, TimeUnit.SECONDS))
         assertFalse(core.isPaired.value)
@@ -275,7 +274,7 @@ class RealTomiCorePairingTest {
         val join = JoinFake(onConfirm = { throw TomiException.Network("offline") })
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
         val core = core(native)
-        core.pairWithCode("4821-crayon-renard")
+        core.pairWithCode("4821-crayon-renard", PHONE_NAME)
         assertEquals(PairingFailure.Interrupted, failureOf { core.confirmPairing(importHistory = true) })
         assertFalse("the session is still alive", join.events.contains("close"))
         core.cancelPairing()
@@ -287,7 +286,7 @@ class RealTomiCorePairingTest {
         val join = JoinFake()
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
         val core = core(native)
-        core.pairWithCode("4821-crayon-renard")
+        core.pairWithCode("4821-crayon-renard", PHONE_NAME)
 
         core.cancelPairing()
 
@@ -303,7 +302,7 @@ class RealTomiCorePairingTest {
         val join = JoinFake().apply { blockUntilCancelled = true }
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
         val core = core(native)
-        val pairing = async(Dispatchers.IO) { core.pairWithCode("4821-crayon-renard") }
+        val pairing = async(Dispatchers.IO) { core.pairWithCode("4821-crayon-renard", PHONE_NAME) }
         assertTrue(join.enteredWait.await(5, TimeUnit.SECONDS))
 
         core.cancelPairing()
@@ -317,7 +316,7 @@ class RealTomiCorePairingTest {
         val join = JoinFake().apply { blockUntilCancelled = true }
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> join } }
         val core = core(native)
-        val job = launch(Dispatchers.IO) { core.pairWithCode("4821-crayon-renard") }
+        val job = launch(Dispatchers.IO) { core.pairWithCode("4821-crayon-renard", PHONE_NAME) }
         assertTrue(join.enteredWait.await(5, TimeUnit.SECONDS))
 
         job.cancelAndJoin()
@@ -333,8 +332,8 @@ class RealTomiCorePairingTest {
         val sessions = ArrayDeque(listOf(first, second))
         val native = NativeFake().apply { joinSpaceImpl = { _, _ -> sessions.removeFirst() } }
         val core = core(native)
-        core.pairWithCode("4821-crayon-renard")
-        core.pairWithCode("4822-crayon-renard")
+        core.pairWithCode("4821-crayon-renard", PHONE_NAME)
+        core.pairWithCode("4822-crayon-renard", PHONE_NAME)
         assertTrue(first.events.contains("cancel"))
         assertTrue(first.events.contains("close"))
         assertFalse(second.events.contains("cancel"))

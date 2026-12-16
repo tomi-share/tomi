@@ -28,7 +28,7 @@ class RealTomiCoreNoticesTest {
         scope.cancel()
     }
 
-    private fun core(native: NativeFake) = RealTomiCore(native, scope, { true }, { listOf("Pixel 8") }, Dispatchers.IO, emptyList(), emptyList())
+    private fun core(native: NativeFake) = RealTomiCore(native, scope, { true }, Dispatchers.IO, emptyList(), emptyList())
 
     private fun pairedNative() = NativeFake().apply {
         paired = true

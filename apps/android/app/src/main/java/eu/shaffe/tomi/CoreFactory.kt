@@ -59,7 +59,6 @@ internal object CoreFactory {
                 native = native,
                 scope = scope,
                 validDeviceName = ::isValidDeviceName,
-                deviceNameCandidates = { deviceNameCandidates(app) },
                 attachmentUriOf = { path, mime, name ->
                     val extension = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) }
                     val authority = AttachmentUris.authority(app.packageName)

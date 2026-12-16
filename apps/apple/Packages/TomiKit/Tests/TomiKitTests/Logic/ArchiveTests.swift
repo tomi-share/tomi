@@ -67,7 +67,7 @@ private final class RecordingCore: TomiCore {
     func renameDevice(id: String, name: String) async throws { fatalError("unused") }
     func revokeDevice(id: String) async throws { fatalError("unused") }
     func currentRelay() async -> String? { fatalError("unused") }
-    func pairWithCode(code: String, relayUrl: String?) async throws -> PairingResult { fatalError("unused") }
+    func pairWithCode(code: String, deviceName: String, relayUrl: String?) async throws -> PairingResult { fatalError("unused") }
     func confirmPairing(importHistory: Bool) async throws { fatalError("unused") }
     func cancelPairing() async { fatalError("unused") }
     func createSpace(installToken: String, deviceName: String, relayUrl: String?) async throws { fatalError("unused") }

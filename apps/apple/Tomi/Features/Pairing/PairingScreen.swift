@@ -77,6 +77,10 @@ private struct ScanContent: View {
                     Text("pair_title").tomiText(.title).foregroundStyle(TomiColor.text)
                         .accessibilityAddTraits(.isHeader)
                     PathToInvite()
+                    // Before the scan and the link, which join at once: the name leaves with them.
+                    if !scanning {
+                        DeviceNameCard(name: model.deviceName, disabled: working) { model.onDeviceNameChange($0) }
+                    }
                     LinkReceivedCard(model: model)
                     if scanning && !working {
                         ScannerPreview(height: 320, description: "pair_scan_preview_description") { value in
@@ -204,6 +208,7 @@ private struct CodeEntryContent: View {
                         required: model.relayFieldRequired, deviceAuthority: model.deviceRelayAuthority,
                         disabled: working
                     )
+                    DeviceNameCard(name: model.deviceName, disabled: working) { model.onDeviceNameChange($0) }
                     PairingStatus(model: model)
                 }
                 .padding(TomiSpace.screen)

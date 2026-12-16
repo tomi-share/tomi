@@ -431,7 +431,7 @@ export const tr: Dictionary = {
     more: "İşlemler: {device}",
     rename: "Yeniden adlandır",
     renameLabel: "Cihaz adı",
-    renameHint: "Diğer cihazlarınızın göreceği ad budur (aktarıcı da görür: gizli kalması gereken bir şey yazmayın).",
+    renameHint: "Bu adı diğer cihazlarınız ve aktarıcının yöneticisi de görür: gizli kalması gereken bir şey yazmayın.",
     renameSave: "Kaydet",
     renameSaving: "Kaydediliyor…",
     renamed: "Cihaz yeniden adlandırıldı.",
@@ -642,7 +642,7 @@ export const tr: Dictionary = {
     relayUnknown: "Aktarıcı şu anda yanıt vermiyor. Bağlantınızı kontrol edin, Tomi otomatik olarak yeniden dener.",
     back: "Geri",
     deviceName: "Bu bilgisayarın adı",
-    deviceNameHint: "Diğer cihazlarınızın göreceği ad budur.",
+    deviceNameHint: "Bu adı diğer cihazlarınız ve aktarıcının yöneticisi de görür: gizli kalması gereken bir şey yazmayın.",
     pending: "Yarıda kalan bir eşleme kontrol ediliyor…",
     resumedProvisioned: "Yarıda kalan eşleme tamamlandı: bu bilgisayar alanınızın bir parçası.",
     resumedDiscarded:

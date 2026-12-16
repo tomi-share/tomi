@@ -91,14 +91,18 @@ final class CreateSpaceViewModel {
     }
 
     func onDeviceNameChange(_ value: String) {
-        // 64 UTF-16 units at most, as Android; never half a character.
+        deviceName = Self.limitedName(value)
+        error = nil
+    }
+
+    /// 64 UTF-16 units at most, as Android; never half a character. Shared with "Rejoins ton espace".
+    static func limitedName(_ value: String) -> String {
         var kept = ""
         for character in value {
-            guard kept.utf16.count + String(character).utf16.count <= Self.maxNameInput else { break }
+            guard kept.utf16.count + String(character).utf16.count <= maxNameInput else { break }
             kept.append(character)
         }
-        deviceName = kept
-        error = nil
+        return kept
     }
 
     /// A scanned QR code fills the field when it is a creation link or looks like a token; nothing is submitted.

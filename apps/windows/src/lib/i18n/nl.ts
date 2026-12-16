@@ -432,7 +432,7 @@ export const nl: Dictionary = {
     more: "Acties voor {device}",
     rename: "Naam wijzigen",
     renameLabel: "Naam van apparaat",
-    renameHint: "Dit is de naam die je andere apparaten zien (de relay ook: zet er niets vertrouwelijks in).",
+    renameHint: "Je andere apparaten zien deze naam, en de beheerder van de relay ook: zet er niets vertrouwelijks in.",
     renameSave: "Bewaren",
     renameSaving: "Bewaren…",
     renamed: "Naam van apparaat gewijzigd.",
@@ -645,7 +645,7 @@ export const nl: Dictionary = {
     relayUnknown: "De relay reageert op dit moment niet. Controleer je verbinding; Tomi probeert het automatisch opnieuw.",
     back: "Terug",
     deviceName: "Naam van deze pc",
-    deviceNameHint: "Dit is de naam die je andere apparaten zien.",
+    deviceNameHint: "Je andere apparaten zien deze naam, en de beheerder van de relay ook: zet er niets vertrouwelijks in.",
     pending: "Een onderbroken koppeling wordt gecontroleerd…",
     resumedProvisioned: "De onderbroken koppeling is voltooid: deze pc maakt deel uit van je ruimte.",
     resumedDiscarded:

@@ -117,7 +117,7 @@ final class TomiRuntimeTests: XCTestCase {
         await eventually("first reading") { core.state.loaded }
         XCTAssertFalse(core.state.isPaired)
         XCTAssertTrue(core.state.items.isEmpty)
-        guard case let .awaitingVerification(prompt) = try await core.pairWithCode(code: "7-crayon-lune", relayUrl: nil) else {
+        guard case let .awaitingVerification(prompt) = try await core.pairWithCode(code: "7-crayon-lune", deviceName: "iPhone", relayUrl: nil) else {
             return XCTFail("the demo accepts the code")
         }
         XCTAssertEqual(prompt.peer, PairingPeer(name: "PC-Bureau", platform: .windows))
@@ -138,7 +138,7 @@ final class TomiRuntimeTests: XCTestCase {
         let core = try await open(.demo(startPaired: false, assets: nil))
         await eventually("first reading") { core.state.loaded }
         guard case let .awaitingVerification(prompt) = try await core.pairWithCode(
-            code: "7-crayon-lune", relayUrl: "https://other.example.net:8443"
+            code: "7-crayon-lune", deviceName: "iPhone", relayUrl: "https://other.example.net:8443"
         ) else {
             return XCTFail("the demo accepts the code")
         }
@@ -207,7 +207,7 @@ final class TomiRuntimeTests: XCTestCase {
         XCTAssertFalse(core.state.isPaired)
         XCTAssertEqual(keys.saves, 1, "a new database gets a new key")
         // Read by the core before any request: nothing reaches the relay, nothing is consumed.
-        let result = try await core.pairWithCode(code: "pas un code", relayUrl: nil)
+        let result = try await core.pairWithCode(code: "pas un code", deviceName: "iPhone", relayUrl: nil)
         XCTAssertEqual(result, .failure(.invalidCode))
         // No joining open: nothing to confirm, nothing thrown.
         try await core.confirmPairing(importHistory: true)
@@ -228,9 +228,9 @@ final class TomiRuntimeTests: XCTestCase {
         await eventually("first reading") { core.state.loaded }
         let none = await core.currentRelay()
         XCTAssertNil(none)
-        let missing = try await core.pairWithCode(code: "4821-crayon-renard", relayUrl: nil)
+        let missing = try await core.pairWithCode(code: "4821-crayon-renard", deviceName: "iPhone", relayUrl: nil)
         XCTAssertEqual(missing, .failure(.relayNotConfigured))
-        let invalid = try await core.pairWithCode(code: "4821-crayon-renard", relayUrl: "http://relay.example.org")
+        let invalid = try await core.pairWithCode(code: "4821-crayon-renard", deviceName: "iPhone", relayUrl: "http://relay.example.org")
         XCTAssertEqual(invalid, .failure(.invalidRelay))
         let stillNone = await core.currentRelay()
         XCTAssertNil(stillNone, "nothing was kept")

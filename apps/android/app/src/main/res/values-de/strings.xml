@@ -561,6 +561,7 @@
     <string name="create_where_ok">Verstanden</string>
     <string name="create_name_label">Name dieses Geräts</string>
     <string name="create_name_edit">Namen ändern</string>
+    <string name="device_name_hint">Deine anderen Geräte sehen diesen Namen, der Administrator des Relays auch: Gib nichts Vertrauliches ein.</string>
     <string name="create_submit">Meinen Raum erstellen</string>
     <string name="create_join_instead">Bestehendem Raum beitreten</string>
     <string name="create_done_title">Dein Raum ist bereit</string>

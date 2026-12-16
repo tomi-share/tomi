@@ -17,7 +17,7 @@ class PairingFlowTest {
     private fun core() = FakeTomiCore(CoroutineScope(Job()), dispatchLatencyMs = 0, deliveryLatencyMs = 0)
 
     private suspend fun FakeTomiCore.pair(): PairingResult.AwaitingVerification =
-        pairWithCode("7-crayon-renard") as PairingResult.AwaitingVerification
+        pairWithCode("7-crayon-renard", PHONE_NAME) as PairingResult.AwaitingVerification
 
     @Test
     fun aSuccessfulRequestOnlyAsksForTheVerificationCodeAndJoinsNothing() = runTest {
@@ -59,7 +59,7 @@ class PairingFlowTest {
     @Test
     fun aMalformedCodeFailsBeforeAnyVerification() = runTest {
         val core = core()
-        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core.pairWithCode("ab"))
+        assertEquals(PairingResult.Failure(PairingFailure.InvalidCode), core.pairWithCode("ab", PHONE_NAME))
         assertFalse(core.isPaired.value)
     }
 
@@ -73,7 +73,7 @@ class PairingFlowTest {
     @Test
     fun anInvitationRunsFromTheCodeToTheNewDevice() = runTest {
         val core = core()
-        core.pairWithCode("7-crayon-renard")
+        core.pairWithCode("7-crayon-renard", PHONE_NAME)
         core.confirmPairing(importHistory = true)
         val devicesBefore = core.devices.first().size
 
@@ -127,8 +127,8 @@ class PairingFlowTest {
     fun aDeviceWithoutRelayNeedsOneToJoinOrToCreate() = runTest {
         val core = core().apply { relay = null }
         assertNull(core.relayUrl())
-        assertEquals(PairingResult.Failure(PairingFailure.RelayNotConfigured), core.pairWithCode("7-crayon-renard"))
-        assertEquals(PairingResult.Failure(PairingFailure.RelayNotConfigured), core.pairWithCode("7-crayon-renard", null))
+        assertEquals(PairingResult.Failure(PairingFailure.RelayNotConfigured), core.pairWithCode("7-crayon-renard", PHONE_NAME))
+        assertEquals(PairingResult.Failure(PairingFailure.RelayNotConfigured), core.pairWithCode("7-crayon-renard", PHONE_NAME, null))
         val failure = try {
             core.createSpace(SensitiveText("h7k2-m9qv-d4xr-8tbn-c3wz-p6fj-a5ye-q2ns"), "Pixel")
             null
@@ -142,7 +142,7 @@ class PairingFlowTest {
     @Test
     fun aRelayTypedNextToTheCodeIsTheOneTheVerificationScreenShows() = runTest {
         val core = core().apply { relay = null }
-        val awaiting = core.pairWithCode("7-crayon-renard", "https://mon-relais.example.net:8443") as PairingResult.AwaitingVerification
+        val awaiting = core.pairWithCode("7-crayon-renard", PHONE_NAME, "https://mon-relais.example.net:8443") as PairingResult.AwaitingVerification
         assertEquals("mon-relais.example.net:8443", awaiting.relayAuthority)
         // The device keeps no relay before it is confirmed.
         assertNull(core.relayUrl())

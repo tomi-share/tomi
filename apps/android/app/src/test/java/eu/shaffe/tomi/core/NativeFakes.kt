@@ -666,6 +666,9 @@ internal val announcement = FfiHistoryAnnouncement("transfer-1", 812u, 340_000_0
 
 // --- Contacts: records and the exchange the test drives ----------------------------------------------------------------------------
 
+/** The name the user gave this phone, for the tests that join a space. */
+internal const val PHONE_NAME = "Pixel 8"
+
 internal const val PEER = "11111111-2222-4333-8444-555555555555"
 
 internal fun ffiContactDevice(

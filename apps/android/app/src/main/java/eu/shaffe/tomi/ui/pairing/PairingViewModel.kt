@@ -70,6 +70,10 @@ class PairingViewModel(private val container: AppContainer) : ViewModel() {
     var code by mutableStateOf("")
         private set
 
+    /** The name this device takes in the space: the one of the phone, which the user can change before joining. */
+    var deviceName by mutableStateOf(container.defaultDeviceName())
+        private set
+
     /**
      * Set while the user compares the 6-digit codes: the other device was reached, nothing is joined yet. The verification code inside is a
      * [eu.shaffe.tomi.core.VerificationCode]: it prints as redacted, and only the secure window of this screen draws it.
@@ -154,6 +158,11 @@ class PairingViewModel(private val container: AppContainer) : ViewModel() {
         error = null
     }
 
+    fun onDeviceNameChange(value: String) {
+        deviceName = value.take(MAX_DEVICE_NAME_INPUT)
+        error = null
+    }
+
     fun offerPayload(payload: String, relayUrl: String? = null) {
         pendingPayload = payload
         pendingRelay = relayUrl
@@ -199,7 +208,7 @@ class PairingViewModel(private val container: AppContainer) : ViewModel() {
                 return
             }
         }
-        start { container.core.pairWithCode(code.trim(), relay) }
+        start { name -> container.core.pairWithCode(code.trim(), name, relay) }
     }
 
     fun onImportHistoryChange(value: Boolean) {
@@ -305,16 +314,21 @@ class PairingViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    private fun join(payload: String) = start { container.core.pairWithQr(payload) }
+    private fun join(payload: String) = start { name -> container.core.pairWithQr(payload, name) }
 
-    private fun start(block: suspend () -> PairingResult) {
+    private fun start(block: suspend (deviceName: String) -> PairingResult) {
         if (phase == PairingPhase.Working) return
+        val name = deviceName.trim()
+        if (!container.core.isValidDeviceName(name)) {
+            error = R.string.create_error_name
+            return
+        }
         phase = PairingPhase.Working
         error = null
         val mine = ++attempt
         job = viewModelScope.launch {
             val result = try {
-                block()
+                block(name)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: TomiCoreException) {

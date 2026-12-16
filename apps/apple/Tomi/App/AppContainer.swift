@@ -97,7 +97,9 @@ final class AppContainer {
     /// The first-launch explanation follows the pairing once.
     var onboardingFlow = false
     /// The pairing screen state; reads the current core at each step (the debug demo entry may replace it).
-    @ObservationIgnored private(set) lazy var pairing = PairingViewModel { [weak self] in self?.core }
+    @ObservationIgnored private(set) lazy var pairing = PairingViewModel(
+        core: { [weak self] in self?.core }, suggestedName: AppContainer.deviceName
+    )
     /// Last scene phase seen, applied to the core once it is open (it may change meanwhile).
     private var scenePhase = ScenePhase.active
     /// The app went to the background since the core last came to the foreground.

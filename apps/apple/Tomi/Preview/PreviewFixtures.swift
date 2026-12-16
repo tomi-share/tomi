@@ -308,8 +308,9 @@ final class PreviewCore: TomiCore {
     func currentRelay() async -> String? { relay }
 
     /// Recorded without the relay when there is none, so that a test of the code alone reads `pairWithCode:<code>`; with
-    /// one it reads `pairWithCode:<code>@<relay>`.
-    func pairWithCode(code: String, relayUrl: String?) async throws -> PairingResult {
+    /// one it reads `pairWithCode:<code>@<relay>`. The name of the device is in `joinedName`.
+    func pairWithCode(code: String, deviceName: String, relayUrl: String?) async throws -> PairingResult {
+        joinedName = deviceName
         calls.append("pairWithCode:\(code)" + (relayUrl.map { "@\($0)" } ?? ""))
         return pairingResult
     }
@@ -330,6 +331,8 @@ final class PreviewCore: TomiCore {
     }
 
     func resumePairing() async -> ResumeOutcome { .nothingPending }
+    /// The name given to the last `pairWithCode`.
+    private(set) var joinedName: String?
     /// What `enterDemo` does: nil joins the demo, an error is thrown.
     var enterDemoError: Error?
     var canEnterDemo = false

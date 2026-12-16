@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,17 +15,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -34,8 +29,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -54,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -125,7 +117,6 @@ private fun CreateForm(viewModel: CreateSpaceViewModel, onJoin: () -> Unit) {
     var scanning by remember { mutableStateOf(false) }
     var cameraDenied by remember { mutableStateOf(false) }
     var helpOpen by remember { mutableStateOf(false) }
-    var editingName by remember { mutableStateOf(false) }
     // The camera permission is asked only when the user taps the scan button, never at launch.
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         cameraDenied = !granted
@@ -222,7 +213,7 @@ private fun CreateForm(viewModel: CreateSpaceViewModel, onJoin: () -> Unit) {
                 enabled = !viewModel.busy,
                 imeAction = ImeAction.Done,
             )
-            DeviceNameCard(viewModel.deviceName, enabled = !viewModel.busy, onEdit = { editingName = true })
+            DeviceNameField(viewModel.deviceName, viewModel::onDeviceNameChange, enabled = !viewModel.busy)
             // The relay that "Créer" will use, in full: a relay read from a QR code, a link or a field is not trusted.
             viewModel.relayAuthority?.let { RelayCheckCard(it, R.string.create_relay_check_label, R.string.create_relay_check_hint) }
             if (viewModel.relayFromLink) {
@@ -251,16 +242,6 @@ private fun CreateForm(viewModel: CreateSpaceViewModel, onJoin: () -> Unit) {
     }
 
     if (helpOpen) InstallKeyHelpSheet(onDismiss = { helpOpen = false })
-    if (editingName) {
-        DeviceNameDialog(
-            current = viewModel.deviceName,
-            onSave = {
-                viewModel.onDeviceNameChange(it)
-                editingName = false
-            },
-            onDismiss = { editingName = false },
-        )
-    }
 }
 
 /** A thin line, a label, a thin line. */
@@ -276,57 +257,6 @@ private fun OrSeparator() {
         )
         HorizontalDivider(Modifier.weight(1f))
     }
-}
-
-/** The name of this device, prefilled by the app: a card with a pencil that opens the edition in a dialog. */
-@Composable
-private fun DeviceNameCard(name: String, enabled: Boolean, onEdit: () -> Unit) {
-    Surface(
-        shape = TomiTheme.shapes.card,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            leadingContent = {
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Outlined.PhoneAndroid, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
-            },
-            overlineContent = { Text(stringResource(R.string.create_name_label)) },
-            headlineContent = { Text(name, style = MaterialTheme.typography.titleMedium) },
-            trailingContent = {
-                IconButton(onClick = onEdit, enabled = enabled) {
-                    Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.create_name_edit))
-                }
-            },
-        )
-    }
-}
-
-/** The name is checked when the space is created ([CreateSpaceViewModel.submit]); this only edits it. */
-@Composable
-private fun DeviceNameDialog(current: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
-    var draft by remember { mutableStateOf(current) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.create_name_label)) },
-        text = {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                singleLine = true,
-                shape = TomiTheme.shapes.field,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = { TextButton(onClick = { onSave(draft) }) { Text(stringResource(R.string.action_save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
 }
 
 /**

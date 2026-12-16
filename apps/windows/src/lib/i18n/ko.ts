@@ -431,7 +431,7 @@ export const ko: Dictionary = {
     more: "{device}에 대한 작업",
     rename: "이름 변경",
     renameLabel: "기기 이름",
-    renameHint: "다른 기기에 표시되는 이름이에요(릴레이에도 표시되니 기밀 정보는 넣지 마세요).",
+    renameHint: "이 이름은 다른 기기와 릴레이 관리자에게도 보여요. 기밀 정보는 넣지 마세요.",
     renameSave: "저장",
     renameSaving: "저장 중…",
     renamed: "기기 이름을 변경했어요.",
@@ -627,7 +627,7 @@ export const ko: Dictionary = {
     relayUnknown: "지금은 릴레이가 응답하지 않아요. 연결을 확인하세요. Tomi가 자동으로 다시 시도해요.",
     back: "뒤로",
     deviceName: "이 PC의 이름",
-    deviceNameHint: "다른 기기에 표시되는 이름이에요.",
+    deviceNameHint: "이 이름은 다른 기기와 릴레이 관리자에게도 보여요. 기밀 정보는 넣지 마세요.",
     pending: "중단된 페어링을 확인하는 중…",
     resumedProvisioned: "중단된 페어링이 완료되었어요. 이 PC는 내 공간에 속해 있어요.",
     resumedDiscarded:

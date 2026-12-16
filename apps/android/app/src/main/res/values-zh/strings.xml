@@ -545,6 +545,7 @@
     <string name="create_where_ok">知道了</string>
     <string name="create_name_label">这台设备的名称</string>
     <string name="create_name_edit">编辑名称</string>
+    <string name="device_name_hint">你的其他设备能看到这个名称，中继管理员也能看到：请勿填写任何机密信息。</string>
     <string name="create_submit">创建我的空间</string>
     <string name="create_join_instead">加入现有空间</string>
     <string name="create_done_title">你的空间已准备就绪</string>

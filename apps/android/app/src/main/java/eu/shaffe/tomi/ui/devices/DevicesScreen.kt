@@ -271,6 +271,7 @@ fun DevicesScreen(viewModel: DevicesViewModel, onBack: () -> Unit, onAddDevice: 
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(MAX_NAME) },
+                    supportingText = { Text(stringResource(R.string.device_name_hint)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { save() }),

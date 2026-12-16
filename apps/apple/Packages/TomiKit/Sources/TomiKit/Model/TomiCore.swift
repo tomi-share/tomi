@@ -154,8 +154,9 @@ public protocol TomiCore: AnyObject {
     /// relay that goes with it: the one of the link or of the "Relais" field, nil when the device already has its
     /// relay. **A relay that was read is not trusted**: the result carries its authority for the screen to show in full
     /// (`PairingPrompt.relayAuthority`). Success means the device has NOT joined yet: the user compares the codes, then
-    /// `confirmPairing` or `cancelPairing`. Nothing is kept before it worked.
-    func pairWithCode(code: String, relayUrl: String?) async throws -> PairingResult
+    /// `confirmPairing` or `cancelPairing`. Nothing is kept before it worked. `deviceName` is the name this device takes
+    /// in the space, which the relay sees too (`isValidDeviceName`).
+    func pairWithCode(code: String, deviceName: String, relayUrl: String?) async throws -> PairingResult
     /// The codes match: deposits the confirmation, then waits for the other device to confirm too. Throws a
     /// `PairingFailure`. Without a pairing in progress, does nothing.
     func confirmPairing(importHistory: Bool) async throws

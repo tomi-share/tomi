@@ -545,6 +545,7 @@
     <string name="create_where_ok">OK</string>
     <string name="create_name_label">このデバイスの名前</string>
     <string name="create_name_edit">名前を編集</string>
+    <string name="device_name_hint">この名前はほかのデバイスに表示され、リレーの管理者にも見えます。機密情報は入れないでください。</string>
     <string name="create_submit">スペースを作成</string>
     <string name="create_join_instead">既存のスペースに参加</string>
     <string name="create_done_title">スペースの準備ができました</string>

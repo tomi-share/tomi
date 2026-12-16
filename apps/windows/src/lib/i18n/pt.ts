@@ -433,7 +433,7 @@ export const pt: Dictionary = {
     more: "Ações de {device}",
     rename: "Renomear",
     renameLabel: "Nome do dispositivo",
-    renameHint: "É o nome que seus outros dispositivos vão ver (o retransmissor também: não coloque nada confidencial).",
+    renameHint: "Seus outros dispositivos veem este nome, e o administrador do retransmissor também: não coloque nada confidencial.",
     renameSave: "Salvar",
     renameSaving: "Salvando…",
     renamed: "Dispositivo renomeado.",
@@ -662,7 +662,7 @@ export const pt: Dictionary = {
     relayUnknown: "O retransmissor não está respondendo no momento. Verifique sua conexão; o Tomi tenta novamente de forma automática.",
     back: "Voltar",
     deviceName: "Nome deste PC",
-    deviceNameHint: "É o nome que seus outros dispositivos vão ver.",
+    deviceNameHint: "Seus outros dispositivos veem este nome, e o administrador do retransmissor também: não coloque nada confidencial.",
     pending: "Um pareamento interrompido está sendo verificado…",
     resumedProvisioned: "O pareamento interrompido foi concluído: este PC faz parte do seu espaço.",
     resumedDiscarded:

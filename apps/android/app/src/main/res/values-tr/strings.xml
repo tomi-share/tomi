@@ -561,6 +561,7 @@
     <string name="create_where_ok">Anladım</string>
     <string name="create_name_label">Bu cihazın adı</string>
     <string name="create_name_edit">Adı düzenle</string>
+    <string name="device_name_hint">Bu adı diğer cihazlarınız ve aktarıcının yöneticisi de görür: gizli kalması gereken bir şey yazmayın.</string>
     <string name="create_submit">Alanımı oluştur</string>
     <string name="create_join_instead">Mevcut alana katıl</string>
     <string name="create_done_title">Alanınız hazır</string>
