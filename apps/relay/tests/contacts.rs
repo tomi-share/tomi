@@ -1212,7 +1212,9 @@ async fn the_doorbell_rings_only_the_devices_the_offer_is_sealed_to_and_carries_
         2,
         "no name, no count, no id"
     );
-    w.a.settle(300).await;
+    // Reading answers the pings of the relay, as an app does: a socket left unread during this wait
+    // is dropped (`ws_pong_timeout`), and the second ring below never comes.
+    assert_eq!(ws.recv_json(500).await, None, "one offer rings once");
     let calls = w.a.push.calls();
     assert_eq!(
         calls.len(),
