@@ -497,7 +497,8 @@ class RealTomiCorePairingTest {
 
         assertEquals(listOf("item-1"), withTimeout(5_000) { received.receive() }.map { it.id })
         withTimeout(5_000) { core.isPaired.first { it } }
-        assertEquals("Pixel 8", core.localDevice.value.name)
+        // The name is written just after isPaired, on another thread: wait for it too.
+        withTimeout(5_000) { core.localDevice.first { it.name == "Pixel 8" } }
         collector.cancel()
     }
 
