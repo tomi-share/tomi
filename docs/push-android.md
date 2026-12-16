@@ -25,7 +25,7 @@ the previous one), so switching service is just registering the new address.
 | Flavor | Contains | Published? |
 |---|---|---|
 | `foss` | UnifiedPush only. **No Firebase and no Play services library**: `./gradlew verifyFossIsGoogleFree` (part of `check`, run by CI) fails otherwise | **yes**, in every release: `tomi-android-X.Y.Z.apk` |
-| `play` | `foss` + Firebase Cloud Messaging (`firebase-messaging`, through the Firebase BOM) | **yes**, in every release after `v0.2.0`: `tomi-android-play-X.Y.Z.apk`, next to the `foss` one. It has no updater: a copy installed from a release is updated by hand. Not on the Play Store |
+| `play` | `foss` + Firebase Cloud Messaging (`firebase-messaging`, through the Firebase BOM) | **yes**, in every release after `v0.2.0`: `tomi-android-play-X.Y.Z.apk`, next to the `foss` one, with its own update manifest (`docs/updates.md`). Not on the Play Store |
 
 `assembleDebug`, `testDebugUnitTest` and `lintDebug` cover both flavors. `build-apps.yml` builds `assembleFossRelease` and
 `assemblePlayRelease` in one Gradle run, and both are published with the same application id, version and signing key (file names and
@@ -184,8 +184,8 @@ join a space, open Notifications (it must say "On, through ntfy"), close Tomi, s
 
 ## 9. What is left to do
 
-- Decide whether the `play` APK also goes to the Play Store, and whether the one of the GitHub releases gets an updater (today it is
-  updated by hand).
+- Decide whether the app also goes to the Play Store. The `play` APK of the releases cannot go there as it is: it updates itself, and
+  Google Play forbids the permission that needs (`REQUEST_INSTALL_PACKAGES`).
 - On-device tests of both services against a deployed relay (see 8), including the FCM token with automatic initialisation off.
 - The Firebase project exists and CI builds the `play` APK with its values (`TOMI_FCM_*`). Its service account must be on a relay for
   FCM to work there: without it the `play` build works, but gets no push through Google.

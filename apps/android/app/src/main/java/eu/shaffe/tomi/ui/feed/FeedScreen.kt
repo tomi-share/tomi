@@ -165,7 +165,7 @@ fun FeedScreen(
     onOpenCodeFile: (itemId: String, slot: Int) -> Unit,
     /** The Notifications screen (wake-up by push). Not offered in the demo, which has no relay to be woken by. */
     onPushSettings: () -> Unit = {},
-    /** The self-update of the `foss` build (null where there is none) and its Updates screen. Not offered in the demo. */
+    /** The self-update (null where there is none) and its Updates screen. Not offered in the demo. */
     updates: UpdateController? = null,
     onUpdateSettings: () -> Unit = {},
     /** The send that just left the compose screen, still within its undo window (null otherwise). */

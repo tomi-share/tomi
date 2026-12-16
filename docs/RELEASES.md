@@ -269,8 +269,8 @@ builds (decided on 2026-12-16; up to `v0.2.0` only `foss` was published):
 | `play` | `app/build/outputs/apk/play/release` | `tomi-android-play-release.apk` | `tomi-android-play-X.Y.Z.apk` |
 
 They share the application id, the version and the signing key, so one installs over the other and the data stays. Both go through
-the same APK check, checksum and attestation. `latest-android.json` describes the `foss` APK only: **the `play` build has no
-updater**, so a copy installed from a release is updated by hand, which the release notes say.
+the same APK check, checksum and attestation. Each has its own update manifest (`latest-android.json` for `foss`,
+`latest-android-play.json` for `play`), so an installed copy is only ever offered the APK of its own flavor.
 
 The Firebase project of the `play` build comes from repository values (variables `TOMI_FCM_PROJECT_ID`, `TOMI_FCM_APP_ID`,
 `TOMI_FCM_SENDER_ID`, secret `TOMI_FCM_API_KEY`; all four or none). Without them it is the same app with FCM switched off: a build or
@@ -501,18 +501,18 @@ with an unsigned installer too.
 
 ## Automatic updates
 
-Installed copies of the Android app (the `foss` build) and of the Windows app look for a newer release on GitHub, tell the person,
+Installed copies of the Android app (both builds) and of the Windows app look for a newer release on GitHub, tell the person,
 and install it **only when they confirm**. Nothing is ever installed silently. The source is the repository's "Latest" release
-(rule 6), so the apps never see a development build, a relay release or a draft. What each app sees is two small files that
+(rule 6), so the apps never see a development build, a relay release or a draft. What each app sees is one of the small files that
 `release-apps.yml` attaches to every stable release:
 
 | File | Read by | Content |
 |---|---|---|
 | `latest-windows.json` | the Windows app (`tauri-plugin-updater`) | Tauri's static format: `version`, `notes`, `pub_date`, and for `windows-x86_64` the `url` of `tomi-windows-X.Y.Z-setup.exe` and its `signature` |
-| `latest-android.json` | the Android app | `version_name`, `version_code`, `url` of the APK, `sha256`, `size`, `cert_sha256`, `notes_url` |
+| `latest-android.json`, `latest-android-play.json` | the Android app, `foss` and `play` build | for the APK of that build: `version_name`, `version_code`, `url` of the APK, `sha256`, `size`, `cert_sha256`, `notes_url` |
 | `tomi-windows-X.Y.Z-setup.exe.sig` | (the content is inside `latest-windows.json`) | the minisign signature of the installer, kept as a file so that a later partial release can carry it with the installer |
 
-The URLs the apps use are `https://github.com/tomi-share/tomi/releases/latest/download/latest-windows.json` and `.../latest-android.json`.
+The URLs the apps use are `https://github.com/tomi-share/tomi/releases/latest/download/latest-windows.json` and `.../latest-android.json` (`.../latest-android-play.json`).
 They are written by `.github/scripts/update-manifests.sh` in the `publish` job. **A manifest describes a file, not the release**: a
 partial release carries the other app's file over, so the version in a manifest is the version of its file (read from the file name,
 and for Android from the APK itself), never the tag. An app updates only to a version higher than its own, so a carried file can
@@ -529,7 +529,10 @@ How each file is trusted:
   **the same signing certificate as the installed app** (and the manifest's `cert_sha256`). Android's installer enforces the
   signing certificate again. The installer screen is the system's.
 
-Both manifests are attached to the draft with everything else, so, like every file, they are immutable once published. They are not
+`update-manifests.sh` refuses an APK that is not the build its name says (only `play` declares the Firebase messaging service): the two
+have the same application id, version and signature, so the app could not notice a mix-up.
+
+The manifests are attached to the draft with everything else, so, like every file, they are immutable once published. They are not
 attested (they are derived from the files, and the checks above are what the apps rely on); the files they point to are.
 
 ### One-time setup (owner)
@@ -548,8 +551,8 @@ password), how the trust works in an open-source repository, the offline backup 
 - The apps contact **github.com** (and its download hosts) to check, which the relay-only model did not do before: the request carries
   an IP address and a generic User-Agent, no identifier and nothing about the space. The automatic check is **opt-in** in both apps: off until the person turns it on in the settings ("Check now" works either way). See [`threat-model.md`](threat-model.md).
 - A fork that publishes its own builds sets its own manifest URL and key: [`FORKING.md`](FORKING.md).
-- Android's `play` build has no self-updater (the Play Store does that, and Play forbids the permission it would need). A `play` APK
-  installed from a GitHub release is therefore updated by hand, until it is on the Play Store or gets an updater of its own.
+- Android's `play` build has the updater too, which Google Play forbids (`REQUEST_INSTALL_PACKAGES`): a build meant for the Play Store
+  must ship without it.
 - Failure modes: a release run stops with "no update-channel signature" when it carries over a Windows installer that has no `.sig`;
   with "TAURI_SIGNING_PRIVATE_KEY is not set" when the secret is missing; the apps themselves stay quiet when GitHub is unreachable
   and retry at the next check.

@@ -37,7 +37,7 @@ name: Release apps
 #
 # Secrets and variables are the ones of build-apps.yml (ANDROID_RELEASE_*, ANDROID_RELEASE_CERT_SHA256, TOMI_RELAY_URL), plus the update
 # channel key of the `release` environment (TAURI_SIGNING_PRIVATE_KEY and its optional _PASSWORD): `publish` signs the Windows installer
-# with it and writes `latest-windows.json` / `latest-android.json` (.github/scripts/update-manifests.sh), the files that the installed apps
+# with it and writes `latest-windows.json`, `latest-android.json` and `latest-android-play.json` (.github/scripts/update-manifests.sh), the files that the installed apps
 # read. docs/RELEASES.md, "Automatic updates".
 
 on:
@@ -337,7 +337,7 @@ jobs:
             # Second, independent run of the check, on the files that are about to be uploaded.
             bash .github/scripts/verify-android-apk.sh "$apk" "$CERT"
             bash .github/scripts/verify-android-apk.sh "$play" "$CERT"
-            # The plain name stays the one of the `foss` build: the installed apps that update themselves are `foss` builds.
+            # The plain name stays the one of the `foss` build, the only one published up to v0.2.0.
             export ASSET_APK="tomi-android-${VERSION}.apk"
             export ASSET_APK_PLAY="tomi-android-play-${VERSION}.apk"
             stage "$apk" "$ASSET_APK"
@@ -387,9 +387,9 @@ jobs:
           fi
 
           # The manifests the installed apps read (`releases/latest/download/latest-*.json`). They describe the FILES, not the release.
-          # The Android one is about the `foss` APK: the `play` build has no updater.
+          # One per Android build, so that a `foss` copy is only ever offered the `foss` APK and a `play` copy the `play` one.
           ANDROID_CERT_SHA256="$CERT" GITHUB_REPOSITORY="$GH_REPO" \
-            bash .github/scripts/update-manifests.sh "$TAG" "assets/${ASSET_APK}" "assets/${ASSET_EXE}" "assets/${ASSET_EXE}.sig" assets
+            bash .github/scripts/update-manifests.sh "$TAG" "assets/${ASSET_APK}" "assets/${ASSET_APK_PLAY}" "assets/${ASSET_EXE}" "assets/${ASSET_EXE}.sig" assets
           ls -l assets
 
           BUILT="$built" ANDROID_CARRIED="$android_carried" WINDOWS_CARRIED="$windows_carried" \
@@ -405,7 +405,7 @@ jobs:
           gh release create "$TAG" "${ref[@]}" --draft --latest --title "$title" --notes-file notes.md assets/*
 
           # Never publish what a user could not verify: every file must carry an attestation made by this repository's workflow.
-          # (The checksums, the update-channel signature and the two manifests are derived from the files and are not attested themselves:
+          # (The checksums, the update-channel signature and the update manifests are derived from the files and are not attested themselves:
           # the updater signature and the APK's own signing certificate are what the installed apps check.)
           for f in assets/*; do
             case "$f" in *.sha256|*.sig|*.json) continue ;; esac

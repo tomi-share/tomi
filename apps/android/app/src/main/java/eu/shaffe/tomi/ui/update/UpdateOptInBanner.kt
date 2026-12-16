@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.stateIn
 
 /**
  * Whether [UpdateOptInBanner] is on screen: [UpdateOptInHint.shouldShow] on the live switch, the update banner and what the person already
- * answered. [controller] is null where there is no updater (`play` build, no update address): the question is never asked there.
+ * answered. [controller] is null where there is no updater (no update address): the question is never asked there.
  */
 class UpdateOptInViewModel(private val controller: UpdateController?, private val prefs: UserPrefs) : ViewModel() {
     private val answered = MutableStateFlow(prefs.updateOptInAnswered)

@@ -848,7 +848,7 @@
 
     <!-- Send: files shared with a subject, or only in part (RecipientSection) -->
     <string name="recipient_hint_files_incomplete">Some of the shared files can’t be sent to a contact (too many, or not readable). Share fewer files, or choose My devices.</string>
-    <!-- Updates: the self-update of the `foss` build (GitHub releases). Not in the `play` build. -->
+    <!-- Updates: the self-update (GitHub releases). -->
     <string name="update_banner_title">Update %1$s available</string>
     <string name="update_banner_text">Tomi downloads it from GitHub and checks that it is signed with Tomi’s key. You confirm the installation.</string>
     <string name="update_action_install">Install</string>

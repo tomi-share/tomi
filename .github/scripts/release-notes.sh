@@ -75,12 +75,12 @@ echo
 
 echo "## Which file for Android"
 echo
-echo "| File | Notifications while Tomi is closed | Updates |"
-echo "|---|---|---|"
-echo "| \`${apk}\` | through [UnifiedPush](https://unifiedpush.org), with a distributor app such as ntfy; no Google services library in it | Tomi can look for new versions itself (a setting, off by default) |"
-echo "| \`${apk_play}\` | through Google (Firebase Cloud Messaging), nothing else to install; a UnifiedPush distributor, if there is one, is used first | **by hand**: this build never looks for updates |"
+echo "| File | Notifications while Tomi is closed |"
+echo "|---|---|"
+echo "| \`${apk}\` | through [UnifiedPush](https://unifiedpush.org), with a distributor app such as ntfy; no Google services library in it |"
+echo "| \`${apk_play}\` | through Google (Firebase Cloud Messaging), nothing else to install; a UnifiedPush distributor, if there is one, is used first |"
 echo
-echo "They are the same app, signed with the same key: either one installs over the other of the same or an earlier version, and your data stays. Each service also has to be switched on by whoever runs your relay."
+echo "They are the same app, signed with the same key: either one installs over the other of the same or an earlier version, and your data stays. Each service also has to be switched on by whoever runs your relay. The updates of the app (a setting, off by default) stay with the file you chose."
 echo
 
 echo "## Compatibility"

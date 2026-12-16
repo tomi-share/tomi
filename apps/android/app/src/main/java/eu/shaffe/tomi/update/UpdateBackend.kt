@@ -9,8 +9,8 @@ enum class InstallResult { Success, Declined, Failed }
 class UpdateFailure(val error: UpdateError, cause: Throwable? = null) : Exception(error.name, cause)
 
 /**
- * Everything the update touches outside the pure logic: the network (GitHub only), the files and the system installer. The `foss` build
- * has the real one (`GitHubUpdateBackend`); the `play` build has none (the Play Store updates it, and Play forbids the permission).
+ * Everything the update touches outside the pure logic: the network (GitHub only), the files and the system installer. The
+ * real one is `GitHubUpdateBackend`.
  */
 interface UpdateBackend {
     val installed: InstalledApp

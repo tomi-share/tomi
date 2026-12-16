@@ -21,7 +21,7 @@ import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 
 /**
- * The real updater of the `foss` build. The ONLY network use of the app besides the Rust core (which talks to the relay): two HTTPS
+ * The real updater. The ONLY network use of the app besides the Rust core (which talks to the relay): two HTTPS
  * requests to GitHub (the manifest of the latest release, then the APK it points to). They carry no cookie, no account, no identifier of
  * the device or of the space, and one generic `User-Agent`; GitHub sees the IP address, as for any download. Redirects are followed by
  * hand and only to `https`. Nothing is trusted here: [UpdateVerifier] decides, on the file.

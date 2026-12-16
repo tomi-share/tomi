@@ -2,7 +2,7 @@
 
 How an installed Tomi learns that a newer version exists, and how it gets it. This page is the contract between the
 release workflow (`release-apps.yml`, [RELEASES.md](RELEASES.md#automatic-updates)) and the apps, for **Windows** and for **Android**
-(`foss` build). The release side (how the manifests and the signature are produced) is in RELEASES.md.
+(both builds, `foss` and `play`). The release side (how the manifests and the signature are produced) is in RELEASES.md.
 
 Decisions (owner):
 
@@ -171,19 +171,25 @@ placeholder to ship without updates. It must never reuse the official key ([FORK
   "Integrity of published artifacts").
 - 32-bit and ARM64 Windows are not built; the manifest only has `windows-x86_64`.
 
-## Android (`foss` build only)
+## Android
 
-Code: `apps/android/app/src/foss/` and `app/src/main/java/eu/shaffe/tomi/update/` (the `play` build has a no-op stub: no updater and no
-`REQUEST_INSTALL_PACKAGES`, which Google Play forbids).
+Code: `apps/android/app/src/main/java/eu/shaffe/tomi/update/`, the same for both builds.
+
+- **Each copy stays in its family.** The `foss` build reads `latest-android.json`, the `play` build `latest-android-play.json`, and each
+  file points to the APK of that build. The two APKs have the same application id, version and signature, so the app could not tell
+  them apart: the address compiled into it (`UpdateFamilyTest`) and the check of the release script, which looks at what each APK
+  really is (`update-manifests.sh`), are what keeps them separate. To change family, install the other APK by hand.
+- **Not for the Play Store as it is:** Google Play forbids `REQUEST_INSTALL_PACKAGES` for this use. A build meant for it must drop the
+  permission and the updater.
 
 - **When:** when the app comes to the foreground, at most once per 24 h (1 h after a failure), and on "Check now"; setting "Check for
   updates automatically" **off by default** (opt-in, since it contacts GitHub; "Check now" works either way). The feed asks **once**
   ("Keep Tomi up to date?": "Turn on" switches it on and looks right away, "Not now" leaves it off; `updateOptInAnswered`, never reset,
   so it does not come back; the Updates screen stays in the menu). Not shown in the demo, nor where there is no updater, nor while an update banner is up. No background job, no notification: a banner on top of the feed and a "Updates" screen in the
   overflow menu, which shows the same card (without "Later"), so a version put away in the feed can still be installed there.
-- **Manifest** `latest-android.json`, read at `https://github.com/tomi-share/tomi/releases/latest/download/latest-android.json`
-  (`BuildConfig.UPDATE_MANIFEST_URL`; empty, hence off, for the `play` flavor and for any application id other than the official one
-  unless `-PtomiUpdateManifestUrl` is given): `version_name`, `version_code`, `url`, `sha256`, `size`, `cert_sha256`, `notes_url`.
+- **Manifest** `latest-android.json` (`latest-android-play.json` for `play`), read at
+  `https://github.com/tomi-share/tomi/releases/latest/download/` (`BuildConfig.UPDATE_MANIFEST_URL`; empty, hence off, for any
+  application id other than the official one unless `-PtomiUpdateManifestUrl` / `-PtomiUpdateManifestUrlPlay` is given): `version_name`, `version_code`, `url`, `sha256`, `size`, `cert_sha256`, `notes_url`.
   As on Windows these describe the **APK file**, which may be carried over by a partial release.
 - **Trust:** HTTPS only (redirects included); size and SHA-256 equal the manifest; package name is ours; `version_code` strictly higher
   than the installed one; the signing certificate of the downloaded APK equals the one of the installed app (and `cert_sha256` when

@@ -8,9 +8,9 @@
     <!-- Only to label queued items "waiting for network". -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The Rust core talks to the relay (HTTPS + WebSocket) from its own sockets: nothing else in the app may use the network, with ONE
-         exception: the `foss` build's updater (update/GitHubUpdateBackend.kt) asks GitHub for the latest release and downloads its APK. It
-         sends no identifier and nothing of the space (a generic User-Agent only), can be switched off, and does not exist in the `play`
-         build nor in a build without BuildConfig.UPDATE_MANIFEST_URL. Received markdown and HTML are rendered offline on purpose (MarkdownGuard, HtmlSanitizer); the Android review still lists
+         exception: the updater (update/GitHubUpdateBackend.kt) asks GitHub for the latest release and downloads its APK. It sends no
+         identifier and nothing of the space (a generic User-Agent only), can be switched off, and does not exist in a build without
+         BuildConfig.UPDATE_MANIFEST_URL. Received markdown and HTML are rendered offline on purpose (MarkdownGuard, HtmlSanitizer); the Android review still lists
          hardening that isolation as a precondition of this permission (parser flags aligned with the renderer: done, MarkdownEngineConfig;
          instrumented md4c test on a device: still to do). -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -19,6 +19,11 @@
     <!-- Normal permission, nothing is asked: lets the pairing, invitation and creation screens hide the windows other apps draw over
          them (tapjacking hardening, FlagSecureEffect hideOverlays). -->
     <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
+    <!-- Both builds are distributed outside any store and update themselves (update/GitHubUpdateBackend.kt). A special access, off until the
+         person grants it: nothing is asked at install, the person allows it for Tomi in Android's settings when they tap "Install" on an
+         update. Google Play forbids it for this use: a build meant for the Play Store must ship without it (docs/push-android.md). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
@@ -137,6 +142,11 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- Answer of the system installer to the update session. Not exported: only the PendingIntent of that session reaches it. -->
+        <receiver
+            android:name=".update.UpdateInstallReceiver"
+            android:exported="false" />
 
         <service
             android:name=".tile.SendTileService"

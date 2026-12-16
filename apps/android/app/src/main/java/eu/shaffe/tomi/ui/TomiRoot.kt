@@ -89,7 +89,7 @@ internal object Routes {
     /** Notifications: the wake-up by push. */
     const val PUSH = "push"
 
-    /** Updates: the daily look for a newer version (`foss` build). */
+    /** Updates: the daily look for a newer version. */
     const val UPDATES = "updates"
     const val ITEM = "item/{id}"
     fun item(id: String) = "item/$id"

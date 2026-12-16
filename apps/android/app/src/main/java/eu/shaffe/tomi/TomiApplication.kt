@@ -43,7 +43,7 @@ import eu.shaffe.tomi.send.WorkManagerSendScheduler
 import eu.shaffe.tomi.share.OwnAuthorityCheck
 import eu.shaffe.tomi.share.PackageManagerOwnAuthorityCheck
 import eu.shaffe.tomi.share.SharingShortcut
-import eu.shaffe.tomi.update.FlavorUpdates
+import eu.shaffe.tomi.update.AppUpdates
 import eu.shaffe.tomi.update.UpdateController
 import eu.shaffe.tomi.update.UpdatePrefs
 import eu.shaffe.tomi.ui.code.TomiCodeHighlightPlugin
@@ -216,10 +216,10 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
     )
 
     /**
-     * The self-update of the `foss` build: null where there is none (`play` build, or no update address, see FlavorUpdates). It only looks
+     * The self-update: null where there is none (no update address, see AppUpdates). It only looks
      * when the app comes to the foreground ([trackForeground]) and installs nothing without a tap on "Install".
      */
-    val updates: UpdateController? = FlavorUpdates.create(app)?.let { backend ->
+    val updates: UpdateController? = AppUpdates.create(app)?.let { backend ->
         UpdateController(
             backend = backend,
             prefs = object : UpdatePrefs {

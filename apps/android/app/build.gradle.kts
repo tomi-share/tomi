@@ -23,6 +23,22 @@ val nativeAbis = listOf("arm64-v8a")
 fun releaseSigningValue(name: String): String? =
     providers.gradleProperty(name).orElse(providers.environmentVariable(name)).orNull?.trim()?.takeIf { it.isNotEmpty() }
 
+// Self-update (docs/updates.md): address of the update manifest of a flavor, which CI attaches to every app release. The official build
+// (application id `eu.shaffe.tomi`) reads the official repository's; any other application id (a fork, docs/FORKING.md) gets NO updater at
+// all (empty address: no screen, no request, no class started) until it sets its own, for example
+// `-PtomiUpdateManifestUrl=https://github.com/<owner>/<repo>/releases/latest/download/latest-android.json` (https only; an empty value
+// switches it off). An APK is only installed if it is signed by the certificate of the installed app, so a fork can only update itself
+// from builds made with its own key.
+fun updateManifestUrl(property: String, fileName: String): String {
+    val officialId = providers.gradleProperty("tomiApplicationId").orElse("eu.shaffe.tomi").get().trim() == "eu.shaffe.tomi"
+    val official = "https://github.com/tomi-share/tomi/releases/latest/download/$fileName"
+    val url = providers.gradleProperty(property).orElse(if (officialId) official else "").get().trim()
+    require(url.isEmpty() || Regex("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~/%+-]*$").matches(url)) {
+        "$property must be empty or an https URL (got '$url')"
+    }
+    return url
+}
+
 // Rust core profile: "release" (default: what ships, fast crypto) or "debug" (faster to compile, much slower at run time).
 // Switch with `-PtomiCoreProfile=debug`.
 val tomiCoreRelease = providers.gradleProperty("tomiCoreProfile").orElse("release").map { it != "debug" }
@@ -140,26 +156,13 @@ android {
     productFlavors {
         create("foss") {
             dimension = "distribution"
-            // Self-update (docs/RELEASES.md, "Updates"): the `latest-android.json` that CI attaches to every stable release. The official
-            // build (application id `eu.shaffe.tomi`) reads the official repository's; any other application id (a fork, docs/FORKING.md) gets
-            // NO updater at all (empty address: no screen, no request, no class started) until it sets its own with
-            // `-PtomiUpdateManifestUrl=https://github.com/<owner>/<repo>/releases/latest/download/latest-android.json` (https only; an
-            // empty value switches it off). An APK is only installed if it is signed by the certificate of the installed app, so a fork
-            // can only update itself from builds made with its own key.
-            val officialId = providers.gradleProperty("tomiApplicationId").orElse("eu.shaffe.tomi").get().trim() == "eu.shaffe.tomi"
-            val officialManifest = "https://github.com/tomi-share/tomi/releases/latest/download/latest-android.json"
-            val updateManifestUrl = providers.gradleProperty("tomiUpdateManifestUrl")
-                .orElse(if (officialId) officialManifest else "").get().trim()
-            require(updateManifestUrl.isEmpty() || Regex("^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?/[A-Za-z0-9._~/%+-]*$").matches(updateManifestUrl)) {
-                "tomiUpdateManifestUrl must be empty or an https URL (got '$updateManifestUrl')"
-            }
-            buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
+            buildConfigField("String", "UPDATE_MANIFEST_URL", "\"${updateManifestUrl("tomiUpdateManifestUrl", "latest-android.json")}\"")
         }
         create("play") {
             dimension = "distribution"
-            // No updater, so that the build stays acceptable to the Play Store (which updates apps itself and forbids
-            // REQUEST_INSTALL_PACKAGES). A copy installed from a GitHub release is therefore updated by hand.
-            buildConfigField("String", "UPDATE_MANIFEST_URL", "\"\"")
+            // Its own manifest, so that a `play` copy is updated to a `play` APK. (The Play Store would refuse the updater and its permission,
+            // REQUEST_INSTALL_PACKAGES: a build meant for it must drop both.)
+            buildConfigField("String", "UPDATE_MANIFEST_URL", "\"${updateManifestUrl("tomiUpdateManifestUrlPlay", "latest-android-play.json")}\"")
             // Four values of a Firebase project (Project settings > Your apps > the Android app), the same ones a google-services.json carries.
             // None is committed, and there is no google-services.json nor Google Services plugin: FcmProvider builds FirebaseOptions from these.
             val fcmProjectId = releaseSigningValue("TOMI_FCM_PROJECT_ID").orEmpty()
