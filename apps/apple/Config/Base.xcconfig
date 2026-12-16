@@ -1,6 +1,6 @@
 // Settings shared by every configuration of the Tomi Apple apps (project.yml -> Tomi.xcodeproj).
-MARKETING_VERSION = 0.2.1
-CURRENT_PROJECT_VERSION = 10
+MARKETING_VERSION = 0.2.2
+CURRENT_PROJECT_VERSION = 11
 IPHONEOS_DEPLOYMENT_TARGET = 17.0
 TARGETED_DEVICE_FAMILY = 1,2
 SWIFT_VERSION = 5.0
