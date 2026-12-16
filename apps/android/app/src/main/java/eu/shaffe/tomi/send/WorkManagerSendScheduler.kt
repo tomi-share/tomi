@@ -9,6 +9,7 @@ import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import eu.shaffe.tomi.TomiApplication
@@ -21,23 +22,24 @@ import java.util.concurrent.TimeUnit
 class WorkManagerSendScheduler(context: Context) : SendScheduling {
     private val workManager = WorkManager.getInstance(context)
 
-    override fun schedule(itemId: String, deadline: UndoDeadline) =
-        enqueue(itemId, deadline, deadline.waitBeforeDispatchMs(SystemClock.elapsedRealtime()), ExistingWorkPolicy.REPLACE)
+    override fun schedule(itemId: String, deadline: UndoDeadline) = enqueue(itemId, deadline, ExistingWorkPolicy.REPLACE)
 
-    override fun ensureScheduled(itemId: String) = enqueue(itemId, null, 0, ExistingWorkPolicy.KEEP)
+    override fun ensureScheduled(itemId: String) = enqueue(itemId, null, ExistingWorkPolicy.KEEP)
 
     override fun cancel(itemId: String) {
         workManager.cancelUniqueWork(uniqueName(itemId))
     }
 
-    private fun enqueue(itemId: String, deadline: UndoDeadline?, delayMs: Long, policy: ExistingWorkPolicy) {
+    private fun enqueue(itemId: String, deadline: UndoDeadline?, policy: ExistingWorkPolicy) {
         val data = Data.Builder().putString(SendWorker.KEY_ITEM_ID, itemId)
         if (deadline != null) {
             data.putLong(SendWorker.KEY_DEADLINE_ELAPSED_MS, deadline.atElapsedMs).putLong(SendWorker.KEY_WINDOW_MS, deadline.windowMs)
         }
         val request = OneTimeWorkRequestBuilder<SendWorker>()
             .setInputData(data.build())
-            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            // Expedited, so that the send leaves once the share screen is gone instead of waiting for the system to batch it (it could wait
+            // until the app was opened). Such a job cannot have an initial delay: [SendWorker] waits out the undo window itself.
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
             .addTag(TAG)
@@ -64,7 +66,7 @@ class WorkManagerSendScheduler(context: Context) : SendScheduling {
 class SendWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val itemId = inputData.getString(KEY_ITEM_ID) ?: return Result.failure()
-        // WorkManager's initial delay uses the wall clock and may fire early: wait out the undo window ourselves,
+        // The job starts at once: wait out the undo window here,
         // on the same real-time deadline as the banner. Ignored when absent (resume after a restart) or stale (reboot).
         val values = inputData.keyValueMap
         val deadlineAt = values[KEY_DEADLINE_ELAPSED_MS] as? Long

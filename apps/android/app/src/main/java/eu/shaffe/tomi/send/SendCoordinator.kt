@@ -7,6 +7,8 @@ import eu.shaffe.tomi.share.ExpiryChoice
 import eu.shaffe.tomi.share.OutgoingDraftFactory
 import eu.shaffe.tomi.share.ParsedShare
 import eu.shaffe.tomi.share.SharedStream
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import java.time.Clock
 import java.util.UUID
 
@@ -86,10 +88,13 @@ class SendCoordinator(
                 throw NothingLeftToSend(skipped)
             }
             val draft = OutgoingDraftFactory.create(id, parsed, staged.attachments, secret, expiry, clock.instant())
-            // The core keeps the item for the window as well: a sync that comes before the scheduled dispatch must not send it.
-            core.enqueue(draft, undoWindowMs)
-            val deadline = UndoDeadline.startingAt(elapsedRealtimeMs(), undoWindowMs)
-            scheduler.schedule(id, deadline)
+            // In one piece: the screen may close while the core encrypts the files, and an item queued with no job would only leave at the
+            // next opening of the app.
+            val deadline = withContext(NonCancellable) {
+                // The core keeps the item for the window as well: a sync that comes before the scheduled dispatch must not send it.
+                core.enqueue(draft, undoWindowMs)
+                UndoDeadline.startingAt(elapsedRealtimeMs(), undoWindowMs).also { scheduler.schedule(id, it) }
+            }
             return Submission(id, parsed, secret, expiry, skipped, deadline)
         } finally {
             // The core has consumed the files when enqueue returns (or enqueue failed): drop our copies.
