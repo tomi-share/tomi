@@ -9,11 +9,16 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+## [relay 0.6.0] - 2026-12-16
+
+Relay (`relay-v0.6.0`), out of beta after `0.6.0-beta.1` to `0.6.0-beta.16`. Contacts, the install page and the other relay changes
+of the beta are listed under 0.2.0 below.
+
 ### Fixed
 - Relay: an item sent just after a phone left Tomi, or lost its network, could arrive without any notification. The relay
   still counted the phone's connection as open, wrote the doorbell to it and asked for no push. It now checks that the phone
   received each doorbell and sends the push otherwise (after 10 s, or when the connection ends). Needs an update of the relay,
-  not of the apps: `relay-v0.6.0-beta.17`. `spec/api-v1.md` §5.3, §6.3.
+  not of the apps. `spec/api-v1.md` §5.3, §6.3.
 
 ## [0.2.1] - 2026-12-16
 
