@@ -313,7 +313,8 @@ fn files_are_uploaded_then_posted_sealed_to_the_capable_devices_only() {
 fn an_item_of_the_feed_is_forwarded_chunk_by_chunk_and_arrives_intact() {
     let (_clock, a, b) = link_with_fresh_state();
     let dir = tempfile::tempdir().unwrap();
-    let content = bytes(200_000, 9);
+    // Not a padded length: the copy in the feed is longer than the file (format-v1 §6.7).
+    let content = bytes(200_001, 9);
     let e = a.e(0);
     let item = e
         .enqueue(OutgoingDraft {
@@ -330,6 +331,9 @@ fn an_item_of_the_feed_is_forwarded_chunk_by_chunk_and_arrives_intact() {
     let id = e.send_item_to_contact(&b.space_id, &item).unwrap();
     assert_eq!(state_of(e, &id), OfferState::Pending);
     let (opened, plain) = receive(&a, &b, 0, &id);
+    // An offer is not padded: its length is checked against the manifest.
+    let exact = crate::format::encrypted_attachment_len(content.len() as u64);
+    assert_eq!(opened.blob_sizes, vec![exact]);
     assert_eq!(plain, vec![content]);
     // The offer carries the file name only: no title, no text (§6.6).
     assert_eq!(opened.manifest.files[0].name, "invoice.pdf");

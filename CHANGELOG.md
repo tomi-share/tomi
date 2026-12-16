@@ -9,6 +9,11 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+### Changed
+- All apps (core): the relay no longer learns the exact size of a file shared between your devices, only a range of a few percent.
+  Random bytes follow the encrypted file (about 1 % more data on average, 4 KiB at least), also in a history transfer. Apps already
+  installed open these files. Files sent to a contact keep their exact size. `spec/format-v1.md` §6.7.
+
 ## [0.2.2] - 2026-12-16
 
 Android and Windows apps (`v0.2.2`). The Windows app only changes its version number.
