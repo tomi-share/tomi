@@ -935,31 +935,51 @@ impl Engine {
     fn remove_item_locally(&self, item_id: &str, release_on_relay: bool) -> Result<()> {
         let now = self.clock.now_ms();
         let (files, staged) = self.with_crypto(|c, db, _a| {
-            let row = db.item(item_id)?;
-            let mut staged = Vec::new();
-            for op in db.ops_for_item(item_id)? {
-                staged.extend(db.blob_uploads("op", &op.op_id.to_string())?);
-                db.delete_blob_uploads("op", &op.op_id.to_string())?;
-            }
-            db.delete_ops_for_item(item_id)?;
-            let files = db.delete_item(item_id)?;
-            db.put_tombstone(item_id, now, false, now)?;
-            c.pins.forget(item_id);
-            db.delete_pin(item_id)?;
-            c.archives.forget(item_id);
-            db.delete_archive(item_id)?;
-            c.reads.forget(item_id);
-            db.delete_read(item_id)?;
-            if let Some(row) = row {
-                if release_on_relay && row.origin == ItemOrigin::Received {
-                    let mut op = NewOp::new(OpKind::Ack);
-                    op.item_id = Some(item_id.to_owned());
-                    op.flag = true;
-                    db.enqueue_op(&op, now)?;
-                }
-            }
-            Ok((files, staged))
+            Self::remove_item_rows(c, db, item_id, release_on_relay, now)
         })?;
+        self.erase_removed_files(files, staged);
+        Ok(())
+    }
+
+    /// The database part of a local removal, inside the caller's transaction. Returns the
+    /// files of the item and its staged blobs, for
+    /// [`erase_removed_files`](Self::erase_removed_files) after the commit.
+    pub(crate) fn remove_item_rows(
+        c: &mut Crypto,
+        db: &crate::runtime::store::Db<'_>,
+        item_id: &str,
+        release_on_relay: bool,
+        now: i64,
+    ) -> Result<(Vec<String>, Vec<BlobUpload>)> {
+        let row = db.item(item_id)?;
+        let mut staged = Vec::new();
+        for op in db.ops_for_item(item_id)? {
+            staged.extend(db.blob_uploads("op", &op.op_id.to_string())?);
+            db.delete_blob_uploads("op", &op.op_id.to_string())?;
+        }
+        db.delete_ops_for_item(item_id)?;
+        let files = db.delete_item(item_id)?;
+        db.put_tombstone(item_id, now, false, now)?;
+        c.pins.forget(item_id);
+        db.delete_pin(item_id)?;
+        c.archives.forget(item_id);
+        db.delete_archive(item_id)?;
+        c.reads.forget(item_id);
+        db.delete_read(item_id)?;
+        if let Some(row) = row {
+            if release_on_relay && row.origin == ItemOrigin::Received {
+                let mut op = NewOp::new(OpKind::Ack);
+                op.item_id = Some(item_id.to_owned());
+                op.flag = true;
+                db.enqueue_op(&op, now)?;
+            }
+        }
+        Ok((files, staged))
+    }
+
+    /// Erases from the disk (and the relay, for blobs already uploaded) what
+    /// [`remove_item_rows`](Self::remove_item_rows) returned.
+    pub(crate) fn erase_removed_files(&self, files: Vec<String>, staged: Vec<BlobUpload>) {
         for p in files {
             let _ = std::fs::remove_file(self.store.file_path(&p));
         }
@@ -968,7 +988,6 @@ impl Engine {
             let _ = std::fs::remove_file(self.store.file_path(&b.path));
         }
         self.store.truncate_wal_if_due(true);
-        Ok(())
     }
 
     /// Deletes everywhere: signed tombstone, local erasure now, relay purge and erasure on
@@ -1189,7 +1208,7 @@ impl Engine {
     }
 
     /// Signs a pin decision, applies it locally and queues it. `false` if already in state.
-    fn queue_pin(
+    pub(crate) fn queue_pin(
         c: &mut Crypto,
         db: &crate::runtime::store::Db<'_>,
         a: &Active,

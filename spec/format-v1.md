@@ -1264,14 +1264,10 @@ implementation: `PinState`, `PinBook` (`merge`, `apply_statement`, `set_pinned`,
 - **Explicit expiration**: a pin never extends it and revives nothing. An item
   with `expires_at` (payload) is erased on that date, pinned or not; an
   `after_first_read` is consumed by its tombstone, pinned or not.
-- **Local cleanup** ("Clean up files older than N months", batch deletion from the
-  secret review): a pinned item is **not** eligible for it. Only a targeted action
-  (unpin, delete) removes it.
+- **Local cleanup** of old items (§8.8.6): a pinned item is **not** eligible for it: pinning is
+  how the person keeps an item. Only a targeted action (unpin, delete) removes it.
 - **Sorting**: pinned items move to the top of the feed ("Pinned" section), from the
   most recently pinned to the oldest.
-
-Reference implementation: `local_retention(user expiration, pinned, received_at,
-now, cleanup_before)`.
 
 #### 8.8.5 History transfer
 
@@ -1290,6 +1286,66 @@ no known decision. An old reader ignores it (§5.4.4); the index does not contai
 the signed statement (its author may have been revoked since): the index is already
 authenticated as coming from the sender (§8.7.2). The recipient merges the state
 (§8.8.3) even if the item is already present on its side.
+
+#### 8.8.6 Local cleanup of old items
+
+A device can delete its own copy of old items. This is a **local setting of each device**, "delete
+old items": **never** (default) / **2 weeks** (14 days) / **1 month** (30 days) / **3 months**
+(90 days). It is not a protocol state: **nothing on the wire changes**, the setting is not
+synchronised, the relay learns nothing new, **no tombstone is signed**. A cleaned up item is
+exactly one the person deleted "on this device" (`api-v1.md` §7.7): its id is remembered, so that
+a replayed event or an import does not bring it back, a received item is released on the relay
+as such a deletion releases it, and every other device keeps its copy. The default expiry stays
+"never": an item the relay or another device still holds is not affected.
+
+**Exempt**, whatever their age:
+
+- **pinned** items (the pin is how an item is kept), and **archived** items (filing an item away
+  is keeping it);
+- **hidden** items (secrets);
+- items with an **explicit expiration**, "after first read" included: it already governs them;
+- items this device wrote that the relay has **not accepted** (queued, failed, expired before
+  sending): this may be the only copy;
+- **unreadable** items (§9.4): they are never deleted.
+
+**Age** counts from `created_at` (the authenticated date of the payload, §5.4), **not** from the
+date this device received the item. It is the same on every device, so one setting gives one
+result everywhere, and it is the date the feed shows. Reception would not work: a history
+transfer (§8.7) keeps the sender's `received_at`, and a resync or a late delivery would make an
+old item look new. A device that has just imported a long history therefore finds old items
+eligible at once; the announcement below gives the person a week.
+
+**Announcement.** No item is deleted without having been listed as "about to be deleted" for at
+least **7 days on this device**. A device records, locally, when an item entered that state,
+which happens 7 days before it reaches the period (or at once, if it is already older):
+
+```
+announced when : not exempt, and now ≥ created_at + period − 7 days
+deleted from   : max(created_at + period, announced_at + 7 days)
+```
+
+The announcement **starts over** when the item left that state in between: kept or archived (any
+new pin or archive decision about it, from any device, even undone at once), the setting turned
+off, or lengthened so that the item is no longer within 7 days of it. It also starts over for
+every item after a **full resync** (`api-v1.md` §7.5): a pin made in the part of the log that
+was skipped is not known. Shortening the period does not move the date of an item already
+announced, which has had, or will have, its 7 days.
+
+**When deletion runs.** Only at the end of a synchronisation that **succeeded** and read the log
+to its end, so that a pin made on another device is applied first: never offline, never after a
+failed pass (explicit expiry, in contrast, is enforced offline too). It also waits while:
+
+- an item state is held that this device cannot read yet (§8.8.2: unknown format, or a space key
+  not received): it may be a pin;
+- a history transfer is reading or writing items on this device;
+- for one item, an operation about it still waits in the outgoing queue.
+
+The dates use the device clock; an item is deleted only when **both** the device clock and the
+estimated relay clock (`api-v1.md` §4.8) are past the date, and an announcement is dated by the
+later of the two. A device clock set forward therefore deletes nothing early.
+
+Reference implementation: `Engine::set_cleanup_period`, `pending_cleanup`, `preview_cleanup`,
+`keep_pending_cleanup` (which pins, §8.8.3).
 
 ### 8.9 Archive: shared, encrypted item state (decision "Archive")
 
@@ -1370,9 +1426,9 @@ The archive **hides** an item from "Recent"; it does nothing else:
   relay sees depends on the archive state), does not change the relay purge (decision (a)), nor
   an explicit expiration: an archived item expires on its date, an archived `after_first_read` is
   consumed at its first reading.
-- **It does not protect against local cleanups** (unlike the pin, §8.8.4): an archived item
-  is even a natural candidate for "Clean up files older than N months" and for the
-  secret review (otherwise the archive would be a hiding place).
+- **It protects against the local cleanup of old items** (§8.8.6), as the pin does: filing an
+  item away is keeping it, and nothing may disappear from a place the person no longer looks
+  at. Unarchiving starts the 7-day announcement over.
 - An archived **secret** remains masked, title included; none of its content leaves either in the state
   or in the index. An **unreadable** item is archivable (the state is kept independently of the item).
   An item still in the outgoing queue or failed to send is not archivable on the application side

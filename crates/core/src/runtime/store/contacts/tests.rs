@@ -240,7 +240,7 @@ fn a_database_from_any_older_version_reaches_the_current_schema() {
 fn a_fresh_database_has_the_contact_tables() {
     let (_d, s) = store();
     assert_eq!(version(&s), SCHEMA_VERSION);
-    assert_eq!(SCHEMA_VERSION, 6);
+    assert_eq!(SCHEMA_VERSION, 7);
     assert!(has_contact_tables(&s));
 }
 
@@ -251,7 +251,7 @@ fn a_database_from_a_newer_schema_is_refused() {
     drop(Store::open(&db, &dir.path().join("f"), &[1u8; 32]).unwrap());
     Connection::open(&db)
         .unwrap()
-        .pragma_update(None, "user_version", 7)
+        .pragma_update(None, "user_version", SCHEMA_VERSION + 1)
         .unwrap();
     let err = Store::open(&db, &dir.path().join("f"), &[1u8; 32]).unwrap_err();
     assert!(

@@ -1311,25 +1311,34 @@ impl Engine {
         // At most one catch-up per operation and per call (`stale_key_epoch`, outbox.rs).
         lock(&self.resynced_ops)?.clear();
         let mut report = SyncReport::default();
+        let mut caught_up = false;
         for _round in 0..MAX_SYNC_ROUNDS {
             self.sync_dirty.store(false, Ordering::SeqCst);
             self.dirty_again.store(false, Ordering::SeqCst);
-            if let Err(e) = self.sync_once(&mut report) {
-                // Local expiry does not wait for the relay: a pass that stopped early (offline,
-                // 5xx, blocked device) still erases what is past its date.
-                let _ = self.maintenance();
-                return match e {
-                    CoreError::Network { .. } => {
-                        report.offline = true;
-                        report.outbox_pending = self.pending_count();
-                        Ok(report)
-                    }
-                    other => Err(other),
-                };
-            }
+            caught_up = match self.sync_once(&mut report) {
+                Ok(c) => c,
+                Err(e) => {
+                    // Local expiry does not wait for the relay: a pass that stopped early
+                    // (offline, 5xx, blocked device) still erases what is past its date.
+                    let _ = self.maintenance();
+                    return match e {
+                        CoreError::Network { .. } => {
+                            report.offline = true;
+                            report.outbox_pending = self.pending_count();
+                            Ok(report)
+                        }
+                        other => Err(other),
+                    };
+                }
+            };
             if !self.sync_dirty.load(Ordering::SeqCst) && !self.dirty_again.load(Ordering::SeqCst) {
                 break;
             }
+        }
+        // The automatic cleanup (§8.8.6) deletes only once everything the other devices decided
+        // has been read: never offline, never after a pass that stopped short.
+        if caught_up && !report.offline {
+            self.run_cleanup()?;
         }
         report.cursor = self.store.read(|db| db.cursor())?;
         report.outbox_pending = self.pending_count();
@@ -1342,12 +1351,14 @@ impl Engine {
         self.store.read(|db| db.pending_op_count()).unwrap_or(0)
     }
 
-    fn sync_once(&self, report: &mut SyncReport) -> Result<()> {
+    /// One pass. `Ok(true)`: the log was read to its end.
+    fn sync_once(&self, report: &mut SyncReport) -> Result<bool> {
         self.ensure_session()?;
         self.retry_update_required_if_updated()?;
         // One full resync per pass: a relay that refuses the cursor again right after it must
         // not keep this loop (and the sync lock) forever.
         let mut resynced = false;
+        let mut caught_up = false;
         loop {
             let after = self.store.read(|db| db.cursor())?;
             let page = match self.authed(|| self.transport.events(after, 200)) {
@@ -1456,6 +1467,7 @@ impl Engine {
             };
             self.notify();
             if !page.has_more {
+                caught_up = true;
                 break;
             }
             if !progressed {
@@ -1474,7 +1486,7 @@ impl Engine {
         self.maintenance()?;
         self.step_transfers_quiet();
         self.refresh_devices_if_due();
-        Ok(())
+        Ok(caught_up)
     }
 
     /// Reads the activity of the devices (`last_seen_at` of `GET /v1/devices`) again, and
@@ -2578,6 +2590,9 @@ impl Engine {
                 )?;
             }
             db.set_cursor(space.head_seq)?;
+            // What was decided in the part of the log that was skipped (a pin, maybe) is not
+            // known: every item about to be cleaned up is announced afresh (§8.8.6).
+            db.clear_cleanup_notices()?;
             // Also persists the ring (frozen supersessions included).
             Self::persist_crypto(c, db)
         })?;

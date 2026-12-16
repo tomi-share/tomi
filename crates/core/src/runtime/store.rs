@@ -46,6 +46,7 @@ use crate::read::{ReadBook, ReadState};
 use crate::runtime::transport::BlobRef;
 use crate::UnreadableReason;
 
+mod cleanup;
 mod contacts;
 pub use contacts::{
     ContactLinkRow, ContactRequestRow, NewContactRequest, OutgoingBlob, OutgoingOfferRow,
@@ -70,11 +71,11 @@ impl From<std::io::Error> for CoreError {
 }
 
 /// Current schema version (`PRAGMA user_version`).
-pub const SCHEMA_VERSION: i64 = 6;
+pub const SCHEMA_VERSION: i64 = 7;
 
 /// Ordered schema migrations, indexed by starting `user_version`.
-const MIGRATIONS: [&str; 6] = [
-    SCHEMA_V1, MIGRATE_V2, MIGRATE_V3, MIGRATE_V4, MIGRATE_V5, MIGRATE_V6,
+const MIGRATIONS: [&str; 7] = [
+    SCHEMA_V1, MIGRATE_V2, MIGRATE_V3, MIGRATE_V4, MIGRATE_V5, MIGRATE_V6, MIGRATE_V7,
 ];
 
 /// v1 -> v2: count of `stale_key_epoch` answers per operation (bounded resync).
@@ -102,6 +103,29 @@ CREATE TABLE reads (
   is_read INTEGER NOT NULL,
   at_ms INTEGER NOT NULL
 ) WITHOUT ROWID;
+";
+
+/// v6 -> v7: the items announced as "about to be deleted" by the automatic cleanup (format-v1
+/// §8.8.6). Additive: no existing table or column changes. The triggers make an announcement
+/// start over whatever wrote the change (this device, another one, a history transfer): any new
+/// pin or archive decision about the item forgets it, and so does the deletion of the item.
+const MIGRATE_V7: &str = "
+CREATE TABLE cleanup_notices (
+  item_id TEXT PRIMARY KEY,
+  announced_at_ms INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TRIGGER cleanup_notice_pin_new AFTER INSERT ON pins
+BEGIN DELETE FROM cleanup_notices WHERE item_id = NEW.item_id; END;
+CREATE TRIGGER cleanup_notice_pin_changed AFTER UPDATE ON pins
+WHEN OLD.pinned <> NEW.pinned OR OLD.at_ms <> NEW.at_ms
+BEGIN DELETE FROM cleanup_notices WHERE item_id = NEW.item_id; END;
+CREATE TRIGGER cleanup_notice_archive_new AFTER INSERT ON archives
+BEGIN DELETE FROM cleanup_notices WHERE item_id = NEW.item_id; END;
+CREATE TRIGGER cleanup_notice_archive_changed AFTER UPDATE ON archives
+WHEN OLD.archived <> NEW.archived OR OLD.at_ms <> NEW.at_ms
+BEGIN DELETE FROM cleanup_notices WHERE item_id = NEW.item_id; END;
+CREATE TRIGGER cleanup_notice_item_gone AFTER DELETE ON items
+BEGIN DELETE FROM cleanup_notices WHERE item_id = OLD.item_id; END;
 ";
 
 /// v3 -> v4: the registry of removed attachments (format-v1 §8.10), independent of the items

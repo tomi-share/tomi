@@ -16,7 +16,7 @@
 //!   [`UnreadableReason`], [`relay_expires_at_ms`];
 //! * local storage: [`LocalKey`];
 //! * pinned items (shared, encrypted, last-writer-wins): [`PinBook`], [`PinState`],
-//!   [`PinStatement`], [`seal_item_state`], [`open_item_state`], [`local_retention`];
+//!   [`PinStatement`], [`seal_item_state`], [`open_item_state`];
 //! * archived items (same mechanism, own statement kind): [`ArchiveBook`], [`ArchiveState`],
 //!   [`ArchiveStatement`];
 //! * the read state of the items (same mechanism, one statement for several items):
@@ -107,10 +107,10 @@ pub use keyring::{
 };
 pub use local::{LocalKey, LOCAL_RECORD_OVERHEAD, LOCAL_RECORD_VERSION};
 pub use pin::{
-    local_retention, open_item_state, read_item_state_header, seal_item_state, ItemStateHeader,
-    ItemStateKind, ItemStateWire, LocalRetention, OpenedItemState, OutgoingItemState, PinBook,
-    PinState, PinStatement, ReceivedItemState, StateStatement, ITEM_STATE_ENVELOPE_LEN,
-    ITEM_STATE_HEADER_LEN, MAX_ITEM_STATE_PADDED_LEN, PIN_AT_MS_MAX, PIN_STATEMENT_LEN,
+    open_item_state, read_item_state_header, seal_item_state, ItemStateHeader, ItemStateKind,
+    ItemStateWire, OpenedItemState, OutgoingItemState, PinBook, PinState, PinStatement,
+    ReceivedItemState, StateStatement, ITEM_STATE_ENVELOPE_LEN, ITEM_STATE_HEADER_LEN,
+    MAX_ITEM_STATE_PADDED_LEN, PIN_AT_MS_MAX, PIN_STATEMENT_LEN,
 };
 pub use read::{
     read_statement_len, ReadBook, ReadState, ReadStatement, READ_AT_MS_MAX,

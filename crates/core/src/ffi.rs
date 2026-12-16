@@ -497,6 +497,49 @@ impl std::fmt::Debug for FfiDraft {
     }
 }
 
+/// The "delete old items" setting of this device (`format-v1.md` §8.8.6). Local: never
+/// synchronised, and it changes nothing on the relay or the other devices.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiCleanupPeriod {
+    Never,
+    TwoWeeks,
+    /// 30 days.
+    OneMonth,
+    /// 90 days.
+    ThreeMonths,
+}
+
+impl From<FfiCleanupPeriod> for runtime::CleanupPeriod {
+    fn from(p: FfiCleanupPeriod) -> Self {
+        match p {
+            FfiCleanupPeriod::Never => Self::Never,
+            FfiCleanupPeriod::TwoWeeks => Self::TwoWeeks,
+            FfiCleanupPeriod::OneMonth => Self::OneMonth,
+            FfiCleanupPeriod::ThreeMonths => Self::ThreeMonths,
+        }
+    }
+}
+
+impl From<runtime::CleanupPeriod> for FfiCleanupPeriod {
+    fn from(p: runtime::CleanupPeriod) -> Self {
+        match p {
+            runtime::CleanupPeriod::Never => Self::Never,
+            runtime::CleanupPeriod::TwoWeeks => Self::TwoWeeks,
+            runtime::CleanupPeriod::OneMonth => Self::OneMonth,
+            runtime::CleanupPeriod::ThreeMonths => Self::ThreeMonths,
+        }
+    }
+}
+
+/// An item about to be deleted from this device.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiPendingCleanup {
+    pub item_id: String,
+    /// From when it may be deleted (the next successful sync after that date does it), ms since
+    /// the Unix epoch.
+    pub delete_at_ms: i64,
+}
+
 /// What `delete_attachment` did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum AttachmentRemovalKind {
@@ -1884,6 +1927,45 @@ impl RustTomiCore {
 
     pub fn unarchive(&self, id: String) -> FfiResult<()> {
         Ok(self.engine().unarchive(&id)?)
+    }
+
+    // --- automatic cleanup of old items (format-v1 §8.8.6) -----------------------------------
+
+    /// `cleanupPeriod`: the setting of this device; `Never` until the app sets one.
+    pub fn cleanup_period(&self) -> FfiResult<FfiCleanupPeriod> {
+        Ok(self.engine().cleanup_period()?.into())
+    }
+
+    /// `setCleanupPeriod`: deletes nothing by itself. The items it now covers appear in
+    /// `pending_cleanup` and go at least 7 days later, at the end of a successful `sync`.
+    /// `Never` forgets the announcements. Allowed before pairing.
+    pub fn set_cleanup_period(&self, period: FfiCleanupPeriod) -> FfiResult<()> {
+        Ok(self.engine().set_cleanup_period(period.into())?)
+    }
+
+    /// `pendingCleanup`: the items about to be deleted, soonest first (the count is its size).
+    /// Listing an item that just became due announces it: its 7 days start here.
+    pub fn pending_cleanup(&self) -> FfiResult<Vec<FfiPendingCleanup>> {
+        Ok(self
+            .engine()
+            .pending_cleanup()?
+            .into_iter()
+            .map(|p| FfiPendingCleanup {
+                item_id: p.item_id,
+                delete_at_ms: p.delete_at_ms,
+            })
+            .collect())
+    }
+
+    /// `previewCleanup`: how many items `period` would list if chosen now. Changes nothing.
+    pub fn preview_cleanup(&self, period: FfiCleanupPeriod) -> FfiResult<u32> {
+        Ok(self.engine().preview_cleanup(period.into())?)
+    }
+
+    /// `keepPendingCleanup`: pins every item about to be deleted, on all devices (same errors
+    /// as `pin`). Returns how many.
+    pub fn keep_pending_cleanup(&self) -> FfiResult<u32> {
+        Ok(self.engine().keep_pending_cleanup()?)
     }
 
     // --- pairing (Kotlin `pairWithQr` / `pairWithCode` / `confirmPairing` / `cancelPairing`) --
