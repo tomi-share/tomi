@@ -16,6 +16,7 @@
 //! any relay. The same double backs the demo mode of the apps (`demo`, feature `demo`).
 
 pub mod actions;
+pub mod cleanup;
 pub mod contact_transport;
 pub mod contacts;
 #[cfg(feature = "demo")]
@@ -50,6 +51,7 @@ pub use actions::{
     AttachmentView, DeliveryState, DeliveryView, DeviceView, DispatchOutcome, DraftAttachment,
     DraftText, ItemContentView, ItemView, OutgoingDraft, SpaceStatus, TOO_LARGE_FOR_RELAY,
 };
+pub use cleanup::{CleanupPeriod, PendingCleanup, CLEANUP_NOTICE_MS};
 pub use contacts::{
     ContactConfirm, ContactDeviceView, ContactExchange, ContactState, ContactView, ExchangePhase,
     InboxReport, OfferDraft, OutgoingOfferView, RequestContact, RequestPreview, RequestStatus,

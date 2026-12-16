@@ -2583,8 +2583,9 @@ direction (format-v1.md §8.8.4).
 
 Periodic task (at startup and once a day):
   locally erase items whose payload expiration has passed (never according to the relay deadline),
-  pinned ones included: a pin never extends an explicit expiration (local_retention);
-  a local cleanup (old files, review of secrets) never erases a pinned item;
+  pinned ones included: a pin never extends an explicit expiration;
+  the cleanup of old items (format-v1.md §8.8.6) is separate: off by default, it deletes on this device
+  only, and only at the end of a sync that succeeded;
   space_keys.discard_expired(now, max_ttl_secs + 1 d, epochs still needed by the raw items)
 ```
 

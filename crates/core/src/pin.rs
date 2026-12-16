@@ -12,7 +12,8 @@
 //!   [`PinBook`]), the same kind of timestamped event as a deletion tombstone.
 //!
 //! A pin never changes the relay purge (decision (a)): it only makes each device keep and
-//! show its local copy ([`local_retention`]). It never overrides an explicit expiration.
+//! show its local copy, which the automatic cleanup of old items then leaves alone (spec
+//! §8.8.6). It never overrides an explicit expiration.
 //! It never triggers a download either (spec §8.8.4): which files a device fetches, and
 //! when, does not depend on the pin state, so blob downloads reveal nothing about it.
 //!
@@ -818,46 +819,6 @@ impl PinBook {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Local retention (spec §8.8.4)
-// ---------------------------------------------------------------------------
-
-/// What a device does with its local copy of an item during the periodic task.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LocalRetention {
-    /// Keep the item.
-    Keep,
-    /// The user expiration (payload `expires_at`) is reached: erase it, **pinned or not**.
-    EraseExpired,
-    /// Eligible to the automatic or batch cleanup the caller asked for (storage cleanup,
-    /// review of old secrets). Never returned for a pinned item.
-    Cleanup,
-}
-
-/// Local retention rule. A pin protects an item only against cleanups the user did not
-/// target at it (`cleanup_before_ms`: items received before that date); it never
-/// resurrects or extends an item with an explicit expiration. "After first read" is
-/// consumed by a tombstone and is outside this function. The relay purge never erases a
-/// local copy.
-pub fn local_retention(
-    user_expires_at_ms: Option<i64>,
-    pinned: bool,
-    received_at_ms: i64,
-    now_ms: i64,
-    cleanup_before_ms: Option<i64>,
-) -> LocalRetention {
-    if user_expires_at_ms.is_some_and(|t| now_ms >= t) {
-        return LocalRetention::EraseExpired;
-    }
-    if pinned {
-        return LocalRetention::Keep;
-    }
-    match cleanup_before_ms {
-        Some(cutoff) if received_at_ms < cutoff => LocalRetention::Cleanup,
-        _ => LocalRetention::Keep,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1022,19 +983,5 @@ mod tests {
             seal_item_state_raw(b"tomi/v1/sig/future\0xyz", &[3; 16], &key, &[4; 24]).unwrap();
         let o = open_item_state(&env, &format_uuid(&[3; 16]), &key).unwrap();
         assert_eq!(o.state, ItemStateKind::Unknown);
-    }
-
-    #[test]
-    fn retention_rules() {
-        use LocalRetention::*;
-        // Explicit expiration wins over the pin.
-        assert_eq!(local_retention(Some(100), true, 0, 100, None), EraseExpired);
-        assert_eq!(local_retention(Some(100), false, 0, 99, None), Keep);
-        // Cleanup spares pinned items only: the archive is not a parameter, so an archived
-        // item is not protected (spec §8.9.4). Not wired into the engine yet.
-        assert_eq!(local_retention(None, false, 10, 1_000, Some(50)), Cleanup);
-        assert_eq!(local_retention(None, true, 10, 1_000, Some(50)), Keep);
-        assert_eq!(local_retention(None, false, 60, 1_000, Some(50)), Keep);
-        assert_eq!(local_retention(None, false, 10, 1_000, None), Keep);
     }
 }

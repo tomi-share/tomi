@@ -1084,10 +1084,6 @@ fn archiving_leaves_explicit_expiration_unchanged() {
         None,
         "its archive state is forgotten with it"
     );
-    // The local cleanup (`LocalRetention::Cleanup`) is not wired into the engine yet
-    // (`maintenance` passes no cutoff), so nothing is asserted about it here. The pure rule,
-    // which spares pinned items only and ignores the archive, is covered by
-    // `pin::tests::retention_rules`.
 }
 
 #[test]
@@ -6754,6 +6750,9 @@ mod attachment_removal;
 
 #[path = "read_tests.rs"]
 mod read_state;
+
+#[path = "cleanup_tests.rs"]
+mod automatic_cleanup;
 
 #[path = "contacts_maintenance_tests.rs"]
 mod contacts_maintenance;

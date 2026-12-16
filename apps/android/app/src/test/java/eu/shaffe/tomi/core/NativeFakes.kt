@@ -41,6 +41,8 @@ import uniffi.tomi_core.FfiVerifyPrompt
 import uniffi.tomi_core.InvitePhaseKind
 import uniffi.tomi_core.NoHandle
 import uniffi.tomi_core.OfferStateKind
+import uniffi.tomi_core.FfiCleanupPeriod
+import uniffi.tomi_core.FfiPendingCleanup
 import uniffi.tomi_core.PairingOutcome
 import uniffi.tomi_core.ProvisionData
 import uniffi.tomi_core.RequestStatusKind
@@ -262,6 +264,16 @@ internal open class NativeFake : RustTomiCoreInterface {
     override fun pin(id: String) = unexpected()
 
     override fun archive(id: String) = unexpected()
+
+    override fun cleanupPeriod(): FfiCleanupPeriod = unexpected()
+
+    override fun setCleanupPeriod(period: FfiCleanupPeriod) = unexpected()
+
+    override fun pendingCleanup(): List<FfiPendingCleanup> = unexpected()
+
+    override fun previewCleanup(period: FfiCleanupPeriod): UInt = unexpected()
+
+    override fun keepPendingCleanup(): UInt = unexpected()
 
     override fun unarchive(id: String) = unexpected()
 

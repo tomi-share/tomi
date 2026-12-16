@@ -64,7 +64,7 @@ Option<i64>`.
 | `items` stream | the modified item is re-emitted (change event) with `archived` / `archivedAt` up to date; it stays in the list |
 | **Marked as read?** | **Never.** Archiving sends neither `read`, `ack` nor `release`, and does not consume a "After reading" secret |
 | Download, relay purge, expiration | unchanged: archiving downloads nothing, changes neither the relay purge nor `expiresAt`; an archived item expires on its date |
-| Local cleanup (old files, secret review) | **Planned, not wired up**: local cleanup (`LocalRetention::Cleanup`) is not called anywhere in the engine today (maintenance does not enable it), so nothing is erased or proposed for that reason. The planned rule, already expressed by the pure function `local_retention`: archiving **does not protect** (unlike pinning); archived secrets will be included in the review |
+| Local cleanup of old items (`format-v1.md` §8.8.6, a per-device setting, off by default) | an archived item is **never** announced or deleted, like a pinned one; unarchiving starts the 7-day announcement over |
 | Pinned → archive | the core unpins first (a "unpin" event then an "archive" event, a single local step) |
 | Archived → pin | the core unarchives first ("unarchive" then "pin") |
 | Conflict (pinned elsewhere while archiving) | if both registers are true, `pinned = true` and **`archived = false`**: the pin wins in the display (the view never reports an item as both pinned and archived). The archive register stays true internally: the item reappears in "Archives" as soon as it is unpinned |

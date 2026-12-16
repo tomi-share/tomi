@@ -61,7 +61,7 @@ On the TypeScript side (`api.ts`), two Tauri commands `pin_item(id)` / `unpin_it
 | Relay purge | unchanged; a pinned item stays in the local feed after the purge |
 | Files of a pinned item | pinning triggers **no** download (neither on `pin`, nor on receiving a pin) and does not change the `release`: otherwise the relay would learn which item is pinned. Files follow the usual rule (opening, or automatic on Wi-Fi below the threshold). A file never downloaded remains available until the relay expiry; the UI SHOULD indicate it on a pinned item ("File not downloaded, available until …") |
 | Timestamp (`pinnedAt`) | integer of milliseconds **≤ 2^53 − 1** (9 007 199 254 740 991): fits a Kotlin `Long`, a Rust `i64` and a TypeScript `number` without loss. The core refuses to sign or read beyond it (`malformed_statement`) |
-| Local cleanup (old files, secret review) | a pinned item is never proposed or erased |
+| Local cleanup of old items (`format-v1.md` §8.8.6, a per-device setting, off by default) | a pinned item is never announced or deleted; pinning is how an item is kept (`keep_pending_cleanup` pins everything announced); unpinning starts the 7-day announcement over |
 | Deletion (local or everywhere) | the item and its pin disappear |
 | History transfer | pins are transferred; the new device gets them |
 | Unreadable item (`ItemContent.Unreadable`) | pinnable; the pin applies once the item becomes readable |
@@ -116,9 +116,6 @@ impl SpaceKeyRing {                                             // received `ite
     pub fn open_received_state(&self, envelope: &[u8], event_id: &str, seq: u64) -> ReceivedItemState;
 }
 pub fn seal_item_state(s: &PinStatement, event_id: &str, key: &SpaceKey) -> Result<Vec<u8>>; // re-sealing after stale_key_epoch
-
-pub fn local_retention(user_expires_at_ms: Option<i64>, pinned: bool, received_at_ms: i64,
-                       now_ms: i64, cleanup_before_ms: Option<i64>) -> LocalRetention;
 
 pub struct HistoryItem { /* … */ pub pin: Option<PinState> }   // history export / import
 ```
