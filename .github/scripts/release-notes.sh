@@ -11,10 +11,10 @@
 #   RELEASE_SHA            the commit the release was built from (default: the commit of the tag)
 #   RELEASE_RUN_URL        URL of the workflow run that built the files
 #   ANDROID_CERT_SHA256    SHA-256 fingerprint of the signing certificate (Android; public information)
-#   ASSET_APK / ASSET_EXE  published file names, for the verification commands
+#   ASSET_APK / ASSET_APK_PLAY / ASSET_EXE  published file names (foss APK, play APK, installer), for the verification commands
 #   WINDOWS_SIGNED         "true" when the installer was signed through SignPath
 #   BUILT                  apps built by this release, comma separated (default: android,windows)
-#   ANDROID_CARRIED        tag of the release the APK was carried over from (empty: built by this release)
+#   ANDROID_CARRIED        tag of the release the two APKs were carried over from (empty: built by this release)
 #   WINDOWS_CARRIED        same for the installer
 #   ANDROID_SINCE          tag of the release that last BUILT the Android app before this one (default: the previous release)
 #   WINDOWS_SINCE          same for the installer
@@ -60,13 +60,27 @@ echo "# ${title}"
 echo
 echo "Built from commit \`${sha}\`${RELEASE_RUN_URL:+ by ${RELEASE_RUN_URL}}."
 echo
-echo "This release carries the Android app and the Windows installer."
+apk="${ASSET_APK:-tomi-android-${version}.apk}"
+apk_play="${ASSET_APK_PLAY:-tomi-android-play-${version}.apk}"
+exe="${ASSET_EXE:-tomi-windows-${version}-setup.exe}"
+
+echo "This release carries the Android app (two builds) and the Windows installer."
 if [ -n "$android_carried" ] || [ -n "$windows_carried" ]; then
   echo
-  echo "It is a partial release: only ${built//,/, } was built from this commit, the other file is carried over from an earlier release:"
-  [ -z "$android_carried" ] || echo "- The Android APK is **not rebuilt**: it is the file of \`${android_carried}\`, carried over unchanged (its own version number is in its file name)."
+  echo "It is a partial release: only ${built//,/, } was built from this commit, the other app is carried over from an earlier release:"
+  [ -z "$android_carried" ] || echo "- The two Android APKs are **not rebuilt**: they are the files of \`${android_carried}\`, carried over unchanged (their own version number is in their file names)."
   [ -z "$windows_carried" ] || echo "- The Windows installer is **not rebuilt**: it is the file of \`${windows_carried}\`, carried over unchanged (its own version number is in its file name)."
 fi
+echo
+
+echo "## Which file for Android"
+echo
+echo "| File | Notifications while Tomi is closed | Updates |"
+echo "|---|---|---|"
+echo "| \`${apk}\` | through [UnifiedPush](https://unifiedpush.org), with a distributor app such as ntfy; no Google services library in it | Tomi can look for new versions itself (a setting, off by default) |"
+echo "| \`${apk_play}\` | through Google (Firebase Cloud Messaging), nothing else to install; a UnifiedPush distributor, if there is one, is used first | **by hand**: this build never looks for updates |"
+echo
+echo "They are the same app, signed with the same key: either one installs over the other of the same or an earlier version, and your data stays. Each service also has to be switched on by whoever runs your relay."
 echo
 
 echo "## Compatibility"
@@ -128,17 +142,17 @@ if [ -n "$commits" ]; then
 fi
 echo
 
-apk="${ASSET_APK:-tomi-android-${version}.apk}"
-exe="${ASSET_EXE:-tomi-windows-${version}-setup.exe}"
-
 echo "## Verify your download"
 echo
 echo "### Android"
 echo
 echo '```sh'
-echo "sha256sum --check ${apk}.sha256"
-echo "gh attestation verify ${apk} --repo ${repo}"
-echo "apksigner verify --print-certs ${apk}   # the certificate must be the one below"
+for f in "$apk" "$apk_play"; do
+  echo "# ${f}"
+  echo "sha256sum --check ${f}.sha256"
+  echo "gh attestation verify ${f} --repo ${repo}"
+  echo "apksigner verify --print-certs ${f}   # the certificate must be the one below"
+done
 echo '```'
 echo
 if [ -n "${ANDROID_CERT_SHA256:-}" ]; then

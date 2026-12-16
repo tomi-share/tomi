@@ -24,13 +24,12 @@ the previous one), so switching service is just registering the new address.
 
 | Flavor | Contains | Published? |
 |---|---|---|
-| `foss` | UnifiedPush only. **No Firebase and no Play services library**: `./gradlew verifyFossIsGoogleFree` (part of `check`, run by CI) fails otherwise | **yes**, it is what CI publishes, under the same file names as before |
-| `play` | `foss` + Firebase Cloud Messaging (`firebase-messaging`, through the Firebase BOM) | **no**: CI builds it in the same run as `foss` (workflow artifact `tomi-android-play-release.apk`) but never publishes it. Publishing one is **a decision that has not been taken** |
+| `foss` | UnifiedPush only. **No Firebase and no Play services library**: `./gradlew verifyFossIsGoogleFree` (part of `check`, run by CI) fails otherwise | **yes**, in every release: `tomi-android-X.Y.Z.apk` |
+| `play` | `foss` + Firebase Cloud Messaging (`firebase-messaging`, through the Firebase BOM) | **yes**, in every release after `v0.2.0`: `tomi-android-play-X.Y.Z.apk`, next to the `foss` one. It has no updater: a copy installed from a release is updated by hand. Not on the Play Store |
 
 `assembleDebug`, `testDebugUnitTest` and `lintDebug` cover both flavors. `build-apps.yml` builds `assembleFossRelease` and
-`assemblePlayRelease` in one Gradle run and keeps both APKs as workflow artifacts; only `app/build/outputs/apk/foss/release` is
-published, under the same name as before (`tomi-android-release.apk`, then `tomi-android-X.Y.Z.apk`), with the same application
-id and signing key. The `play` APK is `tomi-android-play-release.apk` (`docs/RELEASES.md`). Code that differs lives in `app/src/foss` and `app/src/play`
+`assemblePlayRelease` in one Gradle run, and both are published with the same application id, version and signing key (file names and
+rules: `docs/RELEASES.md`, "Android release signing"). Code that differs lives in `app/src/foss` and `app/src/play`
 (`push/FlavorPush.kt`, which says which services the build has); everything else is in `app/src/main`.
 
 ## 3. Where the code is (`apps/android/app/src`)
@@ -185,10 +184,11 @@ join a space, open Notifications (it must say "On, through ntfy"), close Tomi, s
 
 ## 9. What is left to do
 
-- Decide whether a `play` APK is published (and where). Today only `foss` is.
+- Decide whether the `play` APK also goes to the Play Store, and whether the one of the GitHub releases gets an updater (today it is
+  updated by hand).
 - On-device tests of both services against a deployed relay (see 8), including the FCM token with automatic initialisation off.
-- The Firebase project exists and CI builds the `play` APK with its values (`TOMI_FCM_*`, artifact `android-apk` of a release run). Its
-  service account must be on the relay before any `play` build is distributed.
+- The Firebase project exists and CI builds the `play` APK with its values (`TOMI_FCM_*`). Its service account must be on a relay for
+  FCM to work there: without it the `play` build works, but gets no push through Google.
 - A distributor that requires Web Push encryption (RFC 8291) is not served: the relay sends a plain POST.
 - UnifiedPush transient failures are not in the relay's health (a broken relay egress would not show in `admin status`).
 - No end-to-end instrumented test of the service callbacks; the decisions are unit-tested (`PushManagerTest`), the connector

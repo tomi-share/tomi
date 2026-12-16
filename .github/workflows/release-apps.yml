@@ -3,7 +3,8 @@ name: Release apps
 # Stable releases of the apps built by CI (docs/RELEASES.md, "Cutting a stable release"). One version number, one GitHub release
 # for all of them, and that release is the repository's "Latest":
 #
-#   vX.Y.Z   a signed, non-debuggable Android APK and the Windows NSIS installer
+#   vX.Y.Z   two signed, non-debuggable Android APKs (`foss`: UnifiedPush, no Google services; `play`: adds Firebase Cloud Messaging)
+#            and the Windows NSIS installer
 #
 # A beta is the same release with a suffix (`vX.Y.Z-beta.N`; `-alpha.N` and `-rc.N` too): same checks, same files, and "Latest"
 # as well, NOT a GitHub pre-release, because `releases/latest` is what the install page and the installed apps read
@@ -15,14 +16,15 @@ name: Release apps
 #   - push the tag `vX.Y.Z` on `main`: builds BOTH apps and publishes the release;
 #   - run it by hand (Actions > Release apps > Run workflow) and choose what to build: `android` / `windows`, and `publish`
 #     (off = dry run, nothing is published). A PARTIAL release (one box unchecked) builds only the chosen app and carries the
-#     other file over, unchanged, from the newest earlier release that has it, so the release always holds both files and
-#     "Latest" always has an APK and an installer. The notes say which file is carried over. A manual publish runs from `main`,
+#     files of the other one over, unchanged, from the newest earlier release that has them, so the release always holds every file
+#     and "Latest" always has both APKs and an installer. The notes say what is carried over. A manual publish runs from `main`,
 #     for a tag that does not exist yet: the release creates the tag on the commit of the run.
 #
 # What the workflow does, in order, and what makes it stop:
 #   1. `prepare`: the tag is exactly vX.Y.Z or vX.Y.Z-beta.N; the versions stored in the repository for the apps being BUILT match it and go up
 #      from the previous release, versionCode included for Android; the commit is on `main`; the repository is public (the
-#      build provenance attestations that the release notes tell users to verify exist only for public ones); if the installer
+#      build provenance attestations that the release notes tell users to verify exist only for public ones); if Android is built,
+#      the Firebase project of the `play` APK is configured (TOMI_FCM_*: it would be published without FCM otherwise); if the installer
 #      is built, the repository variable ALLOW_UNSIGNED_WINDOWS_RELEASE is "true" (the installer is not code-signed yet,
 #      see "Windows code signing" in docs/RELEASES.md: this is a conscious decision, not a default; it is not needed once the
 #      installer is signed through SignPath, which the repository variable SIGNPATH_ORGANIZATION_ID switches on).
@@ -49,7 +51,7 @@ on:
         type: string
         required: true
       android:
-        description: "Build the Android APK (unchecked: the APK of the previous release is carried over)"
+        description: "Build the Android APKs, foss and play (unchecked: those of the previous release are carried over)"
         type: boolean
         default: true
       windows:
@@ -149,6 +151,14 @@ jobs:
             echo "::error title=Updater key::plugins.updater.pubkey in apps/windows/src-tauri/tauri.conf.json is still the placeholder: the installer would ship without self-update. Generate the key pair and put the public key there first (docs/RELEASES.md, 'Automatic updates')."
             exit 1
           fi
+      # Every release holds the `foss` APK and the `play` one, and the `play` one is there for Firebase Cloud Messaging: without the
+      # Firebase project it would build with FCM switched off, and nothing in its name would say so. Stop before spending the build.
+      # (Gradle itself refuses a project given only in part.)
+      - name: The Firebase project of the play APK is configured
+        if: steps.tag.outputs.publish == 'true' && steps.tag.outputs.android == 'true' && vars.TOMI_FCM_PROJECT_ID == ''
+        run: |
+          echo "::error title=Android::No Firebase project is configured: the play APK would be published with Firebase Cloud Messaging switched off. Set the repository variables TOMI_FCM_PROJECT_ID, TOMI_FCM_APP_ID and TOMI_FCM_SENDER_ID and the secret TOMI_FCM_API_KEY first (docs/push-android.md)."
+          exit 1
       - name: The repository is public
         if: steps.tag.outputs.publish == 'true' && github.event.repository.private
         run: |
@@ -319,21 +329,38 @@ jobs:
           windows_since=""
 
           if [ "$ANDROID" = true ]; then
-            [ "$PUBLISHABLE" = true ] || { echo "::error title=Android::The APK is not a signed release build (are the ANDROID_RELEASE_* secrets set?)."; exit 1; }
+            [ "$PUBLISHABLE" = true ] || { echo "::error title=Android::The APKs are not signed release builds (are the ANDROID_RELEASE_* secrets set?)."; exit 1; }
             apk="$(find dl -name tomi-android-release.apk | head -n 1)"
+            play="$(find dl -name tomi-android-play-release.apk | head -n 1)"
             test -n "$apk"
-            # Second, independent run of the check, on the file that is about to be uploaded.
+            test -n "$play"
+            # Second, independent run of the check, on the files that are about to be uploaded.
             bash .github/scripts/verify-android-apk.sh "$apk" "$CERT"
+            bash .github/scripts/verify-android-apk.sh "$play" "$CERT"
+            # The plain name stays the one of the `foss` build: the installed apps that update themselves are `foss` builds.
             export ASSET_APK="tomi-android-${VERSION}.apk"
+            export ASSET_APK_PLAY="tomi-android-play-${VERSION}.apk"
             stage "$apk" "$ASSET_APK"
+            stage "$play" "$ASSET_APK_PLAY"
             built="android"
             android_since="$(since '^tomi-android-[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?\.apk$' android)"
           else
             carry '^tomi-android-[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?\.apk$' Android
-            # A carried APK is checked again: not debuggable, signed, and (when the certificate is pinned) the expected one.
-            bash .github/scripts/verify-android-apk.sh "assets/${CARRIED_NAME}" "$CERT"
             export ASSET_APK="$CARRIED_NAME"
             android_carried="$CARRIED_FROM"
+            # The `play` APK comes from the same release, so that the two are always the same version. The releases up to v0.2.0 hold the
+            # `foss` one only: the first release after them must build Android.
+            export ASSET_APK_PLAY="tomi-android-play-${ASSET_APK#tomi-android-}"
+            if ! gh release download "$android_carried" --dir carried --pattern "$ASSET_APK_PLAY" --pattern "${ASSET_APK_PLAY}.sha256" \
+              || [ ! -s "carried/${ASSET_APK_PLAY}" ] || [ ! -s "carried/${ASSET_APK_PLAY}.sha256" ]; then
+              echo "::error title=Release::${android_carried} has no ${ASSET_APK_PLAY}: it was published before the releases held both APKs. Build Android in this release."
+              exit 1
+            fi
+            (cd carried && sha256sum --check "${ASSET_APK_PLAY}.sha256")
+            cp "carried/${ASSET_APK_PLAY}" "carried/${ASSET_APK_PLAY}.sha256" assets/
+            # Carried APKs are checked again: not debuggable, signed, and (when the certificate is pinned) the expected one.
+            bash .github/scripts/verify-android-apk.sh "assets/${ASSET_APK}" "$CERT"
+            bash .github/scripts/verify-android-apk.sh "assets/${ASSET_APK_PLAY}" "$CERT"
           fi
 
           if [ "$WINDOWS" = true ]; then
@@ -360,6 +387,7 @@ jobs:
           fi
 
           # The manifests the installed apps read (`releases/latest/download/latest-*.json`). They describe the FILES, not the release.
+          # The Android one is about the `foss` APK: the `play` build has no updater.
           ANDROID_CERT_SHA256="$CERT" GITHUB_REPOSITORY="$GH_REPO" \
             bash .github/scripts/update-manifests.sh "$TAG" "assets/${ASSET_APK}" "assets/${ASSET_EXE}" "assets/${ASSET_EXE}.sig" assets
           ls -l assets

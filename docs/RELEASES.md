@@ -11,9 +11,9 @@ application versions.
 | Product | Tag | GitHub release | Trigger | Status |
 |---|---|---|---|---|
 | Relay | `relay-vX.Y.Z` | Linux binaries | push of the tag (`release-relay.yml`) | **in place** |
-| Android, development | `android-dev-<run>` | one immutable pre-release per run, release-signed APK `tomi-android-release.apk` (only when the release key is configured, see "Android release signing") | manual run of `build-apps.yml` | **in place** |
+| Android, development | `android-dev-<run>` | one immutable pre-release per run, release-signed APKs `tomi-android-release.apk` (`foss`) and `tomi-android-play-release.apk` (`play`) (only when the release key is configured, see "Android release signing") | manual run of `build-apps.yml` | **in place** |
 | Windows, development | `windows-dev-<run>` | one immutable pre-release per run, `tomi-windows-setup.exe` (unsigned) with `.sha256` and a build provenance attestation | manual run of `build-apps.yml` | **in place** |
-| Android and Windows, stable or beta | `vX.Y.Z`, `vX.Y.Z-beta.N` | non-prerelease, **the repository's "Latest"**: APK signed with the release key and NSIS installer (not code-signed yet), each with `.sha256` and attestation, one set of notes | push of the tag (`release-apps.yml`) | **in place**, not run yet ("Cutting a stable release"); needs the repository variable `ALLOW_UNSIGNED_WINDOWS_RELEASE` until the installer is signed |
+| Android and Windows, stable or beta | `vX.Y.Z`, `vX.Y.Z-beta.N` | non-prerelease, **the repository's "Latest"**: two APKs (`foss` and `play`) signed with the release key and NSIS installer (not code-signed yet), each with `.sha256` and attestation, one set of notes | push of the tag (`release-apps.yml`) | **in place**, not run yet ("Cutting a stable release"); needs the repository variable `ALLOW_UNSIGNED_WINDOWS_RELEASE` until the installer is signed |
 | CLI | `cli-vX.Y.Z` | binaries | push of the tag | planned |
 | iOS | none | distributed through TestFlight / App Store | | not applicable |
 
@@ -76,11 +76,11 @@ to verify exist only for public repositories.
 
 5. The workflow stops, with a message, when: the tag is not `vX.Y.Z` or `vX.Y.Z-beta.N`; a version file (Android or Windows) disagrees with the tag
    or did not go up; the commit is not on `main`; the repository is private; `ALLOW_UNSIGNED_WINDOWS_RELEASE` is not `true` (while
-   the installer is unsigned); the Android release signing secrets are missing, or the APK is debuggable, debug-signed, unsigned
-   or signed by another certificate; either build fails; a release already exists for the tag; or an attestation does not verify.
+   the installer is unsigned); the Firebase project of the `play` APK is not configured (`TOMI_FCM_*`); the Android release signing
+   secrets are missing, or an APK is debuggable, debug-signed, unsigned or signed by another certificate; either build fails; a release already exists for the tag; or an attestation does not verify.
    Nothing is published unless every file of the release is good.
-6. Otherwise it creates a **draft** release with the files (`tomi-android-X.Y.Z.apk`, `tomi-windows-X.Y.Z-setup.exe`, each with its
-   `.sha256`) and generated notes (protocol compatibility, path-scoped changes, verification commands, and for Android the
+6. Otherwise it creates a **draft** release with the files (`tomi-android-X.Y.Z.apk`, `tomi-android-play-X.Y.Z.apk`,
+   `tomi-windows-X.Y.Z-setup.exe`, each with its `.sha256`) and generated notes (protocol compatibility, path-scoped changes, verification commands, and for Android the
    certificate fingerprint), verifies the attestation of each file, and publishes it as the repository's "Latest". Then check it:
    `gh release view v0.2.0`, and run the verification commands of the notes on a downloaded copy.
 
@@ -93,8 +93,11 @@ Run workflow**, from `main`, with the tag `vX.Y.Z`, the box of the app to build 
   (its in-app version stays what it was).
 - The file of the app that is not built is **carried over unchanged** from the newest earlier stable release that holds one
   (`tomi-android-0.2.0.apk` stays named `0.2.0`, with its own `.sha256`), after its checksum is verified; a carried APK also goes
-  through the APK check again and, like every file, its build provenance attestation is verified before publishing. The release
-  therefore always holds an APK and an installer, and "Latest" is never missing one.
+  through the APK check again and, like every file, its build provenance attestation is verified before publishing. The two APKs
+  (`foss` and `play`) are always carried together, from the same release. The release therefore always holds both APKs and an
+  installer, and "Latest" is never missing one.
+- **The first release after `v0.2.0` must build Android**: `v0.2.0` and the releases before it hold the `foss` APK only, so there is no
+  `play` APK to carry over (the run stops with a message that says so).
 - The notes say which file is carried over and from which release, and list only the changes of the built app plus `crates/core` and `spec`.
 - Unlike a pushed tag (which always builds both), a manual publish does not need the tag to exist: the release creates it on the
   commit of the run, which must be on `main` and the tip of the branch. The tag must not exist yet.
@@ -107,8 +110,8 @@ Leave **Publish** unticked for a dry run: the same checks and builds, nothing pu
 
 While a version is not final, the apps ship as `X.Y.Z-beta.N` (`-alpha.N` and `-rc.N` are accepted the same way, nothing else).
 The procedure is the one above with the suffix everywhere: `versionName = "0.2.0-beta.1"` (and a higher `versionCode`, as for
-any release), the same string in the three Windows files, the tag `v0.2.0-beta.1`, the files `tomi-android-0.2.0-beta.1.apk` and
-`tomi-windows-0.2.0-beta.1-setup.exe`. What differs from a stable release, and why:
+any release), the same string in the three Windows files, the tag `v0.2.0-beta.1`, the files `tomi-android-0.2.0-beta.1.apk`,
+`tomi-android-play-0.2.0-beta.1.apk` and `tomi-windows-0.2.0-beta.1-setup.exe`. What differs from a stable release, and why:
 
 - **The order is semver.** `0.2.0-beta.1 < 0.2.0-beta.2 < 0.2.0-rc.1 < 0.2.0`: the next beta raises `N`, and the final release
   drops the suffix without changing the numbers. The version check, the notes and the Windows updater all compare this way.
@@ -145,8 +148,8 @@ name is not). Everything below follows from that:
 
 | Workflow | Starts on | Produces |
 |---|---|---|
-| `build-apps.yml` | manual run (**Build apps**), or called by `release-apps.yml` | the Android APK and the Windows installer as workflow artifacts (checksums, attestations, signing); when run by hand with *Publish* ticked, one development pre-release per app and per run |
-| `release-apps.yml` | push of a `vX.Y.Z` tag, or manual run (**Release apps**) | the stable release `vX.Y.Z` with the APK and the installer, marked "Latest" |
+| `build-apps.yml` | manual run (**Build apps**), or called by `release-apps.yml` | the two Android APKs (`foss`, `play`) and the Windows installer as workflow artifacts (checksums, attestations, signing); when run by hand with *Publish* ticked, one development pre-release per app and per run |
+| `release-apps.yml` | push of a `vX.Y.Z` tag, or manual run (**Release apps**) | the stable release `vX.Y.Z` with the two APKs and the installer, marked "Latest" |
 | `release-relay.yml` | push of a `relay-vX.Y.Z` tag | the relay binaries, never "Latest" |
 
 `build-apps.yml` is a reusable workflow (`workflow_call`) with the inputs `android`, `android_variant`, `windows` and `publish`.
@@ -164,10 +167,11 @@ with their tag (`gh release delete --cleanup-tag`). Pruning only matches the `<p
 1. `prepare`: derives the tag, the apps to build (`android`, `windows`) and whether to publish. A pushed tag means both apps and
    publish; a manual run takes the inputs. It runs `check-release-version.sh <tag> <apps>`, then, when publishing: the commit
    must be on `main` (for a manual run the workflow must run *from* `main` and the tag must not exist yet), the repository must be
-   public, and for the installer `ALLOW_UNSIGNED_WINDOWS_RELEASE` must be `true` unless SignPath signing is on.
+   public, for Android the Firebase project of the `play` APK must be configured (`TOMI_FCM_PROJECT_ID`), and for the installer
+   `ALLOW_UNSIGNED_WINDOWS_RELEASE` must be `true` unless SignPath signing is on.
 2. `build`: calls `build-apps.yml` for the chosen apps (variant `release`).
 3. `publish` (only when publishing): stages the built files under their release names (`tomi-android-X.Y.Z.apk`,
-   `tomi-windows-X.Y.Z-setup.exe`) with a fresh `.sha256`; for an app that was **not** built, carries over its file from the
+   `tomi-android-play-X.Y.Z.apk`, `tomi-windows-X.Y.Z-setup.exe`) with a fresh `.sha256`; for an app that was **not** built, carries over its file from the
    newest earlier stable release (see below); writes the notes; creates the draft; verifies the attestation of every file with
    `gh attestation verify`; publishes with `--latest`. A pushed tag already exists (`--verify-tag`); after a manual run the
    release creates it on the commit of the run (`--target <sha>`).
@@ -182,6 +186,9 @@ of what it is. The carried APK goes through `verify-android-apk.sh` again; every
 `gh attestation verify --repo <this repository>` or the run stops before publishing. If no earlier release holds the file (the
 first release), the run fails with a message: the first release has to build both apps. The legacy `android-v0.1.0` and
 `windows-v0.1.0` releases are valid sources.
+
+The `play` APK has no search of its own: it is taken from the release the `foss` one was found in, so the two are always the same
+version. If that release has none (`v0.2.0` and before), the run stops and asks to build Android.
 
 The release notes get `BUILT`, `ANDROID_CARRIED` and `WINDOWS_CARRIED`, and say which file is carried over and from which release.
 For a carried installer the notes do not claim a signing status of their own; they point to the notes of the source release.
@@ -199,7 +206,7 @@ read from that tag's tree (`git show <tag>:<file>`). An app left out is not chec
 the other app's files at their old version. The script prints `version=` and `previous_tag=` for the workflow.
 
 `release-notes.sh <vX.Y.Z>` reads `RELEASE_SHA` (the range ends at the commit, not at the tag, which may not exist yet),
-`BUILT`, the `*_CARRIED` and `*_SINCE` variables, `ANDROID_CERT_SHA256`, `ASSET_APK`/`ASSET_EXE` and `WINDOWS_SIGNED`; the change
+`BUILT`, the `*_CARRIED` and `*_SINCE` variables, `ANDROID_CERT_SHA256`, `ASSET_APK`/`ASSET_APK_PLAY`/`ASSET_EXE` and `WINDOWS_SIGNED`; the change
 list is scoped by path (`apps/android` and/or `apps/windows`, always `crates/core` and `spec`).
 
 **Where the change list starts.** For each app the release builds, at the release that last *built* that app
@@ -219,7 +226,7 @@ the scripts, then delete the tag and the worktree.
 Exactly one kind of release is marked "Latest": the app release, stable or beta ("A beta release"). `release-apps.yml` creates and publishes it with
 `--latest`; `release-relay.yml` and the development builds pass `--latest=false`. GitHub cannot unset the badge on a release, so
 `android-v0.1.0` keeps it until the first `vX.Y.Z` is published, which takes it over. Because a partial release carries the other
-file over, `releases/latest` always has both an APK and an installer.
+app's files over, `releases/latest` always has both APKs and an installer.
 
 ### GitHub settings this depends on (not in the repository)
 
@@ -229,7 +236,8 @@ file over, `releases/latest` always has both an APK and an installer.
   secrets. It was added on 2026-11-27 (`gh api -X POST repos/tomi-share/tomi/environments/release/deployment-branch-policies -f name='v*' -f type=tag`),
   so the rules are now `main`, `v*`, `android-v*` and `windows-v*`. The two former tag rules can be removed.
 - **Variables**: `ANDROID_RELEASE_CERT_SHA256` (pins the APK certificate, also for a carried APK), `ALLOW_UNSIGNED_WINDOWS_RELEASE`
-  (until the installer is signed), `SIGNPATH_*` (signing), `TOMI_RELAY_URL`.
+  (until the installer is signed), `SIGNPATH_*` (signing), `TOMI_RELAY_URL`, and `TOMI_FCM_PROJECT_ID`, `TOMI_FCM_APP_ID`,
+  `TOMI_FCM_SENDER_ID` with the secret `TOMI_FCM_API_KEY` (Firebase project of the `play` APK; a release that builds Android needs them).
 
 ### Failure modes worth knowing
 
@@ -239,6 +247,8 @@ file over, `releases/latest` always has both an APK and an installer.
 | Android job refused at start | the `release` environment has no rule for this ref | add the `v*` tag rule (above) or run from `main` |
 | `The tag ... already exists` | a manual publish for an existing tag | pick a new version; a pushed tag already builds both |
 | `No earlier release holds the ... file to carry over` | a partial release with nothing to carry | build both apps this time |
+| `... has no tomi-android-play-...` | a Windows-only release after `v0.2.0` or earlier, which hold the `foss` APK only | build Android in this release |
+| `No Firebase project is configured` | the `TOMI_FCM_*` values are missing: the `play` APK would be published without FCM | set them (`docs/push-android.md`), then run again |
 | `gh attestation verify` fails on a carried file | the earlier release was built without an attestation (private repository at the time) | build that app in this release instead of carrying it |
 | A draft is left over | the run failed after `gh release create` | delete the draft (`gh release delete <tag>`); a draft holds no tag yet |
 
@@ -248,18 +258,25 @@ What CI publishes for Android is **only** a non-debuggable `release` build signe
 A debug build is debuggable (anyone with USB debugging authorised can read the app's database and use its Keystore key
 through `run-as` or JDWP), and a build signed with a debug key has no safe update path. Neither is ever published.
 
-**Two flavors, one published.** The Android app has two product flavors ([push-android.md](push-android.md)): `foss` (push
+**Two flavors, both in every release.** The Android app has two product flavors ([push-android.md](push-android.md)): `foss` (push
 through UnifiedPush only, no Firebase and no Google Play services library anywhere in it) and `play` (the same app plus Firebase
-Cloud Messaging). **CI builds both in the same run and publishes `foss` only.** The `foss` APK
-(`app/build/outputs/apk/foss/release`) keeps the file name it always had (`tomi-android-release.apk`, then
-`tomi-android-X.Y.Z.apk`), the application id and the signing key: what is published did not change. The `play` APK
-(`app/build/outputs/apk/play/release`) is a **workflow artifact** named `tomi-android-play-release.apk` (or `...-UNSIGNED`,
-`...-DEBUG-ONLY`, by the same rules as the other), with its `.sha256`; it is signed with the same key and held to the same
-check when the key is there, never attested and never uploaded to a release. The jobs that publish look for the exact name
-`tomi-android-release.apk`, so the second file cannot be picked up by mistake. Publishing a `play` APK (a second file, the
-Play Store) is a decision that has not been taken. Optional repository values for the Firebase project of the `play` build
-(variables `TOMI_FCM_PROJECT_ID`, `TOMI_FCM_APP_ID`, `TOMI_FCM_SENDER_ID`, secret `TOMI_FCM_API_KEY`; all four or none): without
-them the `play` build is the same app with FCM switched off.
+Cloud Messaging). **CI builds both in the same run and publishes both**, in the stable releases, the betas and the development
+builds (decided on 2026-12-16; up to `v0.2.0` only `foss` was published):
+
+| Flavor | Build output | Artifact and development build | Release |
+|---|---|---|---|
+| `foss` | `app/build/outputs/apk/foss/release` | `tomi-android-release.apk` | `tomi-android-X.Y.Z.apk` (the name it always had) |
+| `play` | `app/build/outputs/apk/play/release` | `tomi-android-play-release.apk` | `tomi-android-play-X.Y.Z.apk` |
+
+They share the application id, the version and the signing key, so one installs over the other and the data stays. Both go through
+the same APK check, checksum and attestation. `latest-android.json` describes the `foss` APK only: **the `play` build has no
+updater**, so a copy installed from a release is updated by hand, which the release notes say.
+
+The Firebase project of the `play` build comes from repository values (variables `TOMI_FCM_PROJECT_ID`, `TOMI_FCM_APP_ID`,
+`TOMI_FCM_SENDER_ID`, secret `TOMI_FCM_API_KEY`; all four or none). Without them it is the same app with FCM switched off: a build or
+a dry run still works, but a release that builds Android is refused. The API key ends up in the published APK, as in every app that
+uses Firebase: it must be restricted to the application id and the signing certificate in the Google Cloud console. Putting the
+`play` build on the Play Store is a separate decision, not taken.
 
 ### What the workflow does
 
@@ -267,10 +284,10 @@ them the `play` build is the same app with FCM switched off.
 
 | Situation | Artifact (workflow artifact `android-apk`) | Published to `android-dev-<run>`? |
 |---|---|---|
-| `release`, the four secrets below are set | `tomi-android-release.apk`, signed with the release key | **Yes**, after the APK check |
-| `release`, no secret (a fork, a contributor) | `tomi-android-release-UNSIGNED.apk`, does not install | No |
+| `release`, the four secrets below are set | `tomi-android-release.apk` and `tomi-android-play-release.apk`, signed with the release key | **Yes**, both, after the APK check |
+| `release`, no secret (a fork, a contributor) | `tomi-android-release-UNSIGNED.apk` (and `tomi-android-play-...`), does not install | No |
 | `release`, only some of the secrets | the run fails | No |
-| `debug` | `tomi-android-debug-DEBUG-ONLY.apk`, debuggable, debug-signed | No |
+| `debug` | `tomi-android-debug-DEBUG-ONLY.apk` (and `tomi-android-play-...`), debuggable, debug-signed | No |
 
 The `preview` Gradle variant (release code signed with the debug key, for judging speed on a developer's phone) is not built
 by CI and must never be distributed.
@@ -389,7 +406,7 @@ A successful `gh attestation verify` prints the workflow, the commit and the run
 should not install it. The Windows installer is **not code-signed yet**, so SmartScreen will warn: verifying the attestation
 is the way to know what you are about to run (see "Windows code signing" below).
 
-Android APK:
+Android APK (the same commands for `tomi-android-play-X.Y.Z.apk`):
 
 ```sh
 sha256sum --check tomi-android-X.Y.Z.apk.sha256
@@ -531,7 +548,8 @@ password), how the trust works in an open-source repository, the offline backup 
 - The apps contact **github.com** (and its download hosts) to check, which the relay-only model did not do before: the request carries
   an IP address and a generic User-Agent, no identifier and nothing about the space. The automatic check is **opt-in** in both apps: off until the person turns it on in the settings ("Check now" works either way). See [`threat-model.md`](threat-model.md).
 - A fork that publishes its own builds sets its own manifest URL and key: [`FORKING.md`](FORKING.md).
-- Android's `play` build has no self-updater (the Play Store does that, and Play forbids the permission it would need).
+- Android's `play` build has no self-updater (the Play Store does that, and Play forbids the permission it would need). A `play` APK
+  installed from a GitHub release is therefore updated by hand, until it is on the Play Store or gets an updater of its own.
 - Failure modes: a release run stops with "no update-channel signature" when it carries over a Windows installer that has no `.sig`;
   with "TAURI_SIGNING_PRIVATE_KEY is not set" when the secret is missing; the apps themselves stay quiet when GitHub is unreachable
   and retry at the next check.

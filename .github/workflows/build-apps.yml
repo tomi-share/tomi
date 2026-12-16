@@ -13,8 +13,8 @@ name: Build apps
 #   - Without the secrets (a fork, a contributor's run) the APK is still built, but it is an UNSIGNED release
 #     APK, or a debug APK if the `debug` variant is chosen. Both are named `...-UNSIGNED` / `...-DEBUG-ONLY`,
 #     uploaded as workflow artifacts only (never as a release), and never silently signed with a debug key.
-#   - Two Android builds come out of each run: the `foss` flavor (`tomi-android-release.apk`, the only one that is published) and the
-#     `play` flavor (`tomi-android-play-release.apk`, a workflow artifact only, with FCM when the Firebase project below is set).
+#   - Two Android builds come out of each run, and both are published together: the `foss` flavor (`tomi-android-release.apk`, UnifiedPush,
+#     no Google services) and the `play` flavor (`tomi-android-play-release.apk`, adds FCM when the Firebase project below is set).
 #
 # Secrets (Settings > Secrets and variables > Actions), all four or none:
 #   ANDROID_RELEASE_KEYSTORE_B64    the release keystore (.jks / .p12), base64-encoded
@@ -26,7 +26,8 @@ name: Build apps
 #                                   publish job refuses any APK signed by another certificate.
 #   TOMI_RELAY_URL                  default relay compiled into the apps (public, not a secret)
 #   TOMI_FCM_PROJECT_ID, TOMI_FCM_APP_ID, TOMI_FCM_SENDER_ID   Firebase project of the `play` build (with the secret TOMI_FCM_API_KEY);
-#                                   all four or none, none = the play build has FCM switched off. Never read by the foss build.
+#                                   all four or none, none = the play build has FCM switched off (release-apps.yml then refuses to
+#                                   publish a release). Never read by the foss build.
 #
 # Windows code signing with the SignPath Foundation (docs/RELEASES.md, "Windows code signing"; docs/CODE_SIGNING_POLICY.md).
 # Off until the project is accepted and these are set; then the Windows installer is signed through SignPath before it is
@@ -209,9 +210,8 @@ jobs:
         run: |
           set -euo pipefail
           export ANDROID_NDK_HOME="${ANDROID_HOME}/ndk/${NDK_VERSION}"
-          # Two builds, one Gradle run (the Rust core is built once): the open `foss` flavor (UnifiedPush, no Google services), which is the
-          # only one that is ever published, and the `play` flavor (adds Firebase Cloud Messaging), kept as a workflow artifact so that it
-          # is always known to build and can be tried. docs/push-android.md.
+          # Two builds, one Gradle run (the Rust core is built once), published together: the open `foss` flavor (UnifiedPush, no Google
+          # services) and the `play` flavor (adds Firebase Cloud Messaging). docs/push-android.md.
           suffix="$(echo "${VARIANT:0:1}" | tr '[:lower:]' '[:upper:]')${VARIANT:1}"
           tasks=("assembleFoss${suffix}" "assemblePlay${suffix}")
           if [ -z "${TOMI_FCM_PROJECT_ID:-}" ]; then
@@ -225,10 +225,10 @@ jobs:
             echo "::notice title=Android::No default relay compiled in (optional TOMI_RELAY_URL repository variable not set)."
           fi
           bash gradlew --no-daemon --stacktrace "${relay_args[@]}" "${tasks[@]}"
-      # The file name tells what the artifact is. Only a signed `release` build of the `foss` flavor is publishable; the `play` APK is
-      # named `tomi-android-play-...` and is never published, whatever its signature.
-      # (`tomi-android-release.apk` stays the name of the published file: the publish and release jobs look for exactly that.)
-      - name: Name the APK
+      # The file name tells what the artifact is. Only signed `release` builds are publishable, and the two flavors are signed (or not)
+      # together, so `publishable` speaks for both. The publish and release jobs look for exactly `tomi-android-release.apk` (foss) and
+      # `tomi-android-play-release.apk` (play).
+      - name: Name the APKs
         id: apk
         env:
           VARIANT: ${{ inputs.android_variant }}
@@ -254,7 +254,7 @@ jobs:
           echo "publishable=${publishable}" >> "$GITHUB_OUTPUT"
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 
-          # The `play` flavor: the same signature rules, named apart, never publishable.
+          # The `play` flavor: the same signature rules, named apart.
           play_apks="$(find "apps/android/app/build/outputs/apk/play/${VARIANT}" -name '*.apk')"
           if [ "$(printf '%s\n' "$play_apks" | grep -c .)" -ne 1 ]; then
             echo "::error title=Android::Expected exactly one play APK for the ${VARIANT} variant, found:"; printf '%s\n' "$play_apks"
@@ -278,9 +278,9 @@ jobs:
           APK: out/${{ steps.apk.outputs.name }}
           EXPECTED_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 || steps.key.outputs.cert_sha256 }}
         run: bash .github/scripts/verify-android-apk.sh "$APK" "$EXPECTED_CERT"
-      # The play APK is not published, but a signed one is held to the same rule: not debuggable, not debug-signed, the release certificate.
+      # The play APK is held to the same rule: not debuggable, not debug-signed, the release certificate.
       - name: Verify the play APK
-        if: inputs.android_variant == 'release' && steps.key.outputs.signed == 'true'
+        if: steps.apk.outputs.publishable == 'true'
         env:
           APK: out/${{ steps.apk.outputs.play_name }}
           EXPECTED_CERT: ${{ vars.ANDROID_RELEASE_CERT_SHA256 || steps.key.outputs.cert_sha256 }}
@@ -299,7 +299,9 @@ jobs:
         if: steps.apk.outputs.publishable == 'true' && !github.event.repository.private
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: out/${{ steps.apk.outputs.name }}
+          subject-path: |
+            out/${{ steps.apk.outputs.name }}
+            out/${{ steps.apk.outputs.play_name }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-apk
@@ -538,10 +540,14 @@ jobs:
           # only the last $KEEP_DEV_BUILDS remain. Deleting a release is allowed, only reusing its tag is not, and the tags carry
           # the run number, which never repeats.
           publish_dev() {
-            local product="$1" title="$2" tag main
+            local product="$1" title="$2" tag f name verify=""
             shift 2
             tag="${product}-${RUN_TAG}"
-            main="$(basename "$1")"
+            for f in "$@"; do
+              case "$f" in *.sha256) continue ;; esac
+              name="$(basename "$f")"
+              verify+="    sha256sum --check ${name}.sha256"$'\n'"    gh attestation verify ${name} --repo ${GITHUB_REPOSITORY}"$'\n'
+            done
             # A draft left over by an earlier failed attempt of this very run holds no tag yet: replace it. A published release
             # with this tag is immutable and stops the run.
             if gh release view "$tag" >/dev/null 2>&1; then
@@ -558,8 +564,7 @@ jobs:
 
           Verify a download (details in docs/RELEASES.md, \"Verifying a download\"):
 
-              sha256sum --check ${main}.sha256
-              gh attestation verify ${main} --repo ${GITHUB_REPOSITORY}" \
+          ${verify}" \
               "$@"
             gh release edit "$tag" --draft=false
 
@@ -576,13 +581,17 @@ jobs:
 
           if [ "$ANDROID_RESULT" = "success" ] && [ "$ANDROID_PUBLISHABLE" = "true" ]; then
             apk="$(find dl -name tomi-android-release.apk | head -n 1)"
+            play="$(find dl -name tomi-android-play-release.apk | head -n 1)"
             test -n "$apk"
-            verify_checksum "$apk"
-            # Second, independent run of the check, on the file that is about to be uploaded (not on the build job's copy).
-            bash .github/scripts/verify-android-apk.sh "$apk" "$EXPECTED_CERT"
-            publish_dev android-dev "Android development build" "$apk" "$apk.sha256"
+            test -n "$play"
+            # Second, independent run of the check, on the files that are about to be uploaded (not on the build job's copy).
+            for f in "$apk" "$play"; do
+              verify_checksum "$f"
+              bash .github/scripts/verify-android-apk.sh "$f" "$EXPECTED_CERT"
+            done
+            publish_dev android-dev "Android development build" "$apk" "$apk.sha256" "$play" "$play.sha256"
           elif [ "$ANDROID_RESULT" = "success" ]; then
-            echo "::notice title=Android::The APK is not a signed release build: not published."
+            echo "::notice title=Android::The APKs are not signed release builds: not published."
           fi
 
           if [ "$WINDOWS_RESULT" = "success" ]; then

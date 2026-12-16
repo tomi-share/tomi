@@ -9,6 +9,12 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+### Added
+- Releases: every app release now holds two Android APKs. `tomi-android-X.Y.Z.apk` (`foss`, UnifiedPush, no Google services library) is
+  the one published until now; `tomi-android-play-X.Y.Z.apk` (`play`) adds notifications through Google (Firebase Cloud Messaging),
+  with no other app to install. Same application id and signing key: one installs over the other. The `play` build does not update
+  itself. [`docs/RELEASES.md`](docs/RELEASES.md), [`docs/push-android.md`](docs/push-android.md).
+
 ### Fixed
 - Relay: an item sent just after a phone left Tomi, or lost its network, could arrive without any notification. The relay
   still counted the phone's connection as open, wrote the doorbell to it and asked for no push. It now checks that the phone

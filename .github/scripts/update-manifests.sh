@@ -2,7 +2,7 @@
 # Writes the two update manifests that the installed apps read (docs/RELEASES.md, "Automatic updates"):
 #
 #   latest-windows.json   Tauri static updater format; read by the Windows app (tauri-plugin-updater)
-#   latest-android.json   read by the Android app (foss build)
+#   latest-android.json   read by the Android app (foss build; the play build has no updater, so <apk> is always the foss one)
 #
 # Usage: update-manifests.sh <tag> <apk> <exe> <exe.sig> <outdir>
 #

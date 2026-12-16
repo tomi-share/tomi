@@ -130,8 +130,9 @@ android {
     }
 
     // Two builds of the same app (docs/push-android.md):
-    // - `foss`: the open build, and the one that is published. Push through UnifiedPush only. No Firebase and no Play Services class is
-    //   anywhere in it (verifyFossIsGoogleFree fails the build otherwise).
+    // Every release publishes both (docs/RELEASES.md).
+    // - `foss`: the open build. Push through UnifiedPush only. No Firebase and no Play Services class is anywhere in it
+    //   (verifyFossIsGoogleFree fails the build otherwise).
     // - `play`: the same app plus Firebase Cloud Messaging, for phones with Google services. Its identity comes from four values that are
     //   NEVER committed (Gradle property or environment variable, like the signing key); without them the build is the same app with FCM
     //   switched off, which is also what a fork gets until it creates its own Firebase project (docs/FORKING.md).
@@ -156,7 +157,8 @@ android {
         }
         create("play") {
             dimension = "distribution"
-            // The Play Store updates this build: no updater (and no REQUEST_INSTALL_PACKAGES, which Play forbids).
+            // No updater, so that the build stays acceptable to the Play Store (which updates apps itself and forbids
+            // REQUEST_INSTALL_PACKAGES). A copy installed from a GitHub release is therefore updated by hand.
             buildConfigField("String", "UPDATE_MANIFEST_URL", "\"\"")
             // Four values of a Firebase project (Project settings > Your apps > the Android app), the same ones a google-services.json carries.
             // None is committed, and there is no google-services.json nor Google Services plugin: FcmProvider builds FirebaseOptions from these.
