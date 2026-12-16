@@ -1,34 +1,45 @@
 # Tomi threat model
 
 What Tomi protects against, and what it does **not**. This page is written for people who want to decide whether to trust
-Tomi with their data, and for reviewers. It is based on the specification (`spec/`), the code and `AGENTS.md`, and it was
-checked against the code as of 2026-11-19, after the security-audit fixes were merged (they are listed under "Fixed since
-the review" below). Where a protection has only been unit-tested and not tried on a device, the text says so. When this page
-and the code disagree, that is a bug in one of them: please report it (see [`SECURITY.md`](../SECURITY.md)).
+Tomi with their data, and for reviewers. It is based on the specification (`spec/`), the code and `AGENTS.md`. The whole page
+was checked against the code as of 2026-11-19, after the security-audit fixes were merged (they are listed under "Fixed since
+the review" below); sections added or changed later were written with their feature, and the page has not been checked as a
+whole since. On 2026-12-16 only these points were checked again, by reading the code and not on a device: contacts are off by
+default on the relay, a contact's new devices are trusted without a confirmation, an offer is signed and verified, a hidden item
+is not sent to a contact, and the apps no longer send read receipts; the signature of the published Android APK (`v0.2.1`,
+`foss`) was checked on the file. Where a protection has only been unit-tested and not tried on a device, the text says so. When
+this page and the code disagree, that is a bug in one of them: please report it (see [`SECURITY.md`](../SECURITY.md)).
 
-Tomi is end-to-end encrypted sharing between the devices of **one person** (text, links, files, secrets). A **blind**
-relay stores and forwards opaque, signed envelopes. There is one *space* per person, one symmetric **space key** shared by
-all the devices of that space, and no accounts, recipients or per-device permissions in version 1.
+Tomi is first of all end-to-end encrypted sharing between the devices of **one person** (text, links, files, secrets). A
+**blind** relay stores and forwards opaque, encrypted envelopes. There is one *space* per person, one symmetric **space key**
+shared by all the devices of that space, no accounts, and no recipients or per-device permissions inside a space.
+
+Sending to **another person** (a *contact*) is an option. It exists only on a relay whose operator turned it on (it is off by
+default), and only between two people who added each other, in person or on a live call. A contact has a space of their own and
+never receives your space key: they get only what you choose to send them, and they accept or refuse it. This adds people and
+metadata to what you have to trust: see "Contacts (relay side)" and "Contacts (devices)" below.
 
 Normative details live in [`spec/format-v1.md`](../spec/format-v1.md) (§1 threat model, §8 trust and rotation, §12 known
-limits), [`spec/api-v1.md`](../spec/api-v1.md) (§1.2 what the relay knows, §1.3 transport threat model) and
-[`spec/pairing-v1.md`](../spec/pairing-v1.md) (§2). Per-platform behavior is tracked in [`FEATURES.md`](FEATURES.md).
+limits), [`spec/api-v1.md`](../spec/api-v1.md) (§1.2 what the relay knows, §1.3 transport threat model),
+[`spec/pairing-v1.md`](../spec/pairing-v1.md) (§2) and [`spec/contacts-v1.md`](../spec/contacts-v1.md) (§9). Per-platform
+behavior is tracked in [`FEATURES.md`](FEATURES.md).
 
 ## Summary
 
 | Adversary | Protected? | Short version |
 |---|---|---|
 | Network attacker | Yes | TLS, and everything is end-to-end encrypted on top of it. They see the relay's address and traffic volume and timing. |
-| Relay compromised or malicious (its operator, a hacked server, a stolen backup) | Content: **yes**. Metadata: **no**. Availability: **no** | It cannot read or forge content. It sees who talks when and how much, and it can delay, drop or replay. |
+| Relay compromised or malicious (its operator, a hacked server, a stolen backup) | Content: **yes**. Metadata: **no**. Availability: **no** | It cannot read or forge content. It sees who talks when and how much (with contacts, also which space sends to which), and it can delay, drop or replay. |
 | Google (FCM), only in the `play` build of the Android app | Yes | Receives an empty wake-up with constant content. It learns the time and the device. See "Push services: what each one learns". |
 | A UnifiedPush distributor (ntfy or another), by the person's choice | Yes | Receives the same empty wake-up. It learns the time, and the address it gave the device. See "Push services: what each one learns". |
 | Lost phone or PC, **locked** | Mostly the OS's job | Tomi relies on the platform's lock and key storage. Revoke the device from another one. |
 | Lost phone or PC, **unlocked** (or someone with a few minutes at it) | **Partly** | Non-secret items are readable. Hidden secrets are behind a local authentication that is a gate in the app, not a cryptographic barrier. Revoking, adding a device and deleting the space need a fresh authentication. |
 | Device you revoked | The **future** only | It cannot reach the relay or read items sent after the rotation. It keeps the content it already opened; it erases its space keys when it sees the signed rotation. |
+| A contact, or whoever controls one of their devices (only if you use contacts) | Your space: **yes**. What you send to that contact: **no** | They can only make a request: nothing enters your space until you accept it. Once they accept, what you sent is theirs: you cannot delete it or make it expire. Their devices, new ones included, are trusted **without asking or telling you**, so whoever controls one receives everything you send to that contact from then on. See "Contacts (devices)". |
 | Malware running as you on a device | **No** | Out of scope. It can read what the app can read. |
 | Someone who steals a copy of the space key (or a device with it) later | **No retroactively** | There is no forward secrecy: old copies of items at that epoch are readable. |
 | A malicious item (HTML, Markdown, link, file) | Yes, by sandboxing | Rendering has no script and no network access. Nothing executes without a user action. |
-| Tampered download of the app | Partly | Checksums and build provenance exist for the Windows installer and the Android APK; the installer is not code-signed, and the Android release key is not configured yet. See [`RELEASES.md`](RELEASES.md). |
+| Tampered download of the app | Partly | Checksums and build provenance exist for the Windows installer and the Android APKs. The APKs are signed with the project's release key; the installer is not code-signed. See [`RELEASES.md`](RELEASES.md). |
 
 ## What is in the design
 
@@ -60,8 +71,8 @@ limits), [`spec/api-v1.md`](../spec/api-v1.md) (§1.2 what the relay knows, §1.
 Listed exactly in `spec/api-v1.md` §1.2. In short, per space: the device identifiers, **names** (in clear: they are useful
 to the operator who has to choose which device to revoke), platforms, public keys, app versions, activity and presence
 times, push tokens; per item: its identifier, the sending device, creation and expiry times, the key epoch, the envelope
-size (rounded up to a 256-byte block), and its position in the log; per file: its encrypted size, accurate to within 16 bytes
-per chunk, and the number of files; delivery receipts with their time; deletions, with their time; and for pin,
+size (rounded up to a 256-byte block), and its position in the log; per file: its exact size (files are not
+padded, and encryption adds a fixed 16 bytes per chunk), and the number of files; delivery receipts with their time; deletions, with their time; and for pin,
 archive and **read-state** changes, that a device emitted *some* state event, and when (not which item and not what the
 state means; a state event larger than a pin's is a read state about more than 7 items). The relay no longer learns which
 device read which item: only a device that has not been updated since still sends it a read receipt.
@@ -90,7 +101,7 @@ device is visible to whoever runs the relay.
   event. Honest devices follow it with a signed rotation, which makes the removal permanent, so a malicious relay can make
   them drop a legitimate device, which then has to be paired again. This costs you availability, not confidentiality. The
   core now records each such revocation so that the app can tell you (`take_relay_revocations`), and Android, iOS and Windows
-  show it as a one-time notice (iOS code is not compiled yet; nothing was tried on a device). The core records a notice only for a device
+  show it as a one-time notice (nothing was tried on a device). The core records a notice only for a device
 it already knows and has verified, accepts only the `via` values `admin` and `self`, shows a name stripped of control characters and
 limited to 64 characters, and keeps at most 32 pending notices. A device that is merely missing from the relay's device list during a full resync is no longer treated
   as revoked and never triggers a rotation by itself. The one exception: when the relay also says that a rotation is owed, a verified device it no longer lists is handled like an unsigned revocation (reported, left out of the rotation), so that the rotation can complete instead of failing for good. An empty list, or one that omits this device itself, removes nobody. This gives the relay no power it did not have, and no key is erased.
@@ -204,7 +215,7 @@ becomes a member again; a reinstalled device gets a new identity.
 **A rotation that does not complete.** If the automatic rotation keeps failing because the relay's device set and the client's
 disagree (`device_set_mismatch`), the core retries after an hour and sets a persisted `rotation_stalled` flag (cleared when a
 rotation succeeds or another member's is applied). Until then the revoked device may still hold the current space key. All three apps show
-a calm banner while the flag is set (not tried on a device; the iOS code is not compiled yet). A device that left or was removed while another one was offline for more than 45 days (nobody rotated in between) no longer causes this: the full resync that follows the absence sees the relay owing a rotation and the device missing from its list, so it handles that device as removed by the relay and the rotation completes.
+a calm banner while the flag is set (not tried on a device). A device that left or was removed while another one was offline for more than 45 days (nobody rotated in between) no longer causes this: the full resync that follows the absence sees the relay owing a rotation and the device missing from its list, so it handles that device as removed by the relay and the rotation completes.
 
 **Key retention.** After applying a rotation `e → e+1`, the remaining devices keep the old key `e` for `max_ttl + 1 day`
 (31 days with the default 30-day maximum) so they can still read items that were in transit under it, then erase it. Items
@@ -216,11 +227,14 @@ old key. There is **no periodic rotation**: the key changes only when a device i
 - Whoever obtains the space key of an epoch can read every item of that epoch that is still available, including old
   ciphertext kept by the relay or its backups. Rotation protects the **future**, not the past. The same holds for a history
   transfer: its ciphertext stays on the relay for up to seven days, and whoever later obtains the receiving device's key and
-  a copy of those blobs can read it.
+  a copy of those blobs can read it. It also holds for what you send to a contact, with the key of one of *their* devices.
 - There is no automatic recovery after a compromise: a compromised device is a reader until you revoke it.
 - Items are not signed per sender. They are encrypted under the shared space key, so one of your own devices can produce an
-  item that appears to come from another (`source_device` is only an indication). Acceptable for one person; it is the reason
-  a compromised member device is out of scope.
+  item that appears to come from another (`source_device` is only an indication), or from a contact (the mark "from this
+  contact" on an accepted item is sealed under the same key). Acceptable between the devices of one person; it is the reason
+  a compromised member device is out of scope. It does not extend to contacts: what a contact sends is signed by the sending
+  device, and the signature is verified before you see the request, so neither the relay nor another contact can send in their
+  name, and a contact cannot pass for one of your devices.
 - There is no recovery if **all** your devices are lost (no master password, no recovery kit yet). The space is gone and you
   create a new one.
 
@@ -395,10 +409,14 @@ author, or for a device that is not contact-capable.
   place and the end of the file, with the manifest (contact, names) sealed too and no file name on the disk. They wait in
   `offer-staging/` for the end of the undo window and for the job that hands them to the core, **24 hours at most** (the job
   survives a restart and waits for the network); the next start after that deletes them, and tells the person once that an offer was not sent. They are opened (into `offer-staging/<draft>/open/`)
-  only for the call to the core, which reads and encrypts them into its own store, and deleted right after. A hidden item is never
-  offered to a contact, so no secret passes here. The clear copy of the copy made from the system picker lasts the time of that copy.
+  only for the call to the core, which reads and encrypts them into its own store, and deleted right after. The clear copy made
+  from the system picker lasts the time of that copy.
   Losing the key (the Keystore or Keychain entry is gone) makes the waiting offers unreadable: the job finds nothing and they are
   never sent (nothing tells the person, which is a known gap).
+- **What is marked hidden does not go to a contact.** For an item of the feed, the core itself refuses (a hidden item, or one set to
+  disappear after reading), whatever the app asks. For a new draft, the apps (Android, iOS and macOS, Windows)
+  do not allow it: no contact can be chosen while "Hide content" is on, and it cannot be turned on while a contact is chosen. An offer that says it is secret is refused on arrival. This
+  is about the *hidden* mark, not about what the text contains: a password sent without it goes to the contact like any other text.
 - **Sending an item of the feed** (the card menu) stages nothing: the core reads the item's own files. It has the same 3 s undo
   window as every send.
 - **The recipient decides every time.** A request shows its message (title, text, link) and the names and sizes of the files, never a file, and no
@@ -427,7 +445,8 @@ author, or for a device that is not contact-capable.
 
 ## Malicious content
 
-A compromised paired device is the only way to deliver hostile content to you, since a relay cannot forge items. Received
+Hostile content can reach you from a compromised paired device or, if you use contacts, from a contact: the message of a request is
+shown before you answer, the files arrive only if you accept. A relay cannot forge either. Received
 HTML and Markdown are sanitized and rendered without JavaScript and without network access, so there is no tracking pixel.
 On iOS the HTML web view also carries a content rule list that blocks http(s), ws(s) and ftp loads (the sanitizer itself is
 hand-written; the page's JavaScript is disabled and a CSP applies). Links open only as http, https, mailto or tel, on a user
@@ -501,9 +520,12 @@ Open at the time of writing. [`FEATURES.md`](FEATURES.md) (section "Open gaps") 
 - **iOS data protection is the "after first unlock" class** for the database and the Keychain item, because the app must work
   in the background.
 - **Metadata is visible to the relay:** device names (in clear, unsigned), platforms, public keys, activity and presence
-  times, exact encrypted file sizes (to within 16 bytes per chunk), the number of files, envelope sizes, delivery and
-  read-receipt times, deletion times, and the fact and time of pin or archive changes. There is no padding and no dummy
-  traffic.
+  times, exact file sizes, the number of files, envelope sizes, delivery
+  times, deletion times, and the fact and time of pin, archive or read-state changes (which item was read, and when, only from a
+  device that has not been updated since the read state is shared). With contacts, also which space sends to which, when, how
+  much, and the answer. There is no padding of files and no dummy traffic.
+- **A contact's devices are not shown and not confirmed.** If one is stolen, or one is added by somebody else, what you send to
+  that contact reaches it until they remove it, and nothing tells you (see "Contacts (devices)").
 - **The two notices are best-effort.** The `rotation_stalled` banner and the "removed by the relay" notice are shown by the
   three apps, but the core hands a revocation notice over only once and the apps keep it in memory: if the process dies
   before it is displayed, the notice is lost. Notices are built from unsigned relay events, so a hostile relay can fake one
@@ -540,10 +562,10 @@ Not commitments. In rough order of value for cost:
    provide.
 7. **An optional printable recovery key** for the "all devices lost" case (`format-v1.md` §13).
 8. **Windows code signing** (SignPath Foundation or an alternative), the update channel (done, see above; its key and the first real update still to be tried),
-   the Android release key, and an attestation for the relay binaries.
+   and an attestation for the relay binaries.
 9. **Less metadata for the relay** (for example signed or hidden device names, padding of file sizes). This changes the
    protocol and the operator's ability to choose which device to revoke.
-10. Longer term, multi-person sharing as one space per person plus groups
+10. Longer term, groups of people on top of one space per person (contacts link two spaces, not more)
     ([`multi-person-evolution.md`](multi-person-evolution.md)): a different threat model, to be written when it exists.
 
 ## Out of scope
