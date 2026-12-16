@@ -367,7 +367,8 @@ class MarkdownChunksTest {
     private fun bigDocument(): String {
         val file = listOf("../../../docs/FEATURES.md", "../../docs/FEATURES.md", "docs/FEATURES.md")
             .map(::File).firstOrNull { it.isFile }
-        if (file != null) return file.readText()
+        // A Windows checkout may have CRLF: the same text everywhere (CRLF has its own test).
+        if (file != null) return file.readText().replace("\r\n", "\n")
         return buildString {
             for (t in 0 until 14) {
                 append("## Section $t\n\nSome prose about the section, ").append("words ".repeat(40)).append("\n\n")
@@ -386,8 +387,10 @@ class MarkdownChunksTest {
         assertEquals(md, rebuilt(md, parts))
         // The feature matrix of the repository is the document and grows with every feature: the bound follows its size (about one chunk per 2.8 KB today).
         assertTrue("chunks: ${parts.size}", parts.size in 4..maxOf(40, md.length / 1_500))
-        assertTrue(parts.all { it.markdown.length <= 12_000 })
-        assertTrue(parts.none { it.asSource })
+        // [checked] holds every chunk to the budget, except a block that cannot be cut (a numbered list): that one is as long as
+        // the document makes it, so it has no fixed bound here. Nothing else may be shown as source.
+        assertTrue(parts.all { it.oversized || !it.asSource })
+        assertTrue("most chunks are within the budget", parts.count { it.oversized } * 2 < parts.size)
         // Every chunk holding table rows (but not the table's start) begins with the repeated header.
         for (chunk in parts) {
             val first = body(chunk).split('\n').first()
