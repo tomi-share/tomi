@@ -47,7 +47,7 @@ final class SendViewModel {
     private(set) var suggestion: ClipboardSuggestion?
 
     /// Who the draft goes to: the person's own devices until they choose a contact, and **never restored from anywhere**: a new draft
-    /// always starts on `myDevices`. A contact gets files only, never a hidden item (`RecipientLogic`; the core refuses both too).
+    /// always starts on `myDevices`. A contact never gets a hidden item (`RecipientLogic`; the core refuses one too).
     private(set) var recipient = Recipient.myDevices
 
     private let core: any TomiCore
@@ -336,7 +336,7 @@ final class SendViewModel {
             return
         }
         do {
-            let sent = try await contactOffers.submit(peer: freshPeer, files: files, keepSecs: keepSecs, message: message)
+            let sent = try await contactOffers.submit(peer: freshPeer, files: files, keepSecs: keepSecs, message: message, secret: current.secret)
             dropSnapshot()
             snapshot = current
             contactSubmission = sent

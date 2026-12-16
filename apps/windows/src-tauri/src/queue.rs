@@ -106,6 +106,8 @@ struct OfferPayload {
     files: Vec<OfferFile>,
     message: OfferMessage,
     keep_secs: Option<u64>,
+    /// The content is hidden: told to the core, which refuses it (the command already did).
+    secret: bool,
 }
 
 /// "Send to a contact" of an item of the feed: the core reads the item's own files.
@@ -280,19 +282,21 @@ impl SendQueue {
     /// Queues an offer to a contact: files, a message or both. Nothing is handed to the core before the
     /// delay has elapsed. **Safe against a double click**: an offer to the same contact of the same files
     /// and message that is still waiting or being sent is not queued twice, the one that is there comes
-    /// back.
+    /// back. `secret` goes as it is to the core, which refuses hidden content.
     pub fn enqueue_offer(
         &self,
         peer: String,
         files: Vec<OfferFile>,
         message: OfferMessage,
         keep_secs: Option<u64>,
+        secret: bool,
     ) -> JobView {
         let payload = OfferPayload {
             peer,
             files,
             message,
             keep_secs,
+            secret,
         };
         let id = uuid::Uuid::new_v4().to_string();
         let view = {
@@ -307,7 +311,7 @@ impl SendQueue {
             }
             let view = JobView {
                 id: id.clone(),
-                secret: false,
+                secret: payload.secret,
                 has_text: payload.message.title.is_some() || payload.message.text.is_some(),
                 has_url: payload.message.url.is_some(),
                 file_count: payload.files.len(),
@@ -421,7 +425,13 @@ impl SendQueue {
             .inner
             .core
             .contacts()
-            .send_offer(&offer.peer, offer.files, offer.message, offer.keep_secs)
+            .send_offer(
+                &offer.peer,
+                offer.files,
+                offer.message,
+                offer.keep_secs,
+                offer.secret,
+            )
             .await;
         // The core has read the files, or refused them: either way the staged copies go, a failure
         // included. A refused offer is not kept for a retry (the person sends again), so nothing clear is
@@ -533,12 +543,13 @@ impl SendQueue {
     }
 }
 
-/// The same files (the order does not matter) and the same message for the same contact.
+/// The same files (the order does not matter) and the same message for the same contact, hidden or not
+/// alike.
 fn same_offer(a: &OfferPayload, b: &OfferPayload) -> bool {
     let (mut pa, mut pb) = (offer_paths(a), offer_paths(b));
     pa.sort_unstable();
     pb.sort_unstable();
-    a.peer == b.peer && pa == pb && a.message == b.message
+    a.peer == b.peer && pa == pb && a.message == b.message && a.secret == b.secret
 }
 
 #[cfg(test)]
@@ -1067,7 +1078,7 @@ mod tests {
         };
         let job = env
             .q
-            .enqueue_offer(LEA.into(), Vec::new(), message.clone(), None);
+            .enqueue_offer(LEA.into(), Vec::new(), message.clone(), None, false);
         assert_eq!(job.kind, JobKind::Offer);
         assert_eq!(job.file_count, 0);
         assert!(job.has_text && job.has_url && !job.secret);
@@ -1105,6 +1116,7 @@ mod tests {
             offer_of(&staged),
             OfferMessage::default(),
             Some(86_400),
+            false,
         );
         assert_eq!(job.kind, JobKind::Offer);
         assert_eq!(job.file_count, 1);
@@ -1128,13 +1140,33 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_offer_said_to_be_hidden_is_refused_by_the_core_and_its_staged_copy_goes() {
+        let env = setup(10);
+        let before = offers_of(&env).await.len();
+        let staged = stage(&env, "s.bin");
+        let job = env
+            .q
+            .enqueue_offer(LEA.into(), offer_of(&staged), none(), None, true);
+        assert!(job.secret);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        assert_eq!(offers_of(&env).await.len(), before);
+        assert_eq!(
+            last_state(&env),
+            JobState::Failed {
+                error: "error.contact_hidden".into()
+            }
+        );
+        assert!(!staged.exists());
+    }
+
+    #[tokio::test]
     async fn cancelling_an_offer_in_the_window_hands_nothing_over_and_deletes_the_staged_copy() {
         let env = setup(300);
         let before = offers_of(&env).await.len();
         let staged = stage(&env, "s.bin");
         let job = env
             .q
-            .enqueue_offer(LEA.into(), offer_of(&staged), none(), None);
+            .enqueue_offer(LEA.into(), offer_of(&staged), none(), None, false);
         assert!(env.q.cancel(&job.id));
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(offers_of(&env).await.len(), before);
@@ -1151,7 +1183,7 @@ mod tests {
         // The link of this contact is suspended: the core refuses.
         let job = env
             .q
-            .enqueue_offer(MARC.into(), offer_of(&staged), none(), None);
+            .enqueue_offer(MARC.into(), offer_of(&staged), none(), None, false);
         tokio::time::sleep(Duration::from_millis(300)).await;
         let JobState::Failed { error } = last_state(&env) else {
             panic!("{:?}", last_state(&env));
@@ -1172,7 +1204,7 @@ mod tests {
         let env = setup(20);
         let staged = stage(&env, "s.bin");
         env.q
-            .enqueue_offer("no-one".into(), offer_of(&staged), none(), None);
+            .enqueue_offer("no-one".into(), offer_of(&staged), none(), None, false);
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(matches!(last_state(&env), JobState::Failed { .. }));
         assert!(!staged.exists());
@@ -1185,11 +1217,11 @@ mod tests {
         std::fs::write(&mine, b"data").unwrap();
         assert!(env.paths.register_user_file(&mine));
         env.q
-            .enqueue_offer(LEA.into(), offer_of(&mine), none(), None);
+            .enqueue_offer(LEA.into(), offer_of(&mine), none(), None, false);
         // And the same file named through `staging\..`, which only looks like a staged one.
         let sneaky = env.paths.staging_dir().join("..").join("mine.bin");
         env.q
-            .enqueue_offer(MARC.into(), offer_of(&sneaky), none(), None);
+            .enqueue_offer(MARC.into(), offer_of(&sneaky), none(), None, false);
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert!(mine.exists());
     }
@@ -1207,15 +1239,19 @@ mod tests {
             v.extend(offer_of(second));
             v
         };
-        let one = env.q.enqueue_offer(LEA.into(), files(&a, &b), none(), None);
+        let one = env
+            .q
+            .enqueue_offer(LEA.into(), files(&a, &b), none(), None, false);
         // The same files in another order, the same contact: the job that is there comes back.
-        let two = env.q.enqueue_offer(LEA.into(), files(&b, &a), none(), None);
+        let two = env
+            .q
+            .enqueue_offer(LEA.into(), files(&b, &a), none(), None, false);
         assert_eq!(one.id, two.id);
         assert_eq!(env.q.active().len(), 1);
         // Another contact, or other files, is another offer.
         let other = env
             .q
-            .enqueue_offer(MARC.into(), files(&a, &b), none(), None);
+            .enqueue_offer(MARC.into(), files(&a, &b), none(), None, false);
         assert_ne!(one.id, other.id);
         assert_eq!(env.q.active().len(), 2);
         // So is the same files with a message.
@@ -1223,7 +1259,9 @@ mod tests {
             title: Some("Devis".into()),
             ..none()
         };
-        let three = env.q.enqueue_offer(LEA.into(), files(&a, &b), titled, None);
+        let three = env
+            .q
+            .enqueue_offer(LEA.into(), files(&a, &b), titled, None, false);
         assert_ne!(one.id, three.id);
         assert_eq!(env.q.active().len(), 3);
         env.q.cancel(&three.id);
@@ -1236,7 +1274,9 @@ mod tests {
         );
 
         // Once it is over, the same files can be offered again.
-        let again = env.q.enqueue_offer(LEA.into(), files(&a, &b), none(), None);
+        let again = env
+            .q
+            .enqueue_offer(LEA.into(), files(&a, &b), none(), None, false);
         assert_ne!(again.id, one.id);
     }
 

@@ -1,6 +1,13 @@
 import XCTest
 @testable import TomiKit
 
+private extension ContactOfferCoordinator {
+    /// An offer that is not hidden: what every test sends but the one about hidden content.
+    func submit(peer: String, files: [SharedFile], keepSecs: Int64?, message: OfferMessage = .empty) async throws -> ContactSubmission {
+        try await submit(peer: peer, files: files, keepSecs: keepSecs, message: message, secret: false)
+    }
+}
+
 // Port of apps/android/app/src/test/java/eu/shaffe/tomi/send/ContactOfferCoordinatorTest.kt: the files offered to a contact: staged with a
 // manifest, handed to the core by a job once the undo window is over. Undo before the deadline stops the job and wipes the staging; a
 // failure is told without any name; nothing but the draft id and the deadline reaches the job.
@@ -92,6 +99,24 @@ final class ContactOfferCoordinatorTests: XCTestCase {
         XCTAssertEqual(dispatched, .handed)
         XCTAssertEqual(s.contacts.sentMessages, [message])
         XCTAssertEqual(s.contacts.sentFiles.first?.isEmpty, true)
+    }
+
+    func testADraftSaidToBeHiddenIsRefusedByTheCoreAndNothingOfItStays() async throws {
+        let s = setup()
+        _ = try await s.coordinator.submit(
+            peer: peerA, files: [file("code.pdf")], keepSecs: nil, message: OfferMessage(text: "0000"), secret: true
+        )
+        let refused = await s.coordinator.dispatch("draft-1")
+        XCTAssertEqual(refused, .failed)
+        XCTAssertEqual(s.contacts.sentSecrets, [true], "the core is told, whatever the screens checked")
+        XCTAssertTrue(s.contacts.state.outgoingOffers.isEmpty)
+        XCTAssertEqual(s.outcomes.pending, .hiddenNotAllowed)
+        XCTAssertTrue(s.staging.dirs.isEmpty)
+
+        _ = try await s.coordinator.submit(peer: peerA, files: [file("devis.pdf")], keepSecs: nil)
+        let handed = await s.coordinator.dispatch("draft-2")
+        XCTAssertEqual(handed, .handed)
+        XCTAssertEqual(s.contacts.sentSecrets, [true, false])
     }
 
     func testNothingAtAllIsNotAnOffer() async {

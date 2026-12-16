@@ -91,8 +91,15 @@ interface ContactsCore {
      * returns (the app may delete its staged copies after); the recipient is asked once the upload is done. [keep] is a suggestion the recipient
      * may follow (1 second to 30 days): it never expires or erases their copy. Suspends for the upload (up to 100 MiB) and runs to its end even
      * if the caller goes away. After a network failure the offer stays [OfferState.Uploading] and goes on at the next sync.
+     * [secret]: the content is hidden, the core refuses it ([ContactFailure.HiddenNotAllowed]). No default: only the caller can tell the core.
      */
-    suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration? = null, message: OfferMessage = OfferMessage.NONE): String
+    suspend fun sendOffer(
+        peer: String,
+        files: List<OfferFile>,
+        keep: Duration? = null,
+        message: OfferMessage = OfferMessage.NONE,
+        secret: Boolean,
+    ): String
 
     /**
      * Forwards an item of the feed to a contact: its title, text and link with its files (same rules as [sendOffer]). A hidden item is
@@ -153,7 +160,7 @@ interface ContactsCore {
         override suspend fun remove(peer: String) = unavailable()
         override suspend fun block(peer: String) = unavailable()
         override suspend fun unblock(peer: String) = unavailable()
-        override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?, message: OfferMessage): String = unavailable()
+        override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?, message: OfferMessage, secret: Boolean): String = unavailable()
         override suspend fun sendItem(peer: String, itemId: String): String = unavailable()
         override suspend fun withdraw(offerId: String) = unavailable()
         override suspend fun dismissOffer(offerId: String) = unavailable()

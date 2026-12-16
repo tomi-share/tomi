@@ -30,7 +30,7 @@ class FakeContactsCoreTest {
         val none = ContactsCore.Unavailable
         assertFalse(none.available.value)
         assertEquals(ContactFailure.Unavailable, reasonOf { none.contact(peer) })
-        assertEquals(ContactFailure.Unavailable, reasonOf { none.sendOffer(peer, emptyList()) })
+        assertEquals(ContactFailure.Unavailable, reasonOf { none.sendOffer(peer, emptyList(), secret = false) })
         assertEquals(ContactFailure.Unavailable, reasonOf { none.startInvite(VerificationLevel.InPerson) })
         assertEquals(ContactFailure.Unavailable, reasonOf { none.accept("o", false) })
         assertEquals(ContactFailure.Unavailable, reasonOf { none.presentedName() })
@@ -85,7 +85,7 @@ class FakeContactsCoreTest {
     fun sendingTracksAnOfferThatCanBeWithdrawnOnce() = runBlocking {
         val fake = FakeContactsCore()
         fake.contactsState.value = listOf(FakeContactsCore.fakeContact())
-        val id = fake.sendOffer(peer, listOf(OfferFile("/p/a", "a.pdf")), keep = null)
+        val id = fake.sendOffer(peer, listOf(OfferFile("/p/a", "a.pdf")), keep = null, secret = false)
         assertEquals(listOf(id), fake.outgoingOffers.first().map { it.offerId })
         assertEquals(OfferState.Pending, fake.outgoingOffers.first().single().state)
         assertEquals(listOf(listOf(OfferFile("/p/a", "a.pdf"))), fake.sentFiles.toList())
@@ -110,8 +110,8 @@ class FakeContactsCoreTest {
     fun aFinishedSentOfferIsClearedAnUnfinishedOneIsNot() = runBlocking {
         val fake = FakeContactsCore()
         fake.contactsState.value = listOf(FakeContactsCore.fakeContact())
-        val id = fake.sendOffer(peer, listOf(OfferFile("/p/a", "a.pdf")), keep = null)
-        val other = fake.sendOffer(peer, listOf(OfferFile("/p/b", "b.pdf")), keep = null)
+        val id = fake.sendOffer(peer, listOf(OfferFile("/p/a", "a.pdf")), keep = null, secret = false)
+        val other = fake.sendOffer(peer, listOf(OfferFile("/p/b", "b.pdf")), keep = null, secret = false)
         assertEquals(ContactFailure.NotFinished, reasonOf { fake.dismissOffer(id) })
         assertEquals(2, fake.outgoingOffers.first().size)
         fake.withdraw(id)

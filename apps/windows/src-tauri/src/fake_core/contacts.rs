@@ -449,7 +449,12 @@ impl ContactsCore for DemoContacts {
         files: Vec<OfferFile>,
         message: OfferMessage,
         _keep_secs: Option<u64>,
+        secret: bool,
     ) -> Result<String, ContactFailure> {
+        // As the real one: before anything else.
+        if secret {
+            return Err(ContactFailure::HiddenNotAllowed);
+        }
         // Nothing leaves this PC: the offer is a card that waits for an answer nobody gives.
         let names: Vec<String> = files.into_iter().map(|f| f.name).collect();
         self.offered(peer, names, message)

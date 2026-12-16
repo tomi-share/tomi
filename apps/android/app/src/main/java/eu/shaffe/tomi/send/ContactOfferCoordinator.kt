@@ -57,8 +57,9 @@ enum class OfferDispatch {
  * the core after the undo window.
  * The core does the work (consent, limits, encryption, upload, resume); this keeps the files until it has read them.
  *
- * - The checks here ([precheck]) are HINTS to say "too large" before copying anything. The core enforces the same limits, and refuses a hidden
- *   item by itself.
+ * - The checks here ([precheck]) are HINTS to say "too large" before copying anything. The core enforces the same limits.
+ * - Hidden content never gets here: the screens refuse it. What they know of it still goes along ([OfferManifest.secret]) up to the core, which
+ *   refuses it too: for a draft that is not an item yet, the core has no other way to know.
  * - The staging is `cache/offer-staging/<draftId>/` with a manifest ([OfferManifest]); nothing goes into the data of the job (WorkManager keeps
  *   it in a plain SQLite database), which only has the draft id and the deadline.
  * - Undo before the deadline stops the job and deletes the staging. After it the offer is the core's: the person withdraws it from its card.
@@ -80,7 +81,8 @@ class ContactOfferCoordinator(
 
     /**
      * Stages [streams] and [message] for [peer] and schedules the job. [keepSecs] is the suggested keep time (see
-     * [eu.shaffe.tomi.share.ExpiryPolicy.keepSecs]). A [ContactException] ([ContactFailure.TooLarge], [ContactFailure.FileInvalid]) says why nothing
+     * [eu.shaffe.tomi.share.ExpiryPolicy.keepSecs]). [secret]: whether the content is hidden, as the screen
+     * knows it (the core refuses it). A [ContactException] ([ContactFailure.TooLarge], [ContactFailure.FileInvalid]) says why nothing
      * was staged; anything else is an I/O failure. Nothing stays behind when it throws.
      */
     suspend fun submit(
@@ -89,6 +91,7 @@ class ContactOfferCoordinator(
         keepSecs: Long?,
         undoWindowMs: Long = SendCoordinator.UNDO_WINDOW_MS,
         message: OfferMessage = OfferMessage.NONE,
+        secret: Boolean,
     ): ContactSubmission {
         precheck(streams)?.let { throw ContactException(it) }
         val id = newId()
@@ -100,7 +103,7 @@ class ContactOfferCoordinator(
                 throw ContactException(if (staged.skipped > staged.unreadable) ContactFailure.TooLarge else ContactFailure.FileInvalid)
             }
             if (staged.files.isEmpty() && message.isEmpty) throw ContactException(ContactFailure.FileInvalid)
-            io { staging.write(id, OfferManifest(peer = peer, keepSecs = keepSecs, files = staged.files, message = message)) }
+            io { staging.write(id, OfferManifest(peer = peer, keepSecs = keepSecs, files = staged.files, message = message, secret = secret)) }
             val deadline = UndoDeadline.startingAt(elapsedRealtimeMs(), undoWindowMs)
             scheduler.schedule(id, deadline)
             return ContactSubmission(id, staged.files.size, deadline)
@@ -160,7 +163,7 @@ class ContactOfferCoordinator(
         try {
             // The files wait sealed: they are opened for the core only now, and go with the staging right after (the `delete` below).
             val clear = io { staging.open(draftId, manifest.files) }
-            contacts.sendOffer(manifest.peer, clear, manifest.keepSecs?.let(Duration::ofSeconds), manifest.message)
+            contacts.sendOffer(manifest.peer, clear, manifest.keepSecs?.let(Duration::ofSeconds), manifest.message, secret = manifest.secret)
         } catch (e: ContactException) {
             outcomes.publish(e.reason)
             outcome = OfferDispatch.Failed

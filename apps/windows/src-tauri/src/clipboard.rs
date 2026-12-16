@@ -217,13 +217,17 @@ mod imp {
         empty_it()
     }
 
+    /// Whether the clipboard holds something Tomi copied from a hidden item
+    /// ([`FORMAT_SECRET_ORIGIN`]). Only the presence of the format is tested, never the content.
+    pub fn holds_tagged_secret() -> bool {
+        clipboard_win::register_format(FORMAT_SECRET_ORIGIN)
+            .is_some_and(|f| clipboard_win::is_format_avail(f.get()))
+    }
+
     /// Empties the clipboard only if it carries the marker of a secret copied by Tomi
-    /// ([`FORMAT_SECRET_ORIGIN`]); a plain copy of Tomi, or anything from another program, stays.
-    /// Only the presence of the format is tested, never the content.
+    /// ([`holds_tagged_secret`]); a plain copy of Tomi, or anything from another program, stays.
     pub fn clear_tagged_secret() -> ClearResult {
-        let tagged = clipboard_win::register_format(FORMAT_SECRET_ORIGIN)
-            .is_some_and(|f| clipboard_win::is_format_avail(f.get()));
-        if !tagged {
+        if !holds_tagged_secret() {
             return ClearResult::NotOurs;
         }
         empty_it()
@@ -267,6 +271,9 @@ mod imp {
     }
     pub fn clear_tagged() -> ClearResult {
         ClearResult::NotOurs
+    }
+    pub fn holds_tagged_secret() -> bool {
+        false
     }
     pub fn clear_tagged_secret() -> ClearResult {
         ClearResult::NotOurs
@@ -490,12 +497,15 @@ mod win32_clipboard {
         // A secret left by a crashed run: emptied, without reading it.
         set_text("tomi-test-secret", true).unwrap();
         assert!(available(FORMAT_SECRET_ORIGIN));
+        assert!(holds_tagged_secret());
         assert_eq!(clear_tagged_secret(), ClearResult::Cleared);
+        assert!(!holds_tagged_secret());
         assert_eq!(clear_tagged_secret(), ClearResult::NotOurs, "nothing left");
 
         // An ordinary copy of Tomi is not a secret: left alone.
         set_text("pas un secret", false).unwrap();
         assert!(!available(FORMAT_SECRET_ORIGIN));
+        assert!(!holds_tagged_secret());
         assert_eq!(clear_tagged_secret(), ClearResult::NotOurs);
         assert_eq!(
             clipboard_win::get_clipboard_string().unwrap(),

@@ -595,8 +595,18 @@ result is `file`. The warning "executable type" (`invoice.pdf.exe`, script and i
 last one is executable) is computed from the sanitised name by the apps.
 
 **Hidden content.** The format has no hidden offer. **The core refuses to build an offer from a hidden (`secret`) item or
-draft on every path** — share sheet, tile, shortcut, "Send to", forwarding an existing hidden item — with
-`secret_not_allowed`. A received offer whose manifest carries `secret ≠ false` is rejected (§6.6).
+draft**, with `secret_not_allowed`. What it knows differs:
+
+- **An item of the space** (forwarding it): the core reads the flag on the item it holds, whatever the caller says.
+- **A new draft** (share sheet, tile, shortcut, "Send to", composer): it is not an item yet, so only the app knows that its
+  content is hidden. The app MUST say so in the call (`secret`, with no default value), and the core refuses the draft before it
+  reads anything. The app also refuses it on its own: the two checks are independent, but both rest on what the app detected.
+- **A file**: the core refuses a path inside its own `files/` tree. An app that writes a decrypted copy of a hidden file of an item
+  elsewhere in its own folders (to open it, for example) MUST NOT let that copy be offered.
+
+This is a guard against a mistake, not a barrier against the person: a hidden file they saved in another folder, or a hidden text
+they typed again, is ordinary content that nothing tells apart. A received offer whose manifest carries `secret ≠ false` is rejected
+(§6.6).
 
 ### 7.2 Notifications
 

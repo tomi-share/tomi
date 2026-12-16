@@ -123,9 +123,10 @@ internal class RealContacts(
 
     override suspend fun unblock(peer: String) = quickWrite { native.unblockContact(peer) }
 
-    override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?, message: OfferMessage): String = toTheEnd {
+    override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?, message: OfferMessage, secret: Boolean): String = toTheEnd {
         val draft = FfiOfferDraft(
             files = files.map { FfiOfferFile(path = it.path, name = it.name) },
+            secret = secret,
             keepSecs = keep?.seconds?.coerceAtLeast(0L)?.toULong(),
             // An empty field is no field: the core reads an empty title as one, and the recipient would be shown nothing.
             title = message.title?.takeIf { it.isNotEmpty() },

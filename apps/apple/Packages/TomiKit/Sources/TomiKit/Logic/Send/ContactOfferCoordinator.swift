@@ -55,8 +55,10 @@ public enum ContactCancelOutcome: Sendable, Hashable {
 /// Sending files, a message or both to a contact from the send screen: stage the files and the message, then let a job hand them to the core after the undo window. The core
 /// does the work (consent, limits, encryption, upload, resume); this keeps the files until it has read them.
 ///
-/// - The checks here (`precheck`) are HINTS to say "too large" before copying anything. The core enforces the same limits, and refuses a
-///   hidden item and a message over its limits by itself.
+/// - The checks here (`precheck`) are HINTS to say "too large" before copying anything. The core enforces the same limits, those of the
+///   message included.
+/// - Hidden content never gets here: the screens refuse it. What they know of it still goes along (`OfferManifest.secret`) up to the core,
+///   which refuses it too: for a draft that is not an item yet, the core has no other way to know.
 /// - **All or nothing**: an offer is what the person chose; a file that cannot be copied stops it, none is dropped quietly.
 /// - The staging is `offer-staging/<draftId>/` with a manifest (`OfferManifest`); nothing is kept anywhere else.
 /// - Undo before the deadline stops the job and deletes the staging. After it the offer is the core's: the person withdraws it from its
@@ -108,10 +110,11 @@ public final class ContactOfferCoordinator {
     }
 
     /// Stages `files` and `message` for `peer` and schedules the job. `keepSecs` is the suggested keep time (`ExpiryPolicy.keepSecs`).
+    /// `secret`: whether the content is hidden, as the screen knows it (the core refuses it).
     /// A `ContactFailure` (`.tooLarge`, `.fileInvalid`: no file and no message) says why nothing was staged; anything else is an I/O
     /// failure. **Nothing stays behind when it throws.**
     public func submit(
-        peer: String, files: [SharedFile], keepSecs: Int64?, undoWindowMs: Int64 = 3_000, message: OfferMessage = .empty
+        peer: String, files: [SharedFile], keepSecs: Int64?, undoWindowMs: Int64 = 3_000, message: OfferMessage = .empty, secret: Bool
     ) async throws -> ContactSubmission {
         if let failure = Self.precheck(files) { throw failure }
         let id = newId()
@@ -123,7 +126,8 @@ public final class ContactOfferCoordinator {
             if staged.files.isEmpty && message.isEmpty { throw ContactFailure.fileInvalid }
             try Task.checkCancellation()
             try staging.write(
-                draftId: id, manifest: OfferManifest(peer: peer, keepSecs: keepSecs, files: staged.files, message: message)
+                draftId: id,
+                manifest: OfferManifest(peer: peer, keepSecs: keepSecs, files: staged.files, message: message, secret: secret)
             )
             let deadline = UndoDeadline.startingAt(monotonicMs(), windowMs: undoWindowMs)
             scheduler.schedule(draftId: id, deadline: deadline)
@@ -180,7 +184,8 @@ public final class ContactOfferCoordinator {
             // The files wait sealed: they are opened for the core only now, and go with the staging right after (the `delete` below).
             let clear = try staging.open(draftId: draftId, files: manifest.files)
             _ = try await contacts.sendOffer(
-                peer: manifest.peer, files: clear, keep: manifest.keepSecs.map { .seconds($0) }, message: manifest.message
+                peer: manifest.peer, files: clear, keep: manifest.keepSecs.map { .seconds($0) }, message: manifest.message,
+                secret: manifest.secret
             )
         } catch let failure as ContactFailure {
             outcomes.publish(failure)

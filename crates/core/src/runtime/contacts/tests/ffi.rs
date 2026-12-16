@@ -67,6 +67,7 @@ fn one_file(path: &std::path::Path, name: &str, keep_secs: Option<u64>) -> FfiOf
             path: path.to_string_lossy().into_owned(),
             name: name.into(),
         }],
+        secret: false,
         keep_secs,
     }
 }
@@ -146,6 +147,7 @@ fn two_people_exchange_and_send_files_through_the_bindings_only() {
                 markdown: false,
                 url: None,
                 files: vec![],
+                secret: false,
                 keep_secs: None
             }
         ),
@@ -244,6 +246,26 @@ fn two_people_exchange_and_send_files_through_the_bindings_only() {
         crypto_code(alex.send_offer(b.space_id.clone(), one_file(&clear, "clear.bin", None))),
         "secret_not_allowed"
     );
+
+    // A new draft that the app says is hidden is refused by the core too, with a file or with a text
+    // alone: nothing is staged, nothing is listed. The same drafts go when they are not hidden (above).
+    let listed = alex.list_outgoing_offers(None).unwrap().len();
+    let mut hidden_file = one_file(&path, "note.bin", None);
+    hidden_file.secret = true;
+    assert_eq!(
+        crypto_code(alex.send_offer(b.space_id.clone(), hidden_file.clone())),
+        "secret_not_allowed"
+    );
+    let hidden_text = FfiOfferDraft {
+        files: vec![],
+        text: Some("0000".into()),
+        ..hidden_file
+    };
+    assert_eq!(
+        crypto_code(alex.send_offer(b.space_id.clone(), hidden_text)),
+        "secret_not_allowed"
+    );
+    assert_eq!(alex.list_outgoing_offers(None).unwrap().len(), listed);
 
     // A second offer, taken back; then the contact is blocked.
     let second = alex

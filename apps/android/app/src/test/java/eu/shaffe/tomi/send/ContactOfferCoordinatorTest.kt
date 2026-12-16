@@ -50,6 +50,14 @@ class ContactOfferCoordinatorTest {
         return Setup(contacts, staging, scheduler, outcomes, elapsed, coordinator)
     }
 
+    /** An offer that is not hidden: what every test sends but the one about hidden content. */
+    private suspend fun ContactOfferCoordinator.submit(
+        peer: String,
+        streams: List<SharedStream>,
+        keepSecs: Long?,
+        message: OfferMessage = OfferMessage.NONE,
+    ) = submit(peer, streams, keepSecs, message = message, secret = false)
+
     private fun stream(name: String, size: Long? = 10) = SharedStream("content://x/$name", "application/pdf", name, size)
 
     // --- submit ---
@@ -124,6 +132,21 @@ class ContactOfferCoordinatorTest {
         assertEquals(OfferDispatch.Handed, s.coordinator.dispatch("draft-1"))
         assertEquals(message, s.contacts.sentMessages.single())
         assertTrue(s.contacts.sentFiles.single().isEmpty())
+    }
+
+    @Test
+    fun `a draft said to be hidden is refused by the core, and nothing of it stays`() = runTest {
+        val s = setup()
+        s.coordinator.submit(PEER_A, listOf(stream("code.pdf")), null, message = OfferMessage(text = "0000"), secret = true)
+        assertEquals(OfferDispatch.Failed, s.coordinator.dispatch("draft-1"))
+        assertEquals("the core is told, whatever the screens checked", listOf(true), s.contacts.sentSecrets)
+        assertTrue(s.contacts.outgoingState.value.isEmpty())
+        assertEquals(ContactFailure.HiddenNotAllowed, s.outcomes.failures.replayCache.single())
+        assertTrue(s.staging.dirs.isEmpty())
+
+        s.coordinator.submit(PEER_A, listOf(stream("devis.pdf")), null)
+        assertEquals(OfferDispatch.Handed, s.coordinator.dispatch("draft-2"))
+        assertEquals(listOf(true, false), s.contacts.sentSecrets)
     }
 
     @Test

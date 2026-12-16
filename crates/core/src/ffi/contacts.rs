@@ -31,8 +31,10 @@
 //!
 //! ## What the apps cannot do
 //!
-//! * **Send a hidden item.** [`FfiOfferDraft`] has no `secret` field, and the core refuses a hidden
-//!   item (`secret_not_allowed`, `send_item_to_contact`) whatever the app says.
+//! * **Send a hidden item.** The core refuses a hidden item of the space (`secret_not_allowed`,
+//!   `send_item_to_contact`) whatever the app says, and a new draft the app says is hidden
+//!   ([`FfiOfferDraft::secret`]). A draft is not an item yet: if the app does not say it, the core
+//!   cannot know.
 //! * **Read a contact's key, or a code that is not shown.** In a remote exchange `code()` is read
 //!   aloud and `link()` / `qr()` are `None`.
 //! * **Use contacts on the demo core**: every call answers `contacts_unavailable`, with no data.
@@ -284,12 +286,16 @@ impl std::fmt::Debug for FfiOfferFile {
     }
 }
 
-/// What the user chose to send to a contact. **There is no way to mark it secret**: a hidden item
-/// is refused by the core.
+/// What the user chose to send to a contact. One that is said to be hidden (`secret`) is refused by
+/// the core.
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiOfferDraft {
     /// 0 to 32 files (the apps send at most 20); none only with a title, a text or a link.
     pub files: Vec<FfiOfferFile>,
+    /// The content is hidden ("Hide content", a copy marked as sensitive...): the core refuses the
+    /// draft with `secret_not_allowed`. A new draft is not an item yet, so only the app can tell:
+    /// there is **no default**, every caller has to say it.
+    pub secret: bool,
     /// The suggestion to keep the files, in seconds (1 to 2 592 000). Only a suggestion the
     /// recipient may follow: it never expires or erases their copy.
     #[uniffi(default = None)]
@@ -312,6 +318,7 @@ impl std::fmt::Debug for FfiOfferDraft {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FfiOfferDraft")
             .field("files", &self.files.len())
+            .field("secret", &self.secret)
             .field("keep_secs", &self.keep_secs)
             .field("has_title", &self.title.is_some())
             .field("has_text", &self.text.is_some())
@@ -640,8 +647,8 @@ fn from_confirm(c: FfiContactConfirm) -> ContactConfirm {
     }
 }
 
-/// The draft the engine takes. **`secret` is always `false` here**: the apps have no way to set it
-/// (the core still refuses a hidden item on its own, [`ContactError::SecretNotAllowed`]).
+/// The draft the engine takes. `secret` goes as the app said it: the engine refuses a hidden draft
+/// ([`ContactError::SecretNotAllowed`]).
 fn from_offer_draft(d: FfiOfferDraft) -> OfferDraft {
     OfferDraft {
         files: d
@@ -657,7 +664,7 @@ fn from_offer_draft(d: FfiOfferDraft) -> OfferDraft {
             .collect(),
         message: OfferMessage::from_shown(d.title, d.text, d.markdown, d.url),
         keep_secs: d.keep_secs,
-        secret: false,
+        secret: d.secret,
     }
 }
 
@@ -1431,35 +1438,24 @@ mod tests {
     }
 
     #[test]
-    fn an_offer_draft_has_no_way_to_be_secret() {
-        // Destructured without `..`: adding a field (a `secret` among them) breaks this test.
-        let FfiOfferDraft {
-            files, keep_secs, ..
-        } = FfiOfferDraft {
-            title: None,
-            text: None,
-            markdown: false,
-            url: None,
-            files: vec![FfiOfferFile {
-                path: "/tmp/a".into(),
-                name: "a.txt".into(),
-            }],
-            keep_secs: Some(60),
+    fn an_offer_draft_tells_the_engine_whether_it_is_hidden() {
+        let of = |secret| {
+            from_offer_draft(FfiOfferDraft {
+                title: None,
+                text: None,
+                markdown: false,
+                url: None,
+                files: vec![FfiOfferFile {
+                    path: "/tmp/a".into(),
+                    name: "a.txt".into(),
+                }],
+                secret,
+                keep_secs: Some(60),
+            })
         };
-        let FfiOfferFile { path, name } = files[0].clone();
-        assert_eq!((path.as_str(), name.as_str()), ("/tmp/a", "a.txt"));
-        let draft = from_offer_draft(FfiOfferDraft {
-            title: None,
-            text: None,
-            markdown: false,
-            url: None,
-            files,
-            keep_secs,
-        });
-        assert!(
-            !draft.secret,
-            "the engine always gets a draft that is not hidden"
-        );
+        assert!(of(true).secret);
+        let draft = of(false);
+        assert!(!draft.secret);
         assert_eq!(draft.keep_secs, Some(60));
         assert_eq!(draft.files.len(), 1);
         assert_eq!(draft.files[0].path, "/tmp/a");
@@ -1545,6 +1541,7 @@ mod tests {
                 path: "/secret/path".into(),
                 name: "SECRET-FILE.pdf".into(),
             }],
+            secret: false,
             keep_secs: None,
         };
         let confirm = FfiContactConfirm {
@@ -1762,6 +1759,7 @@ mod tests {
                 path: "/nonexistent".into(),
                 name: "a.txt".into(),
             }],
+            secret: false,
             keep_secs: None,
         };
         let u = "contacts_unavailable";

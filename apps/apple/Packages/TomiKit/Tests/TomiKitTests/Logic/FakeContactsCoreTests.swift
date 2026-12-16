@@ -24,7 +24,7 @@ final class FakeContactsCoreTests: XCTestCase {
         XCTAssertFalse(none.state.available)
         let reasons = [
             await reasonOf { _ = try await none.contact(peer: self.peer) },
-            await reasonOf { _ = try await none.sendOffer(peer: self.peer, files: [], keep: nil, message: .empty) },
+            await reasonOf { _ = try await none.sendOffer(peer: self.peer, files: [], keep: nil, message: .empty, secret: false) },
             await reasonOf { _ = try await none.startInvite(mode: .inPerson) },
             await reasonOf { _ = try await none.accept(offerId: "o", keep: false) },
             await reasonOf { _ = try await none.presentedName() },
@@ -86,7 +86,7 @@ final class FakeContactsCoreTests: XCTestCase {
         let fake = FakeContactsCore()
         fake.state.contacts = [FakeContactsCore.fakeContact()]
         let file = OfferFile(path: "/p/a", name: "a.pdf")
-        let id = try await fake.sendOffer(peer: peer, files: [file], keep: .seconds(3600), message: .empty)
+        let id = try await fake.sendOffer(peer: peer, files: [file], keep: .seconds(3600), message: .empty, secret: false)
         XCTAssertEqual(fake.state.outgoingOffers.map(\.offerId), [id])
         XCTAssertEqual(fake.state.outgoingOffers.first?.state, .pending)
         XCTAssertEqual(fake.sentFiles, [[file]])
@@ -114,8 +114,8 @@ final class FakeContactsCoreTests: XCTestCase {
         let fake = FakeContactsCore()
         fake.state.contacts = [FakeContactsCore.fakeContact()]
         let file = OfferFile(path: "/p/a", name: "a.pdf")
-        let id = try await fake.sendOffer(peer: peer, files: [file], keep: nil, message: .empty)
-        let other = try await fake.sendOffer(peer: peer, files: [OfferFile(path: "/p/b", name: "b.pdf")], keep: nil, message: .empty)
+        let id = try await fake.sendOffer(peer: peer, files: [file], keep: nil, message: .empty, secret: false)
+        let other = try await fake.sendOffer(peer: peer, files: [OfferFile(path: "/p/b", name: "b.pdf")], keep: nil, message: .empty, secret: false)
         let unfinished = await reasonOf { try await fake.dismissOffer(offerId: id) }
         XCTAssertEqual(unfinished, .notFinished)
         XCTAssertEqual(fake.state.outgoingOffers.count, 2)

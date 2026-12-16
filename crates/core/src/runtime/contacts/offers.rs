@@ -14,10 +14,11 @@
 //!
 //! * **A hidden item** (`secret`, or the read policy "after reading", which only hidden items have)
 //!   is never sent to a contact: not as a draft with `secret = true`, not by forwarding an item of the
-//!   feed, whatever its title (a hidden item without a title included). The check is on the item the
-//!   engine holds, never on what the caller says ([`ContactError::SecretNotAllowed`]). It runs before
-//!   anything else, so it holds on a relay without contacts too. The offer format has no way to say
-//!   `secret` (§7.1).
+//!   feed, whatever its title (a hidden item without a title included)
+//!   ([`ContactError::SecretNotAllowed`]). For an item of the feed the check is on the item the engine
+//!   holds, never on what the caller says; a draft is not an item yet, so there the engine relies on
+//!   the caller to say it is hidden. It runs before anything else, so it holds on a relay without
+//!   contacts too. The offer format has no way to say `secret` (§7.1).
 //! * **A message** (a title, a text, a link) goes with the files, or alone (§6.6), but only to the
 //!   devices of the contact that read it (`FLAG_OFFER_MESSAGE`), and through a relay that serves its
 //!   blob before any claim (`contact_messages`). A contact none of whose devices does, or such a
@@ -115,8 +116,8 @@ const MAX_RESYNCS: u32 = 3;
 /// What the user chose to send to a contact: files, a message (title, text, link), and the
 /// suggestion of how long to keep them.
 ///
-/// `secret` exists so that the **core**, not the screen, refuses a hidden draft
-/// ([`ContactError::SecretNotAllowed`]): an offer has no way to carry it.
+/// `secret` exists so that the **core**, and not only the screen, refuses a hidden draft
+/// ([`ContactError::SecretNotAllowed`]): an offer has no way to carry it. Only the caller knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfferDraft {
     /// 0 to 32 files (the apps send at most 20); none only with a message. Only `path` and
@@ -127,7 +128,7 @@ pub struct OfferDraft {
     /// The suggestion to keep the files, in seconds (1 to 2 592 000). **Only a suggestion** the
     /// recipient may accept: it never expires, erases or changes the recipient's copy (§7.5).
     pub keep_secs: Option<u64>,
-    /// A hidden draft is refused on every path.
+    /// The content is hidden: refused.
     pub secret: bool,
 }
 

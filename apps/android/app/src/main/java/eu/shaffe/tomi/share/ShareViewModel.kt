@@ -309,6 +309,8 @@ class ShareViewModel(
                     options.parsed.streams,
                     RecipientLogic.keepSecs(fresh, options.expiry),
                     message = options.parsed.contactMessage(),
+                    // What [rulesOf] holds for hidden.
+                    secret = options.secret || options.secretLocked || options.parsed.looksSecret,
                 )
                 mutableState.value = ShareUiState.SentToContact(sent, options.parsed, options.expiry, fresh)
             } catch (e: CancellationException) {

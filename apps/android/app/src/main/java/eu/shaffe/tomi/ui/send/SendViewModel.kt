@@ -363,7 +363,7 @@ class SendViewModel(
                     notice = R.string.notice_recipient_gone
                     return@launch
                 }
-                val sent = contactOffers.submit(fresh.peer, streams, keepSecs, message = message)
+                val sent = contactOffers.submit(fresh.peer, streams, keepSecs, message = message, secret = current.secret)
                 contactSubmission = sent
                 // `submission` first: a deadline already over expires on the spot and must be the last word on it.
                 submission = Submission(sent.id, ParsedShare(parsed.title, parsed.text, parsed.url, streams, false), false, chosen, 0, sent.deadline)

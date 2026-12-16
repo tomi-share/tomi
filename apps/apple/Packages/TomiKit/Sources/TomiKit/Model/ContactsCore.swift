@@ -91,8 +91,8 @@ public protocol ContactsCore: AnyObject {
     /// days): it never expires or erases their copy. Runs to its end even if the caller goes away. After a network failure the offer
     /// stays `OfferState.uploading` and goes on at the next sync. `message` (title, text, link) goes with the files, or alone when there
     /// are none; an offer with neither is `.fileInvalid`, a message over its limits `.tooLarge`, and a contact whose Tomi takes files
-    /// only `.filesOnly`.
-    func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage) async throws -> String
+    /// only `.filesOnly`. `secret`: the content is hidden, the core refuses it (`.hiddenNotAllowed`); only the caller can tell the core.
+    func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage, secret: Bool) async throws -> String
 
     /// Forwards the files of an item of the feed to a contact (same rules as `sendOffer`); a hidden item is `.hiddenNotAllowed`.
     func sendItem(peer: String, itemId: String) async throws -> String
@@ -195,7 +195,7 @@ public final class UnavailableContacts: ContactsCore {
     public func remove(peer: String) async throws { throw unavailable() }
     public func block(peer: String) async throws { throw unavailable() }
     public func unblock(peer: String) async throws { throw unavailable() }
-    public func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage) async throws -> String {
+    public func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage, secret: Bool) async throws -> String {
         throw unavailable()
     }
     public func sendItem(peer: String, itemId: String) async throws -> String { throw unavailable() }

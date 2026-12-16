@@ -531,7 +531,9 @@ pub async fn pick_files(
 }
 
 /// Stores pasted bytes (a screenshot) in the staging directory. The raw request body
-/// is the file; the name travels in the `x-name` header (percent-encoded).
+/// is the file; the name travels in the `x-name` header (percent-encoded). When the clipboard holds
+/// what Tomi copied from a hidden item, the staged file is marked hidden: the mark of the clipboard is
+/// read here, not by the window.
 #[tauri::command]
 pub async fn stage_blob(
     state: State<'_, AppState>,
@@ -548,9 +550,10 @@ pub async fn stage_blob(
         .map(|n| files::sanitize_file_name(&n))
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| "capture.png".to_string());
+    let hidden = crate::clipboard::holds_tagged_secret();
     let registry = state.paths.clone();
     let bytes = bytes.clone();
-    blocking(move || ingest::stage_bytes(&registry, &name, &bytes)).await?
+    blocking(move || ingest::stage_bytes(&registry, &name, &bytes, hidden)).await?
 }
 
 fn percent_decode(s: &str) -> String {
@@ -1495,8 +1498,9 @@ pub async fn recipient_picker(
 /// "Envoi dans 3 s · Annuler" window, then handed to the core). The title, the text (plain or
 /// Markdown, never HTML), the link and the files, **never a hidden item**: the rules of the control
 /// are applied again here (the size limit of an item included), because the window is not trusted,
-/// and the core refuses the same things on its own. The expiry becomes a SUGGESTED keep time. Every path
-/// must be one Rust vouches for; one that cannot be read refuses the whole offer.
+/// and the core refuses the same things (a hidden draft because it is told that it is one). The expiry
+/// becomes a SUGGESTED keep time. Every path must be one Rust vouches for; one that cannot be read, or
+/// that was pasted from a hidden item, refuses the whole offer.
 #[tauri::command]
 pub async fn send_to_contact(
     state: State<'_, AppState>,
@@ -1555,7 +1559,9 @@ pub async fn send_to_contact(
     let registry = state.paths.clone();
     let declared = input.attachments;
     let files = blocking(move || contacts::offer_files(&registry, &declared)).await??;
-    Ok(state.queue.enqueue_offer(peer, files, message, keep_secs))
+    Ok(state
+        .queue
+        .enqueue_offer(peer, files, message, keep_secs, input.secret))
 }
 
 /// The "Sent to contacts" section of the feed for its filter and search: the offers sent, newest first,

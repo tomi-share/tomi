@@ -196,7 +196,7 @@ class RealContactsTest {
         c.remove(PEER)
         c.block(PEER)
         c.unblock(PEER)
-        c.sendOffer(PEER, listOf(OfferFile("/p/a", "a")))
+        c.sendOffer(PEER, listOf(OfferFile("/p/a", "a")), secret = false)
         c.sendItem(PEER, "item")
         c.withdraw("offer")
         c.dismissOffer("offer")
@@ -222,8 +222,8 @@ class RealContactsTest {
             sendItemToContactImpl = { _, _ -> "offer-10" }
         }
         val c = contacts(native)
-        assertEquals("offer-9", c.sendOffer(PEER, listOf(OfferFile("/p/a", "a.pdf"), OfferFile("/p/b", "b.png")), Duration.ofHours(2)))
-        assertEquals("offer-9", c.sendOffer(PEER, listOf(OfferFile("/p/a", "a.pdf"))))
+        assertEquals("offer-9", c.sendOffer(PEER, listOf(OfferFile("/p/a", "a.pdf"), OfferFile("/p/b", "b.png")), Duration.ofHours(2), secret = false))
+        assertEquals("offer-9", c.sendOffer(PEER, listOf(OfferFile("/p/a", "a.pdf")), secret = true))
         assertEquals("item-9", c.accept("o", keep = true))
         assertEquals("offer-10", c.sendItem(PEER, "i"))
         c.recent(-4)
@@ -233,6 +233,7 @@ class RealContactsTest {
         assertEquals(listOf("/p/a", "/p/b"), first.files.map { it.path })
         assertEquals(7_200uL, first.keepSecs)
         assertNull("no keep time is no suggestion", drafts[1].keepSecs)
+        assertEquals("the core is told what is hidden", listOf(false, true), drafts.map { it.secret })
         assertNull("files alone carry no message", first.title ?: first.text ?: first.url)
         assertFalse(first.markdown)
         assertTrue("an offer is accepted with thumbnails", native.calls.contains("acceptOfferWithThumbnails:o:true"))
@@ -246,8 +247,8 @@ class RealContactsTest {
         val drafts = CopyOnWriteArrayList<uniffi.tomi_core.FfiOfferDraft>()
         val native = NativeFake().apply { sendOfferImpl = { _, d -> drafts += d; "offer" } }
         val c = contacts(native)
-        c.sendOffer(PEER, emptyList(), message = OfferMessage(title = "Courses", text = "- pain", markdown = true, url = "https://a.example"))
-        c.sendOffer(PEER, emptyList(), message = OfferMessage(title = "", text = "", markdown = true, url = ""))
+        c.sendOffer(PEER, emptyList(), message = OfferMessage(title = "Courses", text = "- pain", markdown = true, url = "https://a.example"), secret = false)
+        c.sendOffer(PEER, emptyList(), message = OfferMessage(title = "", text = "", markdown = true, url = ""), secret = false)
         val full = drafts[0]
         assertTrue(full.files.isEmpty())
         assertEquals("Courses", full.title)
@@ -308,7 +309,7 @@ class RealContactsTest {
         val c = contacts(native)
         c.remove(PEER)
         assertEquals(1, notified.get())
-        assertEquals(ContactFailure.Network, reasonOf { c.sendOffer(PEER, listOf(OfferFile("/p/a", "a"))) })
+        assertEquals(ContactFailure.Network, reasonOf { c.sendOffer(PEER, listOf(OfferFile("/p/a", "a")), secret = false) })
         assertEquals("a failed upload may have left its offer behind", 2, notified.get())
     }
 
@@ -328,7 +329,7 @@ class RealContactsTest {
         }
         val c = contacts(native)
         assertEquals(ContactFailure.ContactNotFound, reasonOf { c.contact(PEER) })
-        assertEquals(ContactFailure.OfferLimit, reasonOf { c.sendOffer(PEER, listOf(OfferFile("/p", "a"))) })
+        assertEquals(ContactFailure.OfferLimit, reasonOf { c.sendOffer(PEER, listOf(OfferFile("/p", "a")), secret = false) })
         assertEquals(ContactFailure.Claimed, reasonOf { c.accept("o", false) })
         assertEquals(ContactFailure.Closed, reasonOf { c.withdraw("o") })
         assertEquals(ContactFailure.NotFinished, reasonOf { c.dismissOffer("o") })

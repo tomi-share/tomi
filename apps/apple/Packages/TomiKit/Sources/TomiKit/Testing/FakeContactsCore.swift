@@ -52,6 +52,8 @@ public final class FakeContactsCore: ContactsCore {
     public private(set) var sentPeers: [String] = []
     /// The message (title, text, link) each `sendOffer` was given, in order.
     public private(set) var sentMessages: [OfferMessage] = []
+    /// Whether each `sendOffer` was said to be hidden, in order.
+    public private(set) var sentSecrets: [Bool] = []
 
     /// The next call (any) fails once with this reason.
     public var nextFailure: ContactFailure?
@@ -204,8 +206,11 @@ public final class FakeContactsCore: ContactsCore {
         try enter("unblock:\(peer)")
     }
 
-    public func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage) async throws -> String {
+    public func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage, secret: Bool) async throws -> String {
         try enter("sendOffer:\(peer)")
+        sentSecrets.append(secret)
+        // As the core: before anything is read.
+        if secret { throw ContactFailure.hiddenNotAllowed }
         sentFiles.append(files)
         sentKeeps.append(keep)
         sentPeers.append(peer)
