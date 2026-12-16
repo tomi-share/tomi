@@ -1293,7 +1293,7 @@ A device can delete its own copy of old items. This is a **local setting of each
 old items": **never** (default) / **2 weeks** (14 days) / **1 month** (30 days) / **3 months**
 (90 days). It is not a protocol state: **nothing on the wire changes**, the setting is not
 synchronised, the relay learns nothing new, **no tombstone is signed**. A cleaned up item is
-exactly one the person deleted "on this device" (`api-v1.md` §7.7): its id is remembered, so that
+exactly one the person deleted "on this device" (the `local` scope of §8.5, never sent): its id is remembered, so that
 a replayed event or an import does not bring it back, a received item is released on the relay
 as such a deletion releases it, and every other device keeps its copy. The default expiry stays
 "never": an item the relay or another device still holds is not affected.
