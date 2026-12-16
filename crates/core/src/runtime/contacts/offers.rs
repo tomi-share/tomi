@@ -90,6 +90,7 @@ use crate::pin::StateStatement;
 use crate::runtime::actions::{local_attachment, read_full, DraftAttachment};
 use crate::runtime::contact_transport::{ContactFailure, PostOffer, SentOfferState};
 use crate::runtime::engine::{lock, Active, Crypto, Engine};
+use crate::runtime::padding::open_stream;
 use crate::runtime::store::{
     ContactLinkRow, Db, ItemStatus, OutgoingBlob, OutgoingOfferRow, OutgoingStaging, StagedKey,
 };
@@ -848,7 +849,7 @@ impl Engine {
                     enc: path,
                 } => {
                     let dec = ChunkDecryptor::new(item_id, *slot, att.as_ref())?;
-                    let mut src = std::fs::File::open(path)?;
+                    let mut src = open_stream(path, att.as_ref())?;
                     let mut buf = vec![0u8; CHUNK_CIPHERTEXT_SIZE];
                     loop {
                         let n = read_full(&mut src, &mut buf)?;

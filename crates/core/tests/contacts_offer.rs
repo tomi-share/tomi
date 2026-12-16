@@ -431,6 +431,7 @@ fn core_offer_blobs_are_the_streams_of_the_file_under_the_offer_aad() {
             size: f0.size,
             file_key: f0.key.to_vec(),
             nonce_prefix: f0.nonce_prefix.to_vec(),
+            blob_size: None,
             thumbnail: None,
         },
     )

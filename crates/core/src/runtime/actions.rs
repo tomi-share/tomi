@@ -16,6 +16,7 @@ use crate::runtime::engine::{
     jitter_i64, lock, Active, BlobGate, Blocked, Crypto, Engine, FEATURE_PUSH_LISTED,
 };
 use crate::runtime::outbox::StepErr;
+use crate::runtime::padding::open_stream;
 use crate::runtime::store::{
     cache_file_name, encrypted_file_name, BlobUpload, DeviceRow, DeviceState, FileRow, FileState,
     ItemOrigin, ItemRow, ItemStatus, NewOp, OpKind, SendStatus, CACHE_DIR,
@@ -745,6 +746,7 @@ impl Engine {
                     // The key is the one of the sealed payload.
                     key: None,
                     nonce_prefix: None,
+                    blob_size: None,
                     state: FileState::Done,
                     path: Some(b.path.clone()),
                 })?;
@@ -838,6 +840,7 @@ impl Engine {
                 file_key: fin.file_key.to_vec(),
                 nonce_prefix: fin.nonce_prefix,
                 thumbnail: d.thumbnail.clone(),
+                blob_size: None,
             },
             BlobUpload {
                 blob_id,
@@ -1862,7 +1865,8 @@ impl Engine {
         index: u32,
         att: &Attachment,
     ) -> std::result::Result<String, StepErr> {
-        let total = encrypted_attachment_len(att.size);
+        // Padding included, so that the requests do not show where the file ends (spec §6.7).
+        let total = att.blob_len();
         let staging = self.store.file_path(&format!("dl/{}.part", att.blob_id));
         // One download of a blob at a time: two of them (a double tap, a tap during the import
         // of the history) would append to the same staging file, and the one that ends last
@@ -1987,6 +1991,7 @@ pub(crate) fn local_attachment(base: &Attachment, file: &FileRow) -> Attachment 
             blob_id: b.clone(),
             file_key: k.clone(),
             nonce_prefix: p.clone(),
+            blob_size: file.blob_size,
             ..base.clone()
         },
         _ => base.clone(),
@@ -2003,7 +2008,7 @@ pub(crate) fn decrypt_file(
     att: &Attachment,
 ) -> Result<()> {
     let dec = ChunkDecryptor::new(item_id, index, att)?;
-    let mut input = std::fs::File::open(src)?;
+    let mut input = open_stream(src, att)?;
     let mut buf = vec![0u8; CHUNK_CIPHERTEXT_SIZE];
     loop {
         let n = read_full(&mut input, &mut buf)?;

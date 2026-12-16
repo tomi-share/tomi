@@ -969,7 +969,7 @@ impl Engine {
                 .ok_or_else(|| CoreError::input("a file of this item is not available"))?;
             uploads.push(BlobUpload {
                 blob_id: att.blob_id.clone(),
-                size: encrypted_attachment_len(att.size),
+                size: att.blob_len(),
                 path,
             });
         }

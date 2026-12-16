@@ -71,11 +71,11 @@ impl From<std::io::Error> for CoreError {
 }
 
 /// Current schema version (`PRAGMA user_version`).
-pub const SCHEMA_VERSION: i64 = 7;
+pub const SCHEMA_VERSION: i64 = 8;
 
 /// Ordered schema migrations, indexed by starting `user_version`.
-const MIGRATIONS: [&str; 7] = [
-    SCHEMA_V1, MIGRATE_V2, MIGRATE_V3, MIGRATE_V4, MIGRATE_V5, MIGRATE_V6, MIGRATE_V7,
+const MIGRATIONS: [&str; 8] = [
+    SCHEMA_V1, MIGRATE_V2, MIGRATE_V3, MIGRATE_V4, MIGRATE_V5, MIGRATE_V6, MIGRATE_V7, MIGRATE_V8,
 ];
 
 /// v1 -> v2: count of `stale_key_epoch` answers per operation (bounded resync).
@@ -127,6 +127,10 @@ BEGIN DELETE FROM cleanup_notices WHERE item_id = NEW.item_id; END;
 CREATE TRIGGER cleanup_notice_item_gone AFTER DELETE ON items
 BEGIN DELETE FROM cleanup_notices WHERE item_id = OLD.item_id; END;
 ";
+
+/// v7 -> v8: the length of the transferred blob of an imported file, padding included
+/// (format-v1 §6.7, §8.7.3). NULL: no padding, or the length is in the payload.
+const MIGRATE_V8: &str = "ALTER TABLE item_files ADD COLUMN blob_size INTEGER;";
 
 /// v3 -> v4: the registry of removed attachments (format-v1 §8.10), independent of the items
 /// like `tombstones` and `pins`, and a new `outbox.kind` (`attachment_tombstone`). The `CHECK`
@@ -622,6 +626,8 @@ pub struct FileRow {
     pub size: u64,
     pub key: Option<Vec<u8>>,
     pub nonce_prefix: Option<Vec<u8>>,
+    /// Goes with `key`: [`crate::Attachment::blob_size`] of the transferred blob.
+    pub blob_size: Option<u64>,
     pub state: FileState,
     /// Path relative to the files directory.
     pub path: Option<String>,
@@ -1705,11 +1711,12 @@ impl Db<'_> {
             None => None,
         };
         let mut st = self.conn.prepare_cached(
-            "INSERT INTO item_files (item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)
+            "INSERT INTO item_files (item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path,
+             blob_size)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
              ON CONFLICT(item_id, idx) DO UPDATE SET blob_id=excluded.blob_id, size=excluded.size,
              key_sealed=excluded.key_sealed, nonce_prefix=excluded.nonce_prefix,
-             state=excluded.state, path=excluded.path",
+             state=excluded.state, path=excluded.path, blob_size=excluded.blob_size",
         )?;
         st.execute(params![
             f.item_id,
@@ -1719,7 +1726,8 @@ impl Db<'_> {
             key,
             f.nonce_prefix,
             f.state.as_str(),
-            f.path
+            f.path,
+            f.blob_size.map(i)
         ])?;
         Ok(())
     }
@@ -1741,7 +1749,7 @@ impl Db<'_> {
     }
 
     fn decode_file_row(&self, raw: RawFileRow) -> Result<FileRow> {
-        let (item_id, idx, blob_id, size, key, prefix, state, path) = raw;
+        let (item_id, idx, blob_id, size, key, prefix, state, path, blob_size) = raw;
         let key = match key {
             Some(k) => Some(
                 self.open_secret(&format!("file_key:{item_id}:{idx}"), &k)?
@@ -1756,6 +1764,7 @@ impl Db<'_> {
             size: u(size),
             key,
             nonce_prefix: prefix,
+            blob_size: blob_size.map(u),
             state: FileState::parse(&state)?,
             path,
         })
@@ -1771,12 +1780,13 @@ impl Db<'_> {
             r.get(5)?,
             r.get(6)?,
             r.get(7)?,
+            r.get(8)?,
         ))
     }
 
     pub fn files(&self, item_id: &str) -> Result<Vec<FileRow>> {
         let mut st = self.conn.prepare_cached(
-            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path
+            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path, blob_size
              FROM item_files WHERE item_id = ?1 ORDER BY idx",
         )?;
         let rows = st.query_map([item_id], Self::read_raw_file)?;
@@ -1790,7 +1800,7 @@ impl Db<'_> {
     /// Single attachment row `(item_id, idx)`.
     pub(crate) fn file(&self, item_id: &str, idx: u32) -> Result<Option<FileRow>> {
         let mut st = self.conn.prepare_cached(
-            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path
+            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path, blob_size
              FROM item_files WHERE item_id = ?1 AND idx = ?2",
         )?;
         let raw = st
@@ -1840,7 +1850,7 @@ impl Db<'_> {
     /// `done` file rows whose path is a legacy plaintext file (does not end with `.enc`).
     pub(crate) fn legacy_plaintext_files(&self) -> Result<Vec<FileRow>> {
         let mut st = self.conn.prepare_cached(
-            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path
+            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path, blob_size
              FROM item_files
              WHERE state = 'done' AND path IS NOT NULL AND path NOT LIKE '%.enc'
              ORDER BY item_id, idx",
@@ -2385,7 +2395,7 @@ impl Db<'_> {
     /// Files rows in state `done` (every item), for housekeeping.
     pub fn done_files(&self) -> Result<Vec<FileRow>> {
         let mut st = self.conn.prepare_cached(
-            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path
+            "SELECT item_id, idx, blob_id, size, key_sealed, nonce_prefix, state, path, blob_size
              FROM item_files WHERE state = 'done' ORDER BY item_id, idx",
         )?;
         let rows = st.query_map([], Self::read_raw_file)?;
@@ -2747,6 +2757,7 @@ type RawFileRow = (
     Option<Vec<u8>>,
     String,
     Option<String>,
+    Option<i64>,
 );
 
 /// Raw SQLite values of an `items` row.
@@ -2820,6 +2831,7 @@ mod tests {
             size: 3,
             key: Some(vec![0xAB; 32]),
             nonce_prefix: Some(vec![0xCD; 19]),
+            blob_size: Some(4_112),
             state: FileState::Done,
             path: Some("a_0".into()),
         };
@@ -3006,6 +3018,40 @@ mod tests {
             })
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn a_version_7_database_keeps_its_files_without_padding() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("v7.db");
+        let id = "00000000-0000-4000-8000-0000000000d1";
+        {
+            let c = Connection::open(&db).unwrap();
+            c.execute_batch(&format!(
+                "BEGIN;{SCHEMA_V1}{MIGRATE_V2}{MIGRATE_V3}{MIGRATE_V4}{MIGRATE_V5}{MIGRATE_V6}\
+                 {MIGRATE_V7}PRAGMA user_version = 7;COMMIT;"
+            ))
+            .unwrap();
+            c.execute(
+                "INSERT INTO items (item_id, seq, origin, sender_device_id, created_at_ms,
+                   received_at_ms, key_epoch, state, is_read, blobs_json)
+                 VALUES (?1, 1, 'received', 'd', 1, 1, 1, 'undecryptable', 0, '[]')",
+                [id],
+            )
+            .unwrap();
+            c.execute(
+                "INSERT INTO item_files (item_id, idx, blob_id, size, state, path)
+                 VALUES (?1, 0, 'b', 100, 'done', 'files/x.enc')",
+                [id],
+            )
+            .unwrap();
+        }
+        let s = Store::open(&db, &dir.path().join("f"), &[1u8; 32]).unwrap();
+        let mut file = s.read(|d| d.files(id)).unwrap().remove(0);
+        assert_eq!((file.size, file.blob_size), (100, None));
+        file.blob_size = Some(4_112);
+        s.tx(|d| d.put_file(&file)).unwrap();
+        assert_eq!(s.read(|d| d.files(id)).unwrap(), vec![file]);
     }
 
     #[test]
@@ -3297,6 +3343,7 @@ mod tests {
                     size: 3,
                     key: Some(vec![5; 32]),
                     nonce_prefix: Some(vec![6; 19]),
+                    blob_size: None,
                     state: FileState::Done,
                     path: Some("a_0".into()),
                 })?;
@@ -3322,6 +3369,7 @@ mod tests {
                 size: 3,
                 key: Some(vec![0xAB; 32]),
                 nonce_prefix: None,
+                blob_size: None,
                 state: FileState::Remote,
                 path: None,
             })

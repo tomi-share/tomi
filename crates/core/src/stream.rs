@@ -524,6 +524,7 @@ mod tests {
             size: fin.size,
             file_key: fin.file_key.to_vec(),
             nonce_prefix: fin.nonce_prefix,
+            blob_size: None,
             thumbnail: None,
         };
         let dec = ChunkDecryptor::new(ID, 0, &att).unwrap();

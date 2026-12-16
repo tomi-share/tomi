@@ -48,7 +48,8 @@ them, and must be aligned with it in case of discrepancy.
    header continues with `key_epoch` (u32 BE, bytes 4–7) and `item_id` (16 bytes, 8–23); the rest is opaque.
    Maximum size in format 1: 120-byte header + payload padded ≤ 1 MiB + 16 bytes of tag.
 2. **Blobs**: an attachment = one blob, encrypted in chunks of 64 KiB (STREAM construction);
-   encrypted size = plaintext size + 16 bytes per chunk. Independent of the HTTP *parts* of §4.9.
+   encrypted size = plaintext size + 16 bytes per chunk, plus an optional padding that only the members can tell
+   from the rest (`format-v1.md` §6.7). Independent of the HTTP *parts* of §4.9.
 3. **`device_id`**: 32 lowercase hexadecimal characters,
    `hex(SHA-256("tomi/v1/device-id" || 0x00 || sign_pk)[0..16])`. It is **derived** from the signing key.
 4. **Signed declarations** (binary form `TBS || signature`, encoded as `b64` in the API):

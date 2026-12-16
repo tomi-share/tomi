@@ -466,7 +466,7 @@ fn the_history_transfer_carries_removed_slots_as_removed() {
 fn the_registry_goes_with_the_item_and_is_wiped_with_everything() {
     let (w, id) = two_files();
     w.e(1).delete_attachment(&id, 0, false).unwrap();
-    assert_eq!(super::super::store::SCHEMA_VERSION, 7);
+    assert_eq!(super::super::store::SCHEMA_VERSION, 8);
     let counts = w.e(1).store.row_counts();
     let reg = counts
         .iter()
@@ -579,6 +579,7 @@ fn key_pending_item() -> (World, String, Vec<String>, crate::SpaceKey) {
                 size: 10,
                 file_key: vec![7; 32],
                 nonce_prefix: vec![8; 19],
+                blob_size: None,
                 thumbnail: None,
             })
             .collect(),

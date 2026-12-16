@@ -647,6 +647,8 @@ pub struct TransferredFile {
     pub file_key: Vec<u8>,
     /// 19-byte fresh STREAM nonce prefix.
     pub nonce_prefix: Vec<u8>,
+    /// [`Attachment::blob_size`] of this blob, which is not the one of the payload.
+    pub blob_size: Option<u64>,
 }
 
 impl std::fmt::Debug for TransferredFile {
@@ -701,6 +703,7 @@ impl HistoryItem {
             blob_id: f.blob_id.clone(),
             file_key: f.file_key.clone(),
             nonce_prefix: f.nonce_prefix.clone(),
+            blob_size: f.blob_size,
             ..base.clone()
         })
     }
@@ -755,6 +758,8 @@ struct WireFile {
     blob_id: String,
     key: String,
     nonce_prefix: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blob_size: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -998,6 +1003,7 @@ impl HistoryIndexWriter {
                         blob_id: f.blob_id.clone(),
                         key: B64.encode(&f.file_key),
                         nonce_prefix: B64.encode(&f.nonce_prefix),
+                        blob_size: f.blob_size,
                     })
                 })
                 .collect(),
@@ -1216,6 +1222,7 @@ impl HistoryIndexReader {
                         blob_id: f.blob_id,
                         file_key,
                         nonce_prefix,
+                        blob_size: f.blob_size,
                     })
                 }
             });
@@ -1531,6 +1538,7 @@ mod tests {
                 size: 3,
                 file_key: vec![i + 1; KEY_LEN],
                 nonce_prefix: vec![9; NONCE_PREFIX_LEN],
+                blob_size: None,
                 thumbnail: None,
             });
         }
@@ -1557,6 +1565,7 @@ mod tests {
             blob_id: crate::new_blob_id().unwrap(),
             file_key: vec![5; KEY_LEN],
             nonce_prefix: vec![6; NONCE_PREFIX_LEN],
+            blob_size: None,
         }
     }
 
