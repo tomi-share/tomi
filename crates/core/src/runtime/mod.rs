@@ -37,6 +37,7 @@ pub(crate) mod mock;
 #[cfg(any(test, feature = "demo"))]
 pub(crate) mod mock_contacts;
 mod outbox;
+mod padding;
 pub mod pairing;
 mod relay;
 mod removal;

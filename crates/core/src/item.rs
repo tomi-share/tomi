@@ -14,6 +14,7 @@ use zeroize::Zeroizing;
 
 use crate::crypto::{parse_uuid, KEY_LEN, NONCE_PREFIX_LEN};
 use crate::error::{CoreError, Result};
+use crate::format::encrypted_attachment_len;
 
 /// How long the item lives on devices once read (spec §5.4.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -104,6 +105,25 @@ pub struct Attachment {
     pub nonce_prefix: Vec<u8>,
     /// Optional preview.
     pub thumbnail: Option<Thumbnail>,
+    /// Length of the blob on the relay when padding follows the last chunk (spec §6.7);
+    /// `None` when the blob ends with the last chunk. Read it through
+    /// [`blob_len`](Self::blob_len), never directly.
+    pub blob_size: Option<u64>,
+}
+
+impl Attachment {
+    /// Length of the useful part of the blob: its chunks, without padding (spec §6.4).
+    pub fn stream_len(&self) -> u64 {
+        encrypted_attachment_len(self.size)
+    }
+
+    /// Length of the blob on the relay, padding included: what a reader downloads, so that the
+    /// requests do not show where the file ends (spec §6.7). A `blob_size` smaller than the chunks
+    /// means nothing and is ignored.
+    pub fn blob_len(&self) -> u64 {
+        let stream = self.stream_len();
+        self.blob_size.map_or(stream, |b| b.max(stream))
+    }
 }
 
 /// Payload JSON of an item exactly as it was received or read back from storage.
@@ -309,6 +329,8 @@ struct WireAttachment {
     nonce_prefix: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     thumbnail: Option<WireThumbnail>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blob_size: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -499,6 +521,7 @@ impl Item {
                         mime: t.mime.clone(),
                         data: B64.encode(&t.data),
                     }),
+                    blob_size: a.blob_size,
                 })
                 .collect(),
         };
@@ -568,6 +591,7 @@ impl Item {
                 file_key,
                 nonce_prefix,
                 thumbnail,
+                blob_size: a.blob_size,
             });
         }
         Ok(Item {
@@ -748,6 +772,32 @@ mod tests {
         let it = sample();
         let json = it.to_json().unwrap();
         assert_eq!(Item::from_json(&json, &it.id).unwrap(), it);
+    }
+
+    #[test]
+    fn the_blob_size_is_written_only_when_there_is_padding() {
+        let mut it = sample();
+        it.attachments = [None, Some(4_112)]
+            .into_iter()
+            .map(|blob_size| Attachment {
+                blob_id: "00000000-0000-4000-8000-0000000000b1".into(),
+                name: "a".into(),
+                mime: "text/plain".into(),
+                size: 100,
+                file_key: vec![1; 32],
+                nonce_prefix: vec![2; 19],
+                thumbnail: None,
+                blob_size,
+            })
+            .collect();
+        let json = it.to_json().unwrap();
+        let v: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        assert!(v["attachments"][0].get("blob_size").is_none());
+        assert_eq!(v["attachments"][1]["blob_size"], 4_112);
+        assert_eq!(Item::from_json(&json, &it.id).unwrap(), it);
+        assert_eq!(it.attachments[0].blob_len(), 116);
+        assert_eq!(it.attachments[1].blob_len(), 4_112);
+        assert_eq!(it.attachments[1].stream_len(), 116);
     }
 
     #[test]

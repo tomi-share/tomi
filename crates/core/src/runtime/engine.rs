@@ -2978,6 +2978,7 @@ pub(crate) fn store_files(
             size: att.size,
             key: None,
             nonce_prefix: None,
+            blob_size: None,
             state: FileState::Remote,
             path: None,
         })?;

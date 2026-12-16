@@ -33,6 +33,7 @@ use crate::item::Attachment;
 use crate::runtime::actions::{local_attachment, read_full};
 use crate::runtime::engine::{fill_readable, is_final_state, is_transfer_id, Engine};
 use crate::runtime::outbox::{answer_proves_nothing, StepErr};
+use crate::runtime::padding::open_stream;
 use crate::runtime::store::{
     BlobUpload, Db, DeviceRow, DeviceState, FileRow, FileState, ItemOrigin, ItemRow, ItemStatus,
     TransferRow,
@@ -462,6 +463,7 @@ impl Engine {
                             blob_id,
                             file_key: fin.file_key.to_vec(),
                             nonce_prefix: fin.nonce_prefix,
+                            blob_size: None,
                         })
                     }
                 });
@@ -508,6 +510,7 @@ impl Engine {
             file_key: fin.file_key.to_vec(),
             nonce_prefix: fin.nonce_prefix.clone(),
             thumbnail: None,
+            blob_size: None,
         };
         let dec = ChunkDecryptor::new(&tid, TEMP_INDEX_ATTACHMENT, &reader_att)?;
         let mut src = std::fs::File::open(&temp_path)?;
@@ -844,6 +847,7 @@ impl Engine {
                                     size: att.size,
                                     key: Some(f.file_key.clone()),
                                     nonce_prefix: Some(f.nonce_prefix.clone()),
+                                    blob_size: f.blob_size,
                                     state: FileState::Remote,
                                     path: None,
                                 },
@@ -854,6 +858,7 @@ impl Engine {
                                     size: att.size,
                                     key: None,
                                     nonce_prefix: None,
+                                    blob_size: None,
                                     state: FileState::Unavailable,
                                     path: None,
                                 },
@@ -904,6 +909,7 @@ impl Engine {
                 blob_id: file.blob_id.clone().unwrap_or_default(),
                 file_key: file.key.clone().unwrap_or_default(),
                 nonce_prefix: file.nonce_prefix.clone().unwrap_or_default(),
+                blob_size: file.blob_size,
                 ..base.clone()
             };
             // Kept encrypted under FK' (sealed in `item_files`), decrypted on demand.
@@ -963,7 +969,7 @@ fn reencrypt_file(
 ) -> Result<crate::stream::FinalizedAttachment> {
     let dec = ChunkDecryptor::new(item_id, idx, src_att)?;
     let enc = ChunkEncryptor::new(item_id, idx)?;
-    let mut input = std::fs::File::open(src)?;
+    let mut input = open_stream(src, src_att)?;
     let mut out = std::fs::File::create(dest)?;
     let mut buf = vec![0u8; CHUNK_CIPHERTEXT_SIZE];
     loop {

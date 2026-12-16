@@ -1054,6 +1054,7 @@ fn main() -> R<()> {
             size: (CHUNK_SIZE + 1000) as u64,
             file_key: key2.clone(),
             nonce_prefix: pre2.clone(),
+            blob_size: None,
             thumbnail: None,
         };
         let idx = case["decrypt_with_index"].as_u64().ok_or("idx")? as u32;
@@ -1236,6 +1237,16 @@ fn main() -> R<()> {
         &dir,
         "payload-extensions.json",
         &payload_extension_vectors(&a)?,
+    )?;
+
+    // ---------------------------------------------------------------- attachment padding
+    write(
+        &dir,
+        "attachment-padding.json",
+        &attachment_padding_vectors(
+            &a,
+            &hex::decode(hist["manifest"]["wire"].as_str().ok_or("manifest")?)?,
+        )?,
     )?;
 
     // ---------------------------------------------------------------- checksums
@@ -1455,6 +1466,7 @@ fn history_transfer(x: HistoryInputs<'_>) -> R<Value> {
             blob_id: (*blob_id).into(),
             file_key: key.clone(),
             nonce_prefix: prefix.clone(),
+            blob_size: None,
         });
         let mut v = json!({
             "item_id": id_att, "attachment_index": idx, "blob_id": blob_id,
@@ -3115,6 +3127,168 @@ fn archive_vectors(x: PinInputs<'_>) -> R<Value> {
         "failures": {
             "envelope": envelope_failures,
             "statement": statement_failures,
+        },
+    }))
+}
+
+// ---------------------------------------------------------------- attachment padding
+
+/// Blobs followed by padding (§6.7), and the `blob_size` that announces it (§5.4.3, §8.7.3).
+fn attachment_padding_vectors(a: &Dev, history_manifest: &[u8]) -> R<Value> {
+    let item_id = "0e7b5a3c-1d2f-4a6b-8c9d-0e1f2a3b4c62";
+    let specs: [(&str, &str, usize); 2] = [
+        ("a4000000-0000-4000-8000-000000000004", "codes.txt", 100),
+        ("a5000000-0000-4000-8000-000000000005", "notes.pdf", 5_000),
+    ];
+    let mut blobs = Vec::new();
+    let mut att_json = Vec::new();
+    let mut file_json = Vec::new();
+    for (k, (blob_id, name, size)) in specs.iter().enumerate() {
+        let idx = k as u32;
+        let key = seq(0x21 + 0x20 * k as u8, 32);
+        let prefix = seq(0x61 + 0x13 * k as u8, 19);
+        let data = file_bytes(*size);
+        let enc = kat::chunk_encryptor(item_id, idx, &key, &prefix)?;
+        let mut blob = enc.update(&data)?;
+        blob.extend(enc.finalize()?.ciphertext);
+        let stream_len = blob.len() as u64;
+        check(
+            stream_len == tomi_core::encrypted_attachment_len(*size as u64),
+            "stream length",
+        )?;
+        let padded = tomi_core::padded_file_len(*size as u64);
+        let blob_size = tomi_core::encrypted_attachment_len(padded);
+        let padding = seq(0x5a + k as u8, (blob_size - stream_len) as usize);
+        blob.extend(&padding);
+        blobs.push(json!({
+            "attachment_index": idx, "blob_id": blob_id, "size": size,
+            "file_key": h(&key), "nonce_prefix": h(&prefix),
+            "plaintext_rule": "octet j = j mod 251 (j = 0..size-1)",
+            "plaintext_sha256": sha(&data),
+            "padded_file_len": padded, "stream_len": stream_len, "blob_size": blob_size,
+            "blob": h(&blob),
+        }));
+        att_json.push(format!(
+            r#"{{"blob_id":"{blob_id}","name":"{name}","mime":"application/octet-stream","size":{size},"key":"{}","nonce_prefix":"{}","blob_size":{blob_size}}}"#,
+            B64.encode(&key),
+            B64.encode(&prefix),
+        ));
+        // The transferred copy has its own length: here the second file is sent without padding.
+        let own = if k == 0 {
+            format!(r#","blob_size":{blob_size}"#)
+        } else {
+            String::new()
+        };
+        file_json.push(format!(
+            r#"{{"blob_id":"b{}","key":"{}","nonce_prefix":"{}"{own}}}"#,
+            &blob_id[1..],
+            B64.encode(seq(0x91 + 0x20 * k as u8, 32)),
+            B64.encode(seq(0x15 + 0x13 * k as u8, 19)),
+        ));
+    }
+    let payload = |atts: &str| {
+        format!(
+            r#"{{"id":"{item_id}","source_device":"{}","created_at":{T0},"attachments":[{atts}]}}"#,
+            a.keys.device_id()
+        )
+    };
+    let payload_json = payload(&att_json.join(","));
+    let item = kat::parse_payload(payload_json.as_bytes(), item_id)?;
+    check(
+        item.attachments.iter().all(|x| x.blob_size.is_some()),
+        "blob_size read",
+    )?;
+
+    // How a reader takes `blob_size`, on the first attachment (116 bytes of chunks).
+    let with = |v: &str| payload(&att_json[0].replace(r#""blob_size":4112"#, v));
+    let readings: Vec<Value> = [
+        ("absent", "\"other\":1", json!(116)),
+        ("null_is_absent", "\"blob_size\":null", json!(116)),
+        (
+            "smaller_than_the_chunks_is_ignored",
+            "\"blob_size\":115",
+            json!(116),
+        ),
+        ("equal_to_the_chunks", "\"blob_size\":116", json!(116)),
+        ("any_larger_length", "\"blob_size\":117", json!(117)),
+        ("not_an_integer", "\"blob_size\":\"4112\"", Value::Null),
+        ("negative", "\"blob_size\":-1", Value::Null),
+    ]
+    .into_iter()
+    .map(|(name, field, expected)| {
+        let j = with(field);
+        let got = kat::parse_payload(j.as_bytes(), item_id);
+        let mut v = json!({"name": name, "payload_json": j});
+        match expected {
+            Value::Null => {
+                check(
+                    got.err().map(|e| e.code()) == Some("malformed_payload"),
+                    name,
+                )?;
+                v["expected_error"] = json!("malformed_payload");
+            }
+            n => {
+                check(json!(got?.attachments[0].blob_len()) == n, name)?;
+                v["expected_blob_len"] = n;
+            }
+        }
+        Ok(v)
+    })
+    .collect::<R<_>>()?;
+
+    let sizes: Vec<Value> = [
+        0u64, 1, 4_096, 4_097, 5_000, 65_536, 65_537, 180_123, 3_700_123, 18_300_123, 26_214_399,
+        26_214_400,
+    ]
+    .iter()
+    .map(|s| {
+        let p = tomi_core::padded_file_len(*s);
+        json!({"size": s, "padded_file_len": p, "blob_size": tomi_core::encrypted_attachment_len(p)})
+    })
+    .collect();
+
+    // History index (§8.7.3): `files[i].blob_size` is the one of the transferred blob.
+    let manifest = HistoryTransfer::from_bytes(history_manifest)?;
+    let index = format!(
+        concat!(
+            r#"{{"kind":"header","version":1,"space_id":"{}","transfer_id":"{}","as_of_seq":{},"source_device":"{}"}}"#,
+            "\n",
+            r#"{{"kind":"item","payload":{},"origin_seq":1793750400999,"received_at":1793750402000,"files":[{}]}}"#,
+            "\n",
+            r#"{{"kind":"end","items":1}}"#,
+            "\n"
+        ),
+        SPACE_ID,
+        manifest.transfer_id,
+        manifest.as_of_seq,
+        a.keys.device_id(),
+        payload_json,
+        file_json.join(","),
+    );
+    let mut reader = HistoryIndexReader::new(&manifest)?;
+    let entries = reader.feed(index.as_bytes())?;
+    reader.finish()?;
+    let [HistoryEntry::Item(entry)] = entries.as_slice() else {
+        return Err("one item expected".into());
+    };
+    let expected_lens: Vec<u64> = (0..2)
+        .filter_map(|i| entry.import_attachment(i))
+        .map(|x| x.blob_len())
+        .collect();
+    check(expected_lens == [4_112, 5_016], "transferred lengths")?;
+
+    Ok(json!({
+        "frozen": FROZEN_NOTE,
+        "description": "Padding of the files on the relay (§6.7): bytes after the last chunk of a blob, announced by the optional blob_size field of an attachment (§5.4.3) and of a transferred file (§8.7.3). `sizes` is the length a sender aims for (Padmé, at least 4096 bytes); a reader does not depend on it and takes blob_size as announced.",
+        "item_id": item_id,
+        "payload_json": payload_json,
+        "blobs": blobs,
+        "readings": readings,
+        "sizes": sizes,
+        "history_index": {
+            "manifest_from": "history-transfer.json",
+            "index": index,
+            "expected_blob_lens": expected_lens,
         },
     }))
 }

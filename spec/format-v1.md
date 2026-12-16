@@ -343,6 +343,7 @@ accepts an empty item.
 | `key` | base64 (RFC 4648 §4, with `=`) | yes | `FK`, exactly 32 bytes |
 | `nonce_prefix` | base64 | yes | exactly 19 bytes |
 | `thumbnail` | object `{mime, data}` | no | thumbnail (a few KB), `data` in base64 (decision D20) |
+| `blob_size` | integer ≥ 0 | no | length of the blob on the relay, in bytes, padding included (§6.7); absent = no padding. A value below the length of the chunks (§6.4) is ignored |
 | `removed` | boolean | no | **local copy only**: `true` = attachment removed, entry emptied but kept in place (§8.10.4); never written into an envelope |
 
 The format bounds neither the number of attachments nor their sizes. An emitter keeps to the limits of
@@ -624,8 +625,10 @@ blob = ct_0 || ct_1 || ... || ct_{N-1}
 len(blob) = size + 16·N
 ```
 
-The relay stores the blob under `blob_id`; it sees its size, and therefore the approximate
-size of the file (no padding of files in v1, §12).
+The relay stores the blob under `blob_id`; it sees its length. `N` follows from that length, so an
+unpadded blob gives the **exact** size of the file, to the byte: `size = len(blob) − 16·N`. This is what the
+optional padding of §6.7 hides; with it, `len(blob)` is `blob_size` and the formula above gives the length of
+the chunks only.
 
 ### 6.5 Reading
 
@@ -634,7 +637,8 @@ each `ct_i` (65 552 except the last). It decrypts the chunks in order with
 `nonce_i`. It MUST:
 
 - fail (`decryption_failed`) as soon as a chunk does not authenticate;
-- fail (`stream_trailing_data`) if bytes remain after chunk `N-1`;
+- fail (`stream_trailing_data`) if bytes remain after chunk `N-1` in what it decrypts; the bytes that a
+  `blob_size` announces (§6.7) are set aside first and never reach the decryption;
 - fail (`stream_truncated`) if the stream ends before chunk `N-1`;
 - write the plaintext to a **temporary file** and expose it to the user
   (or to another app) only after the last chunk has been verified.
@@ -646,6 +650,44 @@ size of the file.
 
 The format admits up to `2^32` chunks. The product limit (25 MB per file,
 PROJECT.md §5) is a client setting, not a format setting.
+
+### 6.7 Padding
+
+An emitter MAY add bytes after the last chunk, so that the relay no longer learns the exact size of the file:
+
+```
+stream_len = size + 16·N                                   (§6.4)
+blob       = ct_0 || ... || ct_{N-1} || padding             padding: blob_size − stream_len random bytes
+```
+
+`blob_size` is in the encrypted payload (§5.4.3), or in `files[i]` of a transfer index (§8.7.3) for a transferred
+copy, which has its own.
+
+**Reading.** The length of the blob is `blob_size` when it is present and at least `stream_len`, otherwise
+`stream_len`. A reader:
+
+- MUST decrypt the first `stream_len` bytes only, and ignore the others without checking them (they are not
+  authenticated: altering them changes nothing in the file);
+- SHOULD download the blob up to `blob_size`: stopping at `stream_len` would show the size to the relay again;
+- MUST take the length from the encrypted content, **never** from the relay: a blob longer than announced is not
+  padding the reader may follow, otherwise the relay could look for the real size by announcing false lengths.
+
+**Writing.** The padding is applied to the size of the file, and the blob gets the length a file of the padded size
+would have, `blob_size = P(size) + 16 · max(1, ceil(P(size) / 65536))`, with the Padmé rule and a floor of 4 096 bytes:
+
+```
+P(size) = 4096                                             if size ≤ 4096
+        = size rounded up to a multiple of 2^(E − S)       otherwise, E = floor(log2 size), S = floor(log2 E) + 1
+```
+
+Above 64 KiB this adds at most 3.2 % (about 1 % on average). The relay then sees only one of a few lengths per power of two.
+A reader does not depend on this rule: it takes `blob_size` as it is. When the padded blobs would exceed a limit of
+the relay (`api-v1.md` §2.8), the emitter reduces the padding or leaves it out; it never refuses a file because
+of it. The files of an offer to a contact are not padded (`contacts-v1.md` §6.7: their exact length is checked),
+nor is the copy of them that the recipient adds to its own space: the relay has seen their exact length.
+
+**Compatibility.** A reader that does not know `blob_size` ignores it (§5.4.4), reads the `stream_len` bytes it expects and
+opens the file; its requests then show the exact size, as they would without padding. Vectors: `attachment-padding.json`.
 
 ---
 
@@ -1032,6 +1074,8 @@ STREAM with a key `FK'` and a **fresh** prefix (never the `FK` nor the original 
 to rule out any nonce reuse), and the `AAD_chunk` of §6.3 (same `item_id`, same
 index). The reader decrypts with the payload metadata (`size`, `name`, `mime`) and
 the `blob_id`, key and prefix of `files[i]` (`HistoryItem::import_attachment`).
+The optional `blob_size` of `files[i]` is the length of this new blob, padding included (§6.7); a `blob_size` in the
+payload is that of the original blob and says nothing about this one.
 `null` means that the file is **not available on the sender** (never
 downloaded, or erased): this is **not** an exclusion option. It also applies to a slot
 removed (`removed_attachments`, §8.10.6), which is then not counted as unavailable. All files
@@ -1812,6 +1856,7 @@ is never displayed.
 | Maximum padded payload | 1 048 576 bytes |
 | Chunk size | 65 536 bytes |
 | STREAM nonce prefix | 19 bytes |
+| Smallest padded file (§6.7) | 4 096 bytes |
 | Sealed key | 104 bytes |
 | Tombstone | 159 bytes |
 | `AttachmentTombstone` | 189 bytes (TBS 125 + signature 64); `deleted_at_ms ≤ 2^53 − 1` |
@@ -1853,7 +1898,9 @@ failure cases including a pin read as an archive), and attachment removal
 `deleted_at_ms`, failure cases including an item tombstone read as an attachment removal and vice versa, and a revoked signer),
 and read state (`read.json`, §8.11: read/unread statements about 1, 2 and 8 items, state envelopes of 320
 and 576 bytes, convergence item by item, `read_at` field of the transfer index, failure cases including a count
-that does not match the length, items out of order or repeated, and a pin or an archive read as a read statement).
+that does not match the length, items out of order or repeated, and a pin or an archive read as a read statement),
+and padding of the files (`attachment-padding.json`, §6.7: two blobs followed by padding, how `blob_size` is read, padded
+lengths, `blob_size` of a transfer index).
 `SHA256SUMS` freezes the bytes. A published file is never modified; a **new** file may be added
 (with its line in `SHA256SUMS`) for a compatible addition to format 1.
 
@@ -1904,9 +1951,10 @@ without going through the code of `tomi-core`, then checks the public API on the
   present a `DeviceCert` signed by that device before its revocation; the list of
   devices visible to the user is the countermeasure (the user revokes the intruder).
 - **Metadata.** The relay sees the number of items, their dates, the emitting device, the
-  size of the payloads to within the 256-byte block and the exact size (to within 16 bytes per
-  chunk) of files, as well as the number of attachments. No padding of
-  files and no dummy traffic.
+  size of the payloads to within the 256-byte block, the number of attachments and the length of their blobs. For a
+  blob without padding (§6.7) that length is the **exact** size of the file, to the byte; with padding, a range of a few
+  percent. Files offered to a contact, and their copy in the recipient's space, are never padded. The relay also
+  sees the names the devices give themselves (`DeviceCert`, §7.3). No dummy traffic.
 - **No guaranteed erasure.** Expiration and deletion are best-effort (exported
   copies, backups, offline devices, copies transferred to another device).
   Without a default expiration (D1), an item remains indefinitely on the devices until

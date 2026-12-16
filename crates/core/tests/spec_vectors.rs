@@ -23,6 +23,7 @@ use tomi_core::{kat, *};
 const KNOWN_FILES: &[&str] = &[
     "aad.json",
     "archive.json",
+    "attachment-padding.json",
     "attachment-tombstone.json",
     "device.json",
     "failures.json",
@@ -563,6 +564,94 @@ fn item_attachment() {
         multi_chunk,
         "at least one attachment must span several chunks"
     );
+}
+
+/// Padding after the chunks (§6.7). The expected lengths are computed here from the text of the
+/// specification, not with `padded_file_len`.
+#[test]
+fn attachment_padding() {
+    fn padme(size: u64) -> u64 {
+        if size <= 4_096 {
+            return 4_096;
+        }
+        let e = 63 - u64::from(size.leading_zeros());
+        let bits = 64 - u64::from(e.leading_zeros());
+        let step = 1u64 << (e - bits);
+        size.div_ceil(step) * step
+    }
+    let stream = |size: u64| size + 16 * size.div_ceil(65_536).max(1);
+
+    let v = load("attachment-padding.json");
+    for t in v["sizes"].as_array().unwrap() {
+        let size = u(&t["size"]);
+        assert_eq!(padme(size), u(&t["padded_file_len"]), "{size}");
+        assert_eq!(stream(padme(size)), u(&t["blob_size"]), "{size}");
+        assert_eq!(padded_file_len(size), padme(size));
+    }
+
+    let item_id = s(&v["item_id"]);
+    let item = kat::parse_payload(s(&v["payload_json"]).as_bytes(), item_id).unwrap();
+    for b in v["blobs"].as_array().unwrap() {
+        let idx = u(&b["attachment_index"]);
+        let size = u(&b["size"]);
+        let att = &item.attachments[idx as usize];
+        let blob = hx(&b["blob"]);
+        let key = hx(&b["file_key"]);
+        let prefix = hx(&b["nonce_prefix"]);
+        assert_eq!((&att.file_key, &att.nonce_prefix), (&key, &prefix));
+        assert_eq!(att.blob_size, Some(u(&b["blob_size"])));
+        assert_eq!(att.blob_len(), blob.len() as u64);
+        assert_eq!(att.stream_len(), stream(size));
+        assert_eq!(u(&b["stream_len"]), stream(size));
+        let data: Vec<u8> = (0..size).map(|j| (j % 251) as u8).collect();
+        assert_eq!(sha(&data), hx(&b["plaintext_sha256"]));
+        // One chunk (both files are small), rebuilt independently.
+        let mut nonce = prefix.clone();
+        nonce.extend([0, 0, 0, 0, 1]);
+        let ct = xseal(&key, &nonce, &aad_chunk(1, item_id, idx), &data);
+        let (chunks, padding) = blob.split_at(stream(size) as usize);
+        assert_eq!(chunks, &ct[..]);
+        assert!(!padding.is_empty());
+        // The chunks decrypt; the padding is never part of the stream.
+        let dec = ChunkDecryptor::new(item_id, idx as u32, att).unwrap();
+        assert_eq!(dec.update(chunks).unwrap(), data);
+        dec.finalize().unwrap();
+        assert_eq!(
+            dec.update(padding).unwrap_err().code(),
+            "stream_trailing_data"
+        );
+    }
+
+    for t in v["readings"].as_array().unwrap() {
+        let got = kat::parse_payload(s(&t["payload_json"]).as_bytes(), item_id);
+        match t.get("expected_error") {
+            Some(e) => assert_eq!(got.unwrap_err().code(), s(e), "{}", s(&t["name"])),
+            None => assert_eq!(
+                got.unwrap().attachments[0].blob_len(),
+                u(&t["expected_blob_len"]),
+                "{}",
+                s(&t["name"])
+            ),
+        }
+    }
+
+    let hv = load("history-transfer.json");
+    let manifest = HistoryTransfer::from_bytes(&hx(&hv["manifest"]["wire"])).unwrap();
+    let mut reader = HistoryIndexReader::new(&manifest).unwrap();
+    let hi = &v["history_index"];
+    let entries = reader.feed(s(&hi["index"]).as_bytes()).unwrap();
+    reader.finish().unwrap();
+    let [HistoryEntry::Item(entry)] = entries.as_slice() else {
+        panic!("one item expected")
+    };
+    for (i, len) in hi["expected_blob_lens"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+    {
+        assert_eq!(entry.import_attachment(i).unwrap().blob_len(), u(len));
+    }
 }
 
 #[test]

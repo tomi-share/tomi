@@ -87,10 +87,10 @@ pub use envelope::{
 };
 pub use error::{ContactError, CoreError, Result};
 pub use format::{
-    effective_format, encrypted_attachment_len, is_format_supported, API_VERSION,
+    effective_format, encrypted_attachment_len, is_format_supported, padded_file_len, API_VERSION,
     CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE, DEFAULT_MAX_BLOB_BYTES, DEFAULT_MAX_ITEM_BLOB_BYTES,
     FORMAT_MAX, FORMAT_MIN, MAX_ITEM_FILES, MAX_ITEM_FILES_BYTES, MAX_ITEM_FILE_BYTES,
-    MAX_PAYLOAD_LEN, PAYLOAD_PAD_BLOCK, SPACE_KEY_EPOCH_MAX, TAG_LEN,
+    MAX_PAYLOAD_LEN, PADDED_FILE_MIN, PAYLOAD_PAD_BLOCK, SPACE_KEY_EPOCH_MAX, TAG_LEN,
 };
 pub use history::{
     history_part_capacity, history_part_count, history_transfer_len, HistoryDevice, HistoryEntry,

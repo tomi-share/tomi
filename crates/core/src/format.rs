@@ -64,9 +64,58 @@ pub fn encrypted_attachment_len(size: u64) -> u64 {
     size.saturating_add(chunks * TAG_LEN as u64)
 }
 
+/// Every file of at most this many bytes is announced to the relay with this length.
+pub const PADDED_FILE_MIN: u64 = 4_096;
+
+/// Length a file of `size` bytes is padded to on the relay (spec §6.7): the Padmé rule, at least
+/// [`PADDED_FILE_MIN`]. Above 64 KiB it adds at most 3.2 % (about 1 % on average).
+pub fn padded_file_len(size: u64) -> u64 {
+    padded_file_len_finer(size, 0)
+}
+
+/// [`padded_file_len`] with steps `2^finer` times smaller, for files that would not fit the limits
+/// of the relay otherwise.
+pub(crate) fn padded_file_len_finer(size: u64, finer: u32) -> u64 {
+    if size <= PADDED_FILE_MIN {
+        return PADDED_FILE_MIN;
+    }
+    // Padmé: the length keeps as many significant bits as its exponent needs to be written.
+    let exponent = size.ilog2();
+    let significant = exponent.ilog2() + 1 + finer;
+    let step = 1u64 << exponent.saturating_sub(significant);
+    size.checked_next_multiple_of(step).unwrap_or(size)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn padded_lengths() {
+        for (size, padded) in [
+            (0, 4_096),
+            (1, 4_096),
+            (4_096, 4_096),
+            (4_097, 4_352),
+            (5_000, 5_120),
+            (65_536, 65_536),
+            (65_537, 67_584),
+            (3_700_123, 3_735_552),
+            (MAX_ITEM_FILE_BYTES - 1, MAX_ITEM_FILE_BYTES),
+            (MAX_ITEM_FILE_BYTES, MAX_ITEM_FILE_BYTES),
+            (u64::MAX, u64::MAX),
+        ] {
+            assert_eq!(padded_file_len(size), padded, "{size}");
+        }
+        let mut size = 65_536u64;
+        while size < 1 << 32 {
+            let padded = padded_file_len(size);
+            assert!(padded >= size && (padded - size) * 32 <= size, "{size}");
+            assert_eq!(padded_file_len(padded), padded, "stable: {size}");
+            assert!(padded_file_len_finer(size, 3) <= padded, "{size}");
+            size += size / 7 + 1;
+        }
+    }
 
     #[test]
     fn format_range_is_coherent() {

@@ -13,8 +13,9 @@
 > (as for `history-transfer.json`, decision D2, `pin.json`, the "Pin" decision,
 > `archive.json`, the "Archive" decision, `reservations.json`, multi-recipient
 > reservations, `payload-extensions.json`, repeated keys and unknown fields,
-> `attachment-tombstone.json`, removal of a single attachment, and `read.json`, the
-> "Read on one device = read everywhere" decision).
+> `attachment-tombstone.json`, removal of a single attachment, `read.json`, the
+> "Read on one device = read everywhere" decision, and `attachment-padding.json`, padding of
+> the files).
 
 Normative specification: [`../../format-v1.md`](../../format-v1.md) (the section numbers
 `§` cited in the files refer to that document).
@@ -53,6 +54,7 @@ Normative specification: [`../../format-v1.md`](../../format-v1.md) (the section
 | `archive.json` | Shared, encrypted archive (§8.9), twin of `pin.json` (same devices, same keys, same item): `K_state` (epochs 1 and 2), signed archive/unarchive statements under the label `tomi/v1/sig/archive` (157 bytes, 93-byte TBS), state envelopes (320 bytes), last-writer-wins convergence (tie: archived) and `next_at`, epoch ordering rule (`epoch_rule`: open, `suspect_epoch`, `key_pending`), `kinds` (a pin is not an archive, unknown state type), `archive` field of the transfer index (with the manifest of `history-transfer.json`), failure cases (`envelope`, `statement`, including `at_ms_above_2_53_minus_1`, `unknown_state_byte`, `pin_statement_is_not_an_archive`) |
 | `read.json` | Shared, encrypted read state (§8.11), with the devices and keys of `pin.json`: signed read/unread statements under the label `tomi/v1/sig/read` about 1, 2 and 8 items (139 + 16·n bytes, items in ascending order), state envelopes (320 bytes up to 7 items, 576 for 8), last-writer-wins convergence item by item (tie: read) and `next_at`, `apply` (one statement, two items, two outcomes), epoch ordering rule, `read_at` field of the transfer index (with the manifest of `history-transfer.json`), failure cases (`envelope`, `statement`, including `count_does_not_match_the_length`, `items_not_ascending`, `item_twice`, `no_item`, `pin_statement_is_not_a_read`) |
 | `attachment-tombstone.json` | Removal of ONE attachment (§8.10): statement signed under the label `tomi/v1/sig/attachment-tombstone` (189 bytes, 125-byte TBS: `space_id`, `item_id`, `blob_id`, `slot` u32, `deleted_at_ms` u64, signer), edge cases (`slot` = 2^32 - 1, `deleted_at_ms` = 2^53 - 1) and failure cases in the same file (`failures`, including `item_tombstone_is_not_an_attachment_removal`, `attachment_removal_is_not_an_item_tombstone`, `slot_altered`, `blob_id_altered`, `deleted_at_above_2_53_minus_1`, `one_byte_too_many`, `untrusted_signer`, `revoked_signer`: C revoked by `rotation.json` -> `revoked_device`) |
+| `attachment-padding.json` | Padding of the files (§6.7): `blobs`, two blobs followed by padding whose length is the `blob_size` of the payload; `readings`, how `blob_size` is read (absent, `null`, below the chunks, above, wrong type: `malformed_payload`); `sizes`, padded length of a file and length of its blob; `history_index`, `blob_size` in the `files` of a transfer index (with the manifest of `history-transfer.json`) |
 | `payload-extensions.json` | Payload extensibility (§5.4, §5.4.4): `duplicate_keys` (key repeated at any depth, known or not, including through an escape: `malformed_payload`), `accepted` (same key in different objects, different case: read normally), `preserved` (payloads with unknown fields that must survive byte for byte the local re-sealing and the history export) |
 | `reservations.json` | Reservations for future multi-recipient sharing (§5.8), without effect in v1: payloads carrying the reserved `audience` field (one device, several recipients, secret, `null`, empty list, unexpected type), each read exactly as its `equivalent_json` without `audience`; complete envelope carrying `audience`, opened under the space key; item and state event whose `key_epoch` is reserved (`0x80000001`): KEY_PENDING, before and after a rotation; correctly signed `KeyRotation` and `MemberList` with a reserved epoch: `malformed_statement` |
 
@@ -105,6 +107,12 @@ For `attachment-tombstone.json`: a case of `vectors` is rebuilt like one of
 length 189) and verified with the store of devices A, B, C; a case of `failures` reads
 `wire` with the type `kind` (`attachment_tombstone` or `tombstone`) then, if parsing succeeds,
 verifies it with `trust_setup` (including `apply_rotation`, which applies the indicated rotation file), and MUST fail with `expected_error`.
+
+For `attachment-padding.json`: the first `stream_len` bytes of each `blob` are rebuilt as in
+`item-attachment.json` and MUST decrypt to the plaintext; the rest, up to `blob_size`, is padding and MUST
+be ignored; a `readings` case MUST give `expected_blob_len` for its first attachment, or fail with
+`expected_error`; `sizes` is the rule an emitter follows, and `expected_blob_lens` of
+`history_index` the lengths of the transferred blobs.
 
 For `payload-extensions.json`: a `duplicate_keys` case reads `json_hex` and MUST fail with
 `expected_error`; an `accepted` case MUST yield `expected_item`; a `preserved` case MUST
