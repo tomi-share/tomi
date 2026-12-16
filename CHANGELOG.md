@@ -9,6 +9,15 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-16
+
+Android and Windows apps (`v0.2.2`). The Windows app only changes its version number.
+
+### Fixed
+- Android: something shared to Tomi, an image in particular, could stay on the phone until the app was opened. The send now runs
+  as an expedited job as soon as the share screen is gone, and closing that screen while the files are being prepared no longer
+  leaves the item queued with nothing to send it.
+
 ## [relay 0.6.0] - 2026-12-16
 
 Relay (`relay-v0.6.0`), out of beta after `0.6.0-beta.1` to `0.6.0-beta.16`. Contacts, the install page and the other relay changes
