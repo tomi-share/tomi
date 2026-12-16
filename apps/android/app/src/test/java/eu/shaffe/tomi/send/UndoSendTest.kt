@@ -3,18 +3,23 @@ package eu.shaffe.tomi.send
 import eu.shaffe.tomi.core.DeliveryState
 import eu.shaffe.tomi.core.DispatchResult
 import eu.shaffe.tomi.core.FakeTomiCore
+import eu.shaffe.tomi.core.OutgoingDraft
 import eu.shaffe.tomi.core.RichText
+import eu.shaffe.tomi.core.TomiCore
 import eu.shaffe.tomi.share.ExpiryChoice
 import eu.shaffe.tomi.share.ParsedShare
 import eu.shaffe.tomi.share.SharedStream
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -85,6 +90,26 @@ class UndoSendTest {
 
         s.coordinator.submit(parsed, secret = false, expiry = ExpiryChoice.Day7, undoWindowMs = 0)
         assertEquals(0L, s.core.lastHoldMs)
+    }
+
+    @Test
+    fun anItemQueuedWhileTheScreenClosesStillHasItsJob() = runTest {
+        val fake = FakeTomiCore(backgroundScope)
+        val scheduler = RecordingScheduler()
+        lateinit var screen: Job
+        val closingCore = object : TomiCore by fake {
+            override suspend fun enqueue(draft: OutgoingDraft, holdMs: Long) {
+                fake.enqueue(draft, holdMs)
+                screen.cancel()
+                yield()
+            }
+        }
+        val coordinator = SendCoordinator(closingCore, scheduler, NoFiles, elapsedRealtimeMs = { 0L }, newId = { "item-1" })
+
+        screen = launch { coordinator.submit(parsed, secret = false, expiry = ExpiryChoice.Day7) }
+        advanceUntilIdle()
+
+        assertEquals(listOf("item-1"), scheduler.scheduled.map { it.first })
     }
 
     @Test

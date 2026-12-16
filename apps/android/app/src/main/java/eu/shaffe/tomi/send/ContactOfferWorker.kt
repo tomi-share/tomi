@@ -8,11 +8,11 @@ import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import eu.shaffe.tomi.TomiApplication
 import kotlinx.coroutines.delay
-import java.util.concurrent.TimeUnit
 
 /**
  * The whole input of the background job of an offer: its draft id and the end of the undo window. NOTHING ELSE goes into it: WorkManager keeps
@@ -54,7 +54,8 @@ class WorkManagerOfferScheduler(context: Context) : OfferScheduling {
         val data = Data.Builder().putAll(OfferWorkInput(draftId, deadline).toMap()).build()
         val request = OneTimeWorkRequestBuilder<ContactOfferWorker>()
             .setInputData(data)
-            .setInitialDelay(deadline.waitBeforeDispatchMs(SystemClock.elapsedRealtime()), TimeUnit.MILLISECONDS)
+            // Expedited, as a send to the person's own devices (WorkManagerSendScheduler): no initial delay, the worker waits out the window.
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .addTag(TAG)
             .build()
@@ -86,7 +87,7 @@ class WorkManagerOfferScheduler(context: Context) : OfferScheduling {
 class ContactOfferWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val input = OfferWorkInput.fromMap(inputData.keyValueMap) ?: return Result.failure()
-        // WorkManager's initial delay uses the wall clock and may fire early: wait out the undo window ourselves, on the same real-time deadline
+        // The job starts at once: wait out the undo window here, on the same real-time deadline
         // as the banner. Ignored when absent or stale (a reboot).
         val wait = input.deadline?.waitBeforeDispatchMs(SystemClock.elapsedRealtime()) ?: 0L
         if (wait > 0L) delay(wait)
