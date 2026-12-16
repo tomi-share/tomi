@@ -21,6 +21,8 @@ data class OfferManifest(
     val started: Boolean = false,
     /** The title, the text and the link sent with the files (a manifest written before they existed has none). */
     val message: OfferMessage = OfferMessage.NONE,
+    /** The content was hidden when the person sent it: told to the core, which refuses it. The screens never let one get here. */
+    val secret: Boolean = false,
 ) {
     override fun toString(): String = "OfferManifest(files=${files.size}, started=$started, <redacted>)"
 
@@ -29,6 +31,7 @@ data class OfferManifest(
         append("{\"peer\":").append(quote(peer))
         append(",\"keepSecs\":").append(keepSecs?.toString() ?: "null")
         append(",\"started\":").append(started)
+        if (secret) append(",\"secret\":true")
         message.title?.let { append(",\"title\":").append(quote(it)) }
         message.text?.let { append(",\"text\":").append(quote(it)) }
         if (message.markdown) append(",\"markdown\":true")
@@ -53,8 +56,10 @@ data class OfferManifest(
             val title = root?.get("title")
             val text = root?.get("text")
             val url = root?.get("url")
+            // Absent: not hidden (the form [encode] writes, and every manifest of before the field).
+            val secret = root?.get("secret") ?: false
             val badMessage = (title != null && title !is String) || (text != null && text !is String) || (url != null && url !is String)
-            if (root == null || files == null || (keep != null && keep !is Long) || badMessage) {
+            if (root == null || files == null || (keep != null && keep !is Long) || badMessage || secret !is Boolean) {
                 null
             } else {
                 OfferManifest(
@@ -63,6 +68,7 @@ data class OfferManifest(
                     files = files,
                     started = root["started"] == true,
                     message = OfferMessage(title = title, text = text, markdown = root["markdown"] == true, url = url),
+                    secret = secret,
                 )
             }
         } catch (_: IllegalArgumentException) {

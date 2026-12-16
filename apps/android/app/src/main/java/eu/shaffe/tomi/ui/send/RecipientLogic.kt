@@ -41,7 +41,7 @@ enum class RecipientHint {
 }
 
 /**
- * What the rest of the send form does for the chosen recipient. A hint for the screen: the core refuses a hidden item too
+ * What the rest of the send form does for the chosen recipient. A hint for the screen: the core refuses a draft it is told is hidden too
  * (`secret_not_allowed`), so this never is the only guard.
  */
 data class RecipientRules(

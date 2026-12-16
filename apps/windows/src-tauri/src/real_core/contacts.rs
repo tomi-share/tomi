@@ -14,8 +14,10 @@
 //!   and starting another ends the first;
 //! * the failures of the engine become [`ContactFailure`]s, with the stable names of the
 //!   `ContactError` codes (`match` on the enum itself: a new code breaks the build here);
-//! * an offer draft has no way to be hidden (`secret` is always `false`: the core still refuses a
-//!   hidden item on its own, `secret_not_allowed`), and an offer carries no MIME type nor
+//! * an offer draft says whether it is hidden (`secret`), and the core refuses it then
+//!   (`secret_not_allowed`). The core does not know the folder of the opened files ([`OPEN_DIR`]),
+//!   which is this host's: a file of a hidden item in there is refused here
+//!   ([`is_opened_from_hidden`]). An offer carries no MIME type nor
 //!   thumbnail; the thumbnail of a received image is made here when it is accepted, from its
 //!   decrypted bytes in memory (`crate::files::thumbnail_from_bytes`, never a file on the disk);
 //! * a device of a contact is named by its fingerprint: the key stays here;
@@ -218,13 +220,13 @@ fn to_message(m: CoreMessage) -> OfferMessage {
     }
 }
 
-/// The draft the engine takes. **`secret` is always `false` here**: the app has no way to set it
-/// (the core still refuses a hidden item on its own, `secret_not_allowed`). An offer carries no
-/// MIME type and no thumbnail (`contacts-v1.md` §6.6).
+/// The draft the engine takes. `secret` goes as the app said it: the engine refuses a hidden draft
+/// (`secret_not_allowed`). An offer carries no MIME type and no thumbnail (`contacts-v1.md` §6.6).
 pub(super) fn to_offer_draft(
     files: Vec<OfferFile>,
     message: OfferMessage,
     keep_secs: Option<u64>,
+    secret: bool,
 ) -> OfferDraft {
     OfferDraft {
         files: files
@@ -238,8 +240,33 @@ pub(super) fn to_offer_draft(
             .collect(),
         message: to_core_message(message),
         keep_secs,
-        secret: false,
+        secret,
     }
+}
+
+/// Whether `path` is the copy "Open" made (`named_copy`, `open\<item id>_<slot>\<name>`) of a file of
+/// an item that must not go to a contact: hidden, or "after reading". The item is asked again, now;
+/// one that is gone or cannot be read is not known to be fine, so its copy is refused too. Any other
+/// file of this PC is not recognised, a copy the person saved elsewhere included.
+fn is_opened_from_hidden(engine: &Engine, open_dir: &Path, path: &Path) -> bool {
+    let (Ok(open_dir), Ok(path)) = (std::fs::canonicalize(open_dir), std::fs::canonicalize(path))
+    else {
+        // No opened copy at all, or no such file (the core says so).
+        return false;
+    };
+    let Ok(inside) = path.strip_prefix(&open_dir) else {
+        return false;
+    };
+    let item = inside
+        .components()
+        .next()
+        .and_then(|folder| folder.as_os_str().to_str())
+        .and_then(|folder| folder.rsplit_once('_'))
+        .and_then(|(item_id, _)| engine.get_item(item_id).ok().flatten());
+    !item.is_some_and(|i| {
+        i.read_policy == tomi_core::ReadPolicy::UntilExpiry
+            && matches!(i.content, ItemContentView::Readable { secret, .. } if !secret)
+    })
 }
 
 /// The thumbnail of an image a contact sent, made when it is accepted from its decrypted bytes, in
@@ -861,11 +888,20 @@ impl ContactsCore for RealCore {
         files: Vec<OfferFile>,
         message: OfferMessage,
         keep_secs: Option<u64>,
+        secret: bool,
     ) -> Result<String, ContactFailure> {
         let peer = peer.to_owned();
-        let draft = to_offer_draft(files, message, keep_secs);
+        let draft = to_offer_draft(files, message, keep_secs, secret);
+        let open_dir = self.open_dir.clone();
         let sent = self
             .contacts_call(ContactFailure::Unexpected, move |e| {
+                if draft
+                    .files
+                    .iter()
+                    .any(|f| is_opened_from_hidden(e, &open_dir, Path::new(&f.path)))
+                {
+                    return Err(Failure::Contact(ContactError::SecretNotAllowed));
+                }
                 e.send_offer(&peer, draft)
             })
             .await;
@@ -1288,7 +1324,7 @@ mod tests {
     }
 
     #[test]
-    fn an_offer_draft_has_no_way_to_be_secret() {
+    fn an_offer_draft_says_what_the_app_said() {
         let files = vec![
             OfferFile {
                 path: "C:\\x\\devis-mars.pdf".into(),
@@ -1299,8 +1335,8 @@ mod tests {
                 name: "plan.png".into(),
             },
         ];
-        let draft = to_offer_draft(files, OfferMessage::default(), Some(3_600));
-        // The engine would refuse a hidden draft by itself; the app never asks for one.
+        assert!(to_offer_draft(files.clone(), OfferMessage::default(), None, true).secret);
+        let draft = to_offer_draft(files, OfferMessage::default(), Some(3_600), false);
         assert!(!draft.secret);
         assert_eq!(draft.keep_secs, Some(3_600));
         assert_eq!(draft.files.len(), 2);
@@ -1310,9 +1346,11 @@ mod tests {
             assert_eq!(f.mime, "application/octet-stream");
             assert!(f.thumbnail.is_none());
         }
-        assert!(to_offer_draft(Vec::new(), OfferMessage::default(), None)
-            .keep_secs
-            .is_none());
+        assert!(
+            to_offer_draft(Vec::new(), OfferMessage::default(), None, false)
+                .keep_secs
+                .is_none()
+        );
         // The message goes as it is: the core checks it again.
         let message = OfferMessage {
             title: Some("Devis".into()),
@@ -1320,7 +1358,7 @@ mod tests {
             markdown: true,
             url: Some("https://example.org/devis".into()),
         };
-        let draft = to_offer_draft(Vec::new(), message, None);
+        let draft = to_offer_draft(Vec::new(), message, None, false);
         assert!(!draft.secret);
         assert_eq!(draft.message.title.as_deref(), Some("Devis"));
         // A Markdown text is written as an item writes it: the source is also its plain text.
@@ -1650,6 +1688,98 @@ mod tests {
         );
     }
 
+    /// "Open" on the file of an item sent from here, hidden or not: its decrypted copy under `open\`.
+    async fn opened_copy(core: &Arc<RealCore>, secret: bool) -> std::path::PathBuf {
+        let outside = tempfile::tempdir().unwrap();
+        let file = outside.path().join("notes.txt");
+        std::fs::write(&file, b"contenu").unwrap();
+        let mut draft = text_draft("avec un fichier");
+        draft.secret = secret;
+        draft.attachments = vec![crate::model::Attachment {
+            name: "notes.txt".into(),
+            mime: "text/plain".into(),
+            size: 7,
+            path: Some(file.to_string_lossy().into_owned()),
+            thumbnail: None,
+            available: true,
+            slot: None,
+        }];
+        let sent = core.send_item(draft, noop()).await.unwrap();
+        core.attachment_path(&sent.item_id, 0).await.unwrap()
+    }
+
+    /// What the core answers to an offer of one file to a contact that does not exist: a file that is
+    /// not refused gets as far as the contact ([`ContactFailure::NotAccepted`]).
+    async fn offer_of(core: &Arc<RealCore>, path: &std::path::Path) -> ContactFailure {
+        let file = OfferFile {
+            path: path.to_string_lossy().into_owned(),
+            name: "notes.txt".into(),
+        };
+        core.contacts()
+            .send_offer(PEER, vec![file], OfferMessage::default(), None, false)
+            .await
+            .unwrap_err()
+    }
+
+    #[tokio::test]
+    async fn the_core_refuses_a_draft_it_is_told_is_hidden() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core_with_contacts(dir.path()).await;
+        let message = OfferMessage {
+            text: Some("0000".into()),
+            ..OfferMessage::default()
+        };
+        for (secret, answer) in [
+            (true, ContactFailure::HiddenNotAllowed),
+            // Not refused for that: it gets as far as what the contact can receive.
+            (false, ContactFailure::FilesOnly),
+        ] {
+            let sent = core
+                .contacts()
+                .send_offer(PEER, Vec::new(), message.clone(), None, secret)
+                .await;
+            assert_eq!(sent.unwrap_err(), answer);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_opened_copy_of_a_hidden_file_is_never_offered() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core_with_contacts(dir.path()).await;
+        let hidden = opened_copy(&core, true).await;
+        assert!(hidden.is_file());
+        assert_eq!(
+            offer_of(&core, &hidden).await,
+            ContactFailure::HiddenNotAllowed
+        );
+        // The same file named another way.
+        let folder = hidden.parent().unwrap();
+        let round = folder
+            .join("..")
+            .join(folder.file_name().unwrap())
+            .join("NOTES.TXT");
+        assert_eq!(
+            offer_of(&core, &round).await,
+            ContactFailure::HiddenNotAllowed
+        );
+        // A copy whose item is not there to say whether it is hidden: refused as well.
+        let orphan = folder.parent().unwrap().join(format!("{PEER}_0"));
+        std::fs::create_dir_all(&orphan).unwrap();
+        std::fs::write(orphan.join("a.txt"), b"x").unwrap();
+        assert_eq!(
+            offer_of(&core, &orphan.join("a.txt")).await,
+            ContactFailure::HiddenNotAllowed
+        );
+
+        // The opened file of an item that is not hidden goes, like any file of this PC: a copy the
+        // person saved elsewhere is one of those, and nothing tells it apart.
+        let plain = opened_copy(&core, false).await;
+        assert_eq!(offer_of(&core, &plain).await, ContactFailure::NotAccepted);
+        let saved = dir.path().join("saved.txt");
+        std::fs::copy(&hidden, &saved).unwrap();
+        assert_eq!(offer_of(&core, &saved).await, ContactFailure::NotAccepted);
+    }
+
     #[tokio::test]
     async fn an_exchange_that_cannot_start_leaves_nothing_behind() {
         let dir = tempfile::tempdir().unwrap();
@@ -1766,11 +1896,12 @@ mod tests {
     }
 
     #[test]
-    fn the_adapter_never_asks_for_a_hidden_offer_nor_prints_a_name() {
+    fn the_adapter_never_decides_whether_an_offer_is_hidden_nor_prints_a_name() {
         let code = code();
-        // One draft is built, and it is not secret.
-        assert_eq!(code.matches("secret: ").count(), 1, "one draft");
-        assert!(code.contains("secret: false,"));
+        // The draft says what the app said: the adapter writes no value of its own.
+        for forced in ["secret: false", "secret: true"] {
+            assert!(!code.contains(forced), "{forced}");
+        }
         // The engine's views derive `Debug` and hold names and codes: none is ever formatted.
         for forbidden in [
             "{:?}",

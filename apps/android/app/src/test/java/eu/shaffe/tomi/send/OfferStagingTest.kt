@@ -76,6 +76,15 @@ class OfferStagingTest {
     }
 
     @Test
+    fun `a manifest keeps that the content was hidden, and one of before the field is not`() {
+        val manifest = OfferManifest("p", null, emptyList(), secret = true)
+        assertEquals(manifest, OfferManifest.decode(manifest.encode()))
+        val old = "{\"peer\":\"p\",\"keepSecs\":null,\"started\":false,\"files\":[]}"
+        assertFalse(OfferManifest.decode(old)!!.secret)
+        assertNull("anything but a boolean is no manifest", OfferManifest.decode("{\"peer\":\"p\",\"secret\":\"true\",\"files\":[]}"))
+    }
+
+    @Test
     fun `a text that is not a manifest is not an offer`() {
         for (bad in listOf("", "{", "[]", "{\"peer\":1}", "{\"peer\":\"p\",\"keepSecs\":\"x\",\"files\":[]}", "{\"peer\":\"p\",\"files\":[{}]}", "{}garbage")) {
             assertNull("accepted: $bad", OfferManifest.decode(bad))

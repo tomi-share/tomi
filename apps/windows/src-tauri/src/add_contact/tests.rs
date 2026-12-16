@@ -275,6 +275,7 @@ impl ContactsCore for Fake {
         _f: Vec<OfferFile>,
         _m: crate::contacts::OfferMessage,
         _k: Option<u64>,
+        _s: bool,
     ) -> Result<String, ContactFailure> {
         Err(ContactFailure::Unavailable)
     }

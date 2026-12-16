@@ -18,13 +18,18 @@ public struct OfferManifest: Equatable, Sendable {
     public var started: Bool
     /// The title, the text and the link that go with the files (or alone). Sealed with the rest of the manifest.
     public var message: OfferMessage
+    /// The content was hidden when the person sent it: told to the core, which refuses it. The screens never let one get here.
+    public var secret: Bool
 
-    public init(peer: String, keepSecs: Int64?, files: [OfferFile], started: Bool = false, message: OfferMessage = .empty) {
+    public init(
+        peer: String, keepSecs: Int64?, files: [OfferFile], started: Bool = false, message: OfferMessage = .empty, secret: Bool = false
+    ) {
         self.peer = peer
         self.keepSecs = keepSecs
         self.files = files
         self.started = started
         self.message = message
+        self.secret = secret
     }
 
     private struct Stored: Codable {
@@ -42,13 +47,16 @@ public struct OfferManifest: Equatable, Sendable {
         var text: String?
         var markdown: Bool?
         var url: String?
+        // Absent: not hidden (the form `encode` writes, and every manifest of before the field).
+        var secret: Bool?
     }
 
     /// The manifest as the bytes that `FileOfferStaging` seals into `manifest.sealed`.
     public func encode() -> Data {
         let stored = Stored(
             peer: peer, keepSecs: keepSecs, started: started, files: files.map { .init(path: $0.path, name: $0.name) },
-            title: message.title, text: message.text, markdown: message.markdown ? true : nil, url: message.url
+            title: message.title, text: message.text, markdown: message.markdown ? true : nil, url: message.url,
+            secret: secret ? true : nil
         )
         // A value of this shape always encodes.
         return (try? JSONEncoder().encode(stored)) ?? Data()
@@ -60,7 +68,8 @@ public struct OfferManifest: Equatable, Sendable {
         return OfferManifest(
             peer: stored.peer, keepSecs: stored.keepSecs, files: stored.files.map { OfferFile(path: $0.path, name: $0.name) },
             started: stored.started == true,
-            message: OfferMessage(title: stored.title, text: stored.text, markdown: stored.markdown == true, url: stored.url)
+            message: OfferMessage(title: stored.title, text: stored.text, markdown: stored.markdown == true, url: stored.url),
+            secret: stored.secret == true
         )
     }
 }

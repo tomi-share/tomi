@@ -5,7 +5,8 @@
 //! it has itself vouched for, and only acts on those:
 //!
 //! - **staged**: files written by `stage_blob` (pasted screenshots) in the staging
-//!   directory. They are the only files the app deletes.
+//!   directory. They are the only files the app deletes. One pasted from a copy Tomi made of a
+//!   hidden item is also marked **hidden**: it is never offered to a contact.
 //! - **user**: files the user designated through a channel Rust observes: drag and
 //!   drop (`WindowEvent::DragDrop`), the file picker, "Envoyer vers". They may be sent,
 //!   never deleted.
@@ -22,6 +23,8 @@ use std::sync::{Mutex, MutexGuard};
 #[derive(Default)]
 struct Inner {
     staged: HashSet<PathBuf>,
+    /// Staged files whose bytes come from a hidden item (a subset of `staged`).
+    hidden: HashSet<PathBuf>,
     user: HashSet<PathBuf>,
     saved: HashSet<PathBuf>,
 }
@@ -95,6 +98,25 @@ impl PathRegistry {
         true
     }
 
+    /// Marks a staged file as coming from a hidden item. Returns false for a path the app did not
+    /// stage.
+    pub fn mark_hidden(&self, path: &Path) -> bool {
+        let Some(canonical) = resolve(path) else {
+            return false;
+        };
+        let mut inner = self.lock();
+        if !inner.staged.contains(&canonical) {
+            return false;
+        }
+        inner.hidden.insert(canonical);
+        true
+    }
+
+    /// True for a staged file that comes from a hidden item ([`mark_hidden`](Self::mark_hidden)).
+    pub fn is_hidden(&self, path: &Path) -> bool {
+        resolve(path).is_some_and(|c| self.lock().hidden.contains(&c))
+    }
+
     /// Forgets a staged file and returns its canonical path when (and only when) it is
     /// one the app staged itself: this is the only path that may then be deleted.
     pub fn take_staged(&self, path: &Path) -> Option<PathBuf> {
@@ -102,7 +124,9 @@ impl PathRegistry {
         if !self.inside_staging(&canonical) {
             return None;
         }
-        self.lock().staged.remove(&canonical).then_some(canonical)
+        let mut inner = self.lock();
+        inner.hidden.remove(&canonical);
+        inner.staged.remove(&canonical).then_some(canonical)
     }
 
     /// Deletes a staged file (and its now empty per-file folder). Returns whether
@@ -204,6 +228,28 @@ mod tests {
         assert!(!f.exists());
         assert!(!f.parent().unwrap().exists());
         assert!(e.staging.exists());
+    }
+
+    #[test]
+    fn the_mark_of_a_hidden_file_lasts_as_long_as_its_staged_copy() {
+        let e = env();
+        let f = e.staging.join("abc").join("code.png");
+        write(&f);
+        assert!(!e.reg.mark_hidden(&f), "not staged");
+        assert!(e.reg.register_staged(&f));
+        assert!(!e.reg.is_hidden(&f));
+        assert!(e.reg.mark_hidden(&f));
+        assert!(e.reg.is_hidden(&f));
+        assert!(
+            e.reg.is_hidden(&f.with_file_name("CODE.PNG")),
+            "the same file"
+        );
+        assert!(e.reg.is_sendable(&f), "still for the person's own devices");
+        assert!(e.reg.delete_staged(&f));
+        // Another file that takes the same name is not marked.
+        write(&f);
+        assert!(e.reg.register_staged(&f));
+        assert!(!e.reg.is_hidden(&f));
     }
 
     #[test]

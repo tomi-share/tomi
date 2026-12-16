@@ -30,6 +30,13 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   state encrypted. **An app older than 0.2.0 keeps working, but what it reads is no longer reported to the relay.**
   `spec/api-v1.md` §4.8.
 
+### Fixed
+- Contacts (core, Android, iOS, macOS, Windows): the call that sends a new draft to a contact now says whether its content is hidden, and
+  the core refuses it when it is. Until now only the apps refused it. An item of the space was already refused by the core.
+  `spec/contacts-v1.md` §7.1.
+- Windows: the copy made by "Open" on a hidden file, and a hidden file or image copied from Tomi then pasted in the composer, can no
+  longer be sent to a contact. A copy saved in another folder is an ordinary file and is not recognised.
+
 ## [0.2.2] - 2026-12-16
 
 Android and Windows apps (`v0.2.2`). The Windows app only changes its version number.

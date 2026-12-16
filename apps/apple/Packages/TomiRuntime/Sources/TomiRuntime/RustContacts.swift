@@ -172,12 +172,13 @@ final class RustContacts: ContactsCore {
         try await call(local, write: true) { try $0.unblockContact(peer: peer) }
     }
 
-    func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage) async throws -> String {
+    func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage, secret: Bool) async throws -> String {
         // An empty field is none; Markdown without a text is no Markdown.
         func field(_ value: String?) -> String? { value.flatMap { $0.isEmpty ? nil : $0 } }
         let text = field(message.text)
         let draft = FfiOfferDraft(
             files: files.map { FfiOfferFile(path: $0.path, name: $0.name) },
+            secret: secret,
             keepSecs: keep.map { UInt64(max($0.components.seconds, 0)) },
             title: field(message.title),
             text: text,

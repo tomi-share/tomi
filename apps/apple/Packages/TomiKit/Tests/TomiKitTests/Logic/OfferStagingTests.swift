@@ -57,6 +57,15 @@ final class OfferStagingTests: XCTestCase {
         XCTAssertFalse(String(describing: message).contains("Titre"))
     }
 
+    func testAManifestKeepsThatTheContentWasHiddenAndOneOfBeforeTheFieldIsNot() {
+        let manifest = OfferManifest(peer: "p", keepSecs: nil, files: [], secret: true)
+        XCTAssertEqual(OfferManifest.decode(manifest.encode()), manifest)
+        XCTAssertEqual(OfferManifest.decode(Data("{\"peer\":\"p\",\"started\":false,\"files\":[]}".utf8))?.secret, false)
+        XCTAssertNil(
+            OfferManifest.decode(Data("{\"peer\":\"p\",\"secret\":\"true\",\"files\":[]}".utf8)), "anything but a boolean is no manifest"
+        )
+    }
+
     func testATextThatIsNotAManifestIsNotAnOffer() {
         for bad in ["", "{", "[]", "{\"peer\":1}", "{\"peer\":\"p\",\"keepSecs\":\"x\",\"files\":[]}", "{\"peer\":\"p\",\"files\":[{}]}", "{}garbage"] {
             XCTAssertNil(OfferManifest.decode(Data(bad.utf8)), "accepted: \(bad)")

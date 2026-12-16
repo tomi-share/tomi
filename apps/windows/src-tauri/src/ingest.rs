@@ -272,8 +272,14 @@ fn split_args(args: Vec<String>) -> (Vec<String>, Vec<String>) {
 }
 
 /// Writes pasted bytes (e.g. a screenshot) into the staging directory and records the
-/// file as staged: the only kind of file the app will ever delete.
-pub fn stage_bytes(registry: &PathRegistry, name: &str, bytes: &[u8]) -> AppResult<Attachment> {
+/// file as staged: the only kind of file the app will ever delete. `hidden`: the bytes were copied
+/// from a hidden item of Tomi, so the copy is marked and never offered to a contact.
+pub fn stage_bytes(
+    registry: &PathRegistry,
+    name: &str,
+    bytes: &[u8],
+    hidden: bool,
+) -> AppResult<Attachment> {
     if bytes.len() as u64 > limits::MAX_FILE_BYTES {
         return Err(AppError::with(
             "error.file_too_large",
@@ -286,7 +292,7 @@ pub fn stage_bytes(registry: &PathRegistry, name: &str, bytes: &[u8]) -> AppResu
     std::fs::create_dir_all(&dir)?;
     let path = files::unique_path(&dir, name);
     std::fs::write(&path, bytes)?;
-    if !registry.register_staged(&path) {
+    if !registry.register_staged(&path) || (hidden && !registry.mark_hidden(&path)) {
         let _ = std::fs::remove_file(&path);
         let _ = std::fs::remove_dir(&dir);
         return Err(AppError::new("error.internal"));
@@ -339,18 +345,23 @@ mod tests {
     fn stage_bytes_writes_a_sanitised_copy_and_enforces_the_limit() {
         let dir = tempfile::tempdir().unwrap();
         let reg = registry_in(dir.path());
-        let a = stage_bytes(&reg, "..\\..\\evil.png", b"not really a png").unwrap();
+        let a = stage_bytes(&reg, "..\\..\\evil.png", b"not really a png", false).unwrap();
         let path = PathBuf::from(a.path.unwrap());
         assert!(path.starts_with(reg.staging_dir()));
         assert_eq!(path.file_name().unwrap(), "evil.png");
         assert_eq!(a.size, 16);
         // What was staged is known to the registry: it can be sent and deleted.
         assert!(reg.is_sendable(&path));
+        assert!(!reg.is_hidden(&path));
         assert!(reg.delete_staged(&path));
+        let hidden = stage_bytes(&reg, "code.png", b"png", true).unwrap();
+        assert!(reg.is_hidden(Path::new(&hidden.path.unwrap())));
 
         let too_big = vec![0u8; limits::MAX_FILE_BYTES as usize + 1];
         assert_eq!(
-            stage_bytes(&reg, "x.bin", &too_big).unwrap_err().code,
+            stage_bytes(&reg, "x.bin", &too_big, false)
+                .unwrap_err()
+                .code,
             "error.file_too_large"
         );
     }

@@ -67,7 +67,7 @@ public enum RecipientHint: Sendable, Hashable {
     }
 }
 
-/// What the rest of the send form does for the chosen recipient. A hint for the screen: the core refuses a hidden item too
+/// What the rest of the send form does for the chosen recipient. A hint for the screen: the core refuses a draft it is told is hidden too
 /// (`secret_not_allowed`), so this never is the only guard.
 public struct RecipientRules: Sendable, Hashable {
     /// The draft can be sent as it is to this recipient.

@@ -12,8 +12,8 @@
 //!   a link, files, any combination that is not empty, within the same limit as an item (1 MiB for
 //!   the title, the text and the link together: no limit of its own per part). **Hidden content never
 //!   goes to a contact** (no contact can be chosen while the content is hidden, and the switch is off
-//!   while one is chosen). The core refuses it too (`secret_not_allowed`): this is a hint for the
-//!   screen, never the only guard;
+//!   while one is chosen). The core refuses a draft it is told is hidden too (`secret_not_allowed`): this
+//!   is a hint for the screen, never the only guard;
 //! * the expiry of a contact has no "After reading" and means a **suggestion** the contact may or may
 //!   not apply: it becomes the keep time handed to the core;
 //! * who can be chosen: a suspended link, a contact with no confirmed device and a half-done block are

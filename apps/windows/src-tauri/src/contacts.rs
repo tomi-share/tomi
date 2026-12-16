@@ -20,8 +20,12 @@
 //!   key does not cross to the webview, and the confirmation finds the device again in Rust;
 //! * the files of an offer are paths the app itself vouches for ([`crate::paths::PathRegistry`]),
 //!   never a path the webview names ([`offer_files`]);
-//! * an offer carries files, a message (title, text, link) or both, never a hidden item: the draft
-//!   has no way to say otherwise.
+//! * an offer carries files, a message (title, text, link) or both, never a hidden item: the core
+//!   checks the flag of an item of the feed itself, and refuses a new draft when it is told that its
+//!   content is hidden ([`ContactsCore::send_offer`]). Two kinds of files are refused here too, because
+//!   they come from a hidden item: the copy "Open" made of one (`real_core/contacts.rs`) and one
+//!   copied from Tomi, then pasted ([`crate::paths::PathRegistry::is_hidden`]). A copy the person
+//!   saved elsewhere is an ordinary file: nothing tells it apart.
 //!
 //! Every name here is content (AGENTS.md, golden rule 3): the name this person gave a contact, the
 //! name the contact presents, the names of the files. The `Debug` of every type that holds one is
@@ -527,13 +531,21 @@ impl std::fmt::Debug for OfferFile {
 /// handed over is never dropped quietly, because an offer is what the person chose, all of it or none.
 /// A file that is too large, or too many files, is [`ContactFailure::TooLarge`]; one that cannot be
 /// read (gone, moved, not a regular file, not a path the app vouched for) is
-/// [`ContactFailure::FileInvalid`], whose sentence says so and does not blame the size.
+/// [`ContactFailure::FileInvalid`], whose sentence says so and does not blame the size. One that was
+/// copied from a hidden item of Tomi, then pasted, is [`ContactFailure::HiddenNotAllowed`].
 pub fn offer_files(registry: &PathRegistry, declared: &[Attachment]) -> AppResult<Vec<OfferFile>> {
     if declared.is_empty() {
         return Ok(Vec::new());
     }
     if declared.len() > MAX_OFFER_FILES {
         return Err(ContactFailure::TooLarge.into());
+    }
+    if declared
+        .iter()
+        .filter_map(|a| a.path.as_deref())
+        .any(|p| registry.is_hidden(Path::new(p)))
+    {
+        return Err(ContactFailure::HiddenNotAllowed.into());
     }
     let described = ingest::validate_attachments_with(registry, declared, false).map_err(|e| {
         match e.code.as_str() {
@@ -894,13 +906,16 @@ pub trait ContactsCore: Send + Sync {
     /// the offer. The files are read before this returns; the recipient is asked once the upload is
     /// done. `keep_secs` is a suggestion the recipient may follow (1 second to 30 days): it never
     /// expires or erases their copy. Runs to its end even if the window goes away. After a network
-    /// failure the offer stays [`OfferState::Uploading`] and goes on at the next sync.
+    /// failure the offer stays [`OfferState::Uploading`] and goes on at the next sync. `secret`: the
+    /// content is hidden, so the core refuses it ([`ContactFailure::HiddenNotAllowed`]); a draft is
+    /// not an item yet, so only the caller can tell the core.
     async fn send_offer(
         &self,
         peer: &str,
         files: Vec<OfferFile>,
         message: OfferMessage,
         keep_secs: Option<u64>,
+        secret: bool,
     ) -> Result<String, ContactFailure>;
 
     /// Forwards an item of the feed to a contact: its title, text, link and files (same rules as
@@ -1031,6 +1046,7 @@ impl ContactsCore for NoContacts {
         _files: Vec<OfferFile>,
         _message: OfferMessage,
         _keep_secs: Option<u64>,
+        _secret: bool,
     ) -> Result<String, ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
@@ -1373,13 +1389,31 @@ mod tests {
         refused(c.accept("o", true).await);
         refused(c.forward_item("p", "i").await);
         refused(
-            c.send_offer("p", Vec::new(), OfferMessage::default(), None)
+            c.send_offer("p", Vec::new(), OfferMessage::default(), None, false)
                 .await,
         );
         refused(c.contact("p").await);
         refused(c.exchange_view("x"));
         // Cancelling what is not there is fine.
         c.exchange_cancel("x").await;
+    }
+
+    #[test]
+    fn a_pasted_copy_of_a_hidden_file_is_never_offered() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = PathRegistry::new(dir.path());
+        let ordinary = ingest::stage_bytes(&registry, "capture.png", b"png", false).unwrap();
+        let hidden = ingest::stage_bytes(&registry, "code.png", b"png", true).unwrap();
+        assert_eq!(
+            offer_files(&registry, std::slice::from_ref(&ordinary))
+                .unwrap()
+                .len(),
+            1
+        );
+        let e = offer_files(&registry, &[ordinary, hidden.clone()]).unwrap_err();
+        assert_eq!(e.code, "error.contact_hidden");
+        // Nothing is deleted by the refusal: the draft can still go to the person's own devices.
+        assert!(Path::new(hidden.path.as_deref().unwrap()).is_file());
     }
 
     #[test]

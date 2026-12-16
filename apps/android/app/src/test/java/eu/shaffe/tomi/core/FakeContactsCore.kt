@@ -44,6 +44,9 @@ class FakeContactsCore(
     /** The message (title, text, link) each [sendOffer] was given, in order. */
     val sentMessages = CopyOnWriteArrayList<OfferMessage>()
 
+    /** Whether each [sendOffer] was said to be hidden, in order. */
+    val sentSecrets = CopyOnWriteArrayList<Boolean>()
+
     /** While set, [sendOffer] waits for it: the upload is running (a test completes it to end the send). */
     @Volatile
     var sendGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
@@ -180,8 +183,11 @@ class FakeContactsCore(
         enter("unblock:$peer")
     }
 
-    override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?, message: OfferMessage): String {
+    override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?, message: OfferMessage, secret: Boolean): String {
         enter("sendOffer:$peer")
+        sentSecrets += secret
+        // As the core: before anything is read.
+        if (secret) throw ContactException(ContactFailure.HiddenNotAllowed)
         sentFiles += files
         sentKeeps += keep
         sentPeers += peer
