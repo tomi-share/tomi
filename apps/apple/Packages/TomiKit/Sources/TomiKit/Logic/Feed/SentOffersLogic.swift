@@ -43,10 +43,10 @@ public enum SentOffersLogic {
 
 public enum ContactSending {
     /// Whether "Send to a contact" is offered on an item: the relay offers contacts (`contactsAvailable`), the item can be read and is not
-    /// hidden (neither a secret nor "After reading", which is hidden content too). A contact receives a title, a text, a link, files, or any
-    /// of them. The same rule as the core (`send_item_to_contact`: `secret_not_allowed`), which refuses a hidden item on its own; this only
-    /// keeps a menu from offering what would fail.
+    /// "After reading" (reading it once erases it: it is never sent on). A contact receives a title, a text, a link, files, or any of them. A
+    /// hidden item goes too, hidden, after a confirmation and an authentication (`RecipientLogic.needsConfirmation`). The same rule as the
+    /// core (`send_hidden_item_to_contact`: `secret_not_allowed`); this only keeps a menu from offering what would fail.
     public static func canSendItem(_ item: TomiItem, contactsAvailable: Bool) -> Bool {
-        contactsAvailable && item.isReadable && !item.secret && item.readPolicy == .normal
+        contactsAvailable && item.isReadable && item.readPolicy == .normal
     }
 }

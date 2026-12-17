@@ -114,9 +114,13 @@ struct SentOfferCard: View {
     }
 
     /// "Title", "name.pdf", "name.pdf + 2 more files", "3 files · 4.2 MB" when this device does not know the names (an offer another
-    /// device made), or "Text" for a message this device knows nothing of.
+    /// device made), "Text" for a message this device knows nothing of, or "Hidden content" (and its number of files).
     private var headingText: String {
         switch OfferCards.heading(offer) {
+        case let .hidden(files):
+            let hidden = L10n.text("hidden_content")
+            return files == 0
+                ? hidden : hidden + " · " + L10n.plural("attachments_summary_files", files, formatFileSize(offer.totalBytes))
         case let .title(text):
             return text
         case let .file(name, more):
@@ -175,6 +179,8 @@ struct SentOfferDetail: View {
                             .fixedSize(horizontal: false, vertical: true)
                         }
                         Divider()
+                        // Nothing else is known of hidden content but the number of files and their size, on any device.
+                        if offer.hidden { Text("hidden_content").tomiText(.body).foregroundStyle(TomiColor.text) }
                         OfferMessageView(message: offer.message)
                         let files = OfferCards.files(offer)
                         if !files.isEmpty {

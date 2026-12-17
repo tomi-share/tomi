@@ -812,7 +812,6 @@
     <string name="requests_status_refused">Recusada</string>
     <string name="requests_status_expired">Expirou sem resposta</string>
     <string name="requests_rejected">Recusada automaticamente: não foi possível verificá-la</string>
-    <string name="requests_rejected_hidden">Recusada automaticamente: conteúdo oculto nunca é aceito</string>
     <string name="requests_answered_title">Respondidas</string>
     <string name="requests_limits">Cada contato pode ter no máximo %1$d solicitações pendentes. Uma solicitação sem resposta desaparece após %2$d dias.</string>
     <string name="requests_empty">Nenhuma solicitação. Quando um contato quiser enviar algo a você, você será consultado aqui.</string>
@@ -842,8 +841,6 @@
     <string name="hidden_send_title">Enviar este conteúdo oculto a %1$s?</string>
     <string name="hidden_send_body">%1$s vai poder ler, copiar e guardar esse conteúdo, arquivos incluídos. Você não poderá apagá-lo dos dispositivos dessa pessoa.</string>
     <string name="hidden_content">Conteúdo oculto</string>
-    <string name="recipient_hint_hidden">Conteúdo oculto não pode ser enviado a um contato. Desative “Ocultar conteúdo” para escolher um.</string>
-    <string name="label_secret_contact">Não é possível com um contato: o conteúdo oculto fica nos seus dispositivos.</string>
     <string name="expiry_hint_contact">%1$s decide se aplica esta expiração.</string>
     <string name="recipient_contact_blocked">Bloqueado neste dispositivo</string>
     <string name="recipient_contact_not_ready">Ainda não pode receber</string>
@@ -858,7 +855,6 @@
     <string name="recipient_picker_default">Padrão</string>
     <string name="recipient_picker_devices_default">%1$s · padrão</string>
     <string name="notice_recipient_gone">Este contato não pode receber agora. O destinatário voltou para Meus dispositivos e nada foi enviado.</string>
-    <string name="notice_recipient_hidden">Conteúdo oculto não pode ir para um contato. O destinatário voltou para Meus dispositivos.</string>
     <string name="notice_too_late_contact">Tarde demais: o envio já saiu. Retire-o em “Enviado a contatos” enquanto não houver resposta.</string>
     <string name="share_too_late_contact">Tarde demais: o envio já saiu. Abra o Tomi e retire-o em “Enviado a contatos” enquanto não houver resposta.</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

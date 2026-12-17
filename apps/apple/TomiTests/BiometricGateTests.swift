@@ -23,6 +23,20 @@ final class BiometricGateTests: XCTestCase {
         XCTAssertEqual(prompts, 3, "a fresh check is never served by the window")
     }
 
+    func testAHiddenSendToAContactAsksEveryTimeAndLeavesNoWindowBehindIt() async {
+        var prompts = 0
+        let gate = BiometricGate(evaluate: { _ in
+            prompts += 1
+            return .success
+        })
+        let first = await HiddenSendConfirmation.authenticate(gate)
+        XCTAssertEqual(first, .success)
+        XCTAssertFalse(gate.window.isValid)
+        _ = await gate.authenticate(reason: "reveal")
+        _ = await HiddenSendConfirmation.authenticate(gate)
+        XCTAssertEqual(prompts, 3, "a content just revealed does not spare the question")
+    }
+
     func testAFreshCheckThatFailsOpensNothing() async {
         let gate = BiometricGate(evaluate: { _ in .failed })
         let outcome = await gate.authenticateFresh(reason: "add")

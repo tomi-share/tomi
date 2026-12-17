@@ -44,7 +44,9 @@ final class WrappedContacts: ContactsCore {
     func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage, secret: Bool) async throws -> String {
         try await inner.sendOffer(peer: peer, files: files, keep: keep, message: message, secret: secret)
     }
-    func sendItem(peer: String, itemId: String) async throws -> String { try await inner.sendItem(peer: peer, itemId: itemId) }
+    func sendItem(peer: String, itemId: String, hidden: Bool) async throws -> String {
+        try await inner.sendItem(peer: peer, itemId: itemId, hidden: hidden)
+    }
     func withdraw(offerId: String) async throws { try await inner.withdraw(offerId: offerId) }
     func dismissOffer(offerId: String) async throws { try await inner.dismissOffer(offerId: offerId) }
     func syncInbox() async throws -> InboxReport { try await inner.syncInbox() }

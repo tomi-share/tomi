@@ -570,7 +570,7 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
 - **Provenance** is a field of the item of the feed since milestone 4 (commit 1): `ItemView.provenance` and `FfiItem.provenance`
   (`Option<FfiProvenance>`, with a default of `None` in the bindings so that an older caller still compiles), computed when the item is
   opened for the view. The payload bytes are searched for the word `provenance` before they are parsed, so the feed pays a JSON parse only
-  for the few items that may carry one. It is `None` for a hidden item, an unreadable one and any item that is not an accepted offer. The
+  for the few items that may carry one. It is `None` for an unreadable item and for any item that is not an accepted offer (a hidden one says it since 2026-12-17, §14.13). The
   `Debug` of both views prints only whether there is one, never the name. `item_provenance(item_id)` stays, with the same answer, for an
   id alone. The change is additive; the `ItemView` struct literal in the tests of `apps/windows/src-tauri/src/real_core.rs` gets
   `provenance: None`.

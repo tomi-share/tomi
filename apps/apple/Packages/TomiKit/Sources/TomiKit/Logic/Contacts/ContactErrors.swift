@@ -33,6 +33,7 @@ public enum ContactErrors {
         "offer_limit": .offerLimit,
         "inbox_full": .inboxFull,
         "secret_not_allowed": .hiddenNotAllowed,
+        "hidden_not_supported": .hiddenNotSupported,
         "offer_files_only": .filesOnly,
         "offer_claimed": .claimed,
         "offer_closed": .closed,

@@ -103,6 +103,12 @@ final class ContactSheetLogicTests: XCTestCase {
         var elsewhere = offer(.pending, names: [])
         elsewhere.hasMessage = true
         XCTAssertEqual(OfferCards.heading(elsewhere), .message)
+        // Hidden content says that it is, whatever else the offer holds, and is not "known only in part": no device knows more.
+        var hidden = sent(names: ["", ""], sizes: [])
+        hidden.hidden = true
+        XCTAssertEqual(OfferCards.heading(hidden), .hidden(files: 2))
+        XCTAssertFalse(OfferCards.knownInPart(hidden))
+        XCTAssertTrue(OfferCards.files(hidden).isEmpty)
     }
 
     func testTheFirstLineOfATextIsItsFirstNonBlankLine() {
@@ -183,6 +189,7 @@ final class ContactSheetLogicTests: XCTestCase {
         func key(_ failure: ContactFailure) -> String { ContactMessages.key(of: failure) }
         XCTAssertEqual(key(.exchangeBusy), key(.channelLimit))
         XCTAssertNotEqual(key(.hiddenNotAllowed), key(.filesOnly))
+        XCTAssertNotEqual(key(.hiddenNotAllowed), key(.hiddenNotSupported))
         XCTAssertEqual(key(.closed), key(.offerNotFound))
         XCTAssertNotEqual(key(.claimed), key(.closed))
         XCTAssertNotEqual(key(.notFinished), key(.closed))

@@ -18,7 +18,7 @@ public struct OfferManifest: Equatable, Sendable {
     public var started: Bool
     /// The title, the text and the link that go with the files (or alone). Sealed with the rest of the manifest.
     public var message: OfferMessage
-    /// The content was hidden when the person sent it: told to the core, which refuses it. The screens never let one get here.
+    /// The content is hidden: the person confirmed it and authenticated when they sent it, and the core sends it as such or not at all.
     public var secret: Bool
 
     public init(

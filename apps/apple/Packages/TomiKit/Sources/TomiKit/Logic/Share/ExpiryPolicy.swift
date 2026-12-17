@@ -51,12 +51,11 @@ public enum ExpiryPolicy {
         options(secret: secret, hasAttachment: hasAttachment).contains(choice)
     }
 
-    /// Choices offered for a file sent to a CONTACT: the same without "After first read" (a hidden item never goes to a contact, and
-    /// nothing the sender sends can erase the recipient's copy). They mean a SUGGESTION: the recipient decides whether to apply it
-    /// (spec/contacts-v1.md 7.5).
+    /// Choices offered for what is sent to a CONTACT, hidden or not: the same without "After first read" (nothing the sender sends can erase
+    /// the recipient's copy). They mean a SUGGESTION: the recipient decides whether to apply it (spec/contacts-v1.md 7.5).
     public static func optionsForContact() -> [ExpiryChoice] { [.never, .hour1, .day1, .day7, .day30] }
 
-    /// A choice kept when it can still be made for a contact, "Never" otherwise (the person turned from a hidden item to a contact).
+    /// A choice kept when it can still be made for a contact, "Never" otherwise ("After first read", chosen for the person's own devices).
     public static func onRecipientIsContact(_ current: ExpiryChoice) -> ExpiryChoice {
         optionsForContact().contains(current) ? current : defaultChoice
     }

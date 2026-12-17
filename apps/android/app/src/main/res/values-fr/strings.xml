@@ -797,7 +797,6 @@
     <string name="requests_status_refused">Refusée</string>
     <string name="requests_status_expired">Expirée sans réponse</string>
     <string name="requests_rejected">Refusée automatiquement : elle n’a pas pu être vérifiée</string>
-    <string name="requests_rejected_hidden">Refusée automatiquement : un contenu masqué n’est jamais accepté</string>
     <string name="requests_answered_title">Répondues</string>
     <string name="requests_limits">Chaque contact peut avoir au plus %1$d demandes en attente. Une demande sans réponse disparaît au bout de %2$d jours.</string>
     <string name="requests_empty">Aucune demande. Si un contact veut t’envoyer quelque chose, on te le demandera ici.</string>
@@ -825,8 +824,6 @@
     <string name="hidden_send_title">Envoyer ce contenu masqué à %1$s ?</string>
     <string name="hidden_send_body">%1$s pourra le lire, le copier et le garder, fichiers compris. Tu ne pourras pas l’effacer de ses appareils.</string>
     <string name="hidden_content">Contenu masqué</string>
-    <string name="recipient_hint_hidden">Un contenu masqué ne peut pas être envoyé à un contact. Désactive « Masquer le contenu » pour en choisir un.</string>
-    <string name="label_secret_contact">Impossible avec un contact : le contenu masqué reste sur tes appareils.</string>
     <string name="expiry_hint_contact">%1$s décide d’appliquer ou non cette expiration.</string>
     <string name="recipient_contact_blocked">Bloqué sur cet appareil</string>
     <string name="recipient_contact_not_ready">Ne peut pas encore recevoir</string>
@@ -840,7 +837,6 @@
     <string name="recipient_picker_default">Par défaut</string>
     <string name="recipient_picker_devices_default">%1$s · par défaut</string>
     <string name="notice_recipient_gone">Ce contact ne peut pas recevoir pour le moment. Le destinataire est revenu à Mes appareils et rien n’a été envoyé.</string>
-    <string name="notice_recipient_hidden">Un contenu masqué ne peut pas aller à un contact. Le destinataire est revenu à Mes appareils.</string>
     <string name="notice_too_late_contact">Trop tard : l’envoi est déjà parti. Retire-le depuis « Envoyé aux contacts » tant qu’il n’y a pas de réponse.</string>
     <string name="share_too_late_contact">Trop tard : l’envoi est déjà parti. Ouvre Tomi et retire-le depuis « Envoyé aux contacts » tant qu’il n’y a pas de réponse.</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

@@ -42,6 +42,12 @@ final class FeedViewModel {
     /// The item whose files the person is sending to a contact: the picker of the contacts shows over the stack while it is set
     /// ("Send to a contact" of the menu of a card; Android `sendingItem`).
     var contactPickerItem: TomiItem?
+    /// The contact a hidden item is about to go to: the confirmation is on screen (`hiddenSendConfirmation`).
+    var hiddenSendRecipient: Recipient?
+    /// A hidden item and the contact tapped for it: `pickedHidden` until the picker is closed, then `hiddenSend`, the one the confirmation
+    /// is about.
+    @ObservationIgnored private var pickedHidden: (item: TomiItem, recipient: Recipient)?
+    @ObservationIgnored private var hiddenSend: (item: TomiItem, recipient: Recipient)?
 
     init(core: any TomiCore, prefs: UserPrefs, gate: BiometricGate, network: NetworkMonitor, feedback: FeedbackCenter) {
         self.core = core
@@ -95,18 +101,47 @@ final class FeedViewModel {
         return SentOffersLogic.rows(available: contacts.available, offers: contacts.outgoingOffers, contacts: contacts.contacts)
     }
 
-    /// "Send to a contact": the files of `item` go to `peer`, who accepts first. **A tap starts the undo window** (`ItemSendWindow`, 3 s
-    /// like a send from the compose screen): the banner says "Sending…" with "Undo", and the files leave when the window is over. The
-    /// picker closes on the tap, and a second tap while one send waits does nothing (no double offer). Afterwards the person takes the
-    /// transfer back with "Withdraw" on its card while the contact has not answered. The core checks everything again (a hidden item,
-    /// anything but files, a contact that cannot receive...): a refusal is a message that never names the contact, and nothing was
-    /// sent. `ContactsCore.sendItem` marks the contact as used itself.
-    func sendItemToContact(_ item: TomiItem, peer: String) {
+    /// A contact was tapped in the picker of `item`. An ordinary item is sent (`sendItemToContact`); a hidden one is confirmed first, with
+    /// the name of the contact, then authenticated, once the picker is closed (two sheets cannot be up at once).
+    func pickContact(_ recipient: Recipient, for item: TomiItem) {
         contactPickerItem = nil
+        guard let peer = recipient.contactPeer else { return }
+        if RecipientLogic.needsConfirmation(recipient, hidden: item.secret) {
+            pickedHidden = (item, recipient)
+        } else {
+            sendItemToContact(item, peer: peer)
+        }
+    }
+
+    /// The picker is off the screen: the confirmation takes its place when a contact was tapped for a hidden item.
+    func contactPickerClosed() {
+        hiddenSend = pickedHidden
+        pickedHidden = nil
+        hiddenSendRecipient = hiddenSend?.recipient
+    }
+
+    /// The person confirmed the send to `peer` and authenticated: the hidden item chosen with that contact goes.
+    func confirmHiddenSend(to peer: String) {
+        guard let (item, recipient) = hiddenSend, recipient.contactPeer == peer else { return }
+        hiddenSend = nil
+        sendItemToContact(item, peer: peer, hiddenConfirmed: true)
+    }
+
+    /// "Send to a contact": `item` goes to `peer`, who accepts first. **A tap starts the undo window** (`ItemSendWindow`, 3 s
+    /// like a send from the compose screen): the banner says "Sending…" with "Undo", and the item leaves when the window is over. The
+    /// picker closes on the tap, and a second tap while one send waits does nothing (no double offer). Afterwards the person takes the
+    /// transfer back with "Withdraw" on its card while the contact has not answered. The core checks everything again (a contact that
+    /// cannot receive...): a refusal is a message that never names the contact, and nothing was sent. `ContactsCore.sendItem` marks the
+    /// contact as used itself.
+    ///
+    /// A hidden item goes hidden, and only when `hiddenConfirmed` (`confirmHiddenSend`). Without it nothing happens.
+    func sendItemToContact(_ item: TomiItem, peer: String, hiddenConfirmed: Bool = false) {
+        contactPickerItem = nil
+        if item.secret && !hiddenConfirmed { return }
         let started = itemSendWindow.start { [weak self] in
             guard let self else { return }
             do {
-                _ = try await core.contacts.sendItem(peer: peer, itemId: item.id)
+                _ = try await core.contacts.sendItem(peer: peer, itemId: item.id, hidden: item.secret)
                 feedback.show(L10n.text("snackbar_offer_sent"))
             } catch {
                 feedback.show(L10n.text(ContactMessages.key(of: error)))

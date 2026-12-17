@@ -101,7 +101,11 @@ final class ContactsMappingTests: XCTestCase {
         XCTAssertTrue(c.devices[0].capable && c.devices[0].confirmed)
         XCTAssertFalse(c.devices[1].capable || c.devices[1].confirmed)
         XCTAssertTrue(c.canSend)
+        XCTAssertFalse(c.canSendHidden, "the core did not say so")
         XCTAssertFalse(c.needsVerification)
+        var hidden = ffiContact()
+        hidden.canSendHidden = true
+        XCTAssertTrue(CoreMapping.contact(hidden).canSendHidden)
     }
 
     func testAContactWithoutLevelOrLastUseKeepsThemNil() {
@@ -156,6 +160,24 @@ final class ContactsMappingTests: XCTestCase {
         XCTAssertEqual(preview.totalBytes, 11)
         XCTAssertEqual(preview.keepSuggestion, .seconds(3600))
         XCTAssertEqual(preview.message, .empty, "files alone carry no message")
+        XCTAssertFalse(preview.hidden || preview.hasExecutable)
+        XCTAssertEqual(preview.fileCount, 2)
+    }
+
+    func testAHiddenRequestHasACountAndASizeAndNothingElse() throws {
+        var raw = ffiRequest()
+        raw.preview?.names = []
+        raw.preview?.sizes = []
+        raw.preview?.count = 3
+        raw.preview?.totalBytes = 42
+        raw.preview?.hidden = true
+        raw.preview?.hasExecutable = true
+        let preview = try XCTUnwrap(CoreMapping.request(raw).preview)
+        XCTAssertTrue(preview.hidden && preview.hasExecutable)
+        XCTAssertEqual(preview.fileCount, 3)
+        XCTAssertEqual(preview.totalBytes, 42)
+        XCTAssertTrue(preview.files.isEmpty)
+        XCTAssertEqual(preview.message, .empty)
     }
 
     func testTheMessageOfARequestIsMappedAndAnEmptyFieldIsNone() throws {
@@ -227,6 +249,10 @@ final class ContactsMappingTests: XCTestCase {
         XCTAssertFalse(o.hasMessage)
         XCTAssertEqual(o.message, .empty)
         XCTAssertTrue(o.sizes.isEmpty)
+        XCTAssertFalse(o.hidden)
+        var hidden = ffiOffer()
+        hidden.hidden = true
+        XCTAssertTrue(CoreMapping.outgoingOffer(hidden).hidden)
     }
 
     func testTheMessageAndSizesOfAnOutgoingOfferAreMapped() {

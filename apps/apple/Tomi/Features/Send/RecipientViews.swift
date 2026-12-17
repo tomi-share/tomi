@@ -7,8 +7,8 @@ import TomiKit
 
 /// The "Recipient" section of the send screen: a label, "My devices" (the default), up to three contacts, "All · N" for everybody else, and
 /// the line that says what the choice means. It is not there when there is nobody to choose (no contact, or contacts not offered): the
-/// screen is then exactly as it always was. A contact that cannot be chosen (suspended, no confirmed device, blocked) is shown disabled,
-/// with the reason in the picker.
+/// screen is then exactly as it always was. A contact that cannot be chosen (suspended, no confirmed device, blocked, a Tomi too old for
+/// hidden content) is shown disabled, with the reason in the picker.
 struct RecipientSection: View {
     let model: SendViewModel
     @State private var picking = false
@@ -28,9 +28,8 @@ struct RecipientSection: View {
                         }
                         ForEach(row) { contact in
                             let chosen = contact.peerSpaceId == selectedPeer
-                            // A contact is chosen only when the content allows it and the link works; the chosen one stays enabled so
-                            // that it can be left.
-                            let enabled = chosen || (rules.contactsEnabled && RecipientLogic.availability(contact) == .ready)
+                            // A contact is chosen only when it can receive this content; the chosen one stays enabled so that it can be left.
+                            let enabled = chosen || RecipientLogic.availability(contact, hidden: model.secret) == .ready
                             ContactFilterChip(title: contact.petname, selected: chosen, warns: false) {
                                 model.onRecipientChange(.contact(peer: contact.peerSpaceId, petname: contact.petname))
                             }
@@ -55,7 +54,7 @@ struct RecipientSection: View {
             .sheet(isPresented: $picking) {
                 RecipientPicker(
                     contacts: contacts, selected: model.recipient, deviceNames: model.recipients, includeMyDevices: true,
-                    contactsEnabled: rules.contactsEnabled, onPick: { model.onRecipientChange($0) }
+                    hidden: model.secret, onPick: { model.onRecipientChange($0) }
                 )
             }
         }
@@ -64,13 +63,14 @@ struct RecipientSection: View {
 
 /// The sheet that picks one of many contacts: a search (accent and case insensitive), "My devices" when `includeMyDevices`, the contacts
 /// last sent to, the favourites, then everybody by letter with an index rail on a long list. A tap on a row picks and closes: there is no
-/// confirm button. With no `selected` (the picker of an item: "Send to a contact") there is no "My devices" row and the first tap sends.
+/// confirm button. With no `selected` (the picker of an item: "Send to a contact") there is no "My devices" row and the first tap sends,
+/// except a hidden item, which is confirmed after it. `hidden`: what is sent is hidden, a contact whose Tomi cannot read it is disabled.
 struct RecipientPicker: View {
     let contacts: [Contact]
     let selected: Recipient?
     let deviceNames: [String]
     let includeMyDevices: Bool
-    let contactsEnabled: Bool
+    let hidden: Bool
     let onPick: (Recipient) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -203,8 +203,8 @@ struct RecipientPicker: View {
             .buttonStyle(.plain)
         case let .row(contact, _):
             let isSelected = selected?.contactPeer == contact.peerSpaceId
-            let availability = RecipientLogic.availability(contact)
-            let enabled = contactsEnabled && availability == .ready
+            let availability = RecipientLogic.availability(contact, hidden: hidden)
+            let enabled = availability == .ready
             Button { pick(.contact(peer: contact.peerSpaceId, petname: contact.petname)) } label: {
                 HStack(spacing: TomiSpace.s3) {
                     ContactAvatar(name: contact.petname)
@@ -241,5 +241,44 @@ struct RecipientPicker: View {
     private func pick(_ recipient: Recipient) {
         onPick(recipient)
         dismiss()
+    }
+}
+
+/// The authentication of a hidden send to a contact.
+enum HiddenSendConfirmation {
+    /// Face ID, Touch ID or the passcode (the Mac: Touch ID or its password), every time: neither the 2-minute window nor this success are
+    /// remembered. `.unavailable` on a device with no screen lock, which does not send hidden content to a contact.
+    @MainActor
+    static func authenticate(_ gate: BiometricGate) async -> AuthOutcome {
+        await gate.authenticateFresh(reason: L10n.text("biometric_title_contact_send"))
+    }
+}
+
+extension View {
+    /// Asked before hidden content goes to the contact in `asked`, every time (Android `ConfirmHiddenSend`): who it goes to and what that
+    /// means, then the authentication. It says nothing of the content itself (no title, no file name). `onConfirmed` is called once, with the
+    /// contact confirmed, after both. Cancelled, failed, or no screen lock (the screen says so): nothing is sent.
+    func hiddenSendConfirmation(
+        _ asked: Binding<Recipient?>, gate: BiometricGate, feedback: FeedbackCenter, onConfirmed: @escaping @MainActor (String) async -> Void
+    ) -> some View {
+        alert(
+            L10n.text("hidden_send_title", asked.wrappedValue?.contactName ?? ""),
+            isPresented: Binding(get: { asked.wrappedValue != nil }, set: { if !$0 { asked.wrappedValue = nil } }),
+            presenting: asked.wrappedValue
+        ) { recipient in
+            Button(L10n.text("action_cancel"), role: .cancel) {}
+            Button(L10n.text("action_send")) {
+                Task { @MainActor in
+                    guard let peer = recipient.contactPeer else { return }
+                    switch await HiddenSendConfirmation.authenticate(gate) {
+                    case .success: await onConfirmed(peer)
+                    case .unavailable: feedback.show(L10n.text("toast_biometric_unavailable"))
+                    case .cancelled, .failed: break
+                    }
+                }
+            }
+        } message: { recipient in
+            Text(verbatim: L10n.text("hidden_send_body", recipient.contactName))
+        }
     }
 }

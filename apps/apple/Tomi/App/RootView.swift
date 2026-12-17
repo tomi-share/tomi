@@ -220,15 +220,21 @@ private struct ReadyRoot: View {
             }
         }
         // "Send to a contact" of the menu of a card: only contacts here (no "My devices" row). A tap on a row sends and closes it, with no
-        // confirm button and no undo window; "Withdraw" on the card of the feed takes it back while the contact has not answered.
-        .sheet(item: Binding(get: { feed.contactPickerItem }, set: { feed.contactPickerItem = $0 })) { item in
+        // confirm button except for a hidden item, confirmed and authenticated once the sheet is closed; "Withdraw" on the card of the feed
+        // takes it back while the contact has not answered.
+        .sheet(
+            item: Binding(get: { feed.contactPickerItem }, set: { feed.contactPickerItem = $0 }),
+            onDismiss: { feed.contactPickerClosed() }
+        ) { item in
             RecipientPicker(
-                contacts: feed.contactChoices, selected: nil, deviceNames: [], includeMyDevices: false, contactsEnabled: true,
-                onPick: { recipient in
-                    if case let .contact(peer, _) = recipient { feed.sendItemToContact(item, peer: peer) }
-                }
+                contacts: feed.contactChoices, selected: nil, deviceNames: [], includeMyDevices: false, hidden: item.secret,
+                onPick: { feed.pickContact($0, for: item) }
             )
         }
+        .hiddenSendConfirmation(
+            Binding(get: { feed.hiddenSendRecipient }, set: { feed.hiddenSendRecipient = $0 }), gate: container.gate,
+            feedback: container.feedback
+        ) { peer in feed.confirmHiddenSend(to: peer) }
         // A send to a contact that the job could not hand to the core: said once, with its reason (never a name, a file or a path), when
         // the feed is in front (Android collects it only while the feed is started).
         .onChange(of: container.contactSendOutcomes.pending, initial: true) { _, _ in showSendFailure() }
@@ -248,7 +254,7 @@ private struct ReadyRoot: View {
             ItemDetailScreen(itemId: id, model: feed)
         case .send:
             if let send = container.send, let picked = container.picked {
-                SendScreen(model: send, picked: picked, feedback: container.feedback) {
+                SendScreen(model: send, picked: picked, gate: container.gate, feedback: container.feedback) {
                     // Sent from a contact's page: back to the feed, where the "Sent / Undo" banner is. Otherwise back where it
                     // was opened.
                     guard path.last == .send else { return }

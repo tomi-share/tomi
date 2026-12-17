@@ -40,10 +40,10 @@ final class CardSourcesTests: XCTestCase {
         XCTAssertEqual(CardSources.of(file(source: laptop, provenance: .some(nil)), outgoing: false), .device(name: "PC-Bureau"))
     }
 
-    func testAHiddenItemNeverShowsAContactEvenIfOneWasHandedOver() {
+    func testAHiddenItemSaysWhoSentItToo() {
         let hidden = TomiItem.readable(id: "h", sourceDevice: phone, createdAt: at, text: RichText(plain: "pw"), secret: true, provenance: accepted)
-        XCTAssertNil(CardSources.provenance(hidden))
-        XCTAssertEqual(CardSources.of(hidden, outgoing: true), .thisDevice)
+        XCTAssertEqual(CardSources.provenance(hidden), accepted)
+        XCTAssertEqual(CardSources.of(hidden, outgoing: true), .contact(petname: accepted.petname))
     }
 
     func testAnUnreadableItemHasNoProvenanceToShow() {

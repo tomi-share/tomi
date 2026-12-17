@@ -110,15 +110,17 @@ public struct Contact: Hashable, Sendable, Identifiable {
     public var devices: [ContactDevice]
     /// The link shows "needs verification": show it and offer a new exchange.
     public var needsVerification: Bool
-    /// Files can be sent right now: active, with a contact-capable device.
+    /// Something can be sent right now: active, with a contact-capable device.
     public var canSend: Bool
+    /// Hidden content can be sent right now: `canSend`, and one of their devices has a Tomi that reads hidden content (and keeps it hidden).
+    public var canSendHidden: Bool
 
     public var id: String { peerSpaceId }
 
     public init(
         peerSpaceId: String, petname: String, presentedName: String, state: ContactLinkState, level: VerificationLevel?,
         favourite: Bool, blocked: Bool, lastUsed: Date?, safetyCode: SafetyCode, devices: [ContactDevice],
-        needsVerification: Bool, canSend: Bool
+        needsVerification: Bool, canSend: Bool, canSendHidden: Bool = false
     ) {
         self.peerSpaceId = peerSpaceId
         self.petname = petname
@@ -132,6 +134,7 @@ public struct Contact: Hashable, Sendable, Identifiable {
         self.devices = devices
         self.needsVerification = needsVerification
         self.canSend = canSend
+        self.canSendHidden = canSendHidden
     }
 }
 
@@ -205,21 +208,35 @@ public struct OfferMessage: Hashable, Sendable {
     public var isEmpty: Bool { (title ?? "").isEmpty && (text ?? "").isEmpty && (url ?? "").isEmpty }
 }
 
-/// What the user is shown before consenting: the message and the names and sizes of the files; nothing is downloaded yet.
+/// What the user is shown before consenting: the message and the names and sizes of the files; nothing is downloaded yet. Of `hidden`
+/// content, only that it is hidden, how many files there are and their total size.
 public struct RequestPreview: Hashable, Sendable {
-    /// None for a message alone.
+    /// None for a message alone, and for hidden content, whose names are not given before the acceptance (`fileCount` counts them).
     public var files: [RequestFile]
     public var totalBytes: Int64
     /// The sender's suggestion to keep the files; applied only if the user accepts with `keep`. Never an expiry the sender imposes.
     public var keepSuggestion: Duration?
     /// The title, the text and the link that came with the files (sanitised by the core).
     public var message: OfferMessage
+    /// The content is hidden: `files` and `message` are empty, and the accepted item is hidden too.
+    public var hidden: Bool
+    /// How many files there are, hidden ones included.
+    public var fileCount: Int
+    /// One of the files is a program or a script: the core looked at the names, which hidden content does not give here.
+    public var hasExecutable: Bool
 
-    public init(files: [RequestFile], totalBytes: Int64, keepSuggestion: Duration?, message: OfferMessage = .empty) {
+    /// `fileCount`: nil for the number of `files`.
+    public init(
+        files: [RequestFile], totalBytes: Int64, keepSuggestion: Duration?, message: OfferMessage = .empty, hidden: Bool = false,
+        fileCount: Int? = nil, hasExecutable: Bool = false
+    ) {
         self.files = files
         self.totalBytes = totalBytes
         self.keepSuggestion = keepSuggestion
         self.message = message
+        self.hidden = hidden
+        self.fileCount = fileCount ?? files.count
+        self.hasExecutable = hasExecutable
     }
 }
 
@@ -309,13 +326,15 @@ public struct OutgoingOffer: Hashable, Sendable, Identifiable {
     public var hasMessage: Bool
     /// The file sizes, in order, when this device knows them (it sent the offer); empty otherwise.
     public var sizes: [Int64]
+    /// Hidden content was sent: `names` are blank, `sizes` and `message` are empty, on every device of the person.
+    public var hidden: Bool
 
     public var id: String { offerId }
 
     public init(
         offerId: String, peerSpaceId: String, state: OfferState, createdAt: Date, changedAt: Date, expiresAt: Date, fileCount: Int,
         totalBytes: Int64, names: [String], withdrawable: Bool, dismissable: Bool, message: OfferMessage = .empty,
-        hasMessage: Bool = false, sizes: [Int64] = []
+        hasMessage: Bool = false, sizes: [Int64] = [], hidden: Bool = false
     ) {
         self.offerId = offerId
         self.peerSpaceId = peerSpaceId
@@ -331,6 +350,7 @@ public struct OutgoingOffer: Hashable, Sendable, Identifiable {
         self.message = message
         self.hasMessage = hasMessage
         self.sizes = sizes
+        self.hidden = hidden
     }
 }
 
@@ -435,8 +455,10 @@ public enum ContactFailure: Error, Sendable, Hashable, CaseIterable {
     case offerLimit
     /// The contact's inbox is full.
     case inboxFull
-    /// A hidden item is never sent to a contact.
+    /// Hidden content was about to be sent as if it were not, or is "After reading", which is never sent to a contact. Nothing was sent.
     case hiddenNotAllowed
+    /// No device of this contact has a Tomi that reads hidden content yet. Nothing was sent, and never unhidden instead.
+    case hiddenNotSupported
     /// This contact's Tomi (their devices or their relay) can only receive files for now (an older version): send the files without the
     /// message.
     case filesOnly
@@ -530,7 +552,7 @@ extension OfferMessage: CustomStringConvertible, CustomDebugStringConvertible, C
 }
 
 extension RequestPreview: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    public var description: String { "RequestPreview(files=\(files.count), totalBytes=\(totalBytes), <redacted>)" }
+    public var description: String { "RequestPreview(files=\(fileCount), totalBytes=\(totalBytes), hidden=\(hidden), <redacted>)" }
     public var debugDescription: String { description }
     public var customMirror: Mirror { redactedMirror(self) }
 }
@@ -551,7 +573,9 @@ extension ContactRequest: CustomStringConvertible, CustomDebugStringConvertible,
 }
 
 extension OutgoingOffer: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    public var description: String { "OutgoingOffer(offerId=\(offerId), state=\(state), fileCount=\(fileCount), <redacted>)" }
+    public var description: String {
+        "OutgoingOffer(offerId=\(offerId), state=\(state), fileCount=\(fileCount), hidden=\(hidden), <redacted>)"
+    }
     public var debugDescription: String { description }
     public var customMirror: Mirror { redactedMirror(self) }
 }

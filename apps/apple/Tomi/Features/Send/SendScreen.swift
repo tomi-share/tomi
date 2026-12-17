@@ -20,9 +20,12 @@ struct SendScreen: View {
     @State private var showSecret = false
     @State private var choosingPhotos = false
     @State private var choosingFiles = false
+    /// The contact hidden content is about to go to: asked on "Send", every time.
+    @State private var confirming: Recipient?
     @State private var photoSelection: [PhotosPickerItem] = []
     @FocusState private var focus: Field?
     let picked: PickedFiles
+    let gate: BiometricGate
     let feedback: FeedbackCenter
     /// Sent: back to the feed, where the item shows up with the "Envoyé / Annuler" banner (Android).
     var onSent: () -> Void = {}
@@ -65,6 +68,9 @@ struct SendScreen: View {
         }
         .navigationTitle(Text("send_title"))
         .inlineNavigationTitle()
+        .hiddenSendConfirmation($confirming, gate: gate, feedback: feedback) { peer in
+            await model.send(confirmedPeer: peer)
+        }
         .photosPicker(isPresented: $choosingPhotos, selection: $photoSelection, maxSelectionCount: SendViewModel.maxAttachments, matching: .any(of: [.images, .videos]))
         .fileImporter(isPresented: $choosingFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { Task { await attachFiles(urls) } }
@@ -210,21 +216,20 @@ struct SendScreen: View {
             Toggle(isOn: Binding(get: { model.secret }, set: { model.onSecretChange($0) })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("label_secret").tomiText(.label).foregroundStyle(TomiColor.text)
-                    // Under a contact the switch is off and says why: hidden content stays on the person's own devices.
-                    Text(!rules.secretSwitchEnabled ? "label_secret_contact" : (model.secret ? "label_secret_on" : "label_secret_off"))
+                    Text(model.secret ? "label_secret_on" : "label_secret_off")
                         .tomiText(.caption)
                         .foregroundStyle(TomiColor.textMuted)
                 }
             }
             .tint(TomiColor.brand)
-            .disabled(model.secretLocked || !rules.secretSwitchEnabled)
+            .disabled(model.secretLocked)
             Text(L10n.text("expiry_label")).tomiText(.label).foregroundStyle(TomiColor.text).padding(.top, TomiSpace.s1)
             ExpiryChips(options: model.expiryOptions, selected: model.expiry) { model.onExpiryChange($0) }
             // For a contact the expiry is a suggestion that they may or may not apply.
             if rules.expiryIsSuggestion, case let .contact(_, petname) = model.recipient {
                 Text(verbatim: L10n.text("expiry_hint_contact", petname)).tomiText(.caption).foregroundStyle(TomiColor.textMuted)
             }
-            if model.secret && !model.hasAttachment {
+            if rules.expiryOptions.contains(.afterFirstRead) {
                 Text("expiry_after_read_hint").tomiText(.caption).foregroundStyle(TomiColor.textMuted)
             }
         }
@@ -299,7 +304,12 @@ struct SendScreen: View {
                 focus = nil
                 Task {
                     if canSendSuggestion, await !useSuggestion() { return }
-                    await model.send()
+                    // Hidden content for a contact: confirmed first. Asked only when it can be sent.
+                    if model.canSend, let contact = model.contactToConfirm {
+                        confirming = contact
+                    } else {
+                        await model.send()
+                    }
                 }
             }
             // Command-Return sends (Return alone is a new line in the text).

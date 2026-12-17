@@ -828,7 +828,6 @@
     <string name="requests_status_refused">Отклонён</string>
     <string name="requests_status_expired">Истёк без ответа</string>
     <string name="requests_rejected">Отклонён автоматически: его не удалось проверить</string>
-    <string name="requests_rejected_hidden">Отклонён автоматически: скрытое содержимое никогда не принимается</string>
     <string name="requests_answered_title">Обработанные</string>
     <string name="requests_limits">У каждого контакта может быть не более %1$d ожидающих запросов. Запрос без ответа исчезает через %2$d дн.</string>
     <string name="requests_empty">Запросов нет. Когда контакт захочет вам что-то отправить, вас спросят здесь.</string>
@@ -860,8 +859,6 @@
     <string name="hidden_send_title">Отправить это скрытое содержимое контакту %1$s?</string>
     <string name="hidden_send_body">%1$s сможет прочитать его, скопировать и сохранить, включая файлы. Стереть его с устройств этого контакта вы не сможете.</string>
     <string name="hidden_content">Скрытое содержимое</string>
-    <string name="recipient_hint_hidden">Скрытое содержимое нельзя отправить контакту. Отключите «Скрыть содержимое», чтобы выбрать контакт.</string>
-    <string name="label_secret_contact">С контактом это невозможно: скрытое содержимое остаётся на ваших устройствах.</string>
     <string name="expiry_hint_contact">Применять ли этот срок действия, решает %1$s.</string>
     <string name="recipient_contact_blocked">Заблокирован на этом устройстве</string>
     <string name="recipient_contact_not_ready">Пока не может получать</string>
@@ -877,7 +874,6 @@
     <string name="recipient_picker_default">По умолчанию</string>
     <string name="recipient_picker_devices_default">%1$s · по умолчанию</string>
     <string name="notice_recipient_gone">Этот контакт сейчас не может получать файлы. Получатель снова «Мои устройства», ничего не отправлено.</string>
-    <string name="notice_recipient_hidden">Скрытое содержимое нельзя отправить контакту. Получатель снова «Мои устройства».</string>
     <string name="notice_too_late_contact">Слишком поздно: отправка уже ушла. Отзовите её в разделе «Отправлено контактам», пока нет ответа.</string>
     <string name="share_too_late_contact">Слишком поздно: отправка уже ушла. Откройте Tomi и отзовите её в разделе «Отправлено контактам», пока нет ответа.</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

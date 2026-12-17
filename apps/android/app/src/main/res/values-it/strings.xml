@@ -811,7 +811,6 @@
     <string name="requests_status_refused">Rifiutata</string>
     <string name="requests_status_expired">Scaduta senza risposta</string>
     <string name="requests_rejected">Rifiutata automaticamente: non è stato possibile verificarla</string>
-    <string name="requests_rejected_hidden">Rifiutata automaticamente: i contenuti nascosti non vengono mai accettati</string>
     <string name="requests_answered_title">Con risposta</string>
     <string name="requests_limits">Ogni contatto può avere al massimo %1$d richieste in sospeso. Una richiesta senza risposta scompare dopo %2$d giorni.</string>
     <string name="requests_empty">Nessuna richiesta. Quando un contatto vuole inviarti qualcosa, te lo chiederemo qui.</string>
@@ -841,8 +840,6 @@
     <string name="hidden_send_title">Inviare questo contenuto nascosto a %1$s?</string>
     <string name="hidden_send_body">%1$s potrà leggerlo, copiarlo e conservarlo, file compresi. Non potrai cancellarlo dai suoi dispositivi.</string>
     <string name="hidden_content">Contenuto nascosto</string>
-    <string name="recipient_hint_hidden">Un contenuto nascosto non può essere inviato a un contatto. Disattiva “Nascondi il contenuto” per sceglierne uno.</string>
-    <string name="label_secret_contact">Non possibile con un contatto: il contenuto nascosto resta sui tuoi dispositivi.</string>
     <string name="expiry_hint_contact">%1$s decide se applicare questa scadenza.</string>
     <string name="recipient_contact_blocked">Bloccato su questo dispositivo</string>
     <string name="recipient_contact_not_ready">Non può ancora ricevere</string>
@@ -857,7 +854,6 @@
     <string name="recipient_picker_default">Predefinito</string>
     <string name="recipient_picker_devices_default">%1$s · predefinito</string>
     <string name="notice_recipient_gone">Questo contatto non può ricevere al momento. Il destinatario è tornato a I miei dispositivi e non è stato inviato nulla.</string>
-    <string name="notice_recipient_hidden">Un contenuto nascosto non può andare a un contatto. Il destinatario è tornato a I miei dispositivi.</string>
     <string name="notice_too_late_contact">Troppo tardi: l’invio è già partito. Ritiralo da “Inviato ai contatti” finché non c’è una risposta.</string>
     <string name="share_too_late_contact">Troppo tardi: l’invio è già partito. Apri Tomi e ritiralo da “Inviato ai contatti” finché non c’è una risposta.</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

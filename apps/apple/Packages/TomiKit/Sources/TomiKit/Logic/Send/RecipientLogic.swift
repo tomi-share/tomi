@@ -44,6 +44,8 @@ extension Recipient: CustomStringConvertible, CustomDebugStringConvertible, Cust
 /// Whether a contact can be chosen right now, and why not.
 public enum ContactAvailability: Sendable, Hashable {
     case ready, blocked, suspended, notReady
+    /// The content is hidden and the contact's Tomi does not read hidden content yet.
+    case noHidden
 }
 
 /// What the line under the "Recipient" section says.
@@ -51,8 +53,8 @@ public enum RecipientHint: Sendable, Hashable {
     case none
     /// A contact is chosen: the contact accepts first, and the transfer can be withdrawn until they answer.
     case approval
-    /// The content is hidden: it never goes to a contact, so none can be chosen.
-    case hiddenContent
+    /// The content is hidden and the contact chosen has a Tomi that cannot read it: nothing is sent.
+    case hiddenNotSupported
     /// A contact is chosen but only some of the shared files can be sent (too many, or not readable): an offer is all or nothing.
     case filesIncomplete
 
@@ -61,22 +63,18 @@ public enum RecipientHint: Sendable, Hashable {
         switch self {
         case .none: nil
         case .approval: "recipient_hint_approval"
-        case .hiddenContent: "recipient_hint_hidden"
+        case .hiddenNotSupported: "contacts_error_hidden_not_supported"
         case .filesIncomplete: "recipient_hint_files_incomplete"
         }
     }
 }
 
-/// What the rest of the send form does for the chosen recipient. A hint for the screen: the core refuses a draft it is told is hidden too
-/// (`secret_not_allowed`), so this never is the only guard.
+/// What the rest of the send form does for the chosen recipient. A hint for the screen: the core sends what it is told is hidden as such or
+/// not at all (`hidden_not_supported`), so this never is the only guard.
 public struct RecipientRules: Sendable, Hashable {
     /// The draft can be sent as it is to this recipient.
     public var canSend: Bool
     public var hint: RecipientHint
-    /// The chips of the contacts can be chosen. False while the content is hidden.
-    public var contactsEnabled: Bool
-    /// The "Hide content" switch can be turned on. False while a contact is chosen.
-    public var secretSwitchEnabled: Bool
     /// The expiry chips, in order. For a contact: no "After reading".
     public var expiryOptions: [ExpiryChoice]
     /// The expiry is a suggestion that the contact may or may not apply ("Léa decides whether to apply this expiry").
@@ -177,16 +175,29 @@ public enum RecipientLogic {
     /// The "All · N" chip is there when the row does not show everybody.
     public static func showsAllChip(_ contacts: [Contact], row: [Contact]) -> Bool { contacts.count > row.count }
 
-    public static func availability(_ contact: Contact) -> ContactAvailability {
+    /// Whether `contact` can be chosen for a content that is `hidden` or not. Without it: whatever the content is.
+    public static func availability(_ contact: Contact, hidden: Bool = false) -> ContactAvailability {
         if contact.blocked { return .blocked }
         if contact.state == .suspended { return .suspended }
         if !contact.canSend { return .notReady }
+        if hidden && !contact.canSendHidden { return .noHidden }
         return .ready
     }
 
+    /// Whether the contact chosen as `recipient` can be sent hidden content, as `contacts` says now. True for the person's own devices, and
+    /// for a contact that is not in the list (yet): the send looks it up again.
+    public static func receivesHidden(_ recipient: Recipient, contacts: [Contact]) -> Bool {
+        guard let peer = recipient.contactPeer else { return true }
+        return contacts.first { $0.peerSpaceId == peer }?.canSendHidden != false
+    }
+
+    /// Whether this send has to be confirmed first, with the name of the contact, then authenticated (`hiddenSendConfirmation` of the
+    /// screens): hidden content to a contact, every time. The person's own devices never ask.
+    public static func needsConfirmation(_ recipient: Recipient, hidden: Bool) -> Bool { hidden && recipient.contactPeer != nil }
+
     /// Whether `contact` can be chosen as the recipient right now, by the rules of the picker: the relay offers contacts (`offered`, what
-    /// `ContactsCore.selectable` reads) and the link works (`availability` is `.ready`). The draft decides the rest: no contact while the
-    /// content is hidden (`RecipientRules.contactsEnabled`). The "Send" button of a contact's page is shown only when this is true.
+    /// `ContactsCore.selectable` reads) and the link works (`availability` is `.ready`). The draft decides the rest (`rules`). The "Send"
+    /// button of a contact's page is shown only when this is true.
     public static func canChoose(_ contact: Contact, offered: Bool) -> Bool {
         offered && availability(contact) == .ready
     }
@@ -198,11 +209,13 @@ public enum RecipientLogic {
         case .blocked: "recipient_contact_blocked"
         case .suspended: "contacts_status_suspended"
         case .notReady: "recipient_contact_not_ready"
+        case .noHidden: "recipient_contact_no_hidden"
         }
     }
 
     /// `recipient` as it can still be used: a contact that is gone, blocked, suspended or that cannot receive any more is `myDevices` (the
-    /// caller tells the person), the others keep their id with the name this person gives them now.
+    /// caller tells the person), the others keep their id with the name this person gives them now, the one whose Tomi cannot read a content
+    /// that became hidden included (`RecipientHint.hiddenNotSupported`).
     public static func resolve(_ recipient: Recipient, contacts: [Contact]) -> Recipient {
         guard case let .contact(peer, _) = recipient else { return recipient }
         guard let contact = contacts.first(where: { $0.peerSpaceId == peer }) else { return .myDevices }
@@ -210,27 +223,25 @@ public enum RecipientLogic {
     }
 
     /// What the form does for `recipient` and the draft: `hasText` is a title, a text or a link (anything that is not a file), `hasFiles` an
-    /// attachment, `secret` the "Hide content" switch. A contact gets what the person's own devices get (title, text, link, files, any of
-    /// them), as long as it is not hidden, not empty and complete, with the same size limit as an item (1 MiB in all, checked by the
-    /// core). `contactsBlocked`: the content is hidden whatever the switch says (the sending app flagged it, or it looks like a secret),
-    /// so no contact can be chosen. `filesIncomplete`: some of the shared files were left out before the screen saw them.
+    /// attachment, `secret` the content is hidden. A contact gets what the person's own devices get (title, text, link, files, any of them),
+    /// as long as it is not empty and complete, with the same size limit as an item (1 MiB in all, checked by the core). Hidden content goes
+    /// hidden, and only when `receivesHidden` (see the function of the same name). `filesIncomplete`: some of the shared files were left out
+    /// before the screen saw them.
     public static func rules(
-        _ recipient: Recipient, hasText: Bool, hasFiles: Bool, secret: Bool, contactsBlocked: Bool = false, filesIncomplete: Bool = false
+        _ recipient: Recipient, hasText: Bool, hasFiles: Bool, secret: Bool, receivesHidden: Bool, filesIncomplete: Bool = false
     ) -> RecipientRules {
         switch recipient {
         case .myDevices:
             return RecipientRules(
                 canSend: true,
-                hint: secret || contactsBlocked ? .hiddenContent : .none,
-                contactsEnabled: !secret && !contactsBlocked,
-                secretSwitchEnabled: true,
+                hint: .none,
                 expiryOptions: ExpiryPolicy.options(secret: secret, hasAttachment: hasFiles),
                 expiryIsSuggestion: false
             )
         case .contact:
             let hint: RecipientHint
-            if secret || contactsBlocked {
-                hint = .hiddenContent
+            if secret && !receivesHidden {
+                hint = .hiddenNotSupported
             } else if filesIncomplete {
                 hint = .filesIncomplete
             } else {
@@ -240,8 +251,6 @@ public enum RecipientLogic {
                 // An empty draft has nothing to send, whoever it is for.
                 canSend: hint == .approval && (hasText || hasFiles),
                 hint: hint,
-                contactsEnabled: !secret && !contactsBlocked,
-                secretSwitchEnabled: false,
                 expiryOptions: ExpiryPolicy.optionsForContact(),
                 expiryIsSuggestion: true
             )

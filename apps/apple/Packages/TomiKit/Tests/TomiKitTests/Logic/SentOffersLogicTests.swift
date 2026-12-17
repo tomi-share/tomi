@@ -116,13 +116,16 @@ final class SentOffersLogicTests: XCTestCase {
         XCTAssertFalse(ContactSending.canSendItem(item(attachments: pdf), contactsAvailable: false))
     }
 
-    func testNoEntryForAHiddenItem() {
-        XCTAssertFalse(ContactSending.canSendItem(item(attachments: pdf, secret: true), contactsAvailable: true))
+    func testAHiddenItemOffersItToo() {
+        // It goes hidden, after a confirmation and an authentication (RecipientLogic.needsConfirmation).
+        XCTAssertTrue(ContactSending.canSendItem(item(attachments: pdf, secret: true), contactsAvailable: true))
+        XCTAssertTrue(ContactSending.canSendItem(item(text: RichText(plain: "court"), secret: true), contactsAvailable: true))
     }
 
     func testNoEntryForAnItemThatIsReadAndErasedOnFirstRead() {
-        // "After reading" is hidden content too: the core refuses it as a secret.
+        // Reading it once erases it: it is never sent on, and the core refuses it.
         XCTAssertFalse(ContactSending.canSendItem(item(attachments: pdf, readPolicy: .afterFirstRead), contactsAvailable: true))
+        XCTAssertFalse(ContactSending.canSendItem(item(attachments: pdf, secret: true, readPolicy: .afterFirstRead), contactsAvailable: true))
     }
 
     func testAnItemWithATitleATextOrALinkGoesToAContactToo() {
@@ -132,8 +135,6 @@ final class SentOffersLogicTests: XCTestCase {
         XCTAssertTrue(ContactSending.canSendItem(item(text: RichText(plain: "a caption"), attachments: pdf), contactsAvailable: true))
         XCTAssertTrue(ContactSending.canSendItem(item(url: "https://a.example", attachments: pdf), contactsAvailable: true))
         XCTAssertTrue(ContactSending.canSendItem(item(title: "Devis", attachments: pdf), contactsAvailable: true))
-        // Hidden stays hidden, whatever it holds.
-        XCTAssertFalse(ContactSending.canSendItem(item(text: RichText(plain: "court"), secret: true), contactsAvailable: true))
     }
 
     func testNoEntryForAnItemThatCannotBeRead() {

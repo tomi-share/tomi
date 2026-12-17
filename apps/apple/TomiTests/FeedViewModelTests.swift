@@ -329,6 +329,44 @@ final class FeedViewModelTests: XCTestCase {
         XCTAssertEqual(core.calls.last, "pin:pinned")
     }
 
+    // ---- Send to a contact -----------------------------------------------------------------------------------------------
+
+    func testAHiddenItemIsSentToAContactOnlyOnceConfirmedForThatContact() {
+        let model = makeModel()
+        let secret = PreviewFixtures.secret
+        let lea = Recipient.contact(peer: FakeContactsCore.peerA, petname: "Léa")
+        model.contactPickerItem = secret
+        model.pickContact(lea, for: secret)
+        XCTAssertNil(model.contactPickerItem, "the picker closes")
+        XCTAssertNil(model.hiddenSendRecipient, "not before it is closed")
+        model.contactPickerClosed()
+        XCTAssertEqual(model.hiddenSendRecipient, lea)
+        XCTAssertNil(feedback.current, "nothing is sent yet")
+
+        model.confirmHiddenSend(to: "another")
+        model.sendItemToContact(secret, peer: FakeContactsCore.peerA)
+        XCTAssertNil(feedback.current, "another contact, or no confirmation: nothing")
+
+        model.confirmHiddenSend(to: FakeContactsCore.peerA)
+        XCTAssertEqual(feedback.current?.text, L10n.text("snackbar_offer_sending"))
+        feedback.current?.action?()
+    }
+
+    func testAPickerClosedWithoutAChoiceAsksNothingWhateverWasAskedBefore() {
+        let model = makeModel()
+        let secret = PreviewFixtures.secret
+        model.pickContact(.contact(peer: FakeContactsCore.peerA, petname: "Léa"), for: secret)
+        model.contactPickerClosed()
+        // Cancelled in the confirmation, then the picker opened again and closed.
+        model.hiddenSendRecipient = nil
+        model.contactPickerItem = secret
+        model.contactPickerItem = nil
+        model.contactPickerClosed()
+        XCTAssertNil(model.hiddenSendRecipient)
+        model.confirmHiddenSend(to: FakeContactsCore.peerA)
+        XCTAssertNil(feedback.current)
+    }
+
     func testDeletingHereNeverDeletesEverywhere() async {
         let model = makeModel()
         model.deleteLocal(PreviewFixtures.files)
