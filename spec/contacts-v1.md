@@ -33,7 +33,7 @@ sent is an ordinary format-1 item built by the recipient (§7.4).
   **re-encrypts the files as ordinary attachments** and builds a **new item** with a recipient-chosen `item_id` from an
   allowlist (§7.4). The sender never reaches that copy: deletion, expiry and read policy chosen by the sender have no
   effect on it (§7.5).
-- An offer carries files and a message (title, text, link), never a hidden item (§6.6, §7.1). Until 2026-12-09 it carried
+- An offer carries files and a message (title, text, link). It is ordinary or **hidden as a whole** (§7.6), never hidden in part (§6.6, §7.1). Until 2026-12-09 it carried
   files only; a message goes only to the devices that announce they read it (§3.2, bit 1). Since 2026-12-10 the message
   travels in a blob of its own, with the room of an item (1 MiB padded), and no longer in the manifest. Contacts are added in person or by a live call
   (two labelled levels, §4.6); there is no directory and no add by handle.
@@ -104,7 +104,8 @@ replaces the chain by **continuity of signed device sets** from a pinned **ancho
 TBS = "tomi/contact/v1/sig/device-set" || 0x00 || uuid16(space_id) || u64be(n) || u64be(issued_at_ms)
       || signer_ed_pk (32) || u32be(count) || count × ( ed_pk (32) || x_pk (32) || u8(flags) )
 wire = TBS || signature (64)                                  // 99 + 65·count + 64 bytes
-flags: bit 0 = contact_capable; bit 1 = reads a message (§6.6); other bits are ignored by a reader and written as 0
+flags: bit 0 = contact_capable; bit 1 = reads a message (§6.6); bit 2 = reads a hidden offer (§7.6);
+       other bits are ignored by a reader and written as 0
 ```
 
 Rules (reader, in order; any failure is `malformed_statement` unless stated): exact length; label; `1 ≤ n ≤ 2^53−1`;
@@ -113,6 +114,8 @@ is one of the entries; strict Ed25519 verification (`invalid_signature`).
 
 The list holds **every non-revoked member** of the space that the signer's `TrustStore` knows, with the capability bit
 set for those that run a version supporting offers, and bit 1 for those that also read the message of an offer (§6.6).
+Bit 2 (§7.6) is for those that also read a hidden offer, its message and its files; a device that sets it sets bits 0 and 1 too, and a sender
+counts it only with them. A statement published by an older build may drop bit 2 of a sibling; the sibling then publishes again, as below.
 A device that is not listed can neither receive nor sign offers. The statement carries **no device name** (contacts must
 not learn them), and the apps do not show a contact's devices (§3.4).
 
@@ -379,7 +382,8 @@ n_files 0 … 32, total_bytes ≤ 104 857 600 (a reader rejects a record outside
 
 It lets every device of the sender show the status and withdraw. It never carries the files or the text. `n_files` and
 `total_bytes` count the files only, never the blob of the message (§6.6). `first_name` is the name of
-the first file; for a message alone (`n_files` 0, §6.1) it is the title of the message, cut to 128 bytes, or empty. (Before: `n_files`
+the first file; for a message alone (`n_files` 0, §6.1) it is the title of the message, cut to 128 bytes, or empty; for a
+hidden offer it is **always empty**, with or without files (§7.6). (Before: `n_files`
 was 1 … 32; a device of an older build rejects the record of a message alone and only misses its status.)
 
 ### 5.3 `OfferOutcome`
@@ -401,7 +405,7 @@ answered offer to another of the person's devices.
 | Limit | Value |
 |---|---|
 | Envelope | ≤ **16 384** bytes (`OFFER_ENVELOPE_MAX`; relay `413` beyond) |
-| Files per offer | 0 to 32 (apps send at most 20, `docs/FEATURES.md` §2); 0 only with a message |
+| Files per offer | 0 to 32 (apps send at most 20, `docs/FEATURES.md` §2); 0 only with a message. The limits are the same for the files of a hidden offer (§7.6) |
 | Blobs per offer | the files, and one more for a message: at most **33** (`MAX_OFFER_BLOBS`), whatever the relay's `max_blobs_per_item` (which bounds the files) |
 | Message | the room of an item: its JSON padded as an item's payload (`format-v1.md` §5.3), 256 to **1 048 576** bytes (`MAX_PAYLOAD_LEN`), in a blob of its own (§6.6). A sender also leaves room for what the recipient's item adds to it (`item_overhead_max`: 2 048 bytes, and 384 plus the escaped name per file) and refuses beyond as it refuses an item: `invalid_input` "payload exceeds 1 MiB" |
 | File name in the manifest | 1 to 255 UTF-8 bytes |
@@ -436,7 +440,8 @@ clear: the relay already knows who deposits to whom.
 file, is sealed **only to the entries with bit 1** (§3.2): an older reader would drop the message, or refuse an offer
 without files. If none has it the send is refused (`offer_files_only`: this contact can receive files only for now);
 so is any offer with a message through a relay that does not list `contact_messages` (`api-v1.md` §4.15.6), which would
-not serve the blob of the message before a claim:
+not serve the blob of the message before a claim. A **hidden offer** (§7.6), with or without a message, is sealed only to the
+entries with bit 2, else `hidden_not_supported`:
 
 ```
 e, E_pub    = ephemeral X25519 pair, fresh randomness
@@ -528,6 +533,29 @@ optional (1 … 2 592 000): the sender's **suggestion** to keep the files, shown
   whatever order a relay uses. The sender names the blob of the message to the relay when it posts the offer
   (`message_blob_id`, `api-v1.md` §4.15.3), so that the recipient's devices can read it before any claim.
 
+**Hidden offer** (§7.6). A manifest may name its content `hidden_files` and `hidden_message` instead of `files` and `message`:
+
+```json
+{ "files": [],
+  "hidden_files": [ {"blob_id": "…", "name": "…", "size": 12345, "key": "<b64 32>", "nonce_prefix": "<b64 19>"} ],
+  "keep_secs": 604800,
+  "hidden_message": {"blob_id": "…", "key": "<b64 32>", "nonce_prefix": "<b64 19>", "size": 512} }
+```
+
+- Either may be absent, not both. `files` stays required and is **empty**. `hidden_files` has the entries, the order and the limits of
+  `files`; the object, the blob, the padding and the JSON of `hidden_message` are those of `message`. Everything this document says of the
+  files and of the message (blob list, `n_files`, the index of each blob, `AAD_chunk`, sizes, limits) applies to them unchanged.
+- For a reader that knows the fields, `null` is absent and an empty `hidden_files` is absent. **An offer is hidden as a whole**: either
+  field, present, with a non-empty `files` or with a `message` that is not `null` is `offer_malformed`, and so is either field when it is not
+  of the shape above.
+- A writer puts `hidden_files` after `files` and `hidden_message` where `message` would be, and only when they are present.
+- The relay gets the same blobs, and the same `message_blob_id` when there is a message: it does not learn that an offer is hidden.
+
+**Why other names, and not a flag.** A reader ignores a field it does not know. A flag beside `files` or `message` would thus be lost on an
+older build, which would show the secret in clear, and `secret` is refused by the frozen vectors. With other names, an older reader finds neither
+a file nor a message and answers `offer_malformed`: it **fails closed**, even if bit 2 was announced by mistake or the device went
+back to an older version. Bit 2 is what lets the sender know before sending; the names are what protect the content if bit 2 is wrong.
+
 File `i` is a STREAM blob (`format-v1.md` §6) under `FK_i` and `nonce_prefix_i`, with
 
 ```
@@ -551,7 +579,7 @@ offer is **never imported** and **kept listed as refused-locally**, never delete
    first fetches the sender's device set once (`GET /v1/contacts/links/{peer}/device-set`), applies §3.3 and evaluates again; the vectors
    use the accepted set as it stands. Verify the
    signature (§6.5) with `recipient_anchor_ed_pk` = this link's pin of **this** person → `offer_signature_invalid`.
-7. If the manifest names a message, download its blob (no claim needed, `api-v1.md` §4.15.4), decrypt it under the
+7. If the manifest names a message (`message`, or `hidden_message` of §6.6), download its blob (no claim needed, `api-v1.md` §4.15.4), decrypt it under the
    message's `key` and `nonce_prefix` with `AAD_chunk` of index `n_files`, and read it (§6.6): a blob that does not
    authenticate, or does not read, is `offer_malformed` (not attributed: the relay could have changed it). A blob that
    cannot be fetched now (network, relay error) refuses nothing: the offer is read again at the next pass, and the other
@@ -594,8 +622,8 @@ bytes cut the part before the extension (the last dot, if it is at most 16 bytes
 result is `file`. The warning "executable type" (`invoice.pdf.exe`, script and installer extensions, a double extension whose
 last one is executable) is computed from the sanitised name by the apps.
 
-**Hidden content.** The format has no hidden offer. **The core refuses to build an offer from a hidden (`secret`) item or
-draft**, with `secret_not_allowed`. What it knows differs:
+**Hidden content.** It goes by the hidden send of §7.6 and by nothing else: **the ordinary sends refuse a hidden (`secret`) item or
+draft**, with `secret_not_allowed`. What the core knows differs:
 
 - **An item of the space** (forwarding it): the core reads the flag on the item it holds, whatever the caller says.
 - **A new draft** (share sheet, tile, shortcut, "Send to", composer): it is not an item yet, so only the app knows that its
@@ -644,16 +672,17 @@ Accepting is **two-phase** (`api-v1.md` §4.15.4): **claim** (a lease, one devic
    | `id` | the new `item_id` |
    | `source_device` | the **accepting device's own** `device_id` |
    | `created_at` | the local time of the import |
-   | `attachments[i]` | one per file of the offer, never one for the message: `blob_id` new; `name` the sanitised name; `mime` derived **locally** from the sanitised extension through the fixed table below (anything else, and every HTML, SVG or script type, is `application/octet-stream`); `size` the authenticated length; `key`, `nonce_prefix` new; `thumbnail` only one the **accepting device** made itself from the decrypted file (an image of at most 32 MiB; PNG or JPEG, at most 120 KiB each and 384 KiB for the item, and the last ones are left out while the item would not fit 1 MiB next to a long message), never the sender's |
+   | `attachments[i]` | one per file of the offer, never one for the message: `blob_id` new; `name` the sanitised name; `mime` derived **locally** from the sanitised extension through the fixed table below (anything else, and every HTML, SVG or script type, is `application/octet-stream`); `size` the authenticated length; `key`, `nonce_prefix` new; `thumbnail` only one the **accepting device** made itself from the decrypted file (an image of at most 32 MiB; PNG or JPEG, at most 120 KiB each and 384 KiB for the item, and the last ones are left out while the item would not fit 1 MiB next to a long message), never the sender's, and **none at all** for a hidden offer (§7.6) |
    | `provenance` | `{"kind":"contact","space_id":…,"offer_id":…,"name":<local petname at that time>,"level":"in_person"\|"remote","at":<ms>}` |
    | `expires_at` | **absent** unless the user chose "keep for `keep_secs`" at acceptance, then `now + keep_secs` computed locally (never a value from the sender) |
    | `title` | the sanitised title of the message (§7.1) |
    | `text` | the `text` object of the message as the sender wrote it, `plain` and `markdown` sanitised (a Markdown that sanitising empties is dropped, a plain text that it empties leaves no text), with its `source_format`; never `html` |
    | `url` | the link of the message |
+   | `secret` | `true` if the manifest had `hidden_files` or `hidden_message` (§7.6), else absent; never copied from a `secret` field of the sender |
 
    **Dropped, never read as authority and never written**: `secret`, `read_policy`, `expires_at`, `source_device`,
-   `audience`, `thumbnail`, `html`, `mime`, every unknown field. The new item is not secret and has
-   the default read policy. The feed shows `provenance`, **not** the relay's `sender_device_id` (which would be the accepting
+   `audience`, `thumbnail`, `html`, `mime`, every unknown field. The new item is not secret, unless it comes
+   from a hidden offer (§7.6), and has the default read policy. The feed shows `provenance`, **not** the relay's `sender_device_id` (which would be the accepting
    device).
 4. `POST /v1/items` (idempotent). On `stale_key_epoch` re-seal and retry; on any other failure or a crash **release** the
    claim (or let the lease expire): the offer returns to `pending` and the sender never sees "accepted" for a lost file.
@@ -684,6 +713,86 @@ image/webp; `txt` text/plain; `md` text/markdown; `csv` text/csv; `json` applica
   offer keeps a stripped tombstone (ids, state, times; no name, size or key) that no `OutgoingOffer` record, replayed or newer,
   revives or changes, until it is forgotten (30 days after it was cleared). Local behaviour only: no wire format and no
   vector changes.
+
+### 7.6 Hidden offer
+
+Approved by the owner on 2026-12-17. Decisions: `docs/contacts-direct-sharing.md` §14.13.
+
+A **hidden offer** carries a title, a text, a link or files that the sender marked hidden (`secret`, `format-v1.md` §5.4): a password, the
+photo of an identity card. It is sent so that the content **stays hidden** on the recipient's devices. It protects from eyes, not from the
+recipient: once accepted, the recipient can reveal it, copy it, save the files elsewhere and keep them, and nothing the sender does reaches that
+copy (§7.5). No app may claim more.
+
+**What can be sent.** The refusals of §7.1 stay for everything else:
+
+| Content | Result |
+|---|---|
+| Hidden title, text, link, files, or several of them | allowed through the hidden send below, **hidden as a whole** |
+| An item or a draft whose read policy is "after reading" (`after_first_read`) | `secret_not_allowed` |
+
+**Sender, in the core.**
+
+1. The ordinary sends (`send_offer`, `send_item_to_contact`) keep refusing hidden content with `secret_not_allowed`, always. A hidden
+   offer has **entry points of its own**, so an app that was not changed for it can never send one by mistake, and no
+   parameter with a default value can turn an ordinary send into a hidden one.
+2. The hidden send of an item reads the item the core holds and refuses one that is not hidden (`invalid_input`): ordinary
+   content goes by the ordinary send.
+3. The offer is sealed **only to the accepted entries with bit 2** (§3.2). If there is none, the send is refused before anything
+   leaves with `hidden_not_supported`. **There is no fallback**: the core and the apps MUST NOT send the content unhidden
+   instead, nor offer to do so.
+4. The limits are those of an ordinary offer (§6.1). The relay requirements too: `contact_messages` when there is a message (§6.3).
+5. The files are encrypted chunk by chunk into the blobs of the offer, those of an existing item from its encrypted copy: the core writes
+   **no clear copy** of them. It keeps refusing a path inside its own `files/` tree, on the hidden send too: an existing item goes by its id.
+
+**Sender, in the apps.** Before every hidden send, a new draft included, the app MUST:
+
+- show a confirmation that **names the contact** and says that this person will be able to read, copy and keep the content, files included;
+- then ask for a fresh local authentication, the same gate as sharing a secret through the system (`AGENTS.md`, golden rule 3).
+  The core cannot check it. **A device with no screen lock sends no hidden offer**: there is nothing to authenticate with, and the app
+  says so.
+
+The confirmation shows neither the title, the text nor the name of a file; it may say how many files go. The recipient is never pre-selected, and
+the quick paths (direct share, tile, "Send to") never send a hidden offer. Content that the source marked sensitive can go to a contact **only as
+a hidden offer**: the lock of the "Hide content" switch stays as it is, and it applies to pasted **files** as to pasted text. Content that only
+looks like a secret has the switch on, and the person can turn it off, as today. An app does not guess that a file is sensitive from its name or
+its content: the photo of an identity card chosen from the gallery is hidden only if the person turns the switch on.
+
+**A clear copy of a hidden file stays hidden content.** Where an app can tell that a file is a copy it made of a hidden attachment (opened in
+another app, copied and pasted back), the ordinary send refuses it, and the hidden send takes it. A file the person saved elsewhere is an
+ordinary file, which no app can recognise.
+
+**Sender, what is kept.**
+
+- A hidden draft that waits (undo window, network) is stored **sealed** only, its manifest and its files included, under the rules and the 24 h
+  limit of the staged files of an offer, and deleted as soon as the core has it. An app that stages nothing for an offer adds no copy for a
+  hidden one.
+- The core keeps neither the title, the text, the link **nor the name of a file** in the record of the sent offer, not even sealed: the list and
+  the detail show "Hidden content", the contact, the state, the times and, for files, their number and total size. The staged ciphertext, the
+  keys and the file names the manifest still needs (sealed) serve the resumption of the upload and are deleted when the deposit is done, withdrawn
+  or failed.
+- `first_name` of the `OutgoingOffer` (§5.2) is **empty**; `n_files` and `total_bytes` are the real ones. The record does not say that the
+  content is hidden, so the person's other devices show a text without a title, or files without a name.
+
+**Recipient, before consent.** The blob of the message is read and checked as any message (§6.7 step 7); it and the names of the files are stored
+sealed (§7.1). The preview the core gives to the app says **only** that the content is hidden, with the sender, the state, the times,
+`keep_secs` and, for files, their **number and total size** (what a person needs to accept a download) and whether **one of them is of an
+executable type** (§7.1), without saying which. No title, text, link, length of a text, file name, type or size of one file. The content
+cannot be revealed before acceptance, and the request card says so ("Hidden content"). Refusing, blocking and the generic notification (§7.2)
+do not change.
+
+**Recipient, on acceptance.** The new item is built as in §7.4, files included, with one more key, `"secret": true`, and **no thumbnail**: the
+core does not call the maker of thumbnails of the app, so no decrypted image is handed to it. From then on it is an ordinary hidden
+item of the recipient's space: the rules of `format-v1.md` §5.4.5, the generic notifications and the authentication before showing, copying, opening
+or sharing apply on every device, those that do not read a hidden offer included, since `secret` is part of format 1. The read policy is
+the default, and `expires_at` follows §7.5. Its link, if any, is never opened automatically. A file that is opened is decrypted into the cache like
+that of any hidden item, with the same purge (`AGENTS.md`, golden rule 3).
+
+`secret` is thus the one property of the recipient's item that depends on the sender, and it only goes one way: a sender can make an item
+**more** protected, never less. The accepting device writes it because it read `hidden_files` or `hidden_message` inside the signed manifest; a
+`secret` field found in the manifest or in the message is still refused or ignored (§6.6).
+
+**Who can read it.** Every device of the accepted set with bit 2, so a device added by whoever controls one of the contact's devices too (§3.4),
+as for any offer. This is the main residual risk of sending a secret, and the confirmation is the place where the sender takes it.
 
 ## 8. Relay contract (summary; normative text in `api-v1.md` §4.15, §8)
 
@@ -734,6 +843,8 @@ only as strong as the recognition of the person on the call.
   item-state types.
 - A change of the offer layout is `offer_format = 2`; a recipient meeting an unknown format keeps the offer
   (`offer_unsupported`) and shows "update the app".
+- The hidden offer (§7.6) is additive: `offer_format` stays 1, the relay does not change, no frozen vector changes. An older
+  sender never writes it; an older recipient is not sealed to, and refuses it if it ever receives one (§6.6).
 - Additive: new optional manifest fields, new `ContactHello` tags `0x07`–`0x7F`, new `flags` bits.
 
 ## 11. Vectors and tests
@@ -743,3 +854,11 @@ only as strong as the recognition of the person on the call.
 cross-protocol failures), `offer.json` (§6: complete envelope, signature binding, 28 cases, 25 of them refusals), `projection.json`
 (§7.4: allowlist), `names.json` (§7.1), `statements.json` (§5). Behavioural requirements and the milestone that tests
 each one: `docs/contacts-direct-sharing.md` §14.3.
+
+**Hidden offer** (§7.6): `hidden-offer.json`, generated with the implementation and frozen with it; the six files above
+do not change. It holds at least: a nominal offer with a message alone, with files alone and with both, and the item each one makes
+(`secret: true`, no thumbnail); the same manifests read by the rules without the new fields (`offer_malformed`); each of the two fields with a
+non-empty `files`, with a `message`, of a wrong type and `null`; an empty `hidden_files`, alone and with a `hidden_message`; more than 32 hidden
+files; a hidden file missing from the signed blob list (`offer_blob_mismatch`); `secret: true` beside them (`offer_secret_refused`); a `secret`
+field inside the message or a file entry (ignored); a device set with bit 2. Each case also says what a reader that does not know the two
+names answers.

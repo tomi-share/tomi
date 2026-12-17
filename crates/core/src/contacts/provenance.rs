@@ -39,15 +39,15 @@ impl std::fmt::Debug for ItemProvenance {
     }
 }
 
-/// The provenance of an item already opened, for the feed: `None` for a hidden item (`secret`, or
-/// "after reading": it never has one, an accepted offer is an ordinary item) and for one whose payload
-/// does not carry the field.
+/// The provenance of an item already opened, for the feed, hidden or not (a hidden offer makes a hidden
+/// item, §7.6, and who it came from is the only thing that tells it from another): `None` for an "after
+/// reading" item (an accepted offer is never one) and for one whose payload does not carry the field.
 ///
 /// The payload bytes are searched for the word before they are parsed, so that the feed pays a JSON
 /// parse only for the few items that may have one, not for every row.
 #[cfg(any(feature = "runtime", test))]
 pub(crate) fn provenance_of_item(item: &Item) -> Option<ItemProvenance> {
-    if item.secret || item.read_policy == ReadPolicy::AfterFirstRead {
+    if item.read_policy == ReadPolicy::AfterFirstRead {
         return None;
     }
     let raw = item.raw_payload.as_ref()?.as_bytes();
@@ -177,16 +177,16 @@ mod tests {
     }
 
     #[test]
-    fn an_opened_item_has_its_provenance_unless_it_is_hidden() {
+    fn an_opened_item_has_its_provenance_unless_it_is_read_once() {
         // (c) An ordinary item that carries one.
         let p = provenance_of_item(&item_with("")).unwrap();
         assert_eq!(p.petname, "Léa");
         assert_eq!(p.peer_space_id, SPACE);
-        // (a) A secret item never has one, whatever its payload says.
+        // (a) A hidden item too: it came from a hidden offer (§7.6).
         let secret = item_with(r#""secret":true,"#);
         assert!(secret.secret);
-        assert!(provenance_of_item(&secret).is_none());
-        // (b) Nor an item read once ("after reading").
+        assert_eq!(provenance_of_item(&secret), Some(p));
+        // (b) Not an item read once ("after reading"), whatever its payload says.
         let once = item_with(r#""read_policy":"after_first_read","#);
         assert_eq!(once.read_policy, ReadPolicy::AfterFirstRead);
         assert!(provenance_of_item(&once).is_none());

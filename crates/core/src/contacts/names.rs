@@ -170,3 +170,134 @@ pub fn mime_for(name: &str) -> &'static str {
         _ => "application/octet-stream",
     }
 }
+
+/// Extensions of programs, installers, scripts, shortcuts and disk images: lower case, without the dot.
+/// **The list of the apps** (`ExecutableNames.kt`, `ExecutableNames.swift`, `executable_names.rs`), which
+/// compute this warning themselves from the names of an ordinary request. It is here too for a hidden
+/// offer, whose names the core does not give them (`contacts-v1.md` §7.6): keep the four aligned.
+const EXECUTABLE_EXTENSIONS: &[&str] = &[
+    "exe",
+    "msi",
+    "msix",
+    "bat",
+    "cmd",
+    "com",
+    "scr",
+    "pif",
+    "ps1",
+    "vbs",
+    "vbe",
+    "js",
+    "jse",
+    "wsf",
+    "wsh",
+    "hta",
+    "cpl",
+    "jar",
+    "apk",
+    "aab",
+    "xapk",
+    "app",
+    "dmg",
+    "pkg",
+    "sh",
+    "command",
+    "lnk",
+    "reg",
+    "appimage",
+    "deb",
+    "rpm",
+    "run",
+    "iso",
+    // Windows installers, packages and shortcuts, scripting and application formats that run or load code
+    // when opened.
+    "msp",
+    "mst",
+    "appx",
+    "appxbundle",
+    "msixbundle",
+    "scf",
+    "url",
+    "inf",
+    "psm1",
+    "psd1",
+    "ps1xml",
+    "vb",
+    "wsc",
+    "gadget",
+    "application",
+    "xbap",
+    "chm",
+    "xll",
+    "settingcontent-ms",
+    "jnlp",
+    "mjs",
+    // Scripts and launchers of the other systems: interpreters, shells, desktop entries, iOS and macOS
+    // packages, disk images.
+    "py",
+    "pyw",
+    "pl",
+    "rb",
+    "bash",
+    "zsh",
+    "csh",
+    "ksh",
+    "desktop",
+    "ipa",
+    "workflow",
+    "img",
+    "vhd",
+    "vhdx",
+];
+
+/// Whether a **sanitised** name is the name of a program (§7.1): its last extension decides, whatever
+/// its case (`invoice.pdf.exe` is one, `archive.tar.gz` is not). A hint, never a restriction.
+pub fn is_executable_name(name: &str) -> bool {
+    name.trim_end_matches(|c: char| c == '.' || c.is_whitespace())
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| EXECUTABLE_EXTENSIONS.contains(&ext.trim().to_lowercase().as_str()))
+}
+
+#[cfg(test)]
+mod executable_tests {
+    use super::{is_executable_name, sanitize_name, EXECUTABLE_EXTENSIONS};
+
+    #[test]
+    fn the_last_extension_of_a_name_says_whether_it_is_a_program() {
+        for e in EXECUTABLE_EXTENSIONS {
+            assert!(is_executable_name(&format!("a.{e}")), "{e}");
+            assert!(
+                is_executable_name(&format!("a.pdf.{}", e.to_uppercase())),
+                "{e}"
+            );
+        }
+        for name in [
+            "card.jpg",
+            "archive.tar.gz",
+            "exe",
+            "a.exe.pdf",
+            "readme",
+            "file",
+        ] {
+            assert!(!is_executable_name(name), "{name}");
+        }
+        assert!(is_executable_name(&sanitize_name("invoice.exe .")));
+        assert!(is_executable_name(&sanitize_name("invoice\u{202E}fdp.exe")));
+    }
+
+    /// The list of the Windows app, the one this test can read: the two do not drift.
+    #[test]
+    fn the_list_is_the_one_of_the_apps() {
+        let app = include_str!("../../../../apps/windows/src-tauri/src/executable_names.rs");
+        let list = app
+            .split_once("EXTENSIONS: &[&str] = &[")
+            .and_then(|(_, rest)| rest.split_once("];"))
+            .map(|(list, _)| list)
+            .unwrap();
+        let app: Vec<&str> = list
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix('"')?.strip_suffix("\","))
+            .collect();
+        assert_eq!(app, EXECUTABLE_EXTENSIONS);
+    }
+}

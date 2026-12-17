@@ -276,7 +276,7 @@ pub struct ItemView {
     /// Time of the decision to archive, null when not archived (or shown pinned).
     pub archived_at_ms: Option<i64>,
     /// The contact this item came from, when it was made by accepting an offer
-    /// (`spec/contacts-v1.md` §7.4). `None` for every other item, for a hidden one and for one this
+    /// (`spec/contacts-v1.md` §7.4), hidden or not. `None` for every other item and for one this
     /// build cannot read. The name is the one the person gave the contact **when they accepted**.
     pub provenance: Option<crate::contacts::ItemProvenance>,
 }

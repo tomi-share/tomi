@@ -213,8 +213,12 @@ pub enum ContactError {
     TooManyRecipientDevices,
     /// No recipient device is both confirmed and contact-capable.
     NoConfirmedRecipient,
-    /// A hidden (secret) item or draft cannot be sent to a contact.
+    /// A hidden (secret) item or draft is refused by the ordinary sends (it goes by the hidden send,
+    /// `contacts-v1.md` §7.6), and an "after reading" one by every send.
     SecretNotAllowed,
+    /// None of the contact's devices reads a hidden offer yet (`contacts-v1.md` §7.6). It is never sent
+    /// unhidden instead.
+    HiddenNotSupported,
     /// A link to one's own space.
     SelfLink,
     /// The peer has more devices than a link record can hold.
@@ -291,6 +295,7 @@ impl ContactError {
             ContactError::TooManyRecipientDevices => "too_many_recipient_devices",
             ContactError::NoConfirmedRecipient => "no_confirmed_recipient",
             ContactError::SecretNotAllowed => "secret_not_allowed",
+            ContactError::HiddenNotSupported => "hidden_not_supported",
             ContactError::SelfLink => "self_link",
             ContactError::DeviceSetTooLarge => "device_set_too_large",
             ContactError::ContactSuspended => "contact_suspended",

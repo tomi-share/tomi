@@ -449,17 +449,23 @@ impl RawRequest {
 /// The layout of a sealed preview that carries the message of the offer after its files. A preview
 /// sealed by an older build (`SEALED_VERSION`) has no message and still opens.
 const PREVIEW_VERSION_MESSAGE: u8 = 2;
+/// The layout of [`PREVIEW_VERSION_MESSAGE`], for a hidden offer (`contacts-v1.md` §7.6).
+const PREVIEW_VERSION_HIDDEN: u8 = 3;
 
 fn seal_preview(lsk: &LocalKey, offer_id: &[u8; 16], p: &OfferPreview) -> Result<Vec<u8>> {
     if p.names.len() != p.sizes.len() || p.names.len() != p.count || p.count > MAX_OFFER_FILES {
         return Err(CoreError::input("request preview: inconsistent counts"));
     }
     let mut w = Writer::default();
-    w.u8(PREVIEW_VERSION_MESSAGE)
-        .u8(u8::from(p.keep_secs.is_some()))
-        .u64(p.keep_secs.unwrap_or(0))
-        .u64(p.total_bytes)
-        .u32(u32::try_from(p.count).map_err(|_| CoreError::input("request preview: count"))?);
+    w.u8(if p.hidden {
+        PREVIEW_VERSION_HIDDEN
+    } else {
+        PREVIEW_VERSION_MESSAGE
+    })
+    .u8(u8::from(p.keep_secs.is_some()))
+    .u64(p.keep_secs.unwrap_or(0))
+    .u64(p.total_bytes)
+    .u32(u32::try_from(p.count).map_err(|_| CoreError::input("request preview: count"))?);
     for (name, size) in p.names.iter().zip(&p.sizes) {
         w.u32(u32::try_from(name.len()).map_err(|_| CoreError::input("request preview: name"))?)
             .bytes(name.as_bytes())
@@ -531,7 +537,13 @@ fn open_preview(
     let bad = |_| corrupt("request preview");
     let mut r = Reader::new(&plain);
     let version = r.u8().map_err(bad)?;
-    if version != SEALED_VERSION && version != PREVIEW_VERSION_MESSAGE {
+    if ![
+        SEALED_VERSION,
+        PREVIEW_VERSION_MESSAGE,
+        PREVIEW_VERSION_HIDDEN,
+    ]
+    .contains(&version)
+    {
         return Err(corrupt("request preview version"));
     }
     let has_keep = r.u8().map_err(bad)? == 1;
@@ -549,12 +561,13 @@ fn open_preview(
         names.push(name);
         sizes.push(r.u64().map_err(bad)?);
     }
-    let message = if version == PREVIEW_VERSION_MESSAGE {
+    let message = if version != SEALED_VERSION {
         read_message(&mut r, "request preview message")?
     } else {
         OfferMessage::default()
     };
     Ok(OfferPreview {
+        hidden: version == PREVIEW_VERSION_HIDDEN,
         message,
         names,
         sizes,
@@ -622,8 +635,11 @@ pub struct OutgoingOfferRow {
     pub names: Vec<String>,
     pub total_bytes: u64,
     /// The title, text and link sent with the files (sealed at rest). Empty for an offer known from
-    /// another device's record, which does not carry it.
+    /// another device's record, which does not carry it, and **always for a hidden one**.
     pub message: OfferMessage,
+    /// A hidden offer (`contacts-v1.md` §7.6), known on the device that made it. Its message is never
+    /// kept here, and its file names only until it is posted or over (the manifest needs them).
+    pub hidden: bool,
     /// The person cleared this offer from the list of this device ([`Db::dismiss_outgoing_offer`]):
     /// what is left is a tombstone (ids, state, times) that no merge, no sync and no list brings
     /// back, until the 30-day prune. Local to this device.
@@ -717,6 +733,24 @@ struct OutgoingSecrets {
     staging: Option<OutgoingStaging>,
     /// The offer was dismissed on this device (a tombstone: no name, no size, no key, no record).
     dismissed: bool,
+    /// A hidden offer ([`OutgoingOfferRow::hidden`]).
+    hidden: bool,
+}
+
+impl OutgoingSecrets {
+    /// Once nothing of a hidden offer is left to send, its file names are forgotten (the number and the
+    /// sizes stay).
+    fn forget_hidden_names(&mut self) {
+        let done = self
+            .staging
+            .as_ref()
+            .is_none_or(|s| s.files.is_empty() && s.message.is_none() && s.envelope.is_none());
+        if self.hidden && done {
+            self.names.iter_mut().for_each(|n| {
+                zeroize::Zeroize::zeroize(n);
+            });
+        }
+    }
 }
 
 /// The file key and nonce prefix one staged file of an offer was encrypted with (`FK` and the STREAM
@@ -776,6 +810,8 @@ const SEC_MESSAGE: u8 = 4;
 const SEC_MESSAGE_BLOB: u8 = 5;
 /// The key and nonce prefix of the staged blob of the message; only after [`SEC_STAGING`].
 const SEC_STAGED_MESSAGE: u8 = 6;
+/// The offer is a hidden one; no payload.
+const SEC_HIDDEN: u8 = 7;
 
 fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Result<Vec<u8>> {
     let mut w = Writer::default();
@@ -818,6 +854,9 @@ fn seal_outgoing(lsk: &LocalKey, offer_id: &[u8; 16], s: &OutgoingSecrets) -> Re
     if s.dismissed {
         w.u8(SEC_DISMISSED);
     }
+    if s.hidden {
+        w.u8(SEC_HIDDEN);
+    }
     let m = &s.message;
     if !m.is_empty() {
         w.u8(SEC_MESSAGE);
@@ -856,7 +895,7 @@ fn open_outgoing_secrets(
         sizes.push(r.u64().map_err(bad)?);
     }
     // Optional sections, each at most once (absent in what an earlier build wrote).
-    let (mut record, mut staging, mut dismissed) = (None, None, false);
+    let (mut record, mut staging, mut dismissed, mut hidden) = (None, None, false, false);
     let mut message: Option<OfferMessage> = None;
     let mut message_size: Option<u64> = None;
     while r.remaining() > 0 {
@@ -911,6 +950,7 @@ fn open_outgoing_secrets(
                 message_size = Some(r.u64().map_err(bad)?);
             }
             SEC_DISMISSED if !dismissed => dismissed = true,
+            SEC_HIDDEN if !hidden => hidden = true,
             SEC_MESSAGE if message.is_none() => {
                 message = Some(read_message(&mut r, "offer message")?);
             }
@@ -926,6 +966,7 @@ fn open_outgoing_secrets(
         record,
         staging,
         dismissed,
+        hidden,
     })
 }
 
@@ -1941,7 +1982,14 @@ impl Db<'_> {
         row: &OutgoingOfferRow,
         staging: Option<&OutgoingStaging>,
     ) -> Result<()> {
-        if (row.names.is_empty() && row.message.is_empty()) || row.names.len() > MAX_OFFER_FILES {
+        // A hidden offer keeps no message: its blob says that there is one.
+        if row.hidden && !row.message.is_empty() {
+            return Err(CoreError::input(
+                "outgoing offer: a hidden message is not kept",
+            ));
+        }
+        let has_message = !row.message.is_empty() || (row.hidden && row.message_blob.is_some());
+        if (row.names.is_empty() && !has_message) || row.names.len() > MAX_OFFER_FILES {
             return Err(CoreError::input("outgoing offer: number of files"));
         }
         if row.recipients.len() > MAX_RECIPIENT_DEVICES {
@@ -1950,7 +1998,7 @@ impl Db<'_> {
         if row.blobs.len() != row.names.len() {
             return Err(CoreError::input("outgoing offer: one blob per file"));
         }
-        if row.message_blob.is_some() && row.message.is_empty() {
+        if row.message_blob.is_some() && !has_message {
             return Err(CoreError::input(
                 "outgoing offer: a message blob carries a message",
             ));
@@ -1976,6 +2024,7 @@ impl Db<'_> {
                 record: None,
                 staging: staging.cloned(),
                 dismissed: false,
+                hidden: row.hidden,
             },
         )?;
         let recipients: Vec<u8> = row.recipients.iter().flatten().copied().collect();
@@ -2064,6 +2113,7 @@ impl Db<'_> {
             names: secrets.names,
             total_bytes: secrets.total_bytes,
             message: secrets.message,
+            hidden: secrets.hidden,
             dismissed: secrets.dismissed,
             has_staging,
             has_staging_payload,
@@ -2262,7 +2312,8 @@ impl Db<'_> {
     }
 
     /// Replaces (or, with `None`, drops) what the upload of an offer needs. `false` if there is no
-    /// such offer. The names, sizes and last record stay as they were.
+    /// such offer. The names, sizes and last record stay as they were, but for a hidden offer that has
+    /// nothing left to send: its names are forgotten.
     pub fn set_outgoing_staging(
         &self,
         lsk: &LocalKey,
@@ -2272,7 +2323,10 @@ impl Db<'_> {
         self.update_outgoing_secrets(
             lsk,
             offer_id,
-            |secrets| secrets.staging = staging.cloned(),
+            |secrets| {
+                secrets.staging = staging.cloned();
+                secrets.forget_hidden_names();
+            },
             None,
         )
     }
@@ -2341,6 +2395,7 @@ impl Db<'_> {
                 record: Some(s.record.clone()),
                 staging: None,
                 dismissed: false,
+                hidden: false,
             },
         )?;
         let changed = self.conn.execute(
@@ -2412,6 +2467,7 @@ impl Db<'_> {
                 record: None,
                 staging: None,
                 dismissed: true,
+                hidden: false,
             },
         )?;
         self.atomic(|| {

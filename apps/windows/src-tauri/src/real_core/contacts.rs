@@ -428,7 +428,9 @@ fn contact_failure(c: ContactError) -> ContactFailure {
         ContactError::OfferTooLarge => ContactFailure::TooLarge,
         ContactError::OfferLimit => ContactFailure::OfferLimit,
         ContactError::InboxFull => ContactFailure::InboxFull,
-        ContactError::SecretNotAllowed => ContactFailure::HiddenNotAllowed,
+        ContactError::SecretNotAllowed | ContactError::HiddenNotSupported => {
+            ContactFailure::HiddenNotAllowed
+        }
         ContactError::OfferFilesOnly => ContactFailure::FilesOnly,
         ContactError::OfferClaimed => ContactFailure::Claimed,
         ContactError::OfferClosed => ContactFailure::Closed,
@@ -1014,6 +1016,7 @@ mod tests {
             ed25519: [byte; 32],
             fingerprint: format!("{byte:02X}{byte:02X} {byte:02X}{byte:02X} 0000 0000"),
             contact_capable: capable,
+            receives_hidden: false,
             confirmed,
         }
     }
@@ -1066,6 +1069,7 @@ mod tests {
             (E::TooManyRecipientDevices, F::TooManyDevices),
             (E::NoConfirmedRecipient, F::NoConfirmedRecipient),
             (E::SecretNotAllowed, F::HiddenNotAllowed),
+            (E::HiddenNotSupported, F::HiddenNotAllowed),
             (E::SelfLink, F::SelfLink),
             (E::DeviceSetTooLarge, F::TooManyDevices),
             (E::ContactSuspended, F::Suspended),
@@ -1400,6 +1404,8 @@ mod tests {
                 count: 2,
                 total_bytes: 8,
                 keep_secs: Some(60),
+                hidden: false,
+                has_executable: false,
             }),
         };
         let r = to_request(request);
@@ -1464,6 +1470,7 @@ mod tests {
             sizes: vec![3, 5],
             withdrawable: false,
             dismissable: true,
+            hidden: false,
         });
         assert_eq!(o.message.title.as_deref(), Some("Devis"));
         assert_eq!(o.message.text.as_deref(), Some("Bonjour"));

@@ -61,6 +61,7 @@ fn link(peer: [u8; 16], petname: &str) -> ContactLinkRow {
 
 fn preview(names: &[&str]) -> OfferPreview {
     OfferPreview {
+        hidden: false,
         message: Default::default(),
         names: names.iter().map(|n| (*n).to_owned()).collect(),
         sizes: (1..=names.len() as u64).map(|n| n * 1000).collect(),
@@ -93,6 +94,7 @@ fn request<'a>(
 
 fn outgoing(offer: [u8; 16], names: &[&str]) -> OutgoingOfferRow {
     OutgoingOfferRow {
+        hidden: false,
         message: Default::default(),
         message_blob: None,
         offer_id: offer,

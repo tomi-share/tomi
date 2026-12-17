@@ -62,6 +62,11 @@ fn main() -> R<()> {
     write(&dir, "offer.json", &contacts_cases::offer_json())?;
     write(&dir, "projection.json", &contacts_cases::projection_json())?;
     write(&dir, "names.json", &contacts_cases::names_json())?;
+    write(
+        &dir,
+        "hidden-offer.json",
+        &contacts_cases::hidden_offer_json(),
+    )?;
     write(&dir, "statements.json", &contacts_cases::statements_json())?;
 
     let mut names: Vec<String> = fs::read_dir(&dir)?

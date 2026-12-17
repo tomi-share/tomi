@@ -1023,6 +1023,152 @@ pub fn read_manifest(text: &[u8]) -> Result<Manifest, &'static str> {
     })
 }
 
+/// What the manifest of a hidden offer (§7.6) says once its names are read: the files, then the
+/// message as one more entry without a name, in the order of the signed blob list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HiddenShape {
+    pub hidden: bool,
+    pub has_message: bool,
+}
+
+/// The manifest a sender of a hidden offer writes (§6.6): `files` empty, `hidden_files` after it,
+/// `hidden_message` after `keep_secs`. `message` is the blob of the padded message.
+pub fn hidden_manifest_json(
+    files: &[FileIn],
+    message: Option<&FileIn>,
+    keep_secs: Option<u64>,
+) -> String {
+    let mut s = String::from("{\"files\":[]");
+    if !files.is_empty() {
+        let list: Value = serde_json::from_str(&manifest_json(files, None)).expect("json");
+        s.push_str(&format!(",\"hidden_files\":{}", list["files"]));
+    }
+    if let Some(k) = keep_secs {
+        s.push_str(&format!(",\"keep_secs\":{k}"));
+    }
+    if let Some(m) = message {
+        s.push_str(&format!(",\"hidden_message\":{}", message_ref(m)));
+    }
+    s.push('}');
+    s
+}
+
+/// The object that names the blob of a message (§6.6).
+pub fn message_ref(m: &FileIn) -> Value {
+    json!({
+        "blob_id": m.blob_id, "key": B64.encode(m.fk), "nonce_prefix": B64.encode(m.prefix),
+        "size": m.content.len(),
+    })
+}
+
+/// The reader of §6.6 **with** `hidden_files` and `hidden_message`. [`read_manifest`] is the reader
+/// without them, that is an app older than them. An ordinary `message` is outside this reference: it is
+/// only looked for beside a hidden field.
+pub fn read_manifest_hidden(text: &[u8]) -> Result<(Manifest, HiddenShape), &'static str> {
+    const BAD: &str = "offer_malformed";
+    let s = std::str::from_utf8(text).map_err(|_| BAD)?;
+    serde_json::from_str::<Check>(s).map_err(|_| BAD)?;
+    let v: Value = serde_json::from_str(s).map_err(|_| BAD)?;
+    let root = v.as_object().ok_or(BAD)?;
+    match root.get("secret") {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => {}
+        Some(_) => return Err("offer_secret_refused"),
+    }
+    let hidden_files = match root.get("hidden_files") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(a)) => a.clone(),
+        Some(_) => return Err(BAD),
+    };
+    let message = match root.get("hidden_message") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(o)) => Some(o),
+        Some(_) => return Err(BAD),
+    };
+    if hidden_files.is_empty() && message.is_none() {
+        let shape = HiddenShape {
+            hidden: false,
+            has_message: false,
+        };
+        return read_manifest(text).map(|m| (m, shape));
+    }
+    if root.get("files").and_then(Value::as_array).map(Vec::len) != Some(0)
+        || root.get("message").is_some_and(|m| !m.is_null())
+    {
+        return Err(BAD);
+    }
+    // The entries and the blob of the message follow the rules of any file: same reader.
+    let mut entries = hidden_files;
+    if entries.len() > 32 {
+        return Err(BAD);
+    }
+    let mut out = Manifest {
+        files: Vec::new(),
+        keep_secs: None,
+    };
+    let mut total_ids = BTreeSet::new();
+    if !entries.is_empty() {
+        let files = std::mem::take(&mut entries);
+        out = read_manifest(json!({ "files": files }).to_string().as_bytes())?;
+        total_ids.extend(out.files.iter().map(|f| f.blob_id));
+    }
+    if let Some(m) = message {
+        let mut one = Value::Object(m.clone());
+        one["name"] = json!("message");
+        let size = m.get("size").and_then(Value::as_u64).ok_or(BAD)?;
+        if size % 256 != 0 || !(256..=1_048_576).contains(&size) {
+            return Err(BAD);
+        }
+        let mut read = read_manifest(json!({ "files": [one] }).to_string().as_bytes())?;
+        let mut entry = read.files.remove(0);
+        entry.name = String::new();
+        if !total_ids.insert(entry.blob_id) {
+            return Err(BAD);
+        }
+        out.files.push(entry);
+    }
+    out.keep_secs = match root.get("keep_secs") {
+        None | Some(Value::Null) => None,
+        Some(k) => match k.as_u64() {
+            Some(n) if (1..=2_592_000).contains(&n) => Some(n),
+            _ => return Err(BAD),
+        },
+    };
+    let shape = HiddenShape {
+        hidden: true,
+        has_message: message.is_some(),
+    };
+    Ok((out, shape))
+}
+
+/// The message of an offer, from its padded blob: title, text and link, nothing else (§6.6). Only what
+/// the vectors need: the sanitising of §7.1 is covered by `names.json` and the tests of the core.
+pub fn read_message(padded: &[u8]) -> Result<Value, &'static str> {
+    const BAD: &str = "offer_malformed";
+    let json = unpad(padded).ok_or(BAD)?;
+    serde_json::from_slice::<Check>(&json).map_err(|_| BAD)?;
+    let v: Value = serde_json::from_slice(&json).map_err(|_| BAD)?;
+    let root = v.as_object().ok_or(BAD)?;
+    let mut out = json!({});
+    for k in ["title", "url"] {
+        if let Some(Value::String(t)) = root.get(k) {
+            out[k] = json!(t);
+        }
+    }
+    if let Some(Value::Object(t)) = root.get("text") {
+        let plain = t.get("plain").and_then(Value::as_str).ok_or(BAD)?;
+        let md = t.get("markdown").and_then(Value::as_str);
+        let shown = md.is_some() && t.get("source_format") == Some(&json!("markdown"));
+        out["text"] = json!({
+            "plain": plain,
+            "source_format": if shown { "markdown" } else { "plain" },
+        });
+        if let Some(md) = md {
+            out["text"]["markdown"] = json!(md);
+        }
+    }
+    Ok(out)
+}
+
 #[derive(Clone)]
 pub struct LinkView {
     pub sender_space: [u8; 16],
@@ -1045,6 +1191,49 @@ pub struct Opened {
 
 /// §6.7, in order. `relay_blob_sizes` are the sizes the relay reports for the blobs, in order.
 pub fn open_offer(
+    env: &[u8],
+    relay_blob_sizes: &[u64],
+    link: &LinkView,
+    me: &Device,
+    now_ms: u64,
+    ledger: &[[u8; 16]],
+) -> Result<Opened, &'static str> {
+    open_offer_by(
+        read_manifest,
+        env,
+        relay_blob_sizes,
+        link,
+        me,
+        now_ms,
+        ledger,
+    )
+}
+
+/// [`open_offer`] as read by an app that knows the hidden offer (§7.6). In `Opened.manifest` the message
+/// is the last entry.
+pub fn open_offer_hidden(
+    env: &[u8],
+    relay_blob_sizes: &[u64],
+    link: &LinkView,
+    me: &Device,
+    now_ms: u64,
+    ledger: &[[u8; 16]],
+) -> Result<(Opened, HiddenShape), &'static str> {
+    let opened = open_offer_by(
+        |t| read_manifest_hidden(t).map(|(m, _)| m),
+        env,
+        relay_blob_sizes,
+        link,
+        me,
+        now_ms,
+        ledger,
+    )?;
+    let (_, shape) = read_manifest_hidden(opened.manifest_text.as_bytes())?;
+    Ok((opened, shape))
+}
+
+fn open_offer_by(
+    read: fn(&[u8]) -> Result<Manifest, &'static str>,
     env: &[u8],
     relay_blob_sizes: &[u64],
     link: &LinkView,
@@ -1120,7 +1309,7 @@ pub fn open_offer(
     let created_at = u64::from_be_bytes(arr(&plain[32..40]));
     let sig = &plain[40..104];
     let manifest_bytes = &plain[104..];
-    let manifest = read_manifest(manifest_bytes)?;
+    let manifest = read(manifest_bytes)?;
     if relay_blob_sizes.len() != manifest.files.len() {
         return Err("offer_blob_mismatch");
     }
@@ -1288,6 +1477,36 @@ pub fn project(o: &Opened, l: &Local) -> Value {
         item["expires_at"] = json!(l.now_ms + k * 1000);
     }
     item
+}
+
+/// The item of a hidden offer (§7.6): the allowlist of §7.4, the message, and `secret`. `message` is the
+/// padded plaintext of its blob.
+pub fn project_hidden(
+    o: &Opened,
+    shape: HiddenShape,
+    message: Option<&[u8]>,
+    l: &Local,
+) -> Result<Value, &'static str> {
+    let mut files_only = Opened {
+        offer_id: o.offer_id,
+        sender_ed: o.sender_ed,
+        created_at: o.created_at,
+        manifest: o.manifest.clone(),
+        manifest_text: o.manifest_text.clone(),
+    };
+    if shape.has_message {
+        files_only.manifest.files.pop();
+    }
+    let mut item = project(&files_only, l);
+    if let Some(m) = message {
+        for (k, v) in read_message(m)?.as_object().expect("object") {
+            item[k] = v.clone();
+        }
+    }
+    if shape.hidden {
+        item["secret"] = json!(true);
+    }
+    Ok(item)
 }
 
 // ---------------------------------------------------------------------------

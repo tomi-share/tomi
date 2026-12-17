@@ -20,10 +20,10 @@ use tomi_core::contacts::offer::{
     build_offer_with, offer_chunk_encryptor_with, OfferKat, OfferLink,
 };
 use tomi_core::contacts::{
-    build_offer, offer_chunk_encryptor, open_offer, project, read_manifest, recipients_of,
-    AcceptedSet, ImportedFile, Ledger, LedgerEntry, LinkSender, LocalImport, ManifestFile,
-    OfferInput, OfferRecipient, OpenedOffer, OutcomeKind, VerificationLevel, LEDGER_RETENTION_MS,
-    MANIFEST_PADDED_MAX, OFFER_ENVELOPE_MAX,
+    build_offer, decode_message, offer_chunk_encryptor, open_offer, project, read_manifest,
+    recipients_of, AcceptedSet, ImportedFile, Ledger, LedgerEntry, LinkSender, LocalImport,
+    ManifestFile, MessageBlob, OfferInput, OfferRecipient, OpenedOffer, OutcomeKind,
+    VerificationLevel, LEDGER_RETENTION_MS, MANIFEST_PADDED_MAX, OFFER_ENVELOPE_MAX,
 };
 use tomi_core::{
     open_item, seal_item, Attachment, ChunkDecryptor, CoreError, DeviceKeys, ReadPolicy, SpaceKey,
@@ -158,6 +158,7 @@ fn nominal(offer: &Value) -> (OfferInput, Vec<OfferRecipient>, DeviceKeys, Offer
         .collect();
     let link = &offer["link"];
     let input = OfferInput {
+        hidden: false,
         message: Default::default(),
         offer_id: uuid(s(&i["offer_id"])),
         sender_space: uuid(s(&i["sender_space"])),
@@ -482,6 +483,7 @@ fn fresh(n_recipients: usize, n_files: usize) -> Fresh {
     let sender_anchor = sender.public().ed25519.try_into().unwrap();
     let recipient_anchor = [0x77u8; 32];
     let input = OfferInput {
+        hidden: false,
         message: Default::default(),
         offer_id,
         sender_space,
@@ -1466,6 +1468,154 @@ fn core_projection_cases_replay_from_the_file() {
     assert_eq!(item.attachments[0].mime, "text/plain");
     assert_eq!(item.attachments[1].name, "invoice.pdfexe");
     assert_eq!(item.attachments[1].mime, "application/octet-stream");
+}
+
+// ---------------------------------------------------------------------------
+// hidden-offer.json (§6.6, §7.6)
+// ---------------------------------------------------------------------------
+
+fn open_hidden_case(v: &Value, case: &Value) -> Result<OpenedOffer, CoreError> {
+    open_offer(
+        &hx(&case["envelope"]),
+        &sizes_of(&case["relay_blob_sizes"]),
+        &link_of(&v["link"]),
+        &keys_of(&v["recipient_device"]),
+        v["now_ms"].as_u64().unwrap(),
+        &Ledger::new(),
+    )
+}
+
+#[test]
+fn core_hidden_offer_cases_replay_from_the_file() {
+    let v = load("hidden-offer.json");
+    let cases = v["cases"].as_array().unwrap();
+    assert_eq!(cases.len(), 17);
+    for case in cases {
+        let id = s(&case["id"]);
+        let got = open_hidden_case(&v, case);
+        assert_eq!(code(&got), s(&case["expect"]), "{id}");
+        assert!(got.map_or(true, |o| !o.manifest.hidden), "{id}");
+    }
+}
+
+#[test]
+fn core_hidden_offers_of_the_file_become_hidden_items() {
+    let v = load("hidden-offer.json");
+    let accepted = v["accepted"].as_array().unwrap();
+    assert_eq!(accepted.len(), 6);
+    for case in accepted {
+        let id = s(&case["id"]);
+        let opened = open_hidden_case(&v, case).unwrap();
+        assert!(opened.manifest.hidden, "{id}");
+        let n_files = case["n_files"].as_u64().unwrap() as usize;
+        assert_eq!(opened.manifest.files.len(), n_files, "{id}");
+        let mut local = local_of(&v, case["apply_keep"].as_bool().unwrap());
+        local.files.truncate(n_files);
+        // The message is the last blob, under its key and the AAD of index `n_files`.
+        let dec = opened.message_decryptor().unwrap();
+        assert_eq!(dec.is_some(), case["has_message"] == true, "{id}");
+        if let Some(dec) = dec {
+            let blob = hx(case["blobs"].as_array().unwrap().last().unwrap());
+            let plain = dec.update(&blob).unwrap();
+            dec.finalize().unwrap();
+            local.message = decode_message(&plain).unwrap();
+        }
+        // A thumbnail the caller would still give is dropped.
+        for f in &mut local.files {
+            f.thumbnail = Some(tomi_core::Thumbnail {
+                mime: "image/png".into(),
+                data: vec![1, 2, 3],
+            });
+        }
+        let item = project(&opened, &local).unwrap();
+        assert!(item.secret, "{id}");
+        assert_eq!(item.read_policy, ReadPolicy::UntilExpiry, "{id}");
+        assert_eq!(payload_of(&item), case["item"], "{id}: equal JSON");
+        assert!(opened.preview(local.message.clone()).hidden, "{id}");
+    }
+}
+
+#[test]
+fn core_rebuilds_the_hidden_offers_of_the_file() {
+    let v = load("hidden-offer.json");
+    let i = &v["inputs"];
+    let file = |f: &Value| ManifestFile {
+        blob_id: uuid(s(&f["blob_id"])),
+        name: s(&f["name"]).to_owned(),
+        size: f["size"].as_u64().unwrap(),
+        key: Zeroizing::new(a32(&f["fk"])),
+        nonce_prefix: hx(&f["nonce_prefix"]).try_into().unwrap(),
+    };
+    let files: Vec<ManifestFile> = i["files"].as_array().unwrap().iter().map(file).collect();
+    let m = &i["message"];
+    let message = || MessageBlob {
+        blob_id: uuid(s(&m["blob_id"])),
+        key: Zeroizing::new(a32(&m["fk"])),
+        nonce_prefix: hx(&m["nonce_prefix"]).try_into().unwrap(),
+        size: m["size"].as_u64().unwrap(),
+    };
+    let recipients: Vec<OfferRecipient> = i["recipients"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| OfferRecipient {
+            ed25519: a32(&d["ed_pk"]),
+            x25519: a32(&d["x_pk"]),
+        })
+        .collect();
+    let list = |k: &str| -> Vec<Vec<u8>> { i[k].as_array().unwrap().iter().map(hx).collect() };
+    let kat = OfferKat {
+        ck: a32(&i["ck"]),
+        ephemeral_secrets: list("ephemeral_secrets")
+            .into_iter()
+            .map(|b| b.try_into().unwrap())
+            .collect(),
+        nonces: list("sealing_nonces")
+            .into_iter()
+            .map(|b| b.try_into().unwrap())
+            .collect(),
+        payload_nonce: hx(&i["payload_nonce"]).try_into().unwrap(),
+        manifest_override: None,
+    };
+    for case in &v["accepted"].as_array().unwrap()[..3] {
+        let id = s(&case["id"]);
+        let input = OfferInput {
+            hidden: true,
+            message: (case["has_message"] == true).then(message),
+            offer_id: uuid(s(&i["offer_id"])),
+            sender_space: uuid_bytes(&v["link"]["sender_space"]),
+            recipient_space: uuid_bytes(&v["link"]["recipient_space"]),
+            sender_anchor: a32(&v["link"]["sender_anchor"]),
+            recipient_anchor: a32(&v["link"]["recipient_anchor"]),
+            created_at_ms: i["created_at_ms"].as_u64().unwrap(),
+            files: files[..case["n_files"].as_u64().unwrap() as usize].to_vec(),
+            keep_secs: i["keep_secs"].as_u64(),
+        };
+        let built = build_offer_with(&input, &recipients, &keys_of(&i["signer"]), &kat).unwrap();
+        assert_eq!(
+            built.blob_sizes,
+            sizes_of(&case["relay_blob_sizes"]),
+            "{id}"
+        );
+        assert_eq!(hex::encode(&built.envelope), s(&case["envelope"]), "{id}");
+    }
+}
+
+fn uuid_bytes(v: &Value) -> [u8; 16] {
+    hx(v).try_into().unwrap()
+}
+
+#[test]
+fn core_seals_a_hidden_offer_to_the_devices_of_the_set_that_read_it() {
+    let v = load("hidden-offer.json");
+    let set = AcceptedSet::from_wire(&hx(&v["device_set"]["wire"])).unwrap();
+    let readers: Vec<String> = set
+        .entries
+        .iter()
+        .filter(|e| e.receives_hidden())
+        .map(|e| hex::encode(e.ed25519))
+        .collect();
+    assert_eq!(json!(readers), v["device_set"]["sealed_to"]);
 }
 
 #[test]
