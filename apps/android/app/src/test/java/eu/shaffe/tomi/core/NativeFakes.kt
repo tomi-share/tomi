@@ -9,6 +9,7 @@ import uniffi.tomi_core.DemoIncomingKind
 import uniffi.tomi_core.DispatchKind
 import uniffi.tomi_core.ExchangePhaseKind
 import uniffi.tomi_core.FfiAwaitedHistory
+import uniffi.tomi_core.FfiBackupResult
 import uniffi.tomi_core.FfiContact
 import uniffi.tomi_core.FfiContactConfirm
 import uniffi.tomi_core.FfiContactDevice
@@ -286,6 +287,8 @@ internal open class NativeFake : RustTomiCoreInterface {
     override fun revokeDevice(id: String) = unexpected()
 
     override fun runDoorbell() = unexpected()
+
+    override fun exportBackup(destDir: String): FfiBackupResult = unexpected()
 
     override fun startHistoryExport(deviceId: String): String = unexpected()
 

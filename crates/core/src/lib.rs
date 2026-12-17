@@ -23,6 +23,8 @@
 //!   [`ReadBook`], [`ReadState`], [`ReadStatement`];
 //! * history transfer: [`HistoryKey`], [`HistoryTransfer`], [`HistoryPartEncryptor`],
 //!   [`HistoryPartDecryptor`], [`HistoryIndexWriter`], [`HistoryIndexReader`];
+//! * portable encrypted backup, read offline with its recovery key: [`verify_backup`],
+//!   [`extract_backup`] (`docs/encrypted-backup.md`);
 //! * relay authentication: [`DeviceKeys::sign_relay_auth`], [`verify_relay_auth`];
 //! * pairing a new device (code, QR, CPace session, batch), pure part without network:
 //!   [`pairing`] (`spec/pairing-v1.md`);
@@ -41,6 +43,7 @@
 
 mod archive;
 mod attachment_tombstone;
+mod backup;
 pub mod checksum;
 pub mod contacts;
 mod crypto;
@@ -76,6 +79,7 @@ pub use archive::{
 pub use attachment_tombstone::{
     AttachmentTombstone, ATTACHMENT_TOMBSTONE_AT_MS_MAX, ATTACHMENT_TOMBSTONE_LEN,
 };
+pub use backup::{extract_backup, verify_backup, BackupSummary};
 pub use contacts::{DeviceSet, DeviceSetEntry, FLAG_CONTACT_CAPABLE};
 pub use crypto::{
     labels, new_blob_id, new_item_id, new_space_id, SpaceKey, KEY_LEN, NONCE_LEN, NONCE_PREFIX_LEN,

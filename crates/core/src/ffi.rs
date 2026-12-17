@@ -774,6 +774,29 @@ pub enum FfiPairingCodeCheck {
     InvalidFormat,
 }
 
+/// An encrypted backup just written (`docs/encrypted-backup.md`).
+#[derive(Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiBackupResult {
+    /// The only way to read the backup, stored nowhere: show it to the person, never log, keep or
+    /// send it. The generated records of the apps print every field: do not print this one.
+    pub recovery_key: String,
+    pub items_count: u64,
+    pub files_count: u64,
+    /// Attached files that are no longer available anywhere.
+    pub files_unavailable: u64,
+    /// Items this device cannot read, hence not in the backup.
+    pub unreadable_skipped: u64,
+}
+
+impl std::fmt::Debug for FfiBackupResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FfiBackupResult")
+            .field("items_count", &self.items_count)
+            .field("files_count", &self.files_count)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Static configuration given at start.
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CoreConfig {
@@ -2216,6 +2239,26 @@ impl RustTomiCore {
         self.doorbell_stop.stop();
         self.hub.settle_demo();
         Ok(())
+    }
+
+    // --- encrypted backup ----------------------------------------------------------
+
+    /// Writes an encrypted backup of everything this device holds (hidden items and files
+    /// included) into `dest_dir`, which must not exist or be empty, and returns the recovery key
+    /// that opens it (`docs/encrypted-backup.md`). Offline reading: `tomi backup`.
+    ///
+    /// **The app MUST ask for a fresh biometric authentication before every call**: the core
+    /// cannot tell who asks, and the result gives every secret of the space. Items past their
+    /// expiry are left out. Call `sync` first for the latest items. Blocks.
+    pub fn export_backup(&self, dest_dir: String) -> FfiResult<FfiBackupResult> {
+        let made = self.engine().export_backup(&PathBuf::from(dest_dir))?;
+        Ok(FfiBackupResult {
+            recovery_key: made.recovery_key.as_str().to_owned(),
+            items_count: made.items_count,
+            files_count: made.files_count,
+            files_unavailable: made.files_unavailable,
+            unreadable_skipped: made.unreadable_skipped,
+        })
     }
 
     // --- history transfer ----------------------------------------------------------

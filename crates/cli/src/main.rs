@@ -1,10 +1,15 @@
 //! `tomi`: the command line of Tomi.
 //!
-//! On Windows it talks to the Tomi app that is already running (the app owns the keys and the
-//! database; this is not a second device of the space). It can **send** and ask the **status**,
-//! nothing else: the channel is write-only, see `tomi-cli-protocol` and `docs/threat-model.md`.
+//! `send` and `status` talk to the Tomi app that is already running (the app owns the keys and
+//! the database; this is not a second device of the space). They can **send** and ask the
+//! **status**, nothing else: the channel is write-only, see `tomi-cli-protocol` and
+//! `docs/threat-model.md`.
+//!
+//! `backup` is apart: it reads an encrypted backup offline with its recovery key, on any system,
+//! without the app (`docs/encrypted-backup.md`).
 
 mod args;
+mod backup;
 mod client;
 
 use std::ffi::OsString;
@@ -67,6 +72,7 @@ fn run(
         }
         Parsed::Status => status(out, err, transport),
         Parsed::Send(send) => send_command(send, stdin, out, err, transport),
+        Parsed::Backup(command) => backup::run(command, stdin, out, err),
     }
 }
 
@@ -221,7 +227,11 @@ fn fail(err: &mut dyn Write, response: Response) -> u8 {
 fn fail_transport(err: &mut dyn Write, e: &ClientError) -> u8 {
     let message = match e {
         ClientError::Unsupported => "this command works on Windows only.".to_string(),
-        ClientError::Unreachable => format!("cannot reach Tomi. {HOW_TO_TURN_ON}"),
+        ClientError::Unreachable if cfg!(windows) => format!("cannot reach Tomi. {HOW_TO_TURN_ON}"),
+        ClientError::Unreachable => {
+            "cannot reach Tomi. No app for this system offers \"Command line\" yet (the Windows one does)."
+                .to_string()
+        }
         ClientError::Timeout => "Tomi did not answer in time. Nothing was confirmed.".to_string(),
         ClientError::BadAnswer => {
             "Tomi answered something this tool does not understand. Are Tomi and the tomi tool of the same version?"

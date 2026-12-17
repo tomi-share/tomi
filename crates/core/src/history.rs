@@ -582,12 +582,25 @@ impl HistoryPartDecryptor {
         check_part_index(part_index, n)?;
         let part = &manifest.parts[part_index as usize];
         let prefix = to_array::<NONCE_PREFIX_LEN>(&part.nonce_prefix, "nonce prefix")?;
-        let tid = parse_uuid(&manifest.transfer_id, "transfer id")?;
+        Self::with_prefix(key, &manifest.transfer_id, part_index, n, prefix)
+    }
+
+    /// Part `part_index` of `n_parts` when there is no signed manifest (a backup,
+    /// `crate::backup`): the key is the only authority there.
+    pub(crate) fn with_prefix(
+        key: &HistoryKey,
+        transfer_id: &str,
+        part_index: u32,
+        n_parts: u32,
+        prefix: [u8; NONCE_PREFIX_LEN],
+    ) -> Result<Self> {
+        check_part_index(part_index, n_parts)?;
+        let tid = parse_uuid(transfer_id, "transfer id")?;
         Ok(Self {
             inner: Mutex::new(OpenEndedDecryptor::new(
                 Zeroizing::new(*key.raw()),
                 prefix,
-                aad_history_chunk(FORMAT_MAX, &tid, part_index, n),
+                aad_history_chunk(FORMAT_MAX, &tid, part_index, n_parts),
             )),
         })
     }
@@ -1071,13 +1084,18 @@ impl std::fmt::Debug for HistoryIndexReader {
 
 impl HistoryIndexReader {
     pub fn new(manifest: &HistoryTransfer) -> Result<Self> {
-        Ok(Self {
-            expected: HistoryHeader::for_transfer(manifest)?,
+        Ok(Self::expecting(HistoryHeader::for_transfer(manifest)?))
+    }
+
+    /// Reader of an index whose header must be `expected` (a backup has no signed manifest).
+    pub(crate) fn expecting(expected: HistoryHeader) -> Self {
+        Self {
+            expected,
             state: IndexState::ExpectHeader,
             pending: Zeroizing::new(Vec::new()),
             ids: BTreeSet::new(),
             summary: None,
-        })
+        }
     }
 
     /// Feeds decrypted index bytes; returns the entries of the lines now complete.

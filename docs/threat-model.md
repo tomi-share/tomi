@@ -328,6 +328,21 @@ Sending a hidden item this way does not ask Windows Hello (sending never did; th
 (`tomi send --secret -`). A title given with `--title` stays there too, even for a hidden item (in the item it is hidden
 with the rest): the help says to put no secret value in it.
 
+## Encrypted backup
+
+A person can have a device write a backup of everything it holds, hidden items and files included, as an encrypted
+directory (`docs/encrypted-backup.md`). The relay takes no part in it.
+
+- It is encrypted under a random 256-bit recovery key that is shown once and stored nowhere. The directory alone shows its
+  date, the number of files and their padded sizes. **The directory and the key together give everything**, for good:
+  revoking a device or leaving the space does not reach a backup already made, and its items do not expire in it (an item
+  whose expiry has passed is only left out when the tool extracts it).
+- The core cannot tell who asks for an export: every app must ask for a fresh biometric authentication first, or an
+  unlocked device lends all its secrets to whoever holds it.
+- `tomi backup decrypt` writes the content **in clear** where the person asks; hidden items only with `--include-secrets`.
+  That copy is theirs to delete. The recovery key is read from a file or the standard input, never from an argument.
+- It is not signed: it shows that its author had the key, not which device wrote it.
+
 ## Hidden secrets: the trade-offs, stated plainly
 
 A *hidden* item is a secret in the interface: its title is encrypted and not searchable, it is masked, and showing, copying

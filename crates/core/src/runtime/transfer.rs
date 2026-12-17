@@ -1063,7 +1063,7 @@ impl Engine {
 
 /// Re-encrypts the local encrypted copy `src` (opened with `src_att`) under a fresh key for
 /// the transfer (`api-v1.md` §7.8). The plaintext only exists in memory, chunk by chunk.
-fn reencrypt_file(
+pub(crate) fn reencrypt_file(
     src: &std::path::Path,
     src_att: &Attachment,
     dest: &std::path::Path,

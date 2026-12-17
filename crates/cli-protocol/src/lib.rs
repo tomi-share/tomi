@@ -5,6 +5,9 @@
 //! pipe is reserved to the current Windows user. A connection carries ONE request, a JSON object
 //! on one line, and ONE response, a JSON object on one line, then it is closed.
 //!
+//! On Unix the same lines go over a socket only its user can open (`socket_path`). No app
+//! listens on it yet.
+//!
 //! The channel is **write-only on purpose**: a program can ask the app to send an item, or ask its
 //! state, and that is all. Nothing the space holds can be read back through it, and no response
 //! carries any content.
@@ -18,6 +21,10 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+pub use unix::{socket_path, SOCKET_MODE};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

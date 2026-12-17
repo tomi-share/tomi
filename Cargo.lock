@@ -2030,6 +2030,7 @@ dependencies = [
  "anyhow",
  "tomi-cli-protocol",
  "tomi-core",
+ "zeroize",
 ]
 
 [[package]]
