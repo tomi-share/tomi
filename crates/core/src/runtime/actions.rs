@@ -12,8 +12,10 @@ use crate::envelope::seal_item;
 use crate::error::{CoreError, Result};
 use crate::format::{encrypted_attachment_len, PaddingLevel, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE};
 use crate::item::{Attachment, Item, ItemText, ReadPolicy, SourceFormat, Thumbnail};
+use crate::keyring::SPACE_KEY_MAX_AGE_MS;
 use crate::runtime::engine::{
-    jitter_i64, lock, Active, BlobGate, Blocked, Crypto, Engine, FEATURE_PUSH_LISTED,
+    jitter_i64, lock, Active, BlobGate, Blocked, Crypto, Engine, SyncReport, FEATURE_PUSH_LISTED,
+    SPACE_KEY_RETRY_KEY, SPACE_KEY_SINCE_KEY,
 };
 use crate::runtime::outbox::StepErr;
 use crate::runtime::padding::{open_stream, pad_copy};
@@ -1410,7 +1412,7 @@ impl Engine {
     /// Revokes `target` and rotates the space key (`api-v1.md` §7.6). Needs the network.
     pub fn revoke_device(&self, target: &str) -> Result<()> {
         let _rotating = RotatingGuard::take(self);
-        self.rotate_revoking(Some(target)).map(|_| ())
+        self.rotate_revoking(Some(target), None).map(|_| ())
     }
 
     /// Rotation after a revocation by the relay (`self` / `admin`), if still required. The
@@ -1430,7 +1432,7 @@ impl Engine {
             return Ok(false);
         }
         // `false`: another member rotated first while this one was trying; nothing is left to do.
-        let posted = self.rotate_revoking(None)?;
+        let posted = self.rotate_revoking(None, None)?;
         self.rotation_settled();
         Ok(posted)
     }
@@ -1459,7 +1461,10 @@ impl Engine {
             }
             Err(_) => false,
         };
-        if !due || !self.is_provisioned() || self.departure_pending() {
+        if !due {
+            return self.run_periodic_rotation(now);
+        }
+        if !self.is_provisioned() || self.departure_pending() {
             return;
         }
         let Some(_rotating) = RotatingGuard::try_take(self) else {
@@ -1489,22 +1494,137 @@ impl Engine {
         }
     }
 
+    /// The periodic rotation (`api-v1.md` §7.6.1): replaces a space key this device has held for
+    /// more than [`SPACE_KEY_MAX_AGE_MS`], with nobody to revoke. Same conditions as the rotation
+    /// after a revocation, which goes first when one is owed. A failure is never shown: no device
+    /// was removed, so nobody who should not have the key holds it.
+    fn run_periodic_rotation(&self, now: i64) {
+        const HOUR_MS: i64 = 3_600_000;
+        const DAY_MS: i64 = 24 * HOUR_MS;
+        let look = lock(&self.flags).is_ok_and(|f| {
+            // A check planned more than a day ahead comes from a clock that was set back since.
+            let wait = f.key_age_check_at_ms.saturating_sub(now);
+            !f.rotation_required && f.blocked.is_none() && (wait <= 0 || wait > DAY_MS)
+        });
+        if !look || !self.is_provisioned() || self.departure_pending() {
+            return;
+        }
+        let Some(_rotating) = RotatingGuard::try_take(self) else {
+            return;
+        };
+        if let Ok(Some(epoch)) = self.aged_space_key(now) {
+            let wait = match self.rotate_revoking(None, Some(epoch)) {
+                Ok(_) => None,
+                // A member this device does not know (yet): never sealed for (§7.6).
+                Err(CoreError::Relay { code, .. }) if code == "device_set_mismatch" => Some(DAY_MS),
+                Err(_) => Some(HOUR_MS),
+            };
+            // Stored: on a phone each notification may start a new process.
+            let _ = self.store.tx(|db| match wait {
+                Some(ms) => db.meta_set(
+                    SPACE_KEY_RETRY_KEY,
+                    now.saturating_add(ms).to_string().as_bytes(),
+                ),
+                None => db.meta_delete(SPACE_KEY_RETRY_KEY),
+            });
+        }
+        if let Ok(mut f) = lock(&self.flags) {
+            f.key_age_check_at_ms = now.saturating_add(HOUR_MS);
+        }
+    }
+
+    /// Replaces the current key now, whatever its age. Returns whether this device did it.
+    #[cfg(test)]
+    pub(crate) fn rotate_for_test(&self) -> bool {
+        let epoch = self.read_crypto(|c, _| Ok(c.ring.current_epoch())).unwrap();
+        self.rotate_revoking(None, Some(epoch)).unwrap()
+    }
+
+    /// The current epoch, if this device has held its key for long enough to replace it and is not
+    /// waiting after a failure. The age is counted on this device only (the relay has no say in
+    /// it) and starts at the first look at a new epoch. Each device adds its own fixed delay of 0
+    /// to 24 h, so that the members of a space do not all rotate at once.
+    fn aged_space_key(&self, now: i64) -> Result<Option<u32>> {
+        let epoch = self.read_crypto(|c, _| c.ring.current().map(crate::SpaceKey::epoch))?;
+        let since = self
+            .store
+            .read(|db| db.meta_get_string(SPACE_KEY_SINCE_KEY))?
+            .and_then(|s| {
+                let (e, at) = s.split_once(':')?;
+                Some((e.parse::<u32>().ok()?, at.parse::<i64>().ok()?))
+            });
+        match since {
+            Some((e, at)) if e == epoch && at <= now => {
+                let id = &self.active()?.device_id;
+                let spread = id
+                    .get(..8)
+                    .and_then(|h| u32::from_str_radix(h, 16).ok())
+                    .map_or(0, |n| i64::from(n % 86_400_000));
+                let due = at.saturating_add(SPACE_KEY_MAX_AGE_MS + spread);
+                if now < due {
+                    return Ok(None);
+                }
+                let retry_at = self
+                    .store
+                    .read(|db| db.meta_get_string(SPACE_KEY_RETRY_KEY))?
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .unwrap_or(0);
+                // More than a day ahead: the clock was set back since.
+                let wait = retry_at.saturating_sub(now);
+                Ok((wait <= 0 || wait > 86_400_000).then_some(epoch))
+            }
+            // A new epoch, or a date in the future (the clock was set back): count from now.
+            _ => {
+                self.store.tx(|db| {
+                    db.meta_set(SPACE_KEY_SINCE_KEY, format!("{epoch}:{now}").as_bytes())
+                })?;
+                Ok(None)
+            }
+        }
+    }
+
     /// Posts a rotation that revokes `target` (with `None`: the members the relay revoked
-    /// itself), `api-v1.md` §7.6. `Ok(true)`: this call posted it. `Ok(false)`: after an
-    /// `epoch_conflict` or a `device_set_mismatch` another member had done it meanwhile, so
-    /// nothing is posted again (a second rotation would only change the key for nothing).
-    fn rotate_revoking(&self, target: Option<&str>) -> Result<bool> {
+    /// itself), `api-v1.md` §7.6. `periodic`: the epoch to replace, when no rotation is owed
+    /// (§7.6.1). `Ok(true)`: this call posted it. `Ok(false)`: another member had done it
+    /// meanwhile, so nothing is posted (a second rotation would only change the key for nothing).
+    fn rotate_revoking(&self, target: Option<&str>, periodic: Option<u32>) -> Result<bool> {
+        let mut late = SyncReport::default();
+        let result = self.rotate_once_up_to_date(target, periodic, &mut late);
+        if late.events_applied > 0 {
+            // Events came with the last look at the log: their acknowledgements leave now.
+            let _ = self.sync_serial();
+        }
+        result
+    }
+
+    /// `late`: what the last look at the log, just before the post, brought.
+    fn rotate_once_up_to_date(
+        &self,
+        target: Option<&str>,
+        periodic: Option<u32>,
+        late: &mut SyncReport,
+    ) -> Result<bool> {
         // A device that is leaving rotates nothing (§7.9).
         if self.departure_pending() {
             return Err(CoreError::input("a departure is pending"));
         }
+        let epoch_of = |c: &Crypto, _: &Active| Ok(c.ring.current_epoch());
+        let seen = self.read_crypto(epoch_of)?;
         for attempt in 0..2 {
             if self.sync()?.offline {
                 return Err(CoreError::Network {
                     reason: "offline".into(),
                 });
             }
-            if attempt > 0 && target.is_none() {
+            // Read the log again, up to its head, and keep every other reader out until the new
+            // key is applied. `sync` may have returned without reading anything (another thread
+            // is at it) or spent minutes on uploads since: whatever the log holds above the cursor
+            // at the time of the post is hidden on this device for good (below).
+            let _log = self.serial(&self.log_lock);
+            self.pull_log(late)?;
+            // The key changed since our first look: another member may have done the work.
+            let moved = attempt > 0 || self.read_crypto(epoch_of)? != seen;
+            if moved && target.is_none() && periodic.is_none() {
                 // The first try failed because the relay moved on after our last look: ask
                 // again whether a rotation is still owed. The synchronisation above turned the
                 // devices the other member revoked into `Revoked`, so the list of targets alone
@@ -1516,6 +1636,10 @@ impl Engine {
             }
             let now = u64::try_from(self.clock.now_ms()).unwrap_or(0);
             let bundle = self.read_crypto(|c, a| {
+                if periodic.is_some_and(|epoch| c.ring.current_epoch() != epoch) {
+                    // The synchronisation above applied the rotation of another member.
+                    return Ok(None);
+                }
                 let members = c.trust.members();
                 let relay_revoked: Vec<String> = self.store.read(|db| {
                     Ok(db
@@ -1536,8 +1660,10 @@ impl Engine {
                     .collect();
                 if let Some(t) = target {
                     if revoke.is_empty() {
-                        if attempt > 0 {
-                            // Revoked by the rotation that won the conflict: done.
+                        let row = self.store.read(|db| db.device(t))?;
+                        let key = row.and_then(|d| d.ed25519);
+                        if key.is_some_and(|k| c.trust.is_revoked(&k)) {
+                            // Revoked by the rotation of another member: done.
                             return Ok(None);
                         }
                         return Err(CoreError::input(format!("unknown device {t}")));

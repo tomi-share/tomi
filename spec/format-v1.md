@@ -904,7 +904,7 @@ store is not modified):
 M writes only with the most recent key. It keeps `SK_e` to read the items of epoch
 `e` still in transit, then **erases it `max_ttl_secs + 1 day` after applying the
 rotation `e → e+1`** (31 days with the default values: beyond that, an honest relay
-holds no item of epoch `e` any longer), unless a local item kept raw (§7.2, §9.4) still
+holds no item of epoch `e` any longer), unless a local item or item state kept raw (§7.2, §8.8.2, §9.4) still
 depends on it. Items already opened no longer depend on `SK_e`: they are re-sealed
 under `LSK` (§7.2). M also retains the `seq` of each applied rotation, even after
 erasing the key, for the epoch ordering rule (§9.4, §12). Reference
@@ -1914,7 +1914,8 @@ without going through the code of `tomi-core`, then checks the public API on the
 ## 12. Non-goals and known limits (v1)
 
 - **No forward secrecy.** Whoever obtains a space key reads all the items of that epoch that are still available, including the old encrypted copies
-  kept by the relay or its backups. Rotation only protects the future.
+  kept by the relay or its backups. Rotation only protects the future. The key is replaced after a revocation or a departure, and
+  about every 30 days otherwise (`api-v1.md` §7.6.1), which bounds how many items one stolen key opens.
 - **No automatic post-compromise security.** A compromised device remains a reader
   until it is explicitly revoked.
 - **No authentication of the emitter between members.** Items are encrypted with the

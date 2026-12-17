@@ -57,6 +57,10 @@ pub fn item_max_age_ms(max_ttl_secs: u64) -> i64 {
         .saturating_add(ITEM_AGE_MARGIN_MS)
 }
 
+/// Age past which a device replaces the current space key without any revocation (30 days,
+/// `api-v1.md` §7.6.1). Counted from the moment this device first held the key.
+pub const SPACE_KEY_MAX_AGE_MS: i64 = 30 * 86_400_000;
+
 /// Highest `max_ttl_secs` that the retention rules below accept from a relay (one year). The
 /// value is the relay's own announcement: without a bound, a relay could announce ten years,
 /// then replay an item whose tombstone was pruned, and no age check would stop it. A relay
