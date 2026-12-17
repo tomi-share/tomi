@@ -3407,6 +3407,7 @@ variable `TOMI_RELAY_<KEY IN UPPERCASE>`. Any unknown key makes startup fail (ty
 | `unifiedpush` | `false` | `true`: the relay POSTs wake-ups to the UnifiedPush endpoints its devices registered (§6.5). No credential. Off by default because the relay then sends requests to URLs its devices supply (checked as §6.5 says). Variable: `TOMI_RELAY_UNIFIEDPUSH`. The web panel can override it at run time (a setting kept in `routing.db`, without a restart; the panel can also go back to this value) |
 | `rl_*` | §8.5 | limits, in the form `{ per_minute = 30, burst = 10 }` |
 | `log_format` | `"json"` | `json` or `text` |
+| `metrics_bind` | **absent** | optional `ip:port` of a **separate** listener serving only `GET /metrics` (Prometheus text format, unauthenticated): totals of the whole relay, never an identifier, a name, an address or a URL. Absent: no socket. The API listener never serves it. A non-loopback address is allowed, with a warning at startup. Variable: `TOMI_RELAY_METRICS_BIND` |
 
 *Pending space and quotas.* The total of `max_relay_bytes` (§8.4), `others_used` of a space's budget and the
 `/healthz` check do not count a "pending" space (§4.4.1): it is no longer in the list of spaces. The gap is bounded

@@ -128,6 +128,7 @@ pub async fn outer(State(st): State<AppState>, mut req: Request, next: Next) -> 
         .or_else(|| matched.as_ref().map(MatchedPath::as_str))
         .unwrap_or("-");
     let status = resp.status().as_u16();
+    st.metrics.http_response(status);
     let code = resp.extensions().get::<ErrorCode>().map(|c| c.0);
     let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     let quiet = route == "/healthz" && status == 200;

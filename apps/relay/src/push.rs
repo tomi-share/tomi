@@ -22,6 +22,7 @@ use tokio::time::Instant;
 use crate::clock::Clock;
 use crate::db::lock;
 use crate::hub::Hub;
+use crate::metrics::Metrics;
 use crate::spaces::Spaces;
 
 /// How urgent a wake-up is, and what kind of alert it is when it rings. `High` is used only for an item
@@ -168,6 +169,40 @@ impl PushSender for ProviderSenders {
             Some(sender) => sender.wake(target, urgency).await,
             None => Err(PushError::Unsupported),
         }
+    }
+}
+
+/// Counts every send for the metrics and changes nothing else. A provider without a sender
+/// ([`PushError::Unsupported`]) is not an attempt: nothing was sent.
+pub struct Counted {
+    inner: Arc<dyn PushSender>,
+    metrics: Arc<Metrics>,
+}
+
+impl Counted {
+    pub fn new(inner: Arc<dyn PushSender>, metrics: Arc<Metrics>) -> Self {
+        Self { inner, metrics }
+    }
+}
+
+#[async_trait]
+impl PushSender for Counted {
+    async fn wake(&self, target: &PushTarget, urgency: Urgency) -> Result<(), PushError> {
+        let result = self.inner.wake(target, urgency).await;
+        match &result {
+            Ok(()) => self
+                .metrics
+                .push_attempt(&target.provider, crate::metrics::PushAttemptOutcome::Ok),
+            Err(PushError::Unregistered) => self.metrics.push_attempt(
+                &target.provider,
+                crate::metrics::PushAttemptOutcome::Unregistered,
+            ),
+            Err(PushError::Unsupported) => {}
+            Err(_) => self
+                .metrics
+                .push_attempt(&target.provider, crate::metrics::PushAttemptOutcome::Error),
+        }
+        result
     }
 }
 

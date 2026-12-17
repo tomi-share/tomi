@@ -89,6 +89,7 @@ Main keys (default values in `src/config.rs`):
 | `fcm_service_account_file`, `fcm_project_id` | — | FCM service account (otherwise Android push is disabled) |
 | `apns_key_file`, `apns_key_id`, `apns_team_id`, `apns_topic` | — | `.p8` key of the Apple developer account, its identifier, the team, the app identifier (default `eu.shaffe.tomi`); otherwise iPhone push is disabled (`docs/push-apns.md`) |
 | `log_format` | `json` | `json` or `text` |
+| `metrics_bind` | *absent* | `ip:port` of a separate listener serving Prometheus `GET /metrics` (see "Metrics") |
 
 The size limits (§2.8) and the rate-limit buckets (`rl_*`, §8.5) are also
 configurable; see `src/config.rs`.
@@ -97,6 +98,20 @@ configurable; see `src/config.rs`.
 # Example of an override through the environment:
 TOMI_RELAY_DATA_DIR=/srv/tomi TOMI_RELAY_MAX_DEVICES=10 tomi-relay
 ```
+
+## Metrics (Prometheus)
+
+Off by default. With `metrics_bind = "127.0.0.1:9100"` (or `TOMI_RELAY_METRICS_BIND`), the relay opens a second
+listener that serves `GET /metrics` (text format 0.0.4) and answers `404` to everything else; the API listener never
+has that route. There is **no authentication**: keep it on a loopback or private address and out of the reverse proxy
+(a non-loopback address is logged as a warning at startup). Before a rollback to a binary without it, remove the key.
+
+All names start with `tomi_relay_`: `info{version}`, `uptime_seconds`, `spaces`, `spaces_in_trash`,
+`ws_connections`, `disk_free_bytes` (omitted when the probe fails), `storage_used_bytes` (what counts against `max_relay_bytes`),
+`http_requests_total{status_class}` (API listener; WebSocket upgrades not counted), `ratelimit_rejected_total` (every
+`429`), `push_attempts_total{provider,outcome}` (`ok`, `unregistered`, `error`; retries included). Totals of the whole relay only: no space, device,
+name, address or URL in any label. With a single space, the totals are of course that space's. Counters are in memory
+and start again from zero with the process.
 
 ## Local administration (§8.7)
 
@@ -439,6 +454,7 @@ src/
   purge.rs maintenance.rs revoke.rs   purge/compaction/quotas (§8), revocation (§3.4)
   logging.rs      logging policy (§9): no secret, even under RUST_LOG=trace
   admin.rs        local administration (§8.7)
+  metrics.rs      optional Prometheus `GET /metrics`, on its own listener
   admin_web.rs webauthn.rs admin_web/   web panel: state, session, enrolment; WebAuthn verification; page, script, style
   routes/         one module per endpoint family (§4)
 tests/            acceptance tests (§11)

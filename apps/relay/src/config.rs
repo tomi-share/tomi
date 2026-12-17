@@ -171,6 +171,22 @@ pub struct Config {
     pub rl_device_contact_parts: Rate,
 
     pub log_format: LogFormat,
+
+    /// `ip:port` of a listener of its own that serves `GET /metrics` (Prometheus, `metrics.rs`).
+    /// Absent: no metrics, no extra socket. It has no authentication: keep it on a loopback or
+    /// private address, out of the reverse proxy.
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "metrics_address"
+    )]
+    pub metrics_bind: Option<SocketAddr>,
+}
+
+fn metrics_address<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<SocketAddr>, D::Error> {
+    let s = String::deserialize(d)?;
+    s.parse()
+        .map(Some)
+        .map_err(|_| serde::de::Error::custom(format!("metrics_bind: {s:?} is not ip:port")))
 }
 
 impl Default for Config {
@@ -257,6 +273,7 @@ impl Default for Config {
             rl_device_contact_offers: Rate::per_hour(30.0, 10),
             rl_device_contact_parts: Rate::new(1200.0, 200),
             log_format: LogFormat::Json,
+            metrics_bind: None,
         }
     }
 }
@@ -527,6 +544,7 @@ fn apply_env(
         "apns_key_id",
         "apns_team_id",
         "apns_topic",
+        "metrics_bind",
     ];
     // Keys that are absent from the defaults (`None` is not serialised) but are integers.
     let optional_integers = ["max_space_bytes"];
@@ -682,6 +700,25 @@ mod tests {
         assert_eq!(c.log_format, LogFormat::Text);
         assert!(c.unifiedpush);
         assert!(!Config::default().unifiedpush, "off unless asked for");
+    }
+
+    #[test]
+    fn metrics_are_off_unless_an_address_is_given() {
+        assert_eq!(Config::default().metrics_bind, None);
+        let c = Config::load_with_env(None, env(&[("TOMI_RELAY_METRICS_BIND", "127.0.0.1:9100")]))
+            .unwrap();
+        assert_eq!(c.metrics_bind, Some(([127, 0, 0, 1], 9100).into()));
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("c.toml");
+        std::fs::write(&file, "metrics_bind = \"[::1]:9100\"\n").unwrap();
+        let c = Config::load_with_env(Some(&file), env(&[])).unwrap();
+        assert!(c.metrics_bind.is_some_and(|a| a.is_ipv6()));
+        for bad in ["9100", "localhost:9100", ""] {
+            let err = Config::load_with_env(None, env(&[("TOMI_RELAY_METRICS_BIND", bad)]))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("metrics_bind"), "{bad:?}: {err}");
+        }
     }
 
     #[test]

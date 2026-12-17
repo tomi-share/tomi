@@ -2,9 +2,10 @@
 //! and serving it.
 
 use std::collections::HashSet;
-use std::future::Future;
+use std::future::{Future, IntoFuture};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use rusqlite::params;
 
@@ -17,9 +18,10 @@ use crate::disk::{DiskProbe, RealDisk};
 use crate::fcm::{FcmCredentials, FcmSender, HttpPost, UreqPoster};
 use crate::hub::{close, Hub};
 use crate::install;
+use crate::metrics::Metrics;
 use crate::push::{
-    set_health, ProviderSenders, PushDispatcher, PushSender, Switched, HEALTH_APNS, HEALTH_FCM,
-    HEALTH_UNIFIEDPUSH,
+    set_health, Counted, ProviderSenders, PushDispatcher, PushSender, Switched, HEALTH_APNS,
+    HEALTH_FCM, HEALTH_UNIFIEDPUSH,
 };
 use crate::ratelimit::Limiter;
 use crate::routes;
@@ -156,6 +158,7 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
     }
 
     let hub = Arc::new(Hub::new());
+    let metrics = Arc::new(Metrics::new(now));
     // The dispatcher, the services it can send through that nothing switches while the relay runs
     // (announced to the clients in `features`), and whether it holds the UnifiedPush sender that the
     // web panel switches.
@@ -164,7 +167,7 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
         // A test double: what it serves is not announced.
         PushChoice::Custom(sender) => (
             PushDispatcher::spawn(
-                sender,
+                Arc::new(Counted::new(sender, metrics.clone())),
                 spaces.clone(),
                 hub.clone(),
                 opts.clock.clone(),
@@ -263,7 +266,7 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
             let services = senders.services();
             (
                 PushDispatcher::spawn(
-                    Arc::new(senders),
+                    Arc::new(Counted::new(Arc::new(senders), metrics.clone())),
                     spaces.clone(),
                     hub.clone(),
                     opts.clock.clone(),
@@ -296,6 +299,7 @@ pub async fn open(cfg: Config, opts: Options) -> anyhow::Result<AppState> {
         limiter,
         disk: opts.disk,
         push,
+        metrics,
         push_services,
         unifiedpush_switch,
         trusted,
@@ -475,4 +479,53 @@ pub async fn serve(
         hub.close_all(close::GOING_AWAY, "going_away").await;
     })
     .await
+}
+
+/// The listener of `GET /metrics`, or `None` (no socket at all) without `metrics_bind`. A
+/// non-loopback address is accepted, with a warning.
+pub async fn bind_metrics(cfg: &Config) -> std::io::Result<Option<tokio::net::TcpListener>> {
+    let Some(addr) = cfg.metrics_bind else {
+        return Ok(None);
+    };
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    if !addr.ip().to_canonical().is_loopback() {
+        tracing::warn!(
+            "metrics_bind {addr} is not a loopback address: /metrics has no authentication, keep it out of reach of the internet"
+        );
+    }
+    tracing::info!(metrics = %addr, "metrics listening");
+    Ok(Some(listener))
+}
+
+/// [`serve`], plus `GET /metrics` on `metrics` when there is a listener for it. The same
+/// `shutdown` stops both.
+pub async fn serve_with_metrics(
+    state: AppState,
+    listener: tokio::net::TcpListener,
+    metrics: Option<tokio::net::TcpListener>,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> std::io::Result<()> {
+    let Some(metrics) = metrics else {
+        return serve(state, listener, shutdown).await;
+    };
+    let (stop, mut stopped) = tokio::sync::watch::channel(());
+    let server = axum::serve(metrics, crate::metrics::router(state.clone()))
+        .with_graceful_shutdown(async move {
+            // Fires on the signal, and also if the API server ends without one.
+            let _ = stopped.changed().await;
+        });
+    let mut side = tokio::spawn(server.into_future());
+    let result = serve(state, listener, async move {
+        shutdown.await;
+        let _ = stop.send(());
+    })
+    .await;
+    // A scraper that stalls must not hold the stop of the relay.
+    if tokio::time::timeout(Duration::from_secs(2), &mut side)
+        .await
+        .is_err()
+    {
+        side.abort();
+    }
+    result
 }

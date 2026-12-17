@@ -17,6 +17,7 @@ use crate::db::{lock, Tx};
 use crate::disk::DiskProbe;
 use crate::error::ApiError;
 use crate::hub::{close, Hub};
+use crate::metrics::Metrics;
 use crate::push::{PushDispatcher, Urgency};
 use crate::ratelimit::Limiter;
 use crate::spaces::{DeleteOutcome, RegistryGuard, Space, Spaces};
@@ -33,6 +34,8 @@ pub struct Inner {
     pub limiter: Limiter,
     pub disk: Arc<dyn DiskProbe>,
     pub push: PushDispatcher,
+    /// Counters of `GET /metrics` (kept even when nothing serves them).
+    pub metrics: Arc<Metrics>,
     /// The push services that are fixed for the life of the process (FCM and APNs: a credential
     /// loaded at the start). UnifiedPush is not here: see [`Inner::unifiedpush_on`].
     pub push_services: Vec<&'static str>,
