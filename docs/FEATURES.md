@@ -343,7 +343,7 @@ Items marked ✅ in the code that have not yet been run on a physical device:
 16. **Android: OFL font licences missing**, R8 / minify disabled, no release signing, Markdown rendering hardening still needed before a public release.
 17. **Android: unconditional background clipboard clearing** (it may overwrite a more recent copy); background purge of the plaintext copy to verify.
 18. ~~**`device_set_mismatch` alert** not exposed by the core~~ — done (`rotation_stalled()` and a calm banner on every app, see §11).
-19. **Release and CI**: Android and Windows (APK / installer) are delivered by hand, without a reproducible workflow; CI of `apps/windows` limited to `npm run check`, the front-end build and `cargo test` (`windows-app` job, no clippy; the installer is tested when the packaging changes); no artifact signing (relay included).
+19. **Release and CI**: no clippy on `apps/windows` in CI; the Windows installer and the relay are not code-signed yet ([RELEASES.md](RELEASES.md)).
 20. ~~**Windows: no updater**~~ — done (`updater.rs`, `docs/updates.md`); it stays off until the owner puts the update public key in `tauri.conf.json`.
 21. **Windows: texts written by hand** (`fr.ts`) instead of derived from `strings.xml` (drift possible).
 22. **Theme**: no manual Light / Dark setting on Android and iOS (Windows has one).
