@@ -819,6 +819,11 @@ pub struct CoreConfig {
     /// Import an incoming history as soon as it is announced (`false`: wait for
     /// [`RustTomiCore::accept_import`]).
     pub auto_import: bool,
+    /// Lets the blobs of a history transfer go over the local network between the two devices
+    /// ([`RustTomiCore::start_transfer_lan_server`], `docs/lan-history-transfer.md`). Off by
+    /// default.
+    #[uniffi(default = false)]
+    pub lan_transfer_enabled: bool,
 }
 
 /// Low-level provisioning data, to provision this device once: the keys as they are stored.
@@ -862,6 +867,7 @@ impl std::fmt::Debug for CoreConfig {
             .field("app_version", &self.app_version)
             .field("platform", &self.platform)
             .field("auto_import", &self.auto_import)
+            .field("lan_transfer_enabled", &self.lan_transfer_enabled)
             .finish()
     }
 }
@@ -1525,6 +1531,7 @@ impl RustTomiCore {
                 platform: config.platform,
                 auto_import: config.auto_import,
                 default_relay_url: config.relay_url,
+                lan_transfer_enabled: config.lan_transfer_enabled,
                 ..EngineConfig::default()
             },
             store,
@@ -2330,6 +2337,23 @@ impl RustTomiCore {
 
     pub fn cancel_transfer(&self, transfer_id: String) -> FfiResult<()> {
         Ok(self.engine().cancel_transfer(&transfer_id)?)
+    }
+
+    /// Serves an outgoing transfer on the local network; returns the `ip:port` candidates to
+    /// give the recipient through an end-to-end encrypted channel, never in clear through the
+    /// relay. Needs `lan_transfer_enabled`. Stops when the transfer ends.
+    pub fn start_transfer_lan_server(&self, transfer_id: String) -> FfiResult<Vec<String>> {
+        Ok(self.engine().start_transfer_lan_server(&transfer_id)?)
+    }
+
+    pub fn stop_transfer_lan_server(&self, transfer_id: String) -> FfiResult<()> {
+        Ok(self.engine().stop_transfer_lan_server(&transfer_id)?)
+    }
+
+    /// The candidates of the sender of an incoming transfer: its blobs are asked there first,
+    /// then to the relay. Needs `lan_transfer_enabled`.
+    pub fn set_transfer_lan_peers(&self, transfer_id: String, addrs: Vec<String>) -> FfiResult<()> {
+        Ok(self.engine().set_transfer_lan_peers(&transfer_id, addrs)?)
     }
 
     // --- pairing and space creation ----------------------------------------------------
@@ -3398,6 +3422,7 @@ mod tests {
             app_version: "0.1.0".into(),
             platform: "android".into(),
             auto_import: true,
+            lan_transfer_enabled: false,
         })
         .unwrap();
         assert!(!core.is_paired());
@@ -3411,6 +3436,7 @@ mod tests {
             app_version: "0.1.0".into(),
             platform: "android".into(),
             auto_import: true,
+            lan_transfer_enabled: false,
         });
         assert!(bad.is_err());
         // Plain http is refused outside the local debug hosts.
@@ -3422,6 +3448,7 @@ mod tests {
             app_version: "0.1.0".into(),
             platform: "android".into(),
             auto_import: true,
+            lan_transfer_enabled: false,
         });
         assert!(insecure.is_err());
     }
@@ -3437,6 +3464,7 @@ mod tests {
             app_version: "0.1.0".into(),
             platform: "android".into(),
             auto_import: true,
+            lan_transfer_enabled: false,
         };
         // A release build: no relay. The core opens, answers a clear error, never panics.
         let core = RustTomiCore::open(config(None)).unwrap();

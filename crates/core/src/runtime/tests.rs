@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use super::lan_transfer::testing::{faulty_server, Fault};
 use super::mock::{MockRelay, TestClock};
 use super::transport::*;
 use super::*;
@@ -3265,6 +3266,264 @@ fn network_becoming_metered_holds_back_the_files_of_an_import() {
     assert_eq!(only_transfer(&b).state, "done");
     let p = b.attachment_path(&ids[2], 0).unwrap().unwrap();
     assert_eq!(std::fs::read(p).unwrap(), file);
+}
+
+// ---------------------------------------------------------------------------
+// History transfer over the local network (`docs/lan-history-transfer.md`)
+// ---------------------------------------------------------------------------
+
+/// Node `i` reopened on the same files with the LAN shortcut enabled.
+fn lan_engine(w: &World, i: usize) -> Engine {
+    let store = Store::open(
+        &w.nodes[i].db_path(),
+        &w.nodes[i].dir.path().join("files"),
+        &[9u8; 32],
+    )
+    .unwrap();
+    Engine::open(
+        EngineConfig {
+            auto_import: false,
+            lan_transfer_enabled: true,
+            ..EngineConfig::default()
+        },
+        store,
+        w.relay.transport(),
+        w.clock.clone(),
+    )
+    .unwrap()
+}
+
+/// A exported to B with the LAN enabled on both, B not yet started.
+fn lan_export() -> (World, Engine, Engine, String, Vec<String>, Vec<u8>) {
+    let (w, ids, file) = world_with_history();
+    let a = lan_engine(&w, 0);
+    let b = lan_engine(&w, 1);
+    let tid = a.start_export(&w.nodes[1].id).unwrap();
+    b.sync().unwrap();
+    assert_eq!(b.transfers().unwrap()[0].state, "received");
+    (w, a, b, tid, ids, file)
+}
+
+fn assert_imported(b: &Engine, ids: &[String], file: &[u8]) {
+    let t = b.transfers().unwrap();
+    assert_eq!(t[0].state, "done", "{t:?}");
+    assert_eq!(b.list_items().unwrap().len(), 3);
+    let p = b.attachment_path(&ids[2], 0).unwrap().unwrap();
+    assert_eq!(std::fs::read(p).unwrap(), file);
+}
+
+fn loopback_port_is_open(port: u16) -> bool {
+    std::net::TcpStream::connect_timeout(
+        &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+        std::time::Duration::from_millis(500),
+    )
+    .is_ok()
+}
+
+/// What a faulty sender of the transfer `tid` holds: the key, and the blobs with their paths.
+fn served_by(
+    a: &Engine,
+    tid: &str,
+) -> (
+    LanSessionKey,
+    std::collections::HashMap<[u8; 16], std::path::PathBuf>,
+) {
+    let (sealed, uploads) = a
+        .store
+        .read(|db| {
+            let t = db.transfer(tid)?.unwrap();
+            let hk = db.open_secret(
+                &format!("history_key:{tid}"),
+                &t.history_key_sealed.unwrap(),
+            )?;
+            Ok((hk, db.blob_uploads("transfer", tid)?))
+        })
+        .unwrap();
+    let hk = crate::HistoryKey::from_bytes(&sealed).unwrap();
+    let blobs = uploads
+        .into_iter()
+        .map(|b| {
+            (
+                crate::crypto::parse_uuid(&b.blob_id, "blob id").unwrap(),
+                a.store.file_path(&b.path),
+            )
+        })
+        .collect();
+    (LanSessionKey::derive(&hk, tid).unwrap(), blobs)
+}
+
+#[test]
+fn a_history_import_takes_every_blob_from_the_sender_on_the_lan() {
+    let (w, a, b, tid, ids, file) = lan_export();
+    a.start_transfer_lan_server(&tid).unwrap();
+    let port = a.lan_server_port(&tid).unwrap();
+    // Asked again: the same server.
+    a.start_transfer_lan_server(&tid).unwrap();
+    assert_eq!(a.lan_server_port(&tid), Some(port));
+    b.set_transfer_lan_peers(&tid, vec![format!("127.0.0.1:{port}")])
+        .unwrap();
+    b.accept_import(&tid).unwrap();
+    assert_imported(&b, &ids, &file);
+    assert_eq!(w.relay.count("get_blob_range"), 0, "nothing from the relay");
+    // The sender learns the transfer is over: the server stops and the key goes.
+    a.sync().unwrap();
+    assert_eq!(a.transfers().unwrap()[0].state, "done");
+    assert_eq!(a.lan_server_port(&tid), None);
+    assert!(!loopback_port_is_open(port));
+    for e in [&a, &b] {
+        let row = e.store.read(|db| db.transfer(&tid)).unwrap().unwrap();
+        assert!(row.history_key_sealed.is_none());
+    }
+}
+
+#[test]
+fn an_unreachable_lan_peer_leaves_the_import_to_the_relay() {
+    let (w, _a, b, tid, ids, file) = lan_export();
+    let closed = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    b.set_transfer_lan_peers(&tid, vec![closed.to_string()])
+        .unwrap();
+    b.accept_import(&tid).unwrap();
+    assert_imported(&b, &ids, &file);
+    assert!(w.relay.count("get_blob_range") > 0);
+}
+
+#[test]
+fn a_lan_peer_that_drops_mid_blob_is_taken_over_by_the_relay_from_there() {
+    let (w, a, b, tid, ids, file) = lan_export();
+    let (key, blobs) = served_by(&a, &tid);
+    let addr = faulty_server(key, blobs, Fault::DropMidBlob);
+    b.set_transfer_lan_peers(&tid, vec![addr.to_string()])
+        .unwrap();
+    // The relay is cut too: what the LAN gave stays staged.
+    w.relay
+        .fail_next("get_blob_range", RelayError::Network("cut".into()));
+    b.accept_import(&tid).unwrap();
+    assert_eq!(b.transfers().unwrap()[0].state, "downloading");
+    let staged = w.nodes[1]
+        .dir
+        .path()
+        .join(format!("files/import/{tid}/part-0"));
+    let have = std::fs::metadata(&staged).unwrap().len();
+    let part = a
+        .store
+        .read(|db| db.blob_uploads("transfer", &tid))
+        .unwrap()[0]
+        .size;
+    assert_eq!(
+        have,
+        part / 2,
+        "half from the LAN, nothing from the relay yet"
+    );
+    b.sync().unwrap();
+    assert_imported(&b, &ids, &file);
+}
+
+#[test]
+fn wrong_bytes_from_the_lan_are_fetched_again_from_the_relay() {
+    let (w, a, b, tid, ids, file) = lan_export();
+    let (key, blobs) = served_by(&a, &tid);
+    let addr = faulty_server(key, blobs, Fault::WrongBytes);
+    b.set_transfer_lan_peers(&tid, vec![addr.to_string()])
+        .unwrap();
+    b.accept_import(&tid).unwrap();
+    assert_imported(&b, &ids, &file);
+    assert!(w.relay.count("get_blob_range") > 0);
+}
+
+#[test]
+fn wrong_bytes_staged_for_a_file_do_not_make_it_unavailable() {
+    let (w, a, b, tid, ids, file) = lan_export();
+    // As left by an earlier attempt: the start of a file blob, not what the relay holds. The
+    // file blobs follow the single index part.
+    let blob = a
+        .store
+        .read(|db| db.blob_uploads("transfer", &tid))
+        .unwrap()[1]
+        .blob_id
+        .clone();
+    let dl = w.nodes[1].dir.path().join("files/dl");
+    std::fs::create_dir_all(&dl).unwrap();
+    std::fs::write(dl.join(format!("{blob}.part")), [0xAA; 1000]).unwrap();
+    b.accept_import(&tid).unwrap();
+    assert_imported(&b, &ids, &file);
+}
+
+#[test]
+fn the_lan_server_of_a_cancelled_transfer_or_a_closed_engine_stops() {
+    let (_w, a, _b, tid, _ids, _file) = lan_export();
+    a.start_transfer_lan_server(&tid).unwrap();
+    let port = a.lan_server_port(&tid).unwrap();
+    assert!(loopback_port_is_open(port));
+    a.stop_transfer_lan_server(&tid).unwrap();
+    assert!(!loopback_port_is_open(port));
+
+    a.start_transfer_lan_server(&tid).unwrap();
+    let port = a.lan_server_port(&tid).unwrap();
+    a.cancel_transfer(&tid).unwrap();
+    assert!(!loopback_port_is_open(port));
+    assert!(a.start_transfer_lan_server(&tid).is_err());
+
+    let (_w, a, _b, tid, _ids, _file) = lan_export();
+    a.start_transfer_lan_server(&tid).unwrap();
+    let port = a.lan_server_port(&tid).unwrap();
+    drop(a);
+    assert!(!loopback_port_is_open(port));
+}
+
+#[test]
+fn a_revoked_recipient_is_not_served_any_more() {
+    let (_w, a, _b, tid, _ids, _file) = lan_export();
+    a.start_transfer_lan_server(&tid).unwrap();
+    let port = a.lan_server_port(&tid).unwrap();
+    let peer = a.transfers().unwrap()[0].peer_device_id.clone();
+    a.revoke_device(&peer).unwrap();
+    a.sync().unwrap();
+    assert_eq!(a.lan_server_port(&tid), None);
+    assert!(!loopback_port_is_open(port));
+    assert!(a.start_transfer_lan_server(&tid).is_err());
+}
+
+#[test]
+fn lan_peers_are_addresses_of_an_incoming_transfer_only() {
+    let (_w, a, b, tid, _ids, _file) = lan_export();
+    for bad in [
+        "",
+        "host:80",
+        "192.168.1.2",
+        "0.0.0.0:80",
+        "224.0.0.1:80",
+        "10.0.0.1:0",
+    ] {
+        assert!(
+            b.set_transfer_lan_peers(&tid, vec![bad.into()]).is_err(),
+            "{bad:?}"
+        );
+    }
+    b.set_transfer_lan_peers(&tid, (1..20).map(|i| format!("10.0.0.{i}:9")).collect())
+        .unwrap();
+    b.set_transfer_lan_peers(&tid, vec![]).unwrap();
+    // The export side takes none, the import side serves nothing.
+    assert!(a.set_transfer_lan_peers(&tid, vec![]).is_err());
+    assert!(b.start_transfer_lan_server(&tid).is_err());
+    assert!(b
+        .set_transfer_lan_peers("00000000-0000-4000-8000-000000000000", vec![])
+        .is_err());
+}
+
+#[test]
+fn the_lan_shortcut_is_off_by_default() {
+    let (w, _ids, _) = world_with_history();
+    let tid = w.e(0).start_export(&w.nodes[1].id).unwrap();
+    let row = w.e(0).store.read(|db| db.transfer(&tid)).unwrap().unwrap();
+    assert!(row.history_key_sealed.is_none(), "the sender keeps no key");
+    assert!(w.e(0).start_transfer_lan_server(&tid).is_err());
+    assert!(w
+        .e(1)
+        .set_transfer_lan_peers(&tid, vec!["127.0.0.1:9".into()])
+        .is_err());
 }
 
 // ---------------------------------------------------------------------------

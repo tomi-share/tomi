@@ -33,6 +33,7 @@ pub mod disk;
 pub mod engine;
 #[cfg(feature = "http")]
 pub mod http;
+pub mod lan_transfer;
 mod leave;
 mod metered;
 #[cfg(any(test, feature = "demo"))]
@@ -70,6 +71,9 @@ pub use diagnostics::{
 pub use disk::{DiskProbe, FixedDisk, RealDisk, DEFAULT_MIN_FREE_DISK_BYTES};
 pub use engine::{
     Blocked, Clock, Engine, EngineConfig, Provision, RelayRevocation, SyncReport, SystemClock,
+};
+pub use lan_transfer::{
+    local_lan_candidates, LanBlobClient, LanBlobServer, LanServerHandle, LanSessionKey,
 };
 pub use leave::{DepartureKind, DepartureOutcome, DepartureView, PendingReason, RefusalReason};
 pub use pairing::{

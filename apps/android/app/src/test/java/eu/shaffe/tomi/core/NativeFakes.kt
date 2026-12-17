@@ -246,6 +246,12 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun declineImport(transferId: String) = unexpected()
 
+    override fun setTransferLanPeers(transferId: String, addrs: List<String>) = unexpected()
+
+    override fun startTransferLanServer(transferId: String): List<String> = unexpected()
+
+    override fun stopTransferLanServer(transferId: String) = unexpected()
+
     override fun deleteEverywhere(id: String) = unexpected()
 
     override fun deleteLocal(id: String) = unexpected()

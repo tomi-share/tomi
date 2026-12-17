@@ -78,6 +78,10 @@ pub struct EngineConfig {
     pub min_free_disk_bytes: u64,
     /// How the free space is read (a fixed value in tests).
     pub disk: Arc<dyn DiskProbe>,
+    /// Lets the blobs of a history transfer go over the local network when both devices can
+    /// reach each other (`docs/lan-history-transfer.md`). Off by default: nothing listens and
+    /// nothing is dialled.
+    pub lan_transfer_enabled: bool,
 }
 
 impl Default for EngineConfig {
@@ -89,6 +93,7 @@ impl Default for EngineConfig {
             default_relay_url: None,
             min_free_disk_bytes: DEFAULT_MIN_FREE_DISK_BYTES,
             disk: Arc::new(RealDisk),
+            lan_transfer_enabled: false,
         }
     }
 }
@@ -317,6 +322,9 @@ pub struct Engine {
     sync_dirty: AtomicBool,
     pub(crate) dispatch_lock: Mutex<()>,
     pub(crate) transfer_lock: Mutex<()>,
+    /// LAN servers and peers of the history transfers (`runtime::transfer`). Lock order: after
+    /// `inner`, before the store. Dropping it stops the servers.
+    pub(crate) lan: Mutex<crate::runtime::transfer::LanState>,
     pub(crate) dirty_again: AtomicBool,
     /// Operations that already had their catch-up sync in the current [`Engine::sync`].
     pub(crate) resynced_ops: Mutex<HashSet<i64>>,
@@ -551,6 +559,7 @@ impl Engine {
             sync_dirty: AtomicBool::new(false),
             dispatch_lock: Mutex::new(()),
             transfer_lock: Mutex::new(()),
+            lan: Mutex::default(),
             dirty_again: AtomicBool::new(false),
             resynced_ops: Mutex::new(HashSet::new()),
             notify_pending: AtomicBool::new(false),
@@ -955,6 +964,7 @@ impl Engine {
         inner.limits = Limits::default();
         inner.server_offset_ms = 0;
         self.reset_inbox_hints();
+        self.lan_clear();
         if let Ok(mut f) = lock(&self.flags) {
             *f = Flags::default();
         }
@@ -1949,6 +1959,8 @@ impl Engine {
     }
 
     fn finish_apply_effects(&self, effects: ApplyEffects) {
+        // A transfer just closed or its other end just revoked: stop serving before removing files.
+        self.lan_prune();
         for p in effects.erased_files {
             let _ = std::fs::remove_file(self.store.file_path(&p));
         }
@@ -2298,13 +2310,15 @@ impl Engine {
                 if let Some(mut t) = db.transfer(transfer_id)? {
                     t.updated_at_ms = now;
                     t.outcome = Some(outcome.clone());
-                    if t.role == "export" && t.state == "posted" {
+                    if t.role == "export" && matches!(t.state.as_str(), "posted" | "uploading") {
                         t.state = if outcome == "imported" {
                             "done"
                         } else {
                             "failed"
                         }
                         .into();
+                        // Kept by the sender for the LAN shortcut only, and no longer.
+                        t.history_key_sealed = None;
                         db.put_transfer(&t)?;
                         // The relay dropped the blobs: free the staging area after commit.
                         db.delete_blob_uploads("transfer", transfer_id)?;

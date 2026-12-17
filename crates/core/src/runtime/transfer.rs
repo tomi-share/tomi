@@ -17,11 +17,14 @@
 //! * `downloading` resumes every part with `Range`; `importing` re-reads the parts from
 //!   the start and is idempotent (an item already present is skipped, its pin and archive merged).
 
+use std::collections::HashMap;
 use std::io::Write;
+use std::net::SocketAddr;
+use std::path::Path;
 
 use zeroize::Zeroizing;
 
-use crate::crypto::{new_blob_id, new_uuid};
+use crate::crypto::{new_blob_id, new_uuid, parse_uuid};
 use crate::error::{CoreError, Result};
 use crate::format::{PaddingLevel, CHUNK_CIPHERTEXT_SIZE};
 use crate::history::{
@@ -31,7 +34,11 @@ use crate::history::{
 };
 use crate::item::Attachment;
 use crate::runtime::actions::{local_attachment, read_full};
-use crate::runtime::engine::{fill_readable, is_final_state, is_transfer_id, Engine};
+use crate::runtime::engine::{fill_readable, is_final_state, is_transfer_id, lock, Engine};
+use crate::runtime::lan_transfer::{
+    local_lan_candidates, LanBlobClient, LanBlobServer, LanServerHandle, LanSessionKey,
+    DEFAULT_CONNECT_TIMEOUT,
+};
 use crate::runtime::metered::{forget_allowance, held_on_metered, is_bulk_phase, paused_error};
 use crate::runtime::outbox::{answer_proves_nothing, StepErr};
 use crate::runtime::padding::{open_stream, pad_copy};
@@ -68,6 +75,36 @@ pub struct TransferView {
 }
 
 const TEMP_INDEX_ATTACHMENT: u32 = u32::MAX;
+
+/// Most candidate addresses kept for one transfer.
+const MAX_LAN_PEERS: usize = 8;
+/// Where the server of a transfer listens. The tests stay on the loopback (no firewall prompt).
+const LAN_BIND: &str = if cfg!(test) {
+    "127.0.0.1:0"
+} else {
+    "0.0.0.0:0"
+};
+
+/// The LAN side of the history transfers, in memory only.
+#[derive(Default)]
+pub(crate) struct LanState {
+    /// Exports being served, by transfer id.
+    servers: HashMap<String, LanServerHandle>,
+    /// Addresses to try for an import, by transfer id.
+    peers: HashMap<String, LanPeers>,
+}
+
+struct LanPeers {
+    addrs: Vec<SocketAddr>,
+    /// The LAN failed during the current attempt: the relay only until the next one.
+    failed: bool,
+}
+
+/// What an attempt at an import needs to ask the sender directly.
+pub(crate) struct LanSource {
+    transfer_id: String,
+    key: LanSessionKey,
+}
 
 /// Records the export of the whole feed to `to_device_id` under `transfer_id`, as a task in the
 /// `building` state. The recipient must be a verified member and the log must have caught up
@@ -198,6 +235,291 @@ impl Engine {
         Ok(())
     }
 
+    // -----------------------------------------------------------------------
+    // LAN shortcut (`docs/lan-history-transfer.md`)
+    // -----------------------------------------------------------------------
+
+    /// Serves the blobs of an export on the local network and returns the `ip:port` strings to
+    /// hand to the recipient **through an end-to-end encrypted channel** (never in clear
+    /// through the relay). The list is empty when this device has no private address.
+    ///
+    /// The export must be ready (its blobs built, the LAN enabled then) and not finished. The
+    /// server stops with [`stop_transfer_lan_server`](Self::stop_transfer_lan_server), when the
+    /// transfer ends and when the engine is dropped. Calling it again returns the same server.
+    pub fn start_transfer_lan_server(&self, transfer_id: &str) -> Result<Vec<String>> {
+        if !self.cfg.lan_transfer_enabled {
+            return Err(CoreError::input("LAN transfer is disabled"));
+        }
+        self.active()?;
+        let port = {
+            // Held from the look at the row to the insertion: a transfer that ends meanwhile
+            // drops the server after it is here.
+            let mut lan = lock(&self.lan)?;
+            if let Some(server) = lan.servers.get(transfer_id) {
+                server.local_addr().port()
+            } else {
+                let server = self.serve_export(transfer_id)?;
+                let port = server.local_addr().port();
+                lan.servers.insert(transfer_id.to_owned(), server);
+                port
+            }
+        };
+        // The listener is IPv4: an IPv6 address would lead nowhere.
+        Ok(local_lan_candidates(port)
+            .into_iter()
+            .filter(SocketAddr::is_ipv4)
+            .map(|a| a.to_string())
+            .collect())
+    }
+
+    fn serve_export(&self, transfer_id: &str) -> Result<LanServerHandle> {
+        let (t, uploads) = self.store.read(|db| {
+            let t = db
+                .transfer(transfer_id)?
+                .filter(|t| {
+                    t.role == "export" && matches!(t.state.as_str(), "uploading" | "posted")
+                })
+                .ok_or_else(|| CoreError::input("no export ready to serve"))?;
+            if db
+                .device(&t.peer_device_id)?
+                .is_none_or(|d| d.state != DeviceState::Verified)
+            {
+                return Err(CoreError::input("recipient is not a verified member"));
+            }
+            Ok((t, db.blob_uploads("transfer", transfer_id)?))
+        })?;
+        let key = LanSessionKey::derive(&self.history_key_of(&t)?, transfer_id)?;
+        let mut blobs = HashMap::with_capacity(uploads.len());
+        for b in uploads {
+            blobs.insert(
+                parse_uuid(&b.blob_id, "blob id")?,
+                self.store.file_path(&b.path),
+            );
+        }
+        let bind = LAN_BIND.parse().map_err(|_| CoreError::Internal {
+            reason: "lan bind address".into(),
+        })?;
+        LanBlobServer::start(bind, key, blobs)
+    }
+
+    /// Stops serving an export on the local network. Nothing happens if it was not served.
+    pub fn stop_transfer_lan_server(&self, transfer_id: &str) -> Result<()> {
+        // Joining the threads of the server does not keep the lock.
+        let server = lock(&self.lan)?.servers.remove(transfer_id);
+        drop(server);
+        Ok(())
+    }
+
+    /// The `ip:port` candidates of the sender of an incoming transfer, as
+    /// [`start_transfer_lan_server`](Self::start_transfer_lan_server) returned them there. Kept
+    /// in memory, at most 8, replaced by each call (an empty list forgets them). Blobs not yet
+    /// downloaded are asked there first, then to the relay: set them before
+    /// [`accept_import`](Self::accept_import) when `auto_import` is off.
+    pub fn set_transfer_lan_peers(&self, transfer_id: &str, addrs: Vec<String>) -> Result<()> {
+        if !self.cfg.lan_transfer_enabled {
+            return Err(CoreError::input("LAN transfer is disabled"));
+        }
+        let mut parsed = Vec::new();
+        for a in &addrs {
+            let a: SocketAddr = a
+                .parse()
+                .ok()
+                .filter(|a: &SocketAddr| {
+                    a.port() != 0 && crate::runtime::lan_transfer::is_local_peer(a.ip())
+                })
+                .ok_or_else(|| CoreError::input("not a local ip:port address"))?;
+            if parsed.len() < MAX_LAN_PEERS && !parsed.contains(&a) {
+                parsed.push(a);
+            }
+        }
+        let mut lan = lock(&self.lan)?;
+        self.store
+            .read(|db| db.transfer(transfer_id))?
+            .filter(|t| t.role == "import" && !is_final_state(&t.state))
+            .ok_or_else(|| CoreError::input("no such incoming transfer"))?;
+        if parsed.is_empty() {
+            lan.peers.remove(transfer_id);
+        } else {
+            lan.peers.insert(
+                transfer_id.to_owned(),
+                LanPeers {
+                    addrs: parsed,
+                    failed: false,
+                },
+            );
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn lan_server_port(&self, transfer_id: &str) -> Option<u16> {
+        let lan = lock(&self.lan).ok()?;
+        lan.servers.get(transfer_id).map(|s| s.local_addr().port())
+    }
+
+    /// Stops every server and forgets every peer (the identity is being erased).
+    pub(crate) fn lan_clear(&self) {
+        let old = lock(&self.lan).map(|mut lan| std::mem::take(&mut *lan));
+        drop(old);
+    }
+
+    /// Drops the servers and peers of the transfers that are over, and the servers whose
+    /// recipient is not a verified member any more.
+    pub(crate) fn lan_prune(&self) {
+        let mut stopped = Vec::new();
+        {
+            let Ok(mut lan) = lock(&self.lan) else {
+                return;
+            };
+            if lan.servers.is_empty() && lan.peers.is_empty() {
+                return;
+            }
+            // `None`: over, or unreadable. `Some(false)`: the other end may not be served.
+            let state = |tid: &str| {
+                self.store
+                    .read(|db| {
+                        let Some(t) = db.transfer(tid)?.filter(|t| !is_final_state(&t.state))
+                        else {
+                            return Ok(None);
+                        };
+                        let peer = db.device(&t.peer_device_id)?;
+                        Ok(Some(peer.is_some_and(|d| d.state == DeviceState::Verified)))
+                    })
+                    .unwrap_or(None)
+            };
+            lan.peers.retain(|tid, _| state(tid).is_some());
+            let over: Vec<String> = lan
+                .servers
+                .keys()
+                .filter(|tid| state(tid) != Some(true))
+                .cloned()
+                .collect();
+            for tid in over {
+                stopped.extend(lan.servers.remove(&tid));
+            }
+        }
+        drop(stopped);
+    }
+
+    /// A new attempt at an import tries the LAN again.
+    fn lan_new_attempt(&self, transfer_id: &str) {
+        if let Ok(mut state) = lock(&self.lan) {
+            if let Some(p) = state.peers.get_mut(transfer_id) {
+                p.failed = false;
+            }
+        }
+    }
+
+    /// The way to the sender of an import, if the LAN is enabled.
+    fn lan_source(&self, t: &TransferRow) -> Option<LanSource> {
+        if !self.cfg.lan_transfer_enabled {
+            return None;
+        }
+        let key = LanSessionKey::derive(&self.history_key_of(t).ok()?, &t.transfer_id).ok()?;
+        Some(LanSource {
+            transfer_id: t.transfer_id.clone(),
+            key,
+        })
+    }
+
+    /// No more LAN until the next attempt or new addresses.
+    pub(crate) fn lan_give_up(&self, lan: &LanSource) {
+        if let Ok(mut state) = lock(&self.lan) {
+            if let Some(p) = state.peers.get_mut(&lan.transfer_id) {
+                p.failed = true;
+            }
+        }
+    }
+
+    /// [`fetch_blob`](Self::fetch_blob), after asking the sender on the local network. Whatever
+    /// goes wrong there, the relay takes over from the bytes already staged.
+    pub(crate) fn fetch_blob_lan_first(
+        &self,
+        lan: Option<&LanSource>,
+        blob_id: &str,
+        total: u64,
+        staging: &Path,
+        go: &dyn Fn() -> bool,
+    ) -> std::result::Result<(), StepErr> {
+        if let Some(lan) = lan {
+            if self.fetch_from_lan(lan, blob_id, total, staging).is_err() {
+                self.lan_give_up(lan);
+            }
+        }
+        self.fetch_blob(blob_id, total, staging, go)
+    }
+
+    /// Appends to `staging` what the sender serves of the blob. Nothing to do (`Ok`) without a
+    /// usable address.
+    fn fetch_from_lan(
+        &self,
+        lan: &LanSource,
+        blob_id: &str,
+        total: u64,
+        staging: &Path,
+    ) -> Result<()> {
+        let mut have = std::fs::metadata(staging).map(|m| m.len()).unwrap_or(0);
+        if have >= total {
+            return Ok(());
+        }
+        let addrs = match lock(&self.lan)?.peers.get(&lan.transfer_id) {
+            Some(p) if !p.failed => p.addrs.clone(),
+            _ => return Ok(()),
+        };
+        let id = parse_uuid(blob_id, "blob id")?;
+        let mut client =
+            LanBlobClient::connect_first(&addrs, lan.key.clone(), DEFAULT_CONNECT_TIMEOUT)?;
+        // The address that answered goes first: the next blob does not wait for the others.
+        if let Some(p) = lock(&self.lan)?.peers.get_mut(&lan.transfer_id) {
+            if let Some(i) = p.addrs.iter().position(|a| *a == client.peer_addr()) {
+                p.addrs[..=i].rotate_right(1);
+            }
+        }
+        if let Some(dir) = staging.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(staging)?;
+        while have < total {
+            // `NotFound` leaves the LAN shortcut enabled for other blobs (e.g. a leftover remote
+            // file from an earlier transfer not in this server's allowlist) and falls back to the
+            // relay for this blob only.
+            let Some(data) = client.get_blob_range(id, have, total - have)? else {
+                break;
+            };
+            file.write_all(&data)?;
+            have += data.len() as u64;
+        }
+        file.sync_all()?;
+        Ok(())
+    }
+
+    /// Whether the staged part `index` is authentic and whole.
+    fn part_opens(
+        &self,
+        hk: &HistoryKey,
+        m: &HistoryTransfer,
+        index: u32,
+        path: &Path,
+    ) -> Result<bool> {
+        let dec = HistoryPartDecryptor::new(hk, m, index)?;
+        let mut f = std::fs::File::open(path)?;
+        let mut buf = vec![0u8; CHUNK_CIPHERTEXT_SIZE];
+        loop {
+            let k = read_full(&mut f, &mut buf)?;
+            if k == 0 {
+                break;
+            }
+            match dec.update(&buf[..k]) {
+                Ok(plain) => drop(Zeroizing::new(plain)),
+                Err(_) => return Ok(false),
+            }
+        }
+        Ok(dec.finalize().map(Zeroizing::new).is_ok())
+    }
+
     /// Persists a final state and erases the staging area and the history key.
     fn finish_transfer_row(&self, t: &TransferRow) -> Result<()> {
         let mut t = t.clone();
@@ -208,6 +530,8 @@ impl Engine {
             forget_allowance(db, &t.transfer_id)?;
             db.put_transfer(&t)
         })?;
+        // Before the files it serves go.
+        self.lan_prune();
         // Never a directory named by anything but a transfer id (a row stored by an older build
         // from a relay event could carry `..`).
         if is_transfer_id(&t.transfer_id) {
@@ -240,6 +564,8 @@ impl Engine {
     /// now (offline, relay limit, metered network: `runtime::metered`) is left as is and
     /// retried at the next call.
     pub fn step_transfers(&self) -> Result<()> {
+        // A recipient removed without an event of the log (the list of the relay).
+        self.lan_prune();
         let Some(_g) = self.try_serial(&self.transfer_lock) else {
             return Ok(());
         };
@@ -624,6 +950,15 @@ impl Engine {
                 &history_parts,
             )
         })?;
+        // The sender keeps the history key (sealed) only to serve this export on the local
+        // network; it goes with the end of the transfer.
+        if self.cfg.lan_transfer_enabled {
+            let bytes = Zeroizing::new(hk.to_bytes());
+            t.history_key_sealed = Some(
+                self.store
+                    .read(|db| db.seal_secret(&format!("history_key:{tid}"), &bytes))?,
+            );
+        }
         t.manifest = Some(manifest.to_bytes()?);
         t.index_len = fin.size;
         t.items_total = items_total;
@@ -648,6 +983,7 @@ impl Engine {
     // -----------------------------------------------------------------------
 
     fn step_import(&self, mut t: TransferRow) -> Result<()> {
+        self.lan_new_attempt(&t.transfer_id);
         loop {
             match t.state.as_str() {
                 "received" if !self.cfg.auto_import => return Ok(()),
@@ -699,6 +1035,7 @@ impl Engine {
                         Err(e) => return Err(e.into()),
                     };
                     let max_part = self.limits().max_blob_bytes;
+                    let lan = self.lan_source(&t);
                     for (i, part) in m.parts.iter().enumerate() {
                         let Some(b) = info.blobs.iter().find(|b| b.blob_id == part.blob_id) else {
                             return self.fail_transfer(&mut t, "part_missing", true);
@@ -716,7 +1053,27 @@ impl Engine {
                             self.ensure_free_space(b.size - have)?;
                         }
                         let go = || !self.transfer_deferred(&t.transfer_id);
-                        self.step_transfer_relay(self.fetch_blob(&b.blob_id, b.size, &path, &go))?;
+                        self.step_transfer_relay(self.fetch_blob_lan_first(
+                            lan.as_ref(),
+                            &b.blob_id,
+                            b.size,
+                            &path,
+                            &go,
+                        ))?;
+                        // A part that does not open would end the transfer at the import: if
+                        // the local network may have written it, the relay is asked again.
+                        if let Some(lan) = &lan {
+                            let hk = self.history_key_of(&t)?;
+                            let index =
+                                u32::try_from(i).map_err(|_| CoreError::input("too many parts"))?;
+                            if !self.part_opens(&hk, &m, index, &path)? {
+                                self.lan_give_up(lan);
+                                std::fs::remove_file(&path)?;
+                                self.step_transfer_relay(
+                                    self.fetch_blob(&b.blob_id, b.size, &path, &go),
+                                )?;
+                            }
+                        }
                     }
                     t.state = "importing".into();
                     self.store.tx(|db| db.put_transfer(&t))?;
@@ -999,6 +1356,7 @@ impl Engine {
             )?;
         }
         let go = || !self.transfer_deferred(&tid);
+        let lan = self.lan_source(t);
         for (row, file) in pending {
             if !go() {
                 return Err(paused_error().into());
@@ -1016,7 +1374,8 @@ impl Engine {
                 ..base.clone()
             };
             // Kept encrypted under FK' (sealed in `item_files`), decrypted on demand.
-            let result = self.download_encrypted(&row.item_id, file.idx, &att, &go);
+            let result =
+                self.download_encrypted_via(&row.item_id, file.idx, &att, lan.as_ref(), &go);
             let new_state = match result {
                 Ok(rel) => FileRow {
                     state: FileState::Done,
