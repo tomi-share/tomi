@@ -91,11 +91,11 @@ export interface ItemView {
   archived: boolean;
   /** Time of the decision to archive (ms); null if not archived. */
   archivedAt: number | null;
-  /** The contact the files of this item came from (an accepted offer); null for any other item. */
+  /** The contact this item came from (an accepted offer), hidden or not; null for any other item. */
   provenance: Provenance | null;
   /**
-   * "Send to a contact" can be offered: files and nothing else, not hidden, readable (`view.rs`). The menu
-   * also needs the relay to offer contacts.
+   * "Send to a contact" can be offered: readable, not "After reading", something to send (`view.rs`). The menu
+   * also needs the relay to offer contacts. A hidden item is confirmed first.
    */
   canSendToContact: boolean;
 }
@@ -411,7 +411,7 @@ export interface ExchangePrompt {
 // is expanded, the warnings, what can be pressed) are in Rust (`request_view.rs`, with the cases of the Android
 // ones); what a request holds is content: these calls are for this window only.
 export type RequestWarning = "unknownSender" | "executable";
-export type AnsweredLine = "accepted" | "refused" | "expired" | "rejectedUnverified" | "rejectedHiddenContent";
+export type AnsweredLine = "accepted" | "refused" | "expired" | "rejectedUnverified";
 export interface RequestSender {
   /** What this person calls the contact, now. */
   petname: string;
@@ -442,9 +442,12 @@ export interface RequestCard {
   accepting: boolean;
   /** Empty (all `null`) for a request of files only. */
   message: OfferMessage;
-  /** Empty for a message alone. */
+  /** Empty for a message alone, and for hidden content. */
   files: RequestFileView[];
+  fileCount: number;
   totalBytes: number;
+  /** Hidden content: nothing of it is known here but `fileCount` and `totalBytes`. */
+  hidden: boolean;
   receivedAt: number;
   expiresAt: number;
   /** The sender's suggestion to keep the files, in seconds: the box "Keep them for ... only" is only there when it is. */
@@ -581,6 +584,8 @@ export interface OfferCard {
   hasMessage: boolean;
   /** The files this device knows the names of. */
   files: SentFile[];
+  /** Hidden content, sent from this device: no title and no name of a file here. */
+  hidden: boolean;
 }
 export interface ContactSheet {
   contact: SheetContact;
@@ -600,8 +605,8 @@ export interface SentOfferRow {
 export interface SentOffersView {
   rows: SentOfferRow[];
 }
-export type ContactAvailability = "ready" | "blocked" | "suspended" | "notReady";
-export type RecipientHint = "none" | "approval" | "hiddenContent";
+export type ContactAvailability = "ready" | "blocked" | "suspended" | "notReady" | "noHidden";
+export type RecipientHint = "none" | "approval" | "hiddenNotSupported";
 /** What the form holds, as far as the recipient cares. */
 export interface FormShape {
   /** A title, a text or a link. */
@@ -613,10 +618,6 @@ export interface RecipientRules {
   /** The draft can be sent as it is to this recipient. */
   canSend: boolean;
   hint: RecipientHint;
-  /** A contact can be chosen: false while the content is hidden. */
-  contactsEnabled: boolean;
-  /** "Hide content" can be turned on: false while a contact is chosen. */
-  secretSwitchEnabled: boolean;
   expiryOptions: ExpiryChoice[];
   /** The expiry is a suggestion the contact decides on. */
   expiryIsSuggestion: boolean;
@@ -856,13 +857,16 @@ export const api = {
   /** What the "Recipient" control of the composer shows for the chosen contact (`null`: My devices) and the form. */
   recipientState: (peer: string | null, form: FormShape) =>
     invoke<RecipientState>("recipient_state", { peer, form }),
-  /** The picker of a recipient for a search. `myDevices`: the composer's picker has the "My devices" row. */
-  recipientPicker: (query: string, myDevices: boolean) =>
-    invoke<PickerModel>("recipient_picker", { query, myDevices }),
+  /**
+   * The picker of a recipient for a search. `myDevices`: the composer's picker has the "My devices" row. `hidden`: what is
+   * sent is hidden, a contact who cannot read it is disabled.
+   */
+  recipientPicker: (query: string, myDevices: boolean, hidden: boolean) =>
+    invoke<PickerModel>("recipient_picker", { query, myDevices, hidden }),
   /**
    * Offers the draft of the composer to a contact (title, text, link, files), who has to accept: queued like an
-   * item (the same undo window). Never hidden, never HTML, within the size limit of an item: Rust applies the rules
-   * again. The expiry is a suggested keep time.
+   * item (the same undo window). Never HTML, within the size limit of an item: Rust applies the rules again. The expiry is
+   * a suggested keep time. Hidden: confirm first with the name of the contact; Rust then asks Windows Hello.
    */
   sendToContact: (peer: string, input: DraftInput) => invoke<JobView>("send_to_contact", { peer, input }),
   cancelJob: (id: string) => invoke<boolean>("cancel_job", { id }),
@@ -1027,7 +1031,7 @@ export const api = {
   contactsUnblock: (peer: string) => invoke<void>("contacts_unblock", { peer }),
   /**
    * Queues an item of the feed (its title, text, link and files) for a contact, who has to accept: the same 3 s undo window as every
-   * send (the job bar offers "Annuler"). A hidden item is refused when the job runs. The same item to the same
+   * send (the job bar offers "Annuler"). A hidden item: confirm first, Rust then asks Windows Hello. The same item to the same
    * contact, already waiting, comes back as the job that is there (a double click).
    */
   contactsSendItem: (peer: string, itemId: string) =>

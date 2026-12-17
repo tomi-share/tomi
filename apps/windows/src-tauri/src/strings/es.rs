@@ -36,10 +36,12 @@ pub const ES: Table = Table {
     hello_revoke: "Revocar un dispositivo de tu espacio de Tomi. Las claves del espacio se renuevan: se requiere una verificación de Windows Hello.",
     hello_reveal: "Mostrar, copiar o abrir contenido oculto. Se requiere una verificación de Windows Hello (válida durante 2 minutos).",
     hello_add_device: "Agrega un dispositivo a tu espacio Tomi. Recibirá la clave del espacio: se requiere una verificación de Windows Hello.",
+    hello_send_hidden: "Enviar contenido oculto a un contacto. Se requiere una verificación de Windows Hello cada vez.",
     account_delete_space: "Eliminar tu espacio de Tomi. Esta acción no se puede deshacer: escribe la contraseña de tu cuenta de Windows para confirmar.",
     account_erase: "Borrar este equipo sin confirmación del servidor. Esta acción no se puede deshacer: escribe la contraseña de tu cuenta de Windows para confirmar.",
     account_revoke: "Revocar un dispositivo de tu espacio de Tomi. Las claves del espacio se renuevan: escribe la contraseña de tu cuenta de Windows para confirmar.",
     account_reveal: "Mostrar, copiar o abrir contenido oculto: escribe la contraseña de tu cuenta de Windows (la confirmación es válida durante 2 minutos).",
     account_add_device: "Agrega un dispositivo a tu espacio Tomi. Recibirá la clave del espacio: escribe la contraseña de tu cuenta de Windows para confirmar.",
+    account_send_hidden: "Enviar contenido oculto a un contacto: escribe la contraseña de tu cuenta de Windows para confirmar.",
     account_generic: "Escribe la contraseña de tu cuenta de Windows para confirmar.",
 };

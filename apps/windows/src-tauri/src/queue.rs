@@ -106,7 +106,7 @@ struct OfferPayload {
     files: Vec<OfferFile>,
     message: OfferMessage,
     keep_secs: Option<u64>,
-    /// The content is hidden: told to the core, which refuses it (the command already did).
+    /// The content is hidden: the core sends it hidden (the command has asked for the authentication).
     secret: bool,
 }
 
@@ -115,6 +115,8 @@ struct OfferPayload {
 struct ForwardPayload {
     peer: String,
     item_id: String,
+    /// The item is hidden: as for an offer.
+    hidden: bool,
 }
 
 #[derive(Clone)]
@@ -190,9 +192,14 @@ impl SendQueue {
 
     /// Queues "Send to a contact" for an item of the feed. Nothing is handed to the core before the delay has
     /// elapsed (the same undo window as every send). **Safe against a double click**: the same item to the same
-    /// contact, still waiting or being sent, is not queued twice, the job that is there comes back.
-    pub fn enqueue_forward(&self, peer: String, item_id: String) -> JobView {
-        let payload = ForwardPayload { peer, item_id };
+    /// contact, still waiting or being sent, is not queued twice, the job that is there comes back. `hidden`: the
+    /// item is hidden, and the person confirmed it goes to this contact.
+    pub fn enqueue_forward(&self, peer: String, item_id: String, hidden: bool) -> JobView {
+        let payload = ForwardPayload {
+            peer,
+            item_id,
+            hidden,
+        };
         let id = uuid::Uuid::new_v4().to_string();
         let view = {
             let mut jobs = self.jobs();
@@ -207,7 +214,7 @@ impl SendQueue {
             }
             let view = JobView {
                 id: id.clone(),
-                secret: false,
+                secret: hidden,
                 has_text: false,
                 has_url: false,
                 // The core counts the files of the item when it reads it.
@@ -282,7 +289,7 @@ impl SendQueue {
     /// Queues an offer to a contact: files, a message or both. Nothing is handed to the core before the
     /// delay has elapsed. **Safe against a double click**: an offer to the same contact of the same files
     /// and message that is still waiting or being sent is not queued twice, the one that is there comes
-    /// back. `secret` goes as it is to the core, which refuses hidden content.
+    /// back. `secret` goes as it is to the core, which sends hidden content hidden.
     pub fn enqueue_offer(
         &self,
         peer: String,
@@ -458,7 +465,7 @@ impl SendQueue {
             .inner
             .core
             .contacts()
-            .forward_item(&forward.peer, &forward.item_id)
+            .forward_item(&forward.peer, &forward.item_id, forward.hidden)
             .await;
         // A refused forward is not kept for a retry: the person sends again.
         match result {
@@ -1061,6 +1068,8 @@ mod tests {
     /// The contact of the demo address book who can receive, and the one whose link is suspended.
     const LEA: &str = "00000000-0000-4000-8000-000000000001";
     const MARC: &str = "00000000-0000-4000-8000-000000000002";
+    /// A contact of the demo whose Tomi does not read hidden content.
+    const BASTIEN: &str = "00000000-0000-4000-8000-000000000006";
 
     fn none() -> OfferMessage {
         OfferMessage::default()
@@ -1140,20 +1149,31 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_offer_said_to_be_hidden_is_refused_by_the_core_and_its_staged_copy_goes() {
+    async fn a_hidden_offer_goes_hidden_and_its_staged_copy_goes_whatever_the_answer() {
         let env = setup(10);
-        let before = offers_of(&env).await.len();
         let staged = stage(&env, "s.bin");
         let job = env
             .q
             .enqueue_offer(LEA.into(), offer_of(&staged), none(), None, true);
         assert!(job.secret);
         tokio::time::sleep(Duration::from_millis(400)).await;
+        let offers = offers_of(&env).await;
+        assert!(offers[0].hidden && offers[0].names.is_empty());
+        assert!(!staged.exists());
+
+        // A contact whose Tomi cannot read it: refused, never sent unhidden, and nothing clear stays.
+        let before = offers.len();
+        let staged = stage(&env, "s.bin");
+        let job = env
+            .q
+            .enqueue_offer(BASTIEN.into(), offer_of(&staged), none(), None, true);
+        assert!(job.secret);
+        tokio::time::sleep(Duration::from_millis(400)).await;
         assert_eq!(offers_of(&env).await.len(), before);
         assert_eq!(
             last_state(&env),
             JobState::Failed {
-                error: "error.contact_hidden".into()
+                error: "error.contact_hidden_not_supported".into()
             }
         );
         assert!(!staged.exists());
@@ -1325,7 +1345,7 @@ mod tests {
     async fn sending_an_item_to_a_contact_waits_out_the_window_and_can_be_undone() {
         let env = setup(60);
         let before = offers_of(&env).await.len();
-        let job = env.q.enqueue_forward(LEA.into(), "item-1".into());
+        let job = env.q.enqueue_forward(LEA.into(), "item-1".into(), false);
         assert_eq!(job.kind, JobKind::Forward);
         assert!(matches!(job.state, JobState::Pending { .. }));
         // Nothing leaves inside the window, and Undo stops it.
@@ -1341,7 +1361,7 @@ mod tests {
         assert!(matches!(last_state(&env), JobState::Cancelled));
 
         // Not undone: handed to the core when the window is over, and Undo is then too late.
-        let job = env.q.enqueue_forward(LEA.into(), "item-1".into());
+        let job = env.q.enqueue_forward(LEA.into(), "item-1".into(), false);
         tokio::time::sleep(Duration::from_millis(400)).await;
         assert_eq!(offers_of(&env).await.len(), before + 1);
         assert!(matches!(last_state(&env), JobState::Offered { .. }));
@@ -1355,13 +1375,13 @@ mod tests {
             offers.iter().filter(|o| o.peer_space_id == LEA).count()
         };
         let before = to_lea(&offers_of(&env).await);
-        let first = env.q.enqueue_forward(LEA.into(), "item-1".into());
-        let again = env.q.enqueue_forward(LEA.into(), "item-1".into());
+        let first = env.q.enqueue_forward(LEA.into(), "item-1".into(), false);
+        let again = env.q.enqueue_forward(LEA.into(), "item-1".into(), false);
         assert_eq!(first.id, again.id, "the job that is there comes back");
         // Another contact, or another item, is another job.
-        let other = env.q.enqueue_forward(MARC.into(), "item-1".into());
+        let other = env.q.enqueue_forward(MARC.into(), "item-1".into(), false);
         assert_ne!(first.id, other.id);
-        let other_item = env.q.enqueue_forward(LEA.into(), "item-2".into());
+        let other_item = env.q.enqueue_forward(LEA.into(), "item-2".into(), false);
         assert_ne!(first.id, other_item.id);
         tokio::time::sleep(Duration::from_millis(500)).await;
         // Two items to Léa: the double click did not make a third offer.

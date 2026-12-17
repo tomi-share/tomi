@@ -22,7 +22,8 @@
    * card (there is no "accept all"). A card shows the sender, the message (title, link, text: Markdown rendered,
    * else plain text, never HTML), the names and sizes of the files, the count and the total (no files block for a
    * message alone), how long the request lives and what the sender suggests about keeping the copies, with the warnings
-   * that cannot be dismissed. No preview and no thumbnail: nothing was downloaded. The rules are in Rust
+   * that cannot be dismissed. No preview and no thumbnail: nothing was downloaded. Hidden content only says so, with how
+   * many files and their total size: no title and no name before the person agrees. The rules are in Rust
    * (`request_view.rs`, with the cases of the Android ones); this draws them. What is shown is content (names of
    * contacts and of files): on this window and nowhere else.
    */
@@ -45,11 +46,25 @@
 
   /** "2 files · 4.1 MB" (nothing for a message alone). The names are never part of a line that is not the file list. */
   const countAndSize = (c: RequestCard): string | null =>
-    c.files.length === 0 ? null : pluralWith(msg.contacts.filesSummary, c.files.length, { size: formatBytes(c.totalBytes) });
+    c.fileCount === 0 ? null : pluralWith(msg.contacts.filesSummary, c.fileCount, { size: formatBytes(c.totalBytes) });
+
+  /** "Alex wants to send you 2 files", "... a message" or "... hidden content". */
+  function heading(c: RequestCard, name: string): string {
+    if (c.hidden) return format(msg.contacts.requestsWantsToSendHidden, { name });
+    if (c.fileCount === 0) return format(msg.contacts.requestsWantsToSendMessage, { name });
+    return pluralWith(msg.contacts.requestsWantsToSend, c.fileCount, { name });
+  }
+
+  /** What it is, in a few words: "Hidden content", "2 files · 4.1 MB", both, or "Message". */
+  function whatItIs(c: RequestCard): string[] {
+    const files = countAndSize(c);
+    if (c.hidden) return files === null ? [msg.contacts.hiddenContent] : [msg.contacts.hiddenContent, files];
+    return [files ?? msg.contacts.offerMessageFallback];
+  }
 
   /** "2 files · 4.1 MB · when it came · expires in 7 d": the expiry only while there is time left. */
   function whenAndExpiry(c: RequestCard): string {
-    const parts = [countAndSize(c) ?? msg.contacts.offerMessageFallback, formatTimestamp(c.receivedAt, clock.day)];
+    const parts = [...whatItIs(c), formatTimestamp(c.receivedAt, clock.day)];
     if (c.expiresAt > clock.now) {
       parts.push(format(msg.card.expiresIn, { when: formatRemainingTime(c.expiresAt - clock.now) }));
     }
@@ -73,8 +88,6 @@
         return msg.contacts.requestsStatusRefused;
       case "expired":
         return msg.contacts.requestsStatusExpired;
-      case "rejectedHiddenContent":
-        return msg.contacts.requestsRejectedHidden;
       default:
         return msg.contacts.requestsRejected;
     }
@@ -144,11 +157,7 @@
           <div class="row top">
             {@render who(c.sender)}
             <div class="grow">
-              <h2>
-                {c.files.length === 0
-                  ? format(msg.contacts.requestsWantsToSendMessage, { name })
-                  : pluralWith(msg.contacts.requestsWantsToSend, c.files.length, { name })}
-              </h2>
+              <h2>{heading(c, name)}</h2>
               <p class="muted small">{whenAndExpiry(c)}</p>
             </div>
           </div>
@@ -159,6 +168,9 @@
           {#each c.warnings as w (w)}
             <p class="warning" role="note"><Icon name="error" size={20} />{warningText(w)}</p>
           {/each}
+          {#if c.hidden}
+            <p class="note" role="note"><Icon name="visibility_off" size={20} />{msg.contacts.requestsHiddenNote}</p>
+          {/if}
           <!-- The message first (title, link, text), then the files. Never HTML: Markdown is rendered in Rust. -->
           {#if c.message.title !== null || c.message.url !== null || c.message.text !== null}
             <OfferMessageView message={c.message} />

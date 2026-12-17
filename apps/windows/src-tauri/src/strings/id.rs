@@ -36,10 +36,12 @@ pub const ID: Table = Table {
     hello_revoke: "Cabut perangkat dari ruang Tomi Anda. Kunci ruang akan diperbarui: verifikasi Windows Hello diperlukan.",
     hello_reveal: "Tampilkan, salin, atau buka konten tersembunyi. Verifikasi Windows Hello diperlukan (berlaku selama 2 menit).",
     hello_add_device: "Tambahkan perangkat ke ruang Tomi Anda. Perangkat tersebut akan menerima kunci ruang: verifikasi Windows Hello diperlukan.",
+    hello_send_hidden: "Kirim konten tersembunyi ke kontak. Verifikasi Windows Hello diperlukan setiap kali.",
     account_delete_space: "Hapus ruang Tomi Anda. Tindakan ini tidak dapat diurungkan: masukkan kata sandi akun Windows Anda untuk mengonfirmasi.",
     account_erase: "Bersihkan PC ini tanpa konfirmasi dari server. Tindakan ini tidak dapat diurungkan: masukkan kata sandi akun Windows Anda untuk mengonfirmasi.",
     account_revoke: "Cabut perangkat dari ruang Tomi Anda. Kunci ruang akan diperbarui: masukkan kata sandi akun Windows Anda untuk mengonfirmasi.",
     account_reveal: "Tampilkan, salin, atau buka konten tersembunyi: masukkan kata sandi akun Windows Anda (berlaku selama 2 menit).",
     account_add_device: "Tambahkan perangkat ke ruang Tomi Anda. Perangkat tersebut akan menerima kunci ruang: masukkan kata sandi akun Windows Anda untuk mengonfirmasi.",
+    account_send_hidden: "Kirim konten tersembunyi ke kontak: masukkan kata sandi akun Windows Anda untuk mengonfirmasi.",
     account_generic: "Masukkan kata sandi akun Windows Anda untuk mengonfirmasi.",
 };

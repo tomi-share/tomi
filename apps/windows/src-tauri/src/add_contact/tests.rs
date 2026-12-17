@@ -32,6 +32,7 @@ fn contact(peer: &str, name: &str) -> Contact {
         }],
         needs_verification: false,
         can_send: true,
+        can_send_hidden: true,
     }
 }
 
@@ -279,7 +280,7 @@ impl ContactsCore for Fake {
     ) -> Result<String, ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
-    async fn forward_item(&self, _p: &str, _i: &str) -> Result<String, ContactFailure> {
+    async fn forward_item(&self, _p: &str, _i: &str, _h: bool) -> Result<String, ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
     async fn withdraw(&self, _o: &str) -> Result<(), ContactFailure> {

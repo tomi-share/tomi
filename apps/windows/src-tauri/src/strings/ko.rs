@@ -36,10 +36,12 @@ pub const KO: Table = Table {
     hello_revoke: "Tomi 공간에서 기기를 해지해요. 공간 키가 갱신돼요. Windows Hello 확인이 필요해요.",
     hello_reveal: "숨김 콘텐츠를 보거나 복사하거나 열어요. Windows Hello 확인이 필요해요(2분 동안 유효).",
     hello_add_device: "내 Tomi 공간에 기기를 추가해요. 이 기기가 공간 키를 받게 돼요. Windows Hello 확인이 필요해요.",
+    hello_send_hidden: "숨긴 콘텐츠를 연락처에게 보내요. 매번 Windows Hello 확인이 필요해요.",
     account_delete_space: "Tomi 공간을 삭제해요. 이 작업은 되돌릴 수 없어요. 확인하려면 Windows 계정 암호를 입력하세요.",
     account_erase: "서버 확인 없이 이 PC를 지워요. 이 작업은 되돌릴 수 없어요. 확인하려면 Windows 계정 암호를 입력하세요.",
     account_revoke: "Tomi 공간에서 기기를 해지해요. 공간 키가 갱신돼요. 확인하려면 Windows 계정 암호를 입력하세요.",
     account_reveal: "숨김 콘텐츠를 보거나 복사하거나 열어요. Windows 계정 암호를 입력하세요(2분 동안 유효).",
     account_add_device: "내 Tomi 공간에 기기를 추가해요. 이 기기가 공간 키를 받게 돼요. 확인하려면 Windows 계정 암호를 입력하세요.",
+    account_send_hidden: "숨긴 콘텐츠를 연락처에게 보내요. 확인하려면 Windows 계정 암호를 입력하세요.",
     account_generic: "확인하려면 Windows 계정 암호를 입력하세요.",
 };

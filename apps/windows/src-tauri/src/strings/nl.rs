@@ -36,10 +36,12 @@ pub const NL: Table = Table {
     hello_revoke: "De toegang van een apparaat tot je Tomi-ruimte intrekken. De sleutels van de ruimte worden vernieuwd: een verificatie met Windows Hello is vereist.",
     hello_reveal: "Verborgen inhoud tonen, kopiëren of openen. Een verificatie met Windows Hello is vereist (2 minuten geldig).",
     hello_add_device: "Een apparaat aan je Tomi-ruimte toevoegen. Het ontvangt de sleutel van de ruimte: er is een verificatie met Windows Hello vereist.",
+    hello_send_hidden: "Verborgen inhoud naar een contact sturen. Er is elke keer een verificatie met Windows Hello vereist.",
     account_delete_space: "Je Tomi-ruimte verwijderen. Deze actie kan niet ongedaan worden gemaakt: voer het wachtwoord van je Windows-account in om te bevestigen.",
     account_erase: "Deze pc wissen zonder bevestiging van de server. Deze actie kan niet ongedaan worden gemaakt: voer het wachtwoord van je Windows-account in om te bevestigen.",
     account_revoke: "De toegang van een apparaat tot je Tomi-ruimte intrekken. De sleutels van de ruimte worden vernieuwd: voer het wachtwoord van je Windows-account in om te bevestigen.",
     account_reveal: "Verborgen inhoud tonen, kopiëren of openen: voer het wachtwoord van je Windows-account in (2 minuten geldig).",
     account_add_device: "Een apparaat aan je Tomi-ruimte toevoegen. Het ontvangt de sleutel van de ruimte: voer het wachtwoord van je Windows-account in om te bevestigen.",
+    account_send_hidden: "Verborgen inhoud naar een contact sturen: voer het wachtwoord van je Windows-account in om te bevestigen.",
     account_generic: "Voer het wachtwoord van je Windows-account in om te bevestigen.",
 };

@@ -59,6 +59,7 @@ fn contact(n: u32, name: &str, presented: &str) -> Contact {
         )],
         needs_verification: false,
         can_send: true,
+        can_send_hidden: true,
     }
 }
 
@@ -78,6 +79,8 @@ fn demo_contacts() -> Vec<Contact> {
     camille.last_used = Some(now - 5 * DAY_MS);
     let mut bastien = contact(6, "Bastien Lopez", "Bastien Lopez");
     bastien.needs_verification = true;
+    // An older Tomi: nothing hidden can be sent to them.
+    bastien.can_send_hidden = false;
     vec![
         contact(4, "Adrien Roux", "Adrien Roux"),
         contact(5, "Amélie Fournier", "Amélie Fournier"),
@@ -117,6 +120,7 @@ fn offer(
         has_message: false,
         withdrawable,
         dismissable,
+        hidden: false,
     }
 }
 
@@ -227,6 +231,9 @@ fn demo_requests() -> Vec<ContactRequest> {
                 item_id: None,
                 preview: Some(RequestPreview {
                     message: msg,
+                    file_count: u32::try_from(names.len()).unwrap_or(0),
+                    has_executable: n == 2,
+                    hidden: false,
                     total_bytes: names.iter().map(|(_, s)| s).sum(),
                     files: names
                         .into_iter()
@@ -237,6 +244,15 @@ fn demo_requests() -> Vec<ContactRequest> {
             }
         })
         .collect()
+}
+
+/// `value`, or nothing of it when the offer is hidden.
+fn shown<T: Default>(hidden: bool, value: T) -> T {
+    if hidden {
+        T::default()
+    } else {
+        value
+    }
 }
 
 /// The demo address book.
@@ -285,6 +301,7 @@ impl DemoContacts {
         peer: &str,
         names: Vec<String>,
         message: OfferMessage,
+        hidden: bool,
     ) -> Result<String, ContactFailure> {
         if names.is_empty() && message.is_empty() {
             return Err(ContactFailure::FileInvalid);
@@ -301,6 +318,8 @@ impl DemoContacts {
                 Err(ContactFailure::Suspended)
             } else if !c.can_send {
                 Err(ContactFailure::NoConfirmedRecipient)
+            } else if hidden && !c.can_send_hidden {
+                Err(ContactFailure::HiddenNotSupported)
             } else {
                 c.last_used = Some(now_ms());
                 Ok(())
@@ -321,12 +340,14 @@ impl DemoContacts {
                     expires_at: now + 7 * DAY_MS,
                     file_count: u32::try_from(names.len()).unwrap_or(1),
                     total_bytes: 1_000_000 * names.len() as u64,
-                    sizes: names.iter().map(|_| 1_000_000).collect(),
-                    names,
-                    has_message: !message.is_empty(),
-                    message,
+                    has_message: !hidden && !message.is_empty(),
+                    // Nothing of a hidden offer is listed, as with the real core.
+                    sizes: shown(hidden, names.iter().map(|_| 1_000_000).collect()),
+                    names: shown(hidden, names),
+                    message: shown(hidden, message),
                     withdrawable: true,
                     dismissable: false,
+                    hidden,
                 },
             );
         }
@@ -451,20 +472,22 @@ impl ContactsCore for DemoContacts {
         _keep_secs: Option<u64>,
         secret: bool,
     ) -> Result<String, ContactFailure> {
-        // As the real one: before anything else.
-        if secret {
-            return Err(ContactFailure::HiddenNotAllowed);
-        }
         // Nothing leaves this PC: the offer is a card that waits for an answer nobody gives.
         let names: Vec<String> = files.into_iter().map(|f| f.name).collect();
-        self.offered(peer, names, message)
+        self.offered(peer, names, message, secret)
     }
-    async fn forward_item(&self, peer: &str, _item_id: &str) -> Result<String, ContactFailure> {
+    async fn forward_item(
+        &self,
+        peer: &str,
+        _item_id: &str,
+        hidden: bool,
+    ) -> Result<String, ContactFailure> {
         // The demo does not know what an item holds: a single stand-in file.
         self.offered(
             peer,
             vec!["demo-file.pdf".to_owned()],
             OfferMessage::default(),
+            hidden,
         )
     }
     async fn withdraw(&self, offer_id: &str) -> Result<(), ContactFailure> {

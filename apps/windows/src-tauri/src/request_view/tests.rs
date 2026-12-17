@@ -17,8 +17,11 @@ fn preview(names: &[&str], keep: Option<u64>) -> RequestPreview {
                 size: 10,
             })
             .collect(),
+        file_count: names.len() as u32,
         total_bytes: 10 * names.len() as u64,
         keep_suggestion_secs: keep,
+        hidden: false,
+        has_executable: false,
     }
 }
 
@@ -66,6 +69,7 @@ fn contact(peer: &str, name: &str, state: ContactLinkState) -> Contact {
         }],
         needs_verification: false,
         can_send: true,
+        can_send_hidden: true,
     }
 }
 
@@ -284,12 +288,13 @@ fn an_answered_request_reads_as_what_it_became() {
 }
 
 #[test]
-fn every_automatic_refusal_reads_the_same_but_the_hidden_one() {
+fn every_automatic_refusal_reads_the_same() {
     for reason in [
         "offer_signature_invalid",
         "offer_stale",
         "offer_replayed",
         "offer_malformed",
+        "offer_secret_refused",
         "anything",
     ] {
         let mut r = request("a", RequestStatus::Rejected, 1);
@@ -300,9 +305,30 @@ fn every_automatic_refusal_reads_the_same_but_the_hidden_one() {
             "{reason}"
         );
     }
-    let mut hidden = request("a", RequestStatus::Rejected, 1);
-    hidden.reason = Some(REASON_HIDDEN_CONTENT.into());
-    assert_eq!(answered_line(&hidden), AnsweredLine::RejectedHiddenContent);
+}
+
+#[test]
+fn a_hidden_request_says_so_and_names_nothing() {
+    let mut r = pending("p", 1);
+    r.preview = Some(RequestPreview {
+        file_count: 2,
+        total_bytes: 2_300_000,
+        hidden: true,
+        has_executable: true,
+        ..preview(&[], None)
+    });
+    let card = &build(&[r], &[], None).open[0];
+    assert!(card.hidden && card.message.is_empty() && card.files.is_empty());
+    assert_eq!((card.file_count, card.total_bytes), (2, 2_300_000));
+    // The warning is there although the names are not.
+    assert_eq!(card.warnings, [RequestWarning::Executable]);
+    // It is answered like any other.
+    assert!(card.can_accept && card.can_refuse && card.can_block);
+    // An ordinary one is not marked.
+    let mut plain = pending("q", 2);
+    plain.preview = Some(preview(&["a.pdf"], None));
+    let card = &build(&[plain], &[], None).open[0];
+    assert!(!card.hidden && card.file_count == 1 && card.warnings.is_empty());
 }
 
 #[test]
@@ -668,7 +694,9 @@ fn the_card_says_everything_the_window_needs_in_camel_case() {
         "accepting",
         "message",
         "files",
+        "fileCount",
         "totalBytes",
+        "hidden",
         "receivedAt",
         "expiresAt",
         "keepSuggestionSecs",

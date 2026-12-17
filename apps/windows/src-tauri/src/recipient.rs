@@ -10,10 +10,11 @@
 //!   devices";
 //! * a contact gets what the person's own devices get: a title, a text (plain or Markdown, never HTML),
 //!   a link, files, any combination that is not empty, within the same limit as an item (1 MiB for
-//!   the title, the text and the link together: no limit of its own per part). **Hidden content never
-//!   goes to a contact** (no contact can be chosen while the content is hidden, and the switch is off
-//!   while one is chosen). The core refuses a draft it is told is hidden too (`secret_not_allowed`): this
-//!   is a hint for the screen, never the only guard;
+//!   the title, the text and the link together: no limit of its own per part). **Hidden content goes
+//!   hidden, or not at all**: only to a contact whose Tomi reads it, after a confirmation that names them
+//!   and an authentication (`commands.rs`). A contact whose Tomi is older cannot be chosen for it, and
+//!   nothing offers to send it unhidden instead. The core checks the same: this is a hint for the screen,
+//!   never the only guard;
 //! * the expiry of a contact has no "After reading" and means a **suggestion** the contact may or may
 //!   not apply: it becomes the keep time handed to the core;
 //! * who can be chosen: a suspended link, a contact with no confirmed device and a half-done block are
@@ -37,7 +38,7 @@ use serde::{Deserialize, Serialize};
 use crate::contact_view::{
     self, filter_contacts_keyed, group_keyed_by_letter, initial_of, ContactFilter,
 };
-use crate::contacts::{Contact, ContactLinkState};
+use crate::contacts::{Contact, ContactFailure, ContactLinkState};
 use crate::expiry::{self, ExpiryChoice};
 
 /// Whether a contact can be chosen right now, and why not.
@@ -48,8 +49,11 @@ pub enum ContactAvailability {
     Blocked,
     Suspended,
     NotReady,
+    /// The content is hidden and the contact's Tomi does not read hidden content yet.
+    NoHidden,
 }
 
+/// Whether `contact` can be chosen, whatever the content is.
 pub fn availability(contact: &Contact) -> ContactAvailability {
     if contact.blocked {
         ContactAvailability::Blocked
@@ -62,11 +66,20 @@ pub fn availability(contact: &Contact) -> ContactAvailability {
     }
 }
 
+/// [`availability`] for a content that is `hidden` or not: what the picker shows.
+pub fn availability_for(contact: &Contact, hidden: bool) -> ContactAvailability {
+    match availability(contact) {
+        ContactAvailability::Ready if hidden && !contact.can_send_hidden => {
+            ContactAvailability::NoHidden
+        }
+        other => other,
+    }
+}
+
 /// Whether `contact` can be chosen as the recipient right now, by the rules of the picker: the relay
 /// offers contacts (`offered`, what the picker reads) and the link works ([`availability`] is
-/// [`ContactAvailability::Ready`]). The draft decides the rest: no contact while the content is hidden
-/// ([`RecipientRules::contacts_enabled`]). The "Send" button of a contact's page is shown only when this
-/// is true.
+/// [`ContactAvailability::Ready`]). The draft decides the rest ([`availability_for`]). The "Send" button
+/// of a contact's page is shown only when this is true.
 pub fn can_choose(contact: &Contact, offered: bool) -> bool {
     offered && availability(contact) == ContactAvailability::Ready
 }
@@ -100,7 +113,8 @@ impl std::fmt::Debug for Recipient {
 }
 
 /// `recipient` as it can still be used: a contact that is gone, blocked, suspended or that cannot
-/// receive any more is [`Recipient::MyDevices`] (the caller tells the person); the others stay.
+/// receive any more is [`Recipient::MyDevices`] (the caller tells the person); the others stay, the one
+/// whose Tomi cannot read a content that became hidden included ([`RecipientHint::HiddenNotSupported`]).
 pub fn resolve(recipient: &Recipient, contacts: &[Contact]) -> Recipient {
     let Recipient::Contact(peer) = recipient else {
         return recipient.clone();
@@ -108,6 +122,20 @@ pub fn resolve(recipient: &Recipient, contacts: &[Contact]) -> Recipient {
     match contacts.iter().find(|c| &c.peer_space_id == peer) {
         Some(c) if availability(c) == ContactAvailability::Ready => recipient.clone(),
         _ => Recipient::MyDevices,
+    }
+}
+
+/// Why nothing can be sent to `peer` now, for a content that is `hidden` or not; `None` when it can.
+pub fn refusal(contacts: &[Contact], peer: &str, hidden: bool) -> Option<ContactFailure> {
+    let Some(c) = contacts.iter().find(|c| c.peer_space_id == peer) else {
+        return Some(ContactFailure::ContactNotFound);
+    };
+    match availability_for(c, hidden) {
+        ContactAvailability::Ready => None,
+        ContactAvailability::Blocked => Some(ContactFailure::ContactBlocked),
+        ContactAvailability::Suspended => Some(ContactFailure::Suspended),
+        ContactAvailability::NotReady => Some(ContactFailure::NoConfirmedRecipient),
+        ContactAvailability::NoHidden => Some(ContactFailure::HiddenNotSupported),
     }
 }
 
@@ -119,8 +147,8 @@ pub enum RecipientHint {
     /// A contact is chosen: the contact accepts first, and the transfer can be withdrawn until they
     /// answer.
     Approval,
-    /// The content is hidden: it never goes to a contact, so none can be chosen.
-    HiddenContent,
+    /// The content is hidden and the contact chosen has a Tomi that cannot read it: nothing is sent.
+    HiddenNotSupported,
 }
 
 /// What the rest of the form does for the chosen recipient.
@@ -130,10 +158,6 @@ pub struct RecipientRules {
     /// The draft can be sent as it is to this recipient.
     pub can_send: bool,
     pub hint: RecipientHint,
-    /// A contact can be chosen. False while the content is hidden.
-    pub contacts_enabled: bool,
-    /// The "Hide content" switch can be turned on. False while a contact is chosen.
-    pub secret_switch_enabled: bool,
     /// The expiry choices, in order. For a contact: no "After reading".
     pub expiry_options: Vec<ExpiryChoice>,
     /// The expiry is a suggestion the contact may or may not apply.
@@ -152,7 +176,9 @@ pub struct FormShape {
     pub secret: bool,
 }
 
-pub fn rules(recipient: &Recipient, form: FormShape) -> RecipientRules {
+/// The rules for `recipient`; `receives_hidden`: the contact chosen can be sent hidden content
+/// ([`Contact::can_send_hidden`]; it means nothing for the person's own devices).
+pub fn rules(recipient: &Recipient, receives_hidden: bool, form: FormShape) -> RecipientRules {
     let FormShape {
         has_text,
         has_files,
@@ -161,19 +187,13 @@ pub fn rules(recipient: &Recipient, form: FormShape) -> RecipientRules {
     match recipient {
         Recipient::MyDevices => RecipientRules {
             can_send: true,
-            hint: if secret {
-                RecipientHint::HiddenContent
-            } else {
-                RecipientHint::None
-            },
-            contacts_enabled: !secret,
-            secret_switch_enabled: true,
+            hint: RecipientHint::None,
             expiry_options: expiry::options_for(secret, has_files),
             expiry_is_suggestion: false,
         },
         Recipient::Contact(_) => {
-            let hint = if secret {
-                RecipientHint::HiddenContent
+            let hint = if secret && !receives_hidden {
+                RecipientHint::HiddenNotSupported
             } else {
                 RecipientHint::Approval
             };
@@ -181,8 +201,6 @@ pub fn rules(recipient: &Recipient, form: FormShape) -> RecipientRules {
                 // Something to send: a title, a text, a link or a file.
                 can_send: hint == RecipientHint::Approval && (has_text || has_files),
                 hint,
-                contacts_enabled: !secret,
-                secret_switch_enabled: false,
                 expiry_options: expiry::options_for_contact(),
                 expiry_is_suggestion: true,
             }
@@ -233,23 +251,18 @@ pub struct RecipientState {
 pub fn state(contacts: &[Contact], peer: Option<&str>, form: FormShape) -> RecipientState {
     let wanted = Recipient::of(peer);
     let resolved = resolve(&wanted, contacts);
-    let chosen = match &resolved {
-        Recipient::Contact(p) => {
-            contacts
-                .iter()
-                .find(|c| &c.peer_space_id == p)
-                .map(|c| ChosenContact {
-                    peer_space_id: c.peer_space_id.clone(),
-                    petname: c.petname.clone(),
-                })
-        }
+    let contact = match &resolved {
+        Recipient::Contact(p) => contacts.iter().find(|c| &c.peer_space_id == p),
         Recipient::MyDevices => None,
     };
     RecipientState {
         show_section: !contacts.is_empty(),
         gone: wanted != resolved,
-        rules: rules(&resolved, form),
-        chosen,
+        rules: rules(&resolved, contact.is_some_and(|c| c.can_send_hidden), form),
+        chosen: contact.map(|c| ChosenContact {
+            peer_space_id: c.peer_space_id.clone(),
+            petname: c.petname.clone(),
+        }),
     }
 }
 
@@ -267,13 +280,13 @@ pub struct PickerContact {
 }
 
 impl PickerContact {
-    fn of(c: &Contact) -> Self {
+    fn of(c: &Contact, hidden: bool) -> Self {
         Self {
             peer_space_id: c.peer_space_id.clone(),
             petname: c.petname.clone(),
             initial: initial_of(&c.petname),
             favourite: c.favourite,
-            availability: availability(c),
+            availability: availability_for(c, hidden),
         }
     }
 }
@@ -342,12 +355,12 @@ impl PickerEntry {
         }
     }
 
-    fn row(part: PickerPart, c: &Contact) -> Self {
+    fn row(part: PickerPart, c: &Contact, hidden: bool) -> Self {
         Self::new(
             format!("{}:{}", part.name(), c.peer_space_id),
             PickerKind::Row {
                 part,
-                contact: PickerContact::of(c),
+                contact: PickerContact::of(c, hidden),
             },
         )
     }
@@ -380,7 +393,13 @@ impl PickerModel {
 /// The lines of the picker for a search (accent and case insensitive, like the list of the contacts).
 /// With no search: `my_devices` first when the picker offers it, then the contacts last sent to, the
 /// favourites, and everybody by letter. With a search: only the letters, which hold the answers.
-pub fn picker_model(contacts: &[Contact], query: &str, my_devices: bool) -> PickerModel {
+/// `hidden`: what is sent is hidden, so a contact who cannot read it is shown disabled.
+pub fn picker_model(
+    contacts: &[Contact],
+    query: &str,
+    my_devices: bool,
+    hidden: bool,
+) -> PickerModel {
     let searching = !query.trim().is_empty();
     let matching = filter_contacts_keyed(contacts, ContactFilter::All, query);
     let sections = group_keyed_by_letter(&matching);
@@ -395,7 +414,7 @@ pub fn picker_model(contacts: &[Contact], query: &str, my_devices: bool) -> Pick
             entries.extend(
                 recents
                     .into_iter()
-                    .map(|c| PickerEntry::row(PickerPart::Recent, c)),
+                    .map(|c| PickerEntry::row(PickerPart::Recent, c, hidden)),
             );
         }
         let favourites: Vec<&Contact> = matching
@@ -411,7 +430,7 @@ pub fn picker_model(contacts: &[Contact], query: &str, my_devices: bool) -> Pick
             entries.extend(
                 favourites
                     .into_iter()
-                    .map(|c| PickerEntry::row(PickerPart::Favourite, c)),
+                    .map(|c| PickerEntry::row(PickerPart::Favourite, c, hidden)),
             );
         }
         if !contacts.is_empty() {
@@ -433,7 +452,7 @@ pub fn picker_model(contacts: &[Contact], query: &str, my_devices: bool) -> Pick
         entries.extend(
             members
                 .iter()
-                .map(|c| PickerEntry::row(PickerPart::Contact, c)),
+                .map(|c| PickerEntry::row(PickerPart::Contact, c, hidden)),
         );
     }
     let letters: Vec<String> = sections.into_iter().map(|(l, _)| l).collect();
@@ -481,6 +500,7 @@ mod tests {
             }],
             needs_verification: false,
             can_send: true,
+            can_send_hidden: true,
         }
     }
 
@@ -505,17 +525,16 @@ mod tests {
     #[test]
     fn my_devices_is_the_default_and_sends_everything() {
         assert_eq!(Recipient::of(None), Recipient::MyDevices);
-        let r = rules(&Recipient::MyDevices, form(true, false, false));
+        let r = rules(&Recipient::MyDevices, false, form(true, false, false));
         assert!(r.can_send);
         assert_eq!(r.hint, RecipientHint::None);
-        assert!(r.secret_switch_enabled);
         assert!(!r.expiry_is_suggestion);
     }
 
     #[test]
     fn a_contact_gets_a_message_files_or_both() {
         for (has_text, has_files) in [(false, true), (true, true), (true, false)] {
-            let r = rules(&lea(), form(has_text, has_files, false));
+            let r = rules(&lea(), true, form(has_text, has_files, false));
             assert!(r.can_send, "text {has_text}, files {has_files}");
             assert_eq!(r.hint, RecipientHint::Approval);
         }
@@ -523,42 +542,106 @@ mod tests {
 
     #[test]
     fn an_empty_draft_does_not_go_to_a_contact() {
-        let r = rules(&lea(), form(false, false, false));
+        let r = rules(&lea(), true, form(false, false, false));
         assert!(!r.can_send);
         // The line still says how it works.
         assert_eq!(r.hint, RecipientHint::Approval);
     }
 
     #[test]
-    fn hidden_content_never_goes_to_a_contact_whatever_else_is_true() {
-        let r = rules(&lea(), form(false, true, true));
-        assert!(!r.can_send);
-        assert_eq!(r.hint, RecipientHint::HiddenContent);
-        // No contact can be chosen while the content is hidden.
-        assert!(!r.contacts_enabled);
-        // And on the way to a contact the switch is off, so the content cannot become hidden under one.
-        assert!(!rules(&lea(), form(false, true, false)).secret_switch_enabled);
+    fn hidden_content_goes_only_to_a_contact_who_can_read_it() {
+        for (has_text, has_files) in [(false, true), (true, true), (true, false)] {
+            let r = rules(&lea(), true, form(has_text, has_files, true));
+            assert!(r.can_send, "text {has_text}, files {has_files}");
+            assert_eq!(r.hint, RecipientHint::Approval);
+            let old = rules(&lea(), false, form(has_text, has_files, true));
+            assert!(!old.can_send);
+            assert_eq!(old.hint, RecipientHint::HiddenNotSupported);
+        }
+        // Empty, hidden or not, nothing goes.
+        assert!(!rules(&lea(), true, form(false, false, true)).can_send);
+        // Never "After reading", hidden or not.
+        assert!(!rules(&lea(), true, form(true, false, true))
+            .expiry_options
+            .contains(&ExpiryChoice::AfterFirstRead));
+        // Content that is not hidden does not need it.
+        assert!(rules(&lea(), false, form(true, false, false)).can_send);
+        // The person's own devices still get it, and say nothing.
+        let mine = rules(&Recipient::MyDevices, false, form(true, false, true));
+        assert!(mine.can_send);
+        assert_eq!(mine.hint, RecipientHint::None);
     }
 
     #[test]
-    fn while_the_content_is_hidden_the_contacts_are_disabled_and_say_why() {
-        let r = rules(&Recipient::MyDevices, form(true, false, true));
-        assert!(!r.contacts_enabled);
-        assert_eq!(r.hint, RecipientHint::HiddenContent);
-        // My devices still sends it.
-        assert!(r.can_send);
+    fn a_contact_who_cannot_read_hidden_content_is_disabled_for_it_and_stays_chosen() {
+        let old = Contact {
+            can_send_hidden: false,
+            ..plain(1, "Léa")
+        };
+        assert_eq!(availability_for(&old, false), ContactAvailability::Ready);
+        assert_eq!(availability_for(&old, true), ContactAvailability::NoHidden);
+        assert_eq!(
+            availability_for(&plain(1, "Léa"), true),
+            ContactAvailability::Ready
+        );
+        // The other reasons come first.
+        let blocked = Contact {
+            blocked: true,
+            ..old.clone()
+        };
+        assert_eq!(
+            availability_for(&blocked, true),
+            ContactAvailability::Blocked
+        );
+        // What a send answers.
+        let all = std::slice::from_ref(&old);
+        assert_eq!(refusal(all, &peer(1), false), None);
+        assert_eq!(
+            refusal(all, &peer(1), true),
+            Some(ContactFailure::HiddenNotSupported)
+        );
+        assert_eq!(
+            refusal(all, &peer(9), true),
+            Some(ContactFailure::ContactNotFound)
+        );
+        assert_eq!(
+            refusal(&[blocked], &peer(1), true),
+            Some(ContactFailure::ContactBlocked)
+        );
+        // What the picker says, by the content.
+        for (hidden, expected) in [
+            (false, ContactAvailability::Ready),
+            (true, ContactAvailability::NoHidden),
+        ] {
+            let model = picker_model(std::slice::from_ref(&old), "", false, hidden);
+            assert!(model.entries.iter().any(|e| matches!(
+                &e.kind,
+                PickerKind::Row { contact, .. } if contact.availability == expected
+            )));
+        }
+        // Content that becomes hidden under a chosen contact does not change the recipient behind the
+        // person's back: the screen says why nothing goes.
+        let s = state(
+            std::slice::from_ref(&old),
+            Some(&peer(1)),
+            form(true, false, true),
+        );
+        assert!(!s.gone && s.chosen.is_some() && !s.rules.can_send);
+        assert_eq!(s.rules.hint, RecipientHint::HiddenNotSupported);
+        let s = state(&[plain(1, "Léa")], Some(&peer(1)), form(true, false, true));
+        assert!(s.rules.can_send);
     }
 
     #[test]
     fn the_expiry_choices_of_a_contact_drop_after_reading_and_mean_a_suggestion() {
         use ExpiryChoice::*;
-        let r = rules(&lea(), form(false, true, false));
+        let r = rules(&lea(), true, form(false, true, false));
         assert_eq!(r.expiry_options, vec![Never, Hour1, Day1, Day7, Day30]);
         assert!(!r.expiry_options.contains(&AfterFirstRead));
         assert!(r.expiry_is_suggestion);
         // For the person's own devices the options are the ones of always.
         assert_eq!(
-            rules(&Recipient::MyDevices, form(true, false, true)).expiry_options,
+            rules(&Recipient::MyDevices, false, form(true, false, true)).expiry_options,
             expiry::options_for(true, false)
         );
     }
@@ -674,7 +757,7 @@ mod tests {
         assert!(!format!("{:?}", lea()).contains("0001"));
         let s = state(&[plain(1, "Léa")], Some(&peer(1)), form(false, true, false));
         assert!(!format!("{s:?}").contains("Léa"));
-        let model = picker_model(&[plain(1, "Léa")], "", true);
+        let model = picker_model(&[plain(1, "Léa")], "", true, false);
         assert!(!format!("{model:?}").contains("Léa"));
     }
 
@@ -702,7 +785,7 @@ mod tests {
             contact(2, "Bruno", None, true, ContactLinkState::Active),
             plain(3, "Camille"),
         ];
-        let model = picker_model(&all, "", true);
+        let model = picker_model(&all, "", true, false);
         assert_eq!(
             shape(&model),
             [
@@ -737,7 +820,7 @@ mod tests {
             contact(3, "Camille", Some(30), false, ContactLinkState::Active),
             contact(4, "Dina", Some(20), false, ContactLinkState::Active),
         ];
-        let model = picker_model(&all, "", false);
+        let model = picker_model(&all, "", false, false);
         let recents: Vec<String> = shape(&model)
             .into_iter()
             .skip(1)
@@ -748,7 +831,7 @@ mod tests {
 
     #[test]
     fn the_picker_of_an_item_has_no_my_devices_row() {
-        let model = picker_model(&[plain(1, "Alice")], "", false);
+        let model = picker_model(&[plain(1, "Alice")], "", false, false);
         assert!(model
             .entries
             .iter()
@@ -762,7 +845,7 @@ mod tests {
             plain(2, "Bruno"),
             plain(3, "Elodie Martin"),
         ];
-        let model = picker_model(&all, "elo", true);
+        let model = picker_model(&all, "elo", true, false);
         let rows: Vec<String> = shape(&model)
             .into_iter()
             .filter(|s| s.starts_with("row:"))
@@ -775,9 +858,12 @@ mod tests {
         )));
         assert_eq!(model.matching, 2);
         assert_eq!(model.total, 3);
-        assert!(picker_model(&all, "zzz", true).entries.is_empty());
+        assert!(picker_model(&all, "zzz", true, false).entries.is_empty());
         // A blank search is no search.
-        assert_eq!(picker_model(&all, "  ", true), picker_model(&all, "", true));
+        assert_eq!(
+            picker_model(&all, "  ", true, false),
+            picker_model(&all, "", true, false)
+        );
     }
 
     #[test]
@@ -786,7 +872,7 @@ mod tests {
             .zip(1u32..)
             .map(|(l, n)| plain(n, &format!("{l}-name")))
             .collect();
-        let model = picker_model(&all, "", false);
+        let model = picker_model(&all, "", false, false);
         assert!(model.shows_index);
         let at = model.index_of_letter("D").unwrap();
         assert_eq!(
@@ -794,7 +880,7 @@ mod tests {
             PickerKind::Letter { letter: "D".into() }
         );
         assert_eq!(model.index_of_letter("Z"), None);
-        assert!(!picker_model(&all[..2], "", false).shows_index);
+        assert!(!picker_model(&all[..2], "", false, false).shows_index);
     }
 
     #[test]
@@ -811,7 +897,7 @@ mod tests {
                 ..plain(4, "Dina")
             },
         ];
-        let model = picker_model(&all, "", false);
+        let model = picker_model(&all, "", false, false);
         let reasons: Vec<ContactAvailability> = model
             .entries
             .iter()
@@ -859,7 +945,7 @@ mod tests {
 
     #[test]
     fn the_shape_that_reaches_the_window_has_a_kind_and_a_key() {
-        let model = picker_model(&[plain(1, "Alice")], "", true);
+        let model = picker_model(&[plain(1, "Alice")], "", true, false);
         let json = serde_json::to_value(&model).unwrap();
         let first = &json["entries"][0];
         assert_eq!(first["kind"], "myDevices");

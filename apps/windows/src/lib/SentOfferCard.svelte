@@ -55,6 +55,7 @@
   });
 
   const title = $derived.by(() => {
+    if (offer.hidden) return msg.contacts.hiddenContent;
     if (offer.heading !== null) return offer.heading;
     const first = offer.firstName;
     if (first === null) {

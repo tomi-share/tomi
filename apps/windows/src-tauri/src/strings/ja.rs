@@ -36,10 +36,12 @@ pub const JA: Table = Table {
     hello_revoke: "Tomiのスペースからデバイスを無効化します。スペースのキーが更新されます。Windows Helloによる確認が必要です。",
     hello_reveal: "非表示のコンテンツを表示、コピー、または開きます。Windows Helloによる確認が必要です（2分間有効）。",
     hello_add_device: "Tomiのスペースにデバイスを追加します。このデバイスはスペースのキーを受け取るため、Windows Helloによる確認が必要です。",
+    hello_send_hidden: "非表示の内容を連絡先に送信します。毎回、Windows Helloによる確認が必要です。",
     account_delete_space: "Tomiのスペースを削除します。この操作は取り消せません。確定するにはWindowsアカウントのパスワードを入力してください。",
     account_erase: "サーバーの確認なしでこのPCを消去します。この操作は取り消せません。確定するにはWindowsアカウントのパスワードを入力してください。",
     account_revoke: "Tomiのスペースからデバイスを無効化します。スペースのキーが更新されます。確定するにはWindowsアカウントのパスワードを入力してください。",
     account_reveal: "非表示のコンテンツを表示、コピー、または開きます。Windowsアカウントのパスワードを入力してください（2分間有効）。",
     account_add_device: "Tomiのスペースにデバイスを追加します。このデバイスはスペースのキーを受け取ります。確認のため、Windowsアカウントのパスワードを入力してください。",
+    account_send_hidden: "非表示の内容を連絡先に送信します。確認のため、Windowsアカウントのパスワードを入力してください。",
     account_generic: "確定するにはWindowsアカウントのパスワードを入力してください。",
 };

@@ -1107,9 +1107,9 @@ fn to_item(v: runtime::ItemView) -> Item {
         pinned_at: v.pinned_at_ms,
         archived: v.archived,
         archived_at: v.archived_at_ms,
-        // A hidden item (a secret, or one that is erased once read) never has one: an accepted
-        // offer is an ordinary item. Defence in depth: the core already says `None` for those.
-        provenance: if secret || v.read_policy != tomi_core::ReadPolicy::UntilExpiry {
+        // An item that is erased once read never has one: an accepted offer, hidden or not, is kept.
+        // Defence in depth: the core already says `None` for it.
+        provenance: if v.read_policy != tomi_core::ReadPolicy::UntilExpiry {
             None
         } else {
             v.provenance.map(contacts::to_provenance)
