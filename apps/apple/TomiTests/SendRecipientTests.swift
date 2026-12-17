@@ -5,8 +5,8 @@ import XCTest
 @testable import Tomi
 
 /// Port of apps/android/app/src/test/java/eu/shaffe/tomi/ui/send/SendViewModelRecipientTest.kt: the recipient of the send screen: the person's
-/// own devices until they choose a contact, never restored, files only and never hidden for a contact; a send to a contact goes through the
-/// offer coordinator, a send to the devices is exactly what it was.
+/// own devices until they choose a contact, never restored; hidden content goes to a contact only once confirmed; a send to a contact goes
+/// through the offer coordinator, a send to the devices is exactly what it was.
 @MainActor
 final class SendRecipientTests: XCTestCase {
     private let peerA = FakeContactsCore.peerA
@@ -108,28 +108,69 @@ final class SendRecipientTests: XCTestCase {
 
     // MARK: What a contact allows
 
-    func testAContactCannotBeChosenWhileTheContentIsHiddenAndTheSwitchIsOffWhileOneIsChosen() {
+    func testHiddenContentGoesToAContactOnlyOnceItWasConfirmedForThatContact() async throws {
         let h = harness([contact()])
         h.model.onTextChange("mot de passe")
+        h.model.onAttach([try await file(h, "cni.pdf")])
         h.model.onSecretChange(true)
         h.model.onRecipientChange(lea)
-        XCTAssertEqual(h.model.recipient, .myDevices, "hidden content: no contact")
+        XCTAssertEqual(h.model.contactToConfirm, lea)
+        XCTAssertTrue(h.model.canSend)
 
-        h.model.onSecretChange(false)
-        h.model.onRecipientChange(lea)
-        XCTAssertEqual(h.model.recipient, lea)
-        h.model.onSecretChange(true)
-        XCTAssertFalse(h.model.secret, "the switch cannot be turned on for a contact")
-        XCTAssertFalse(h.model.recipientRules.secretSwitchEnabled)
+        await h.model.send()
+        await h.model.send(confirmedPeer: "another")
+        XCTAssertTrue(h.offerStaging.dirs.isEmpty, "not confirmed, or for another contact: nothing")
+        XCTAssertFalse(h.model.leaveAfterSend)
+
+        await h.model.send(confirmedPeer: peerA)
+        let manifest = try XCTUnwrap(h.offerStaging.read(draftId: "draft-1"))
+        XCTAssertTrue(manifest.secret, "told to the core as hidden")
+        XCTAssertEqual(manifest.message.text, "mot de passe")
+        XCTAssertEqual(manifest.files.map(\.name), ["cni.pdf"])
+        XCTAssertTrue(h.sendScheduler.scheduled.isEmpty)
+        // Undo gives the hidden draft back as it was, the next send asks again.
+        await h.model.undo()
+        XCTAssertTrue(h.model.secret)
+        XCTAssertEqual(h.model.contactToConfirm, lea)
     }
 
-    func testAConcealedPasteUnderAContactTurnsTheRecipientBackToMyDevicesAndSaysSo() {
+    func testNothingIsAskedForContentThatIsNotHiddenNorForMyDevices() {
+        let h = harness([contact()])
+        h.model.onTextChange("bonjour")
+        h.model.onRecipientChange(lea)
+        XCTAssertNil(h.model.contactToConfirm)
+        h.model.onRecipientChange(.myDevices)
+        h.model.onSecretChange(true)
+        XCTAssertNil(h.model.contactToConfirm)
+    }
+
+    func testAConcealedPasteUnderAContactHidesTheContentAndKeepsTheContactWhoHasToBeConfirmed() async {
         let h = harness([contact()])
         h.model.onRecipientChange(lea)
         h.model.onPasted(plain: "hunter2", html: nil, concealed: true)
-        XCTAssertTrue(h.model.secret)
-        XCTAssertEqual(h.model.recipient, .myDevices)
-        XCTAssertEqual(h.model.notice, "notice_recipient_hidden")
+        XCTAssertTrue(h.model.secret && h.model.secretLocked)
+        XCTAssertEqual(h.model.recipient, lea)
+        XCTAssertNil(h.model.notice)
+        await h.model.send()
+        XCTAssertTrue(h.offerStaging.dirs.isEmpty)
+    }
+
+    func testHiddenContentForAContactWhoseTomiCannotReadItIsNotSentHiddenOrNot() async {
+        var older = contact()
+        older.canSendHidden = false
+        let h = harness([older])
+        h.model.onTextChange("mot de passe")
+        h.model.onSecretChange(true)
+        h.model.onRecipientChange(lea)
+        XCTAssertEqual(h.model.recipientRules.hint, .hiddenNotSupported)
+        XCTAssertFalse(h.model.canSend)
+
+        await h.model.send(confirmedPeer: peerA)
+
+        XCTAssertTrue(h.offerStaging.dirs.isEmpty)
+        XCTAssertTrue(h.sendScheduler.scheduled.isEmpty)
+        XCTAssertEqual(h.model.text, "mot de passe", "the draft stays as it is")
+        XCTAssertEqual(h.model.recipient, lea)
     }
 
     // MARK: "Send" on a contact's page
@@ -158,20 +199,19 @@ final class SendRecipientTests: XCTestCase {
         h.model.chooseContact(lea)
         XCTAssertEqual(h.model.recipient, lea)
         XCTAssertFalse(h.model.canSend)
-        XCTAssertFalse(h.model.recipientRules.secretSwitchEnabled, "the switch is off for a contact")
     }
 
-    func testSendOnAContactsPageLeavesAHiddenDraftOnMyDevicesAndSaysWhyWithTheWordsOfTheSection() {
+    func testSendOnAContactsPageKeepsAHiddenDraftHidden() {
         let h = harness([contact()])
         h.model.onTextChange("mot de passe")
         h.model.onSecretChange(true)
 
         h.model.chooseContact(lea)
 
-        XCTAssertEqual(h.model.recipient, .myDevices)
+        XCTAssertEqual(h.model.recipient, lea)
         XCTAssertTrue(h.model.secret)
         XCTAssertEqual(h.model.text, "mot de passe")
-        XCTAssertEqual(h.model.notice, "recipient_hint_hidden")
+        XCTAssertEqual(h.model.contactToConfirm, lea)
     }
 
     func testATitleATextAndALinkGoToAContactWithTheFiles() async throws {

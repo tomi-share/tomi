@@ -828,7 +828,6 @@
     <string name="requests_status_refused">Odrzucona</string>
     <string name="requests_status_expired">Wygasła bez odpowiedzi</string>
     <string name="requests_rejected">Odrzucona automatycznie: nie udało się jej zweryfikować</string>
-    <string name="requests_rejected_hidden">Odrzucona automatycznie: ukryte treści nigdy nie są przyjmowane</string>
     <string name="requests_answered_title">Rozpatrzone</string>
     <string name="requests_limits">Każdy kontakt może mieć najwyżej %1$d oczekujących próśb. Prośba bez odpowiedzi znika po %2$d dniach.</string>
     <string name="requests_empty">Brak próśb. Gdy kontakt zechce ci coś wysłać, zapytamy cię o to tutaj.</string>
@@ -860,8 +859,6 @@
     <string name="hidden_send_title">Wysłać tę ukrytą treść do: %1$s?</string>
     <string name="hidden_send_body">%1$s będzie mieć możliwość odczytania, skopiowania i zachowania tej treści, łącznie z plikami. Nie usuniesz jej z urządzeń tej osoby.</string>
     <string name="hidden_content">Ukryta treść</string>
-    <string name="recipient_hint_hidden">Ukrytej treści nie można wysłać do kontaktu. Wyłącz „Ukryj treść”, aby wybrać kontakt.</string>
-    <string name="label_secret_contact">Niemożliwe w przypadku kontaktu: ukryta treść zostaje na Twoich urządzeniach.</string>
     <string name="expiry_hint_contact">%1$s decyduje, czy zastosować ten termin wygaśnięcia.</string>
     <string name="recipient_contact_blocked">Zablokowany na tym urządzeniu</string>
     <string name="recipient_contact_not_ready">Nie może jeszcze odbierać</string>
@@ -877,7 +874,6 @@
     <string name="recipient_picker_default">Domyślnie</string>
     <string name="recipient_picker_devices_default">%1$s · domyślnie</string>
     <string name="notice_recipient_gone">Ten kontakt nie może teraz odbierać. Odbiorcą są znów Moje urządzenia, nic nie wysłano.</string>
-    <string name="notice_recipient_hidden">Ukryta treść nie może trafić do kontaktu. Odbiorcą są znów Moje urządzenia.</string>
     <string name="notice_too_late_contact">Za późno: wysyłka już wyszła. Wycofaj ją w sekcji „Wysłane do kontaktów”, dopóki nie ma odpowiedzi.</string>
     <string name="share_too_late_contact">Za późno: wysyłka już wyszła. Otwórz Tomi i wycofaj ją w sekcji „Wysłane do kontaktów”, dopóki nie ma odpowiedzi.</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

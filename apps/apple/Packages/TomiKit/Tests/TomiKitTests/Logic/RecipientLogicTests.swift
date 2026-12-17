@@ -18,79 +18,100 @@ final class RecipientLogicTests: XCTestCase {
     private var lea: Recipient { .contact(peer: peer(1), petname: "Léa") }
     private func names(_ contacts: [Contact]) -> [String] { contacts.map(\.petname) }
 
+    private func formRules(
+        _ recipient: Recipient, hasText: Bool, hasFiles: Bool, secret: Bool, receivesHidden: Bool = true, filesIncomplete: Bool = false
+    ) -> RecipientRules {
+        RecipientLogic.rules(
+            recipient, hasText: hasText, hasFiles: hasFiles, secret: secret, receivesHidden: receivesHidden, filesIncomplete: filesIncomplete
+        )
+    }
+
     // MARK: The rules of the form
 
     func testMyDevicesIsTheDefaultAndEveryQuickPathStaysOnIt() {
         XCTAssertEqual(RecipientLogic.quickPath, .myDevices)
-        let rules = RecipientLogic.rules(.myDevices, hasText: true, hasFiles: false, secret: false)
-        XCTAssertTrue(rules.canSend)
-        XCTAssertEqual(rules.hint, .none)
-        XCTAssertTrue(rules.secretSwitchEnabled)
-        XCTAssertFalse(rules.expiryIsSuggestion)
+        for secret in [false, true] {
+            let rules = formRules(.myDevices, hasText: true, hasFiles: false, secret: secret)
+            XCTAssertTrue(rules.canSend)
+            XCTAssertEqual(rules.hint, .none)
+            XCTAssertFalse(rules.expiryIsSuggestion)
+            XCTAssertFalse(RecipientLogic.needsConfirmation(.myDevices, hidden: secret), "nothing to confirm")
+        }
     }
 
     func testAContactGetsAMessageFilesOrBoth() {
         for (hasText, hasFiles) in [(false, true), (true, false), (true, true)] {
-            let rules = RecipientLogic.rules(lea, hasText: hasText, hasFiles: hasFiles, secret: false)
+            let rules = formRules(lea, hasText: hasText, hasFiles: hasFiles, secret: false, receivesHidden: false)
             XCTAssertTrue(rules.canSend, "text=\(hasText) files=\(hasFiles)")
             XCTAssertEqual(rules.hint, .approval)
         }
     }
 
     func testAnEmptyDraftGoesToNobody() {
-        let rules = RecipientLogic.rules(lea, hasText: false, hasFiles: false, secret: false)
-        XCTAssertFalse(rules.canSend)
-        XCTAssertEqual(rules.hint, .approval, "the line still says that the contact accepts first")
+        let empty = formRules(lea, hasText: false, hasFiles: false, secret: false)
+        XCTAssertFalse(empty.canSend)
+        XCTAssertEqual(empty.hint, .approval, "the line still says that the contact accepts first")
+        XCTAssertFalse(formRules(lea, hasText: false, hasFiles: false, secret: true).canSend)
     }
 
-    func testHiddenContentThenAnIncompleteShareAreSaidBeforeTheApproval() {
+    func testHiddenContentThatCannotBeReadThenAnIncompleteShareAreSaidBeforeTheApproval() {
         // The length of the message is no rule of the form: a contact has the limit of an item (1 MiB in all), which the core checks.
         XCTAssertEqual(
-            RecipientLogic.rules(lea, hasText: true, hasFiles: true, secret: true, filesIncomplete: true).hint,
-            .hiddenContent
+            formRules(lea, hasText: true, hasFiles: true, secret: true, receivesHidden: false, filesIncomplete: true).hint,
+            .hiddenNotSupported
         )
-        let incomplete = RecipientLogic.rules(lea, hasText: true, hasFiles: true, secret: false, filesIncomplete: true)
-        XCTAssertFalse(incomplete.canSend)
-        XCTAssertEqual(incomplete.hint, .filesIncomplete)
+        for secret in [false, true] {
+            let incomplete = formRules(lea, hasText: true, hasFiles: true, secret: secret, filesIncomplete: true)
+            XCTAssertFalse(incomplete.canSend)
+            XCTAssertEqual(incomplete.hint, .filesIncomplete)
+        }
     }
 
-    func testHiddenContentNeverGoesToAContactWhateverElseIsTrue() {
-        let rules = RecipientLogic.rules(lea, hasText: false, hasFiles: true, secret: true)
-        XCTAssertFalse(rules.canSend)
-        XCTAssertEqual(rules.hint, .hiddenContent)
-        XCTAssertFalse(rules.contactsEnabled, "no contact can be chosen while the content is hidden")
-        // And on the way to a contact the switch is off, so the content cannot become hidden under a contact.
-        XCTAssertFalse(RecipientLogic.rules(lea, hasText: false, hasFiles: true, secret: false).secretSwitchEnabled)
+    func testHiddenContentGoesOnlyToAContactWhoCanReadItAndIsAlwaysConfirmed() {
+        for (hasText, hasFiles) in [(false, true), (true, false), (true, true)] {
+            let hidden = formRules(lea, hasText: hasText, hasFiles: hasFiles, secret: true)
+            XCTAssertTrue(hidden.canSend, "text=\(hasText) files=\(hasFiles)")
+            XCTAssertEqual(hidden.hint, .approval)
+            XCTAssertFalse(hidden.expiryOptions.contains(.afterFirstRead), "never After reading")
+            let older = formRules(lea, hasText: hasText, hasFiles: hasFiles, secret: true, receivesHidden: false)
+            XCTAssertFalse(older.canSend)
+            XCTAssertEqual(older.hint, .hiddenNotSupported)
+        }
+        XCTAssertTrue(RecipientLogic.needsConfirmation(lea, hidden: true))
+        XCTAssertFalse(RecipientLogic.needsConfirmation(lea, hidden: false))
     }
 
-    func testWhileTheContentIsHiddenTheContactsAreDisabledAndSayWhy() {
-        let rules = RecipientLogic.rules(.myDevices, hasText: true, hasFiles: false, secret: true)
-        XCTAssertFalse(rules.contactsEnabled)
-        XCTAssertEqual(rules.hint, .hiddenContent)
-        XCTAssertTrue(rules.canSend, "My devices still sends it")
-    }
-
-    func testContentTheSendingAppFlaggedBlocksTheContactsToo() {
-        let rules = RecipientLogic.rules(.myDevices, hasText: false, hasFiles: true, secret: false, contactsBlocked: true)
-        XCTAssertFalse(rules.contactsEnabled)
-        XCTAssertEqual(rules.hint, .hiddenContent)
-        XCTAssertEqual(RecipientLogic.rules(lea, hasText: false, hasFiles: true, secret: false, contactsBlocked: true).hint, .hiddenContent)
+    func testAContactWhoCannotReadHiddenContentIsDisabledForItOnlyAndStaysChosen() {
+        var older = contact(1, "Léa")
+        older.canSendHidden = false
+        XCTAssertEqual(RecipientLogic.availability(older), .ready)
+        XCTAssertEqual(RecipientLogic.availability(older, hidden: true), .noHidden)
+        XCTAssertEqual(RecipientLogic.unavailableKey(.noHidden), "recipient_contact_no_hidden")
+        XCTAssertEqual(RecipientLogic.availability(contact(1, "Léa"), hidden: true), .ready)
+        XCTAssertFalse(RecipientLogic.receivesHidden(lea, contacts: [older]))
+        XCTAssertTrue(RecipientLogic.receivesHidden(lea, contacts: [contact(1, "Léa")]))
+        XCTAssertTrue(RecipientLogic.receivesHidden(lea, contacts: []), "not listed yet: looked up again when sending")
+        XCTAssertTrue(RecipientLogic.receivesHidden(.myDevices, contacts: [older]))
+        // Chosen before the content became hidden: never replaced behind the person's back.
+        XCTAssertEqual(RecipientLogic.resolve(lea, contacts: [older]), lea)
+        older.blocked = true
+        XCTAssertEqual(RecipientLogic.availability(older, hidden: true), .blocked, "the other reasons come first")
     }
 
     func testSomeFilesLeftOutMakeTheOfferIncomplete() {
-        let rules = RecipientLogic.rules(lea, hasText: false, hasFiles: true, secret: false, filesIncomplete: true)
+        let rules = formRules(lea, hasText: false, hasFiles: true, secret: false, filesIncomplete: true)
         XCTAssertFalse(rules.canSend)
         XCTAssertEqual(rules.hint, .filesIncomplete)
     }
 
     func testTheExpiryChipsOfAContactDropAfterReadingAndMeanASuggestion() {
-        let rules = RecipientLogic.rules(lea, hasText: false, hasFiles: true, secret: false)
-        XCTAssertEqual(rules.expiryOptions, [.never, .hour1, .day1, .day7, .day30])
-        XCTAssertFalse(rules.expiryOptions.contains(.afterFirstRead))
-        XCTAssertTrue(rules.expiryIsSuggestion)
+        let forLea = formRules(lea, hasText: false, hasFiles: true, secret: false)
+        XCTAssertEqual(forLea.expiryOptions, [.never, .hour1, .day1, .day7, .day30])
+        XCTAssertFalse(forLea.expiryOptions.contains(.afterFirstRead))
+        XCTAssertTrue(forLea.expiryIsSuggestion)
         // For the person's own devices the options are the ones of always.
         XCTAssertEqual(
-            RecipientLogic.rules(.myDevices, hasText: true, hasFiles: false, secret: true).expiryOptions,
+            formRules(.myDevices, hasText: true, hasFiles: false, secret: true).expiryOptions,
             ExpiryPolicy.options(secret: true, hasAttachment: false)
         )
     }

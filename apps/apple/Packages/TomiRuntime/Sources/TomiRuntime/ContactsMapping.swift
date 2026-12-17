@@ -83,7 +83,8 @@ extension CoreMapping {
             safetyCode: SafetyCode(c.safetyCode),
             devices: c.devices.map(contactDevice),
             needsVerification: c.needsVerification,
-            canSend: c.canSend
+            canSend: c.canSend,
+            canSendHidden: c.canSendHidden
         )
     }
 
@@ -94,12 +95,15 @@ extension CoreMapping {
     static func requestPreview(_ p: FfiRequestPreview) -> RequestPreview {
         RequestPreview(
             // `names` and `sizes` are parallel lists; a size the core did not give reads as 0.
-            files: p.names.enumerated().map { index, name in
+            files: p.hidden ? [] : p.names.enumerated().map { index, name in
                 RequestFile(name: name, size: index < p.sizes.count ? Int64(clamping: p.sizes[index]) : 0)
             },
             totalBytes: Int64(clamping: p.totalBytes),
             keepSuggestion: p.keepSecs.map { Duration.seconds(Int64(clamping: $0)) },
-            message: offerMessage(title: p.title, text: p.text, markdown: p.markdown, url: p.url)
+            message: offerMessage(title: p.title, text: p.text, markdown: p.markdown, url: p.url),
+            hidden: p.hidden,
+            fileCount: Int(clamping: p.count),
+            hasExecutable: p.hasExecutable
         )
     }
 
@@ -142,7 +146,8 @@ extension CoreMapping {
             dismissable: o.dismissable,
             message: offerMessage(title: o.title, text: o.text, markdown: o.markdown, url: o.url),
             hasMessage: o.hasMessage,
-            sizes: o.sizes.map { Int64(clamping: $0) }
+            sizes: o.sizes.map { Int64(clamping: $0) },
+            hidden: o.hidden
         )
     }
 

@@ -778,7 +778,6 @@
     <string name="requests_status_refused">거절됨</string>
     <string name="requests_status_expired">응답 없이 만료됨</string>
     <string name="requests_rejected">자동으로 거절됨: 확인할 수 없었어요</string>
-    <string name="requests_rejected_hidden">자동으로 거절됨: 숨김 콘텐츠는 절대 수락하지 않아요</string>
     <string name="requests_answered_title">답변한 요청</string>
     <string name="requests_limits">연락처 한 명당 대기 중인 요청은 최대 %1$d개예요. 응답하지 않은 요청은 %2$d일 후에 사라져요.</string>
     <string name="requests_empty">요청이 없어요. 연락처가 무언가를 보내려고 하면 여기에서 물어봐요.</string>
@@ -804,8 +803,6 @@
     <string name="hidden_send_title">이 숨긴 콘텐츠를 %1$s 님에게 보낼까요?</string>
     <string name="hidden_send_body">%1$s 님이 파일을 포함해 내용을 읽고, 복사하고, 보관할 수 있게 돼요. 상대방 기기에서 지울 수는 없어요.</string>
     <string name="hidden_content">숨긴 콘텐츠</string>
-    <string name="recipient_hint_hidden">숨긴 콘텐츠는 연락처에게 보낼 수 없어요. 연락처를 고르려면 ‘콘텐츠 숨기기’를 끄세요.</string>
-    <string name="label_secret_contact">연락처에게 보낼 때는 사용할 수 없어요. 숨긴 콘텐츠는 내 기기에만 남아요.</string>
     <string name="expiry_hint_contact">이 만료 설정을 적용할지는 %1$s 쪽에서 정해요.</string>
     <string name="recipient_contact_blocked">이 기기에서 차단됨</string>
     <string name="recipient_contact_not_ready">아직 받을 수 없음</string>
@@ -818,7 +815,6 @@
     <string name="recipient_picker_default">기본</string>
     <string name="recipient_picker_devices_default">%1$s · 기본</string>
     <string name="notice_recipient_gone">이 연락처는 지금 받을 수 없어요. 받는 사람이 ‘내 기기’로 돌아갔고 아무것도 보내지 않았어요.</string>
-    <string name="notice_recipient_hidden">숨긴 콘텐츠는 연락처에게 보낼 수 없어요. 받는 사람이 ‘내 기기’로 돌아갔어요.</string>
     <string name="notice_too_late_contact">너무 늦었어요. 전송이 이미 나갔어요. 응답이 오기 전에는 ‘연락처에 보냄’에서 철회할 수 있어요.</string>
     <string name="share_too_late_contact">너무 늦었어요. 전송이 이미 나갔어요. Tomi를 열고 응답이 오기 전에 ‘연락처에 보냄’에서 철회하세요.</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

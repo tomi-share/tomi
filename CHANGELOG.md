@@ -18,12 +18,11 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 - Apps (core) and relay: the devices repair a relay restored from a backup older than the last change of key. Before, it refused
   everything they sent until the space was reset. The devices removed since the backup are removed again; a device paired since the backup
   must be paired again (this case needs the update of the relay too). `spec/api-v1.md` §7.5.1.
-
-- Android, Windows: hidden content (a password, an identity document) can be sent to a contact, from the send screen or from the menu of
-  an item (on Android, also from the options of a share). It asks to confirm with the name of the contact, then for the fingerprint, the
-  face, the screen lock or Windows Hello, every time, and it arrives hidden. The contact needs this version too: until then they are greyed
-  out for hidden content, and nothing is ever sent unhidden instead. Before accepting, they only see that the content is hidden, how many
-  files there are and their size. `spec/contacts-v1.md` §7.6.
+- All apps: hidden content (a password, an identity document) can be sent to a contact, from the send screen or from the menu of an item
+  (on Android, also from the options of a share). It asks to confirm with the name of the contact, then for the fingerprint, the face, the
+  screen lock, the password of the Mac or Windows Hello, every time, and it arrives hidden. The contact needs this version too: until then
+  they are greyed out for hidden content, and nothing is ever sent unhidden instead. Before accepting, they only see that the content is
+  hidden, how many files there are and their size. `spec/contacts-v1.md` §7.6.
 
 ### Changed
 - Windows: a file or an image pasted from a copy its program marked as sensitive ticks and locks "Hide content", as a text already did.

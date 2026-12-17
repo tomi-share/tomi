@@ -6,7 +6,9 @@ import TomiKit
 /// agrees. Newest first, the first pending request expanded and the others collapsed; **every transfer is accepted or refused on its own
 /// card** (there is no "accept all"). A card shows the sender, the message (title, link, text: `OfferMessageView`), the names and sizes of
 /// the files, the count and the total, how long the request lives and what the sender suggests about keeping the copies, with the warnings
-/// that cannot be dismissed. No preview of the files and no picture: nothing was downloaded, and the core read only the capped envelope. The same screen on iPhone, iPad and the Mac.
+/// that cannot be dismissed. No preview of the files and no picture: nothing was downloaded, and the core read only the capped envelope. Of
+/// hidden content the card says that it is hidden, the number of files and their size, nothing else. The same screen on iPhone, iPad and
+/// the Mac.
 @MainActor
 struct RequestsScreen: View {
     @State private var model: RequestsViewModel
@@ -121,11 +123,22 @@ private func senderName(_ request: ContactRequest) -> String {
     request.from?.petname ?? L10n.text("requests_sender_unknown")
 }
 
-/// "2 files · 4.1 MB", or "Text" for a message with no file. The names are never part of a line that is not the file list.
+/// "2 files · 4.1 MB", or "Text" for a message with no file, after "Hidden content" when it is hidden (which says nothing of a message:
+/// whether there is one is not known before the acceptance). The names are never part of a line that is not the file list.
 private func countAndSize(_ request: ContactRequest) -> String {
+    let count = request.preview?.fileCount ?? 0
+    let hidden = RequestLogic.isHidden(request) ? L10n.text("hidden_content") : nil
+    if count == 0 { return hidden ?? L10n.text("kind_text") }
+    let files = L10n.plural("attachments_summary_files", count, formatFileSize(request.preview?.totalBytes ?? 0))
+    return [hidden, files].compactMap { $0 }.joined(separator: " · ")
+}
+
+/// Who sends what: the name first, then the count (the plural of the files, whichever the position of the name in a language).
+private func wantsToSend(_ request: ContactRequest) -> String {
+    let name = senderName(request)
+    if RequestLogic.isHidden(request) { return L10n.text("requests_wants_to_send_hidden", name) }
     let count = request.preview?.files.count ?? 0
-    if count == 0 { return L10n.text("kind_text") }
-    return L10n.plural("attachments_summary_files", count, formatFileSize(request.preview?.totalBytes ?? 0))
+    return count == 0 ? L10n.text("requests_wants_to_send_message", name) : L10n.plural("requests_wants_to_send", count, name)
 }
 
 /// "when it came · expires in 7 days": the expiry only while there is time left.
@@ -193,10 +206,7 @@ private struct ExpandedRequest: View {
             HStack(spacing: TomiSpace.s3) {
                 ContactAvatar(name: request.from?.petname ?? "?")
                 VStack(alignment: .leading, spacing: 2) {
-                    // The name first, then the count: the plural of the files, whichever the position of the name in a language.
-                    Text(verbatim: files.isEmpty
-                        ? L10n.text("requests_wants_to_send_message", name)
-                        : L10n.plural("requests_wants_to_send", files.count, name))
+                    Text(verbatim: wantsToSend(request))
                         .tomiText(.subtitle)
                         .foregroundStyle(TomiColor.text)
                     TimelineView(.periodic(from: .now, by: 60)) { context in
@@ -213,6 +223,14 @@ private struct ExpandedRequest: View {
             // The warnings come with the buttons: there is no way to dismiss them, and no button that skips them.
             ForEach(card.warnings, id: \.self) { WarningCard(warning: $0) }
 
+            if RequestLogic.isHidden(request) {
+                Text("requests_hidden_note")
+                    .tomiText(.body)
+                    .foregroundStyle(TomiColor.text)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            // Nothing for hidden content: the core gives no message and no name before the acceptance.
             if let message = request.preview?.message { OfferMessageView(message: message) }
 
             if !files.isEmpty { FileList(files: files) }

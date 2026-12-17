@@ -797,7 +797,6 @@
     <string name="requests_status_refused">Refused</string>
     <string name="requests_status_expired">Expired without an answer</string>
     <string name="requests_rejected">Refused automatically: it could not be verified</string>
-    <string name="requests_rejected_hidden">Refused automatically: hidden content is never accepted</string>
     <string name="requests_answered_title">Answered</string>
     <string name="requests_limits">Each contact can have at most %1$d pending requests. A request left unanswered disappears after %2$d days.</string>
     <string name="requests_empty">No requests. When a contact wants to send you something, you’ll be asked here.</string>
@@ -825,8 +824,6 @@
     <string name="hidden_send_title">Send this hidden content to %1$s?</string>
     <string name="hidden_send_body">%1$s will be able to read, copy and keep it, files included. You won’t be able to erase it from their devices.</string>
     <string name="hidden_content">Hidden content</string>
-    <string name="recipient_hint_hidden">Hidden content can’t be sent to a contact. Turn off “Hide content” to choose one.</string>
-    <string name="label_secret_contact">Not possible with a contact: hidden content stays on your devices.</string>
     <string name="expiry_hint_contact">%1$s decides whether to apply this expiry.</string>
     <string name="recipient_contact_blocked">Blocked on this device</string>
     <string name="recipient_contact_not_ready">Can’t receive yet</string>
@@ -840,7 +837,6 @@
     <string name="recipient_picker_default">Default</string>
     <string name="recipient_picker_devices_default">%1$s · default</string>
     <string name="notice_recipient_gone">That contact can’t receive right now. The recipient is back to My devices and nothing was sent.</string>
-    <string name="notice_recipient_hidden">Hidden content can’t go to a contact. The recipient is back to My devices.</string>
     <string name="notice_too_late_contact">Too late: the transfer has already left. Withdraw it from “Sent to contacts” while they haven’t answered.</string>
     <string name="share_too_late_contact">Too late: the transfer has already left. Open Tomi and withdraw it from “Sent to contacts” while they haven’t answered.</string>
     <!-- Contacts: sending an item to a contact, and the feed ("Sent to contacts") -->

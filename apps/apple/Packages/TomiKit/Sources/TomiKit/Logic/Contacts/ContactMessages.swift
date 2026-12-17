@@ -30,6 +30,7 @@ public enum ContactMessages {
         case .offerLimit: "contacts_error_offer_limit"
         case .inboxFull: "contacts_error_inbox_full"
         case .hiddenNotAllowed: "contacts_error_hidden"
+        case .hiddenNotSupported: "contacts_error_hidden_not_supported"
         case .filesOnly: "contacts_error_files_only"
         case .claimed: "contacts_error_claimed"
         case .closed, .offerNotFound: "contacts_error_offer_over"

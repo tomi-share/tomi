@@ -777,7 +777,6 @@
     <string name="requests_status_refused">拒否済み</string>
     <string name="requests_status_expired">返答なしで期限切れ</string>
     <string name="requests_rejected">自動的に拒否しました：確認できませんでした</string>
-    <string name="requests_rejected_hidden">自動的に拒否しました：非表示の内容は受け入れません</string>
     <string name="requests_answered_title">回答済み</string>
     <string name="requests_limits">1人の連絡先につき、保留中のリクエストは最大%1$d件です。返答のないリクエストは%2$d日後に消えます。</string>
     <string name="requests_empty">リクエストはありません。連絡先から何か届くと、ここで確認します。</string>
@@ -803,8 +802,6 @@
     <string name="hidden_send_title">この非表示の内容を%1$sに送りますか？</string>
     <string name="hidden_send_body">%1$sはファイルも含めて内容を読み、コピーし、保存できるようになります。相手のデバイスから消去することはできません。</string>
     <string name="hidden_content">非表示の内容</string>
-    <string name="recipient_hint_hidden">非表示にした内容は連絡先に送れません。連絡先を選ぶには「内容を非表示にする」をオフにしてください。</string>
-    <string name="label_secret_contact">連絡先宛てでは使えません。非表示の内容は自分のデバイスにとどまります。</string>
     <string name="expiry_hint_contact">この有効期限を適用するかどうかは、%1$sが決めます。</string>
     <string name="recipient_contact_blocked">このデバイスでブロック中</string>
     <string name="recipient_contact_not_ready">まだ受け取れません</string>
@@ -817,7 +814,6 @@
     <string name="recipient_picker_default">既定</string>
     <string name="recipient_picker_devices_default">%1$s · 既定</string>
     <string name="notice_recipient_gone">この連絡先は現在受け取れません。送信先は「自分のデバイス」に戻り、何も送信されていません。</string>
-    <string name="notice_recipient_hidden">非表示にした内容は連絡先に送れません。送信先は「自分のデバイス」に戻りました。</string>
     <string name="notice_too_late_contact">手遅れです。送信はすでに行われました。返答があるまでは「連絡先に送信済み」から取り下げられます。</string>
     <string name="share_too_late_contact">手遅れです。送信はすでに行われました。Tomiを開き、返答があるまでは「連絡先に送信済み」から取り下げてください。</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

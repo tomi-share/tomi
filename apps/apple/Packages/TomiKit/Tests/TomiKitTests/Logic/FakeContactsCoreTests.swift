@@ -135,16 +135,22 @@ final class FakeContactsCoreTests: XCTestCase {
             FakeContactsCore.fakeContact(devices: [old]),
             FakeContactsCore.fakeContact(peer: "other", state: .suspended),
         ]
-        let notCapable = await reasonOf { _ = try await fake.sendItem(peer: self.peer, itemId: "item") }
+        let notCapable = await reasonOf { _ = try await fake.sendItem(peer: self.peer, itemId: "item", hidden: false) }
         XCTAssertEqual(notCapable, .noConfirmedRecipient)
-        let suspended = await reasonOf { _ = try await fake.sendItem(peer: "other", itemId: "item") }
+        let suspended = await reasonOf { _ = try await fake.sendItem(peer: "other", itemId: "item", hidden: false) }
         XCTAssertEqual(suspended, .suspended)
-        let unknown = await reasonOf { _ = try await fake.sendItem(peer: "nobody", itemId: "item") }
+        let unknown = await reasonOf { _ = try await fake.sendItem(peer: "nobody", itemId: "item", hidden: false) }
         XCTAssertEqual(unknown, .contactNotFound)
         // Once the contact has a device that can receive, it is possible.
         fake.state.contacts = [FakeContactsCore.fakeContact()]
-        let id = try await fake.sendItem(peer: peer, itemId: "item")
+        let id = try await fake.sendItem(peer: peer, itemId: "item", hidden: false)
         XCTAssertEqual(id, "offer-1")
+        // Hidden content needs a Tomi that reads it.
+        var older = FakeContactsCore.fakeContact()
+        older.canSendHidden = false
+        fake.state.contacts = [older]
+        let noHidden = await reasonOf { _ = try await fake.sendItem(peer: self.peer, itemId: "item", hidden: true) }
+        XCTAssertEqual(noHidden, .hiddenNotSupported)
     }
 
     func testARequestIsAcceptedOnceAndForgottenOnDismiss() async throws {

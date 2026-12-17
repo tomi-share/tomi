@@ -57,8 +57,8 @@ public enum ContactCancelOutcome: Sendable, Hashable {
 ///
 /// - The checks here (`precheck`) are HINTS to say "too large" before copying anything. The core enforces the same limits, those of the
 ///   message included.
-/// - Hidden content never gets here: the screens refuse it. What they know of it still goes along (`OfferManifest.secret`) up to the core,
-///   which refuses it too: for a draft that is not an item yet, the core has no other way to know.
+/// - Hidden content goes along as such (`OfferManifest.secret`) up to the core, which sends it hidden or not at all. The screen asked
+///   first: a confirmation with the name of the contact, then a fresh authentication. It waits sealed, like everything staged here.
 /// - **All or nothing**: an offer is what the person chose; a file that cannot be copied stops it, none is dropped quietly.
 /// - The staging is `offer-staging/<draftId>/` with a manifest (`OfferManifest`); nothing is kept anywhere else.
 /// - Undo before the deadline stops the job and deletes the staging. After it the offer is the core's: the person withdraws it from its
@@ -110,7 +110,7 @@ public final class ContactOfferCoordinator {
     }
 
     /// Stages `files` and `message` for `peer` and schedules the job. `keepSecs` is the suggested keep time (`ExpiryPolicy.keepSecs`).
-    /// `secret`: whether the content is hidden, as the screen knows it (the core refuses it).
+    /// `secret`: whether the content is hidden, as the screen knows it: it is then sent hidden.
     /// A `ContactFailure` (`.tooLarge`, `.fileInvalid`: no file and no message) says why nothing was staged; anything else is an I/O
     /// failure. **Nothing stays behind when it throws.**
     public func submit(

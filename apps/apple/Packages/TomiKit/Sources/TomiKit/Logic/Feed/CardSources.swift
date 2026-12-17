@@ -29,14 +29,13 @@ extension CardSource: CustomStringConvertible, CustomDebugStringConvertible, Cus
 
 public enum CardSources {
     /// The contact comes first: an accepted item is made by the accepting device (so, on that device, it reads as sent from "this phone"),
-    /// and its device says nothing about where it came from. The core gives no provenance for a hidden item or an unreadable one.
+    /// and its device says nothing about where it came from. A hidden item says who sent it too. The core gives no provenance for an
+    /// unreadable one.
     public static func of(_ item: TomiItem, outgoing: Bool) -> CardSource {
         if let provenance = provenance(item) { return .contact(petname: provenance.petname) }
         return outgoing ? .thisDevice : .device(name: item.sourceDevice.name)
     }
 
-    /// The provenance the detail screen shows (level and date of acceptance), or nil for any other item. Never for a hidden item.
-    public static func provenance(_ item: TomiItem) -> Provenance? {
-        item.secret ? nil : item.provenance
-    }
+    /// The provenance the detail screen shows (level and date of acceptance), or nil for any other item.
+    public static func provenance(_ item: TomiItem) -> Provenance? { item.provenance }
 }

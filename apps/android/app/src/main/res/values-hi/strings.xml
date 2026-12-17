@@ -794,7 +794,6 @@
     <string name="requests_status_refused">अस्वीकार किया गया</string>
     <string name="requests_status_expired">बिना जवाब के समाप्त</string>
     <string name="requests_rejected">अपने-आप अस्वीकार किया गया: इसकी पुष्टि नहीं हो सकी</string>
-    <string name="requests_rejected_hidden">अपने-आप अस्वीकार किया गया: छिपा हुआ कॉन्टेंट कभी स्वीकार नहीं किया जाता</string>
     <string name="requests_answered_title">जवाब दिए गए</string>
     <string name="requests_limits">हर संपर्क के अधिकतम %1$d अनुरोध लंबित हो सकते हैं। बिना जवाब वाला अनुरोध %2$d दिन बाद गायब हो जाता है।</string>
     <string name="requests_empty">कोई अनुरोध नहीं। जब कोई संपर्क आपको कुछ भेजना चाहेगा, तो यहीं पूछा जाएगा।</string>
@@ -822,8 +821,6 @@
     <string name="hidden_send_title">यह छिपा हुआ कॉन्टेंट %1$s को भेजें?</string>
     <string name="hidden_send_body">%1$s इसे फ़ाइलों सहित पढ़, कॉपी और अपने पास रख सकेंगे। आप इसे उनके डिवाइस से मिटा नहीं पाएँगे।</string>
     <string name="hidden_content">छिपा हुआ कॉन्टेंट</string>
-    <string name="recipient_hint_hidden">छिपाया गया कॉन्टेंट संपर्क को नहीं भेजा जा सकता। संपर्क चुनने के लिए “कॉन्टेंट छिपाएँ” बंद करें।</string>
-    <string name="label_secret_contact">संपर्क के साथ संभव नहीं: छिपाया गया कॉन्टेंट आपके डिवाइस पर ही रहता है।</string>
     <string name="expiry_hint_contact">यह %1$s पर निर्भर है कि इस समाप्ति को लागू किया जाए या नहीं।</string>
     <string name="recipient_contact_blocked">इस डिवाइस पर ब्लॉक किया गया</string>
     <string name="recipient_contact_not_ready">अभी प्राप्त नहीं कर सकते</string>
@@ -837,7 +834,6 @@
     <string name="recipient_picker_default">डिफ़ॉल्ट</string>
     <string name="recipient_picker_devices_default">%1$s · डिफ़ॉल्ट</string>
     <string name="notice_recipient_gone">यह संपर्क अभी फ़ाइलें प्राप्त नहीं कर सकता। प्राप्तकर्ता वापस “मेरे डिवाइस” हो गया है और कुछ भेजा नहीं गया।</string>
-    <string name="notice_recipient_hidden">छिपाया गया कॉन्टेंट संपर्क को नहीं जा सकता। प्राप्तकर्ता वापस “मेरे डिवाइस” हो गया है।</string>
     <string name="notice_too_late_contact">बहुत देर हो चुकी है: भेजना पहले ही हो गया। जवाब आने तक आप इसे “संपर्कों को भेजा गया” से वापस ले सकते हैं।</string>
     <string name="share_too_late_contact">बहुत देर हो चुकी है: भेजना पहले ही हो गया। Tomi खोलें और जवाब आने तक इसे “संपर्कों को भेजा गया” से वापस लें।</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

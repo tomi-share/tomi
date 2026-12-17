@@ -47,7 +47,8 @@ final class SendViewModel {
     private(set) var suggestion: ClipboardSuggestion?
 
     /// Who the draft goes to: the person's own devices until they choose a contact, and **never restored from anywhere**: a new draft
-    /// always starts on `myDevices`. A contact never gets a hidden item (`RecipientLogic`; the core refuses one too).
+    /// always starts on `myDevices`. Hidden content goes to a contact hidden, after a confirmation and an authentication, or not at all
+    /// (`RecipientLogic`, `send`); the core checks the same.
     private(set) var recipient = Recipient.myDevices
 
     private let core: any TomiCore
@@ -84,9 +85,17 @@ final class SendViewModel {
     /// the demo.
     var contactChoices: [Contact] { core.isDemo ? [] : core.contacts.selectable }
 
-    /// What the form does for the recipient and the draft (the section's hint, the switch, the expiry chips, Send).
+    /// What the form does for the recipient and the draft (the section's hint, the expiry chips, Send).
     var recipientRules: RecipientRules {
-        RecipientLogic.rules(recipient, hasText: !title.isBlank || !text.isBlank, hasFiles: !attachments.isEmpty, secret: secret)
+        RecipientLogic.rules(
+            recipient, hasText: !title.isBlank || !text.isBlank, hasFiles: !attachments.isEmpty, secret: secret,
+            receivesHidden: RecipientLogic.receivesHidden(recipient, contacts: contactChoices)
+        )
+    }
+
+    /// The contact "Send" has to be confirmed for first, with an authentication (`hiddenSendConfirmation`); nil when nothing is asked.
+    var contactToConfirm: Recipient? {
+        RecipientLogic.needsConfirmation(recipient, hidden: secret) ? recipient : nil
     }
 
     /// Names of the other devices of the space ("Vers PC-Bureau, PC-Maison").
@@ -96,8 +105,7 @@ final class SendViewModel {
 
     var hasAttachment: Bool { !attachments.isEmpty }
 
-    /// Something to send, and the recipient can have it as it is (a contact: not hidden and within its limits, see
-    /// `RecipientRules.canSend`).
+    /// Something to send, and the recipient can have it as it is (see `RecipientRules.canSend`).
     var canSend: Bool {
         (!title.isBlank || !text.isBlank || !attachments.isEmpty) && !sending && recipientRules.canSend
     }
@@ -169,8 +177,6 @@ final class SendViewModel {
 
     func onSecretChange(_ value: Bool) {
         if secretLocked && !value { return }
-        // The switch is off while a contact is chosen: hidden content stays on the person's own devices.
-        if value && !recipientRules.secretSwitchEnabled { return }
         secret = value
         expiry = ExpiryPolicy.onContentChanged(current: expiry, secret: value, hasAttachment: hasAttachment)
         if !value { secretHint = .none }
@@ -180,12 +186,10 @@ final class SendViewModel {
         if recipientRules.expiryOptions.contains(choice) { expiry = choice }
     }
 
-    /// The person chose a recipient in the section. A contact cannot be chosen while the content is hidden
-    /// (`RecipientRules.contactsEnabled`); the expiry that a contact is never offered ("After reading") falls back to "Never". Whether
-    /// the contact can receive is checked again when sending.
+    /// The person chose a recipient in the section. The expiry that a contact is never offered ("After reading") falls back to "Never".
+    /// Whether the contact can receive (hidden content included) is checked again when sending.
     func onRecipientChange(_ value: Recipient) {
         guard editable else { return }
-        if case .contact = value, !recipientRules.contactsEnabled { return }
         recipient = value
         if case .contact = value {
             expiry = ExpiryPolicy.onRecipientIsContact(expiry)
@@ -195,24 +199,15 @@ final class SendViewModel {
     }
 
     /// "Send" on a contact's page: `contact` is chosen as if the person had picked it in the section, and a draft in progress is kept as
-    /// it is (only the recipient changes, with the expiry rules of `onRecipientChange`). A hidden draft cannot go to a contact: the
-    /// recipient stays as it was and the screen says why, with the words of the section (Android `SendViewModel.chooseContact`).
+    /// it is (only the recipient changes, with the expiry rules of `onRecipientChange`). When the draft is hidden and the contact's Tomi
+    /// cannot read it, the section says so and nothing can be sent (Android `SendViewModel.chooseContact`).
     func chooseContact(_ contact: Recipient) {
         onRecipientChange(contact)
-        if recipient != contact, !recipientRules.contactsEnabled { notice = RecipientHint.hiddenContent.textKey }
-    }
-
-    /// Hidden content turned on by itself (a concealed clip, a password that was pasted): it never goes to a contact, so the recipient is
-    /// the person's devices again, and the screen says so.
-    private func hiddenContentTurnedOn() {
-        if case .contact = recipient {
-            recipient = .myDevices
-            notice = "notice_recipient_hidden"
-        }
     }
 
     /// What the user just pasted with "Coller". `concealed`: the copying app marked it as such (password managers):
-    /// the content is then hidden, and the switch locked on.
+    /// the content is then hidden, and the switch locked on. The recipient never changes here: a contact already chosen stays, and
+    /// sending then asks to confirm the hidden send (`send`).
     func onPasted(plain: String?, html: String?, concealed: Bool) {
         guard editable else { return }
         suggestion = nil
@@ -228,12 +223,10 @@ final class SendViewModel {
             secretLocked = true
             secretHint = .sourceSensitive
             expiry = ExpiryPolicy.onContentChanged(current: expiry, secret: true, hasAttachment: hasAttachment)
-            hiddenContentTurnedOn()
         } else if SecretDetector.looksLikeSecret(clean) && !secret {
             secret = true
             secretHint = .heuristic
             expiry = ExpiryPolicy.onContentChanged(current: expiry, secret: true, hasAttachment: hasAttachment)
-            hiddenContentTurnedOn()
         }
     }
 
@@ -270,8 +263,11 @@ final class SendViewModel {
         leaveAfterSend = false
     }
 
-    func send() async {
+    /// `confirmedPeer`: the contact the person just confirmed a hidden send to, authentication included (`hiddenSendConfirmation`).
+    /// Hidden content for a contact (`contactToConfirm`) does nothing without it, or when the recipient is another one.
+    func send(confirmedPeer: String? = nil) async {
         guard canSend else { return }
+        if let asked = contactToConfirm, asked.contactPeer != confirmedPeer { return }
         sending = true
         defer { sending = false }
         if case let .contact(peer, _) = recipient {
@@ -312,8 +308,9 @@ final class SendViewModel {
     /// Sends the draft to a contact (its title, its text, its link and its files, parsed as for the person's own devices; an HTML flavour
     /// goes as its plain text): staged now, handed to the core by a job after the undo window (`ContactOfferCoordinator`). The
     /// contact is looked up again first: one that was removed, blocked or suspended meanwhile is never sent to, and nothing goes to the
-    /// person's own devices instead without them knowing (the recipient goes back to "My devices" and the draft stays as it is). An
-    /// offer is all or nothing: a failure leaves nothing staged and the draft as it was.
+    /// person's own devices instead without them knowing (the recipient goes back to "My devices" and the draft stays as it is). Hidden
+    /// content for a contact who cannot read it any more is not sent either, and never unhidden instead. An offer is all or nothing: a
+    /// failure leaves nothing staged and the draft as it was.
     ///
     /// Every file of the draft is a copy inside the app (`PickedFiles`): there is no content URI of another app to refuse here (Android's
     /// `StreamPolicy.isAcceptableUri`); a file that cannot be read is `ContactFailure.fileInvalid`.
@@ -329,10 +326,15 @@ final class SendViewModel {
         )
         let keepSecs = RecipientLogic.keepSecs(recipient, expiry: expiry)
         let chosen = expiry
-        let fresh = RecipientLogic.resolve(recipient, contacts: core.contacts.selectable)
+        let contacts = core.contacts.selectable
+        let fresh = RecipientLogic.resolve(recipient, contacts: contacts)
         guard case let .contact(freshPeer, _) = fresh, freshPeer == peer else {
             recipient = .myDevices
             notice = "notice_recipient_gone"
+            return
+        }
+        guard !current.secret || RecipientLogic.receivesHidden(fresh, contacts: contacts) else {
+            notice = ContactMessages.key(of: ContactFailure.hiddenNotSupported)
             return
         }
         do {
@@ -344,7 +346,7 @@ final class SendViewModel {
             let banner = Submission(
                 id: sent.id,
                 parsed: ParsedShare(title: parsed.title, text: parsed.text, url: parsed.url, files: files, looksSecret: false),
-                secret: false, expiry: chosen, skippedFiles: 0, deadline: sent.deadline
+                secret: current.secret, expiry: chosen, skippedFiles: 0, deadline: sent.deadline
             )
             submission = banner
             startTimeout(banner)

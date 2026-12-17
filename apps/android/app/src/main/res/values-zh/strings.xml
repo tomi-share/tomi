@@ -777,7 +777,6 @@
     <string name="requests_status_refused">已拒绝</string>
     <string name="requests_status_expired">无回应，已过期</string>
     <string name="requests_rejected">已自动拒绝：无法验证</string>
-    <string name="requests_rejected_hidden">已自动拒绝：已隐藏的内容永远不会被接受</string>
     <string name="requests_answered_title">已答复</string>
     <string name="requests_limits">每位联系人最多可以有 %1$d 个待处理请求。未答复的请求会在 %2$d 天后消失。</string>
     <string name="requests_empty">没有请求。当联系人想给你发送内容时，会在这里征求你的同意。</string>
@@ -803,8 +802,6 @@
     <string name="hidden_send_title">将此隐藏内容发送给 %1$s？</string>
     <string name="hidden_send_body">%1$s 将可以阅读、复制和保留该内容，包括文件。你将无法从对方的设备上抹掉它。</string>
     <string name="hidden_content">隐藏内容</string>
-    <string name="recipient_hint_hidden">隐藏的内容无法发送给联系人。关闭“隐藏内容”后才能选择联系人。</string>
-    <string name="label_secret_contact">发送给联系人时无法使用：隐藏的内容只留在你的设备上。</string>
     <string name="expiry_hint_contact">是否采用这个有效期，由 %1$s 决定。</string>
     <string name="recipient_contact_blocked">已在此设备上屏蔽</string>
     <string name="recipient_contact_not_ready">暂时无法接收</string>
@@ -817,7 +814,6 @@
     <string name="recipient_picker_default">默认</string>
     <string name="recipient_picker_devices_default">%1$s · 默认</string>
     <string name="notice_recipient_gone">这位联系人目前无法接收。收件人已恢复为“我的设备”，没有发送任何内容。</string>
-    <string name="notice_recipient_hidden">隐藏的内容不能发给联系人。收件人已恢复为“我的设备”。</string>
     <string name="notice_too_late_contact">来不及了：这次发送已经发出。在对方回复之前，可以在“已发送给联系人”中撤回。</string>
     <string name="share_too_late_contact">来不及了：这次发送已经发出。请打开 Tomi，在对方回复之前于“已发送给联系人”中撤回。</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

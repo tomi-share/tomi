@@ -794,7 +794,6 @@
     <string name="requests_status_refused">Reddedildi</string>
     <string name="requests_status_expired">Yanıtsız süresi doldu</string>
     <string name="requests_rejected">Otomatik olarak reddedildi: doğrulanamadı</string>
-    <string name="requests_rejected_hidden">Otomatik olarak reddedildi: gizli içerik asla kabul edilmez</string>
     <string name="requests_answered_title">Yanıtlananlar</string>
     <string name="requests_limits">Her kişinin en fazla %1$d bekleyen isteği olabilir. Yanıtsız kalan bir istek %2$d gün sonra kaybolur.</string>
     <string name="requests_empty">İstek yok. Bir kişi size bir şey göndermek istediğinde burada sorulur.</string>
@@ -822,8 +821,6 @@
     <string name="hidden_send_title">Bu gizli içerik şu kişiye gönderilsin mi: %1$s?</string>
     <string name="hidden_send_body">%1$s, dosyalar dahil içeriği okuyabilecek, kopyalayabilecek ve saklayabilecek. İçeriği bu kişinin cihazlarından silemezsiniz.</string>
     <string name="hidden_content">Gizli içerik</string>
-    <string name="recipient_hint_hidden">Gizli içerik bir kişiye gönderilemez. Bir kişi seçmek için “İçeriği gizle”yi kapatın.</string>
-    <string name="label_secret_contact">Bir kişiyle mümkün değil: gizli içerik cihazlarınızda kalır.</string>
     <string name="expiry_hint_contact">Bu sona erme süresinin uygulanıp uygulanmayacağına %1$s karar verir.</string>
     <string name="recipient_contact_blocked">Bu cihazda engellendi</string>
     <string name="recipient_contact_not_ready">Henüz alım yapamıyor</string>
@@ -837,7 +834,6 @@
     <string name="recipient_picker_default">Varsayılan</string>
     <string name="recipient_picker_devices_default">%1$s · varsayılan</string>
     <string name="notice_recipient_gone">Bu kişi şu anda alamıyor. Alıcı yeniden Cihazlarım oldu ve hiçbir şey gönderilmedi.</string>
-    <string name="notice_recipient_hidden">Gizli içerik bir kişiye gidemez. Alıcı yeniden Cihazlarım oldu.</string>
     <string name="notice_too_late_contact">Çok geç: gönderim zaten yola çıktı. Yanıt gelmediği sürece “Kişilere gönderilenler” bölümünden geri çekebilirsiniz.</string>
     <string name="share_too_late_contact">Çok geç: gönderim zaten yola çıktı. Tomi’yi açın ve yanıt gelmediği sürece “Kişilere gönderilenler” bölümünden geri çekin.</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

@@ -34,7 +34,8 @@ public final class FakeContactsCore: ContactsCore {
         return Contact(
             peerSpaceId: peer, petname: petname, presentedName: petname, state: state, level: .inPerson, favourite: false,
             blocked: false, lastUsed: lastUsed, safetyCode: SafetyCode("9257 6426 4818 1552 7200"), devices: devices,
-            needsVerification: false, canSend: state == .active && devices.contains { $0.confirmed && $0.capable }
+            needsVerification: false, canSend: state == .active && devices.contains { $0.confirmed && $0.capable },
+            canSendHidden: state == .active && devices.contains { $0.confirmed && $0.capable }
         )
     }
 
@@ -210,31 +211,40 @@ public final class FakeContactsCore: ContactsCore {
         try enter("sendOffer:\(peer)")
         sentSecrets.append(secret)
         // As the core: before anything is read.
-        if secret { throw ContactFailure.hiddenNotAllowed }
+        if try secret && !known(peer).canSendHidden { throw ContactFailure.hiddenNotSupported }
         sentFiles.append(files)
         sentKeeps.append(keep)
         sentPeers.append(peer)
         sentMessages.append(message)
         // The core is reading the files: a test holds it here to stop the caller meanwhile.
         await sendGate?.wait()
-        return try post(known(peer), names: files.map(\.name), message: message)
+        return try post(known(peer), names: files.map(\.name), message: message, hidden: secret)
     }
 
-    public func sendItem(peer: String, itemId: String) async throws -> String {
-        try enter("sendItem:\(peer):\(itemId)")
-        return try post(known(peer), names: ["item"])
+    public func sendItem(peer: String, itemId: String, hidden: Bool) async throws -> String {
+        try enter("sendItem:\(peer):\(itemId)" + (hidden ? ":hidden" : ""))
+        return try post(known(peer), names: ["item"], hidden: hidden)
     }
 
-    private func post(_ contact: Contact, names: [String], message: OfferMessage = .empty) throws -> String {
+    private func post(_ contact: Contact, names: [String], message: OfferMessage = .empty, hidden: Bool = false) throws -> String {
         if !contact.canSend { throw contact.state == .active ? ContactFailure.noConfirmedRecipient : ContactFailure.suspended }
+        if hidden && !contact.canSendHidden { throw ContactFailure.hiddenNotSupported }
         let at = now()
         offerCounter += 1
         let id = "offer-\(offerCounter)"
-        let offer = OutgoingOffer(
+        var offer = OutgoingOffer(
             offerId: id, peerSpaceId: contact.peerSpaceId, state: .pending, createdAt: at, changedAt: at,
             expiresAt: at.addingTimeInterval(7 * 86_400), fileCount: names.count, totalBytes: 0, names: names,
             withdrawable: true, dismissable: false, message: message, hasMessage: !message.isEmpty, sizes: names.map { _ in 0 }
         )
+        if hidden {
+            // As the core: of hidden content only the number of files and their size.
+            offer.hidden = true
+            offer.names = names.map { _ in "" }
+            offer.message = .empty
+            offer.hasMessage = false
+            offer.sizes = []
+        }
         state.outgoingOffers = [offer] + state.outgoingOffers
         var used = contact
         used.lastUsed = at

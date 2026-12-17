@@ -185,11 +185,16 @@ final class RustContacts: ContactsCore {
             markdown: message.markdown && text != nil,
             url: field(message.url)
         )
-        return try await call(relay, write: true) { try $0.sendOffer(peer: peer, draft: draft) }
+        // Hidden content has its own call: the ordinary one refuses it.
+        return try await call(relay, write: true) {
+            try secret ? $0.sendHiddenOffer(peer: peer, draft: draft) : $0.sendOffer(peer: peer, draft: draft)
+        }
     }
 
-    func sendItem(peer: String, itemId: String) async throws -> String {
-        try await call(relay, write: true) { try $0.sendItemToContact(peer: peer, itemId: itemId) }
+    func sendItem(peer: String, itemId: String, hidden: Bool) async throws -> String {
+        try await call(relay, write: true) {
+            try hidden ? $0.sendHiddenItemToContact(peer: peer, itemId: itemId) : $0.sendItemToContact(peer: peer, itemId: itemId)
+        }
     }
 
     func withdraw(offerId: String) async throws {

@@ -41,7 +41,7 @@ enum CoreMapping {
             pinnedAt: f.pinnedAtMs.map(date),
             archived: f.archived && !f.pinned,
             archivedAt: f.archived && !f.pinned ? f.archivedAtMs.map(date) : nil,
-            // The contact an accepted item came from; nil for any other item and for a hidden one (the core decides).
+            // The contact an accepted item came from, hidden or not; nil for any other item (the core decides).
             provenance: f.provenance.map(provenance)
         )
     }

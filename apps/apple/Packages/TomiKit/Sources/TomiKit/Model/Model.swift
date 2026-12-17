@@ -165,7 +165,7 @@ public struct TomiItem: Identifiable, Hashable, Sendable {
     /// Never set together with `pinned` by the core; if both ever come, the UI shows it pinned.
     public var archived: Bool
     public var archivedAt: Date?
-    /// The contact this item came from, when it was made by accepting an offer; nil for any other item and for a hidden one.
+    /// The contact this item came from, when it was made by accepting an offer (a hidden item too); nil for any other item.
     public var provenance: Provenance?
 
     public init(

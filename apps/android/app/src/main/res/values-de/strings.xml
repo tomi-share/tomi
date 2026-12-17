@@ -794,7 +794,6 @@
     <string name="requests_status_refused">Abgelehnt</string>
     <string name="requests_status_expired">Ohne Antwort abgelaufen</string>
     <string name="requests_rejected">Automatisch abgelehnt: Die Anfrage konnte nicht überprüft werden</string>
-    <string name="requests_rejected_hidden">Automatisch abgelehnt: Verborgene Inhalte werden nie angenommen</string>
     <string name="requests_answered_title">Beantwortet</string>
     <string name="requests_limits">Jeder Kontakt kann höchstens %1$d offene Anfragen haben. Eine unbeantwortete Anfrage verschwindet nach %2$d Tagen.</string>
     <string name="requests_empty">Keine Anfragen. Wenn dir ein Kontakt etwas senden möchte, wirst du hier gefragt.</string>
@@ -822,8 +821,6 @@
     <string name="hidden_send_title">Diesen verborgenen Inhalt an %1$s senden?</string>
     <string name="hidden_send_body">%1$s kann ihn lesen, kopieren und behalten, auch die Dateien. Du kannst ihn dort nicht mehr von den Geräten löschen.</string>
     <string name="hidden_content">Verborgener Inhalt</string>
-    <string name="recipient_hint_hidden">Verborgene Inhalte lassen sich nicht an einen Kontakt senden. Schalte „Inhalt verbergen“ aus, um einen auszuwählen.</string>
-    <string name="label_secret_contact">Mit einem Kontakt nicht möglich: Verborgene Inhalte bleiben auf deinen Geräten.</string>
     <string name="expiry_hint_contact">%1$s entscheidet, ob dieser Ablauf angewendet wird.</string>
     <string name="recipient_contact_blocked">Auf diesem Gerät blockiert</string>
     <string name="recipient_contact_not_ready">Kann noch nicht empfangen</string>
@@ -837,7 +834,6 @@
     <string name="recipient_picker_default">Standard</string>
     <string name="recipient_picker_devices_default">%1$s · Standard</string>
     <string name="notice_recipient_gone">Dieser Kontakt kann gerade nichts empfangen. Der Empfänger ist wieder Meine Geräte, es wurde nichts gesendet.</string>
-    <string name="notice_recipient_hidden">Verborgene Inhalte können nicht an einen Kontakt gehen. Der Empfänger ist wieder Meine Geräte.</string>
     <string name="notice_too_late_contact">Zu spät: Die Sendung ist schon unterwegs. Ziehe sie unter „An Kontakte gesendet“ zurück, solange keine Antwort vorliegt.</string>
     <string name="share_too_late_contact">Zu spät: Die Sendung ist schon unterwegs. Öffne Tomi und ziehe sie unter „An Kontakte gesendet“ zurück, solange keine Antwort vorliegt.</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

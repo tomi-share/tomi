@@ -36,7 +36,10 @@ public final class ContactsState {
 ///
 /// - A contact is another person's space. The recipient accepts every transfer: nothing is imported before `accept`, and a sender only
 ///   ever reads "not accepted" (`OfferState.notAccepted`), never whether it was a refusal.
-/// - An offer carries files, a message (title, text, link) or both, never a hidden item (`ContactFailure.hiddenNotAllowed`).
+/// - An offer carries files, a message (title, text, link) or both.
+/// - Hidden content goes hidden or not at all: by its own calls (`sendOffer` with `secret`, `sendItem` with `hidden`), only to a contact whose
+///   Tomi reads it (`Contact.canSendHidden`, else `ContactFailure.hiddenNotSupported`), and only after the screen confirmed it with the name
+///   of the contact and authenticated the person. "After reading" is never sent to a contact (`ContactFailure.hiddenNotAllowed`).
 /// - Every call throws `ContactFailure` and nothing else; any other error of this type is a bug. Cancelling the caller never cancels
 ///   what created something at the relay (an exchange, an offer): it runs to its end (`startInvite`, `join`, `sendOffer`, `accept`...).
 @MainActor
@@ -91,11 +94,13 @@ public protocol ContactsCore: AnyObject {
     /// days): it never expires or erases their copy. Runs to its end even if the caller goes away. After a network failure the offer
     /// stays `OfferState.uploading` and goes on at the next sync. `message` (title, text, link) goes with the files, or alone when there
     /// are none; an offer with neither is `.fileInvalid`, a message over its limits `.tooLarge`, and a contact whose Tomi takes files
-    /// only `.filesOnly`. `secret`: the content is hidden, the core refuses it (`.hiddenNotAllowed`); only the caller can tell the core.
+    /// only `.filesOnly`. `secret`: the content is hidden. It is sent as such, or refused (`.hiddenNotSupported`): never unhidden instead.
+    /// The caller has confirmed it and authenticated the person first. No default: only the caller can tell the core.
     func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage, secret: Bool) async throws -> String
 
-    /// Forwards the files of an item of the feed to a contact (same rules as `sendOffer`); a hidden item is `.hiddenNotAllowed`.
-    func sendItem(peer: String, itemId: String) async throws -> String
+    /// Forwards an item of the feed to a contact: its title, text and link with its files (same rules as `sendOffer`). `hidden`: the person
+    /// confirmed that a hidden item goes to this contact, and authenticated. A hidden item without it is `.hiddenNotAllowed`.
+    func sendItem(peer: String, itemId: String, hidden: Bool) async throws -> String
 
     /// Takes an offer back while the recipient has not accepted it (`.claimed`, `.closed`).
     func withdraw(offerId: String) async throws
@@ -198,7 +203,7 @@ public final class UnavailableContacts: ContactsCore {
     public func sendOffer(peer: String, files: [OfferFile], keep: Duration?, message: OfferMessage, secret: Bool) async throws -> String {
         throw unavailable()
     }
-    public func sendItem(peer: String, itemId: String) async throws -> String { throw unavailable() }
+    public func sendItem(peer: String, itemId: String, hidden: Bool) async throws -> String { throw unavailable() }
     public func withdraw(offerId: String) async throws { throw unavailable() }
     public func dismissOffer(offerId: String) async throws { throw unavailable() }
     public func syncInbox() async throws -> InboxReport { throw unavailable() }

@@ -186,12 +186,27 @@ final class RequestLogicTests: XCTestCase {
         XCTAssertEqual(RequestLogic.answeredLine(request("c", .expired)), .expired)
     }
 
-    func testEveryAutomaticRefusalReadsTheSameButTheHiddenOne() {
+    func testEveryAutomaticRefusalReadsTheSame() {
         // Whatever the stable reason, the person is told one thing: it could not be verified. The reason is not shown.
-        for reason in ["offer_stale", "offer_malformed", "offer_unsupported", "offer_sender_unknown", "offer_decryption_failed", "something_new"] {
+        let reasons = [
+            "offer_stale", "offer_malformed", "offer_unsupported", "offer_sender_unknown", "offer_decryption_failed", "offer_secret_refused",
+            "something_new",
+        ]
+        for reason in reasons {
             XCTAssertEqual(RequestLogic.answeredLine(request("r", .rejected, reason: reason)), .rejectedUnverified, reason)
         }
-        XCTAssertEqual(RequestLogic.answeredLine(request("h", .rejected, reason: "offer_secret_refused")), .rejectedHiddenContent)
+    }
+
+    // MARK: Hidden content
+
+    func testAHiddenRequestSaysSoAndStillWarnsOfAProgramWhoseNameIsNotShown() {
+        var hidden = RequestPreview(files: [], totalBytes: 10, keepSuggestion: nil, hidden: true, fileCount: 1)
+        XCTAssertTrue(RequestLogic.isHidden(request("h", preview: .some(hidden))))
+        XCTAssertFalse(RequestLogic.isHidden(request("r")))
+        XCTAssertFalse(RequestLogic.isHidden(request("x", preview: .some(nil))), "an answered request has no preview")
+        XCTAssertEqual(RequestLogic.warnings(request("h", preview: .some(hidden))), [])
+        hidden.hasExecutable = true
+        XCTAssertEqual(RequestLogic.warnings(request("h", preview: .some(hidden))), [.executable])
     }
 
     func testARequestClosedWithItsContactReadsAsARefusal() {
@@ -203,7 +218,6 @@ final class RequestLogicTests: XCTestCase {
         let labels = AnsweredLine.allCases.map(RequestLogic.answeredLabel)
         XCTAssertEqual(labels.count, Set(labels).count)
         XCTAssertEqual(RequestLogic.answeredLabel(.rejectedUnverified), "requests_rejected")
-        XCTAssertEqual(RequestLogic.answeredLabel(.rejectedHiddenContent), "requests_rejected_hidden")
     }
 
     // MARK: Messages

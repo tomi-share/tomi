@@ -794,7 +794,6 @@
     <string name="requests_status_refused">Geweigerd</string>
     <string name="requests_status_expired">Verlopen zonder antwoord</string>
     <string name="requests_rejected">Automatisch geweigerd: het kon niet worden geverifieerd</string>
-    <string name="requests_rejected_hidden">Automatisch geweigerd: verborgen inhoud wordt nooit geaccepteerd</string>
     <string name="requests_answered_title">Beantwoord</string>
     <string name="requests_limits">Elk contact kan maximaal %1$d openstaande verzoeken hebben. Een verzoek zonder antwoord verdwijnt na %2$d dagen.</string>
     <string name="requests_empty">Geen verzoeken. Als een contact je iets wil sturen, word je het hier gevraagd.</string>
@@ -822,8 +821,6 @@
     <string name="hidden_send_title">Deze verborgen inhoud naar %1$s sturen?</string>
     <string name="hidden_send_body">%1$s kan de inhoud lezen, kopiëren en bewaren, inclusief de bestanden. Je kunt die niet van de apparaten van dit contact wissen.</string>
     <string name="hidden_content">Verborgen inhoud</string>
-    <string name="recipient_hint_hidden">Verborgen inhoud kan niet naar een contact worden gestuurd. Zet “Inhoud verbergen” uit om er een te kiezen.</string>
-    <string name="label_secret_contact">Niet mogelijk met een contact: verborgen inhoud blijft op je apparaten.</string>
     <string name="expiry_hint_contact">%1$s bepaalt of deze vervaltijd wordt toegepast.</string>
     <string name="recipient_contact_blocked">Geblokkeerd op dit apparaat</string>
     <string name="recipient_contact_not_ready">Kan nog niet ontvangen</string>
@@ -837,7 +834,6 @@
     <string name="recipient_picker_default">Standaard</string>
     <string name="recipient_picker_devices_default">%1$s · standaard</string>
     <string name="notice_recipient_gone">Dit contact kan nu niets ontvangen. De ontvanger is weer Mijn apparaten en er is niets verstuurd.</string>
-    <string name="notice_recipient_hidden">Verborgen inhoud kan niet naar een contact. De ontvanger is weer Mijn apparaten.</string>
     <string name="notice_too_late_contact">Te laat: de verzending is al vertrokken. Trek hem in via “Naar contacten verstuurd” zolang er geen antwoord is.</string>
     <string name="share_too_late_contact">Te laat: de verzending is al vertrokken. Open Tomi en trek hem in via “Naar contacten verstuurd” zolang er geen antwoord is.</string>
     <!-- Contacts: sending files from an item and the feed ("Sent to contacts") -->

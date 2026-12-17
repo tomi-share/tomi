@@ -17,6 +17,8 @@ public enum OfferAction: Sendable, Hashable {
 
 /// What names a card of a sent offer (`OfferCards.heading`).
 public enum OfferHeading: Sendable, Hashable {
+    /// Hidden content, and how many files are in it: "Hidden content · 2 files · 4.2 MB". Nothing else of it is known, on any device.
+    case hidden(files: Int)
     /// The title sent with it, or, for a message without one, its link or the first line of its text.
     case title(String)
     /// The first file name, and how many more files there are.
@@ -30,6 +32,7 @@ public enum OfferHeading: Sendable, Hashable {
 extension OfferHeading: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     public var description: String {
         switch self {
+        case let .hidden(files): "OfferHeading.hidden(\(files))"
         case .title: "OfferHeading.title(<redacted>)"
         case let .file(_, more): "OfferHeading.file(more=\(more), <redacted>)"
         case let .count(files): "OfferHeading.count(\(files))"
@@ -105,6 +108,7 @@ public enum OfferCards {
     /// What names the offer on its compact card: its title, else its first file name (and the number of the others), else, for a message
     /// with no title, its link or the first line of its text. An offer another device made may only be known by its number of files.
     public static func heading(_ offer: OutgoingOffer) -> OfferHeading {
+        if offer.hidden { return .hidden(files: offer.fileCount) }
         if let title = trimmed(offer.message.title) { return .title(title) }
         if let name = firstName(offer) { return .file(name: name, more: max(offer.fileCount - 1, 0)) }
         if offer.fileCount > 0 { return .count(files: offer.fileCount) }
@@ -130,7 +134,9 @@ public enum OfferCards {
 
     /// The detail says that this device knows only part of the offer (its files or its message): another device of the person sent it.
     public static func knownInPart(_ offer: OutgoingOffer) -> Bool {
-        (offer.fileCount > 0 && offer.sizes.count < offer.fileCount)
+        // Of hidden content no device says more than the number of files and their size: not a matter of which one sent it.
+        if offer.hidden { return false }
+        return (offer.fileCount > 0 && offer.sizes.count < offer.fileCount)
             || offer.names.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             || (offer.hasMessage && offer.message.isEmpty)
     }

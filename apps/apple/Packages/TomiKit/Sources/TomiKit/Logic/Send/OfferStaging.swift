@@ -215,8 +215,8 @@ public enum OfferStagingPurge {
     /// so that a draft queued before the process died is still sent.
     public static let maxAge: TimeInterval = 24 * 60 * 60
 
-    /// Deletes the clear copies a process that died left in `root` (they are copies of what the user chose, a secret's file never among
-    /// them: a hidden item is never sent to a contact):
+    /// Deletes the copies a process that died left in `root` (they are copies of what the user chose, hidden files included, sealed but
+    /// for those the core was being handed):
     /// - a draft whose job already handed it to the core (`started`) goes **whatever its age**: the core has its own copy, and a job that
     ///   stopped there must not leave a clear copy behind (this runs before the container exists, so nothing is still reading it);
     /// - a draft with no readable manifest was never scheduled: it goes;

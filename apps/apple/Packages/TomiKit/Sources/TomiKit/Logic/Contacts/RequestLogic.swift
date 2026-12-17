@@ -17,17 +17,12 @@ public enum AnsweredLine: Sendable, Hashable, CaseIterable {
     case accepted, refused, expired
     /// Refused by this device without asking, for a reason that could not be verified: one line for all of them, the reason is not shown.
     case rejectedUnverified
-    /// The offer carried a hidden item, which is never received.
-    case rejectedHiddenContent
 }
 
 public enum RequestLogic {
     /// The limits the footer states: what the relay keeps for one contact, and how long an unanswered offer lives (spec/contacts-v1.md 6.1).
     public static let maxPendingPerContact = 5
     public static let offerLifetimeDays = 7
-
-    /// The stable code the core gives a refusal because the offer carried a hidden item.
-    public static let reasonHiddenContent = "offer_secret_refused"
 
     /// Newest first, whatever order the core gave (a request that came later sorts first; equal times keep the core's order).
     public static func newestFirst(_ requests: [ContactRequest]) -> [ContactRequest] {
@@ -66,9 +61,15 @@ public enum RequestLogic {
     public static func warnings(_ request: ContactRequest) -> [RequestWarning] {
         var out: [RequestWarning] = []
         if request.from == nil { out.append(.unknownSender) }
-        if request.preview?.files.contains(where: { ExecutableNames.isExecutable($0.name) }) == true { out.append(.executable) }
+        // The names of hidden files are not given before the acceptance: the core says whether one of them is a program.
+        if let preview = request.preview, preview.hasExecutable || preview.files.contains(where: { ExecutableNames.isExecutable($0.name) }) {
+            out.append(.executable)
+        }
         return out
     }
+
+    /// The content is hidden: the card says so, with the number of files and their size, and shows nothing else of it.
+    public static func isHidden(_ request: ContactRequest) -> Bool { request.preview?.hidden == true }
 
     /// Whether a file name is shown with the "program" mark.
     public static func isProgram(_ name: String) -> Bool { ExecutableNames.isExecutable(name) }
@@ -98,8 +99,8 @@ public enum RequestLogic {
     }
 
     /// The line of an answered request. A request this device refused without asking has several stable reasons, all of which read "could
-    /// not be verified" (the sender, the relay or this device's clock may be at fault: nothing to act on), except the hidden item. A local
-    /// refusal with no reason is what a removed or blocked contact leaves behind: it reads as a refusal.
+    /// not be verified" (the sender, the relay or this device's clock may be at fault: nothing to act on). A local refusal with no reason is
+    /// what a removed or blocked contact leaves behind: it reads as a refusal.
     public static func answeredLine(_ request: ContactRequest) -> AnsweredLine {
         switch request.status {
         case .accepted:
@@ -109,7 +110,6 @@ public enum RequestLogic {
         case .expired:
             return .expired
         case .rejected:
-            if request.reason == reasonHiddenContent { return .rejectedHiddenContent }
             return request.reason == nil ? .refused : .rejectedUnverified
         case .pending, .accepting:
             // Not an answer: an open request is never listed as answered. A harmless reading if it ever is.
@@ -123,7 +123,6 @@ public enum RequestLogic {
         case .refused: "requests_status_refused"
         case .expired: "requests_status_expired"
         case .rejectedUnverified: "requests_rejected"
-        case .rejectedHiddenContent: "requests_rejected_hidden"
         }
     }
 

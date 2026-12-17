@@ -101,22 +101,39 @@ final class ContactOfferCoordinatorTests: XCTestCase {
         XCTAssertEqual(s.contacts.sentFiles.first?.isEmpty, true)
     }
 
-    func testADraftSaidToBeHiddenIsRefusedByTheCoreAndNothingOfItStays() async throws {
+    func testAHiddenDraftIsHandedToTheCoreAsHidden() async throws {
         let s = setup()
+        _ = try await s.coordinator.submit(
+            peer: peerA, files: [file("code.pdf")], keepSecs: nil, message: OfferMessage(text: "0000"), secret: true
+        )
+        let hidden = await s.coordinator.dispatch("draft-1")
+        XCTAssertEqual(hidden, .handed)
+        XCTAssertEqual(s.contacts.state.outgoingOffers.map(\.hidden), [true])
+        XCTAssertTrue(s.staging.dirs.isEmpty)
+
+        _ = try await s.coordinator.submit(peer: peerA, files: [file("devis.pdf")], keepSecs: nil)
+        let ordinary = await s.coordinator.dispatch("draft-2")
+        XCTAssertEqual(ordinary, .handed)
+        XCTAssertEqual(s.contacts.sentSecrets, [true, false])
+        XCTAssertEqual(s.contacts.state.outgoingOffers.map(\.hidden), [false, true])
+    }
+
+    func testAHiddenDraftForAContactWhoCannotReadItIsNotSentAtAllAndNothingOfItStays() async throws {
+        let s = setup()
+        s.contacts.state.contacts = s.contacts.state.contacts.map {
+            var older = $0
+            older.canSendHidden = false
+            return older
+        }
         _ = try await s.coordinator.submit(
             peer: peerA, files: [file("code.pdf")], keepSecs: nil, message: OfferMessage(text: "0000"), secret: true
         )
         let refused = await s.coordinator.dispatch("draft-1")
         XCTAssertEqual(refused, .failed)
-        XCTAssertEqual(s.contacts.sentSecrets, [true], "the core is told, whatever the screens checked")
+        XCTAssertEqual(s.contacts.sentSecrets, [true], "told to the core as hidden, and never tried unhidden instead")
         XCTAssertTrue(s.contacts.state.outgoingOffers.isEmpty)
-        XCTAssertEqual(s.outcomes.pending, .hiddenNotAllowed)
+        XCTAssertEqual(s.outcomes.pending, .hiddenNotSupported)
         XCTAssertTrue(s.staging.dirs.isEmpty)
-
-        _ = try await s.coordinator.submit(peer: peerA, files: [file("devis.pdf")], keepSecs: nil)
-        let handed = await s.coordinator.dispatch("draft-2")
-        XCTAssertEqual(handed, .handed)
-        XCTAssertEqual(s.contacts.sentSecrets, [true, false])
     }
 
     func testNothingAtAllIsNotAnOffer() async {
@@ -318,7 +335,7 @@ final class ContactOfferCoordinatorTests: XCTestCase {
 
     func testEveryRefusalOfTheCoreReachesTheFeedAsItsReason() async throws {
         let reasons: [ContactFailure] = [
-            .hiddenNotAllowed, .filesOnly, .tooLarge, .offerLimit, .inboxFull, .noConfirmedRecipient, .recipientNotCapable, .notAccepted,
+            .hiddenNotAllowed, .hiddenNotSupported, .filesOnly, .tooLarge, .offerLimit, .inboxFull, .noConfirmedRecipient, .recipientNotCapable, .notAccepted,
         ]
         for (index, reason) in reasons.enumerated() {
             let s = setup()
