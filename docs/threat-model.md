@@ -6,8 +6,8 @@ was checked against the code as of 2026-11-19, after the security-audit fixes we
 the review" below); sections added or changed later were written with their feature, and the page has not been checked as a
 whole since. On 2026-12-16 only these points were checked again, by reading the code and not on a device: contacts are off by
 default on the relay, a contact's new devices are trusted without a confirmation, an offer is signed and verified, a hidden item
-is not sent to a contact, and the apps no longer send read receipts; the signature of the published Android APK (`v0.2.1`,
-`foss`) was checked on the file. Where a protection has only been unit-tested and not tried on a device, the text says so. When
+was not sent to a contact (changed on 2026-12-17: it can be, on purpose, see "Contacts (devices)"), and the apps no longer send read
+receipts; the signature of the published Android APK (`v0.2.1`, `foss`) was checked on the file. Where a protection has only been unit-tested and not tried on a device, the text says so. When
 this page and the code disagree, that is a bug in one of them: please report it (see [`SECURITY.md`](../SECURITY.md)).
 
 Tomi is first of all end-to-end encrypted sharing between the devices of **one person** (text, links, files, secrets). A
@@ -433,13 +433,21 @@ author, or for a device that is not contact-capable.
   from the system picker lasts the time of that copy.
   Losing the key (the Keystore or Keychain entry is gone) makes the waiting offers unreadable: the job finds nothing and they are
   never sent (nothing tells the person, which is a known gap).
-- **What is marked hidden does not go to a contact.** For an item of the feed, the core itself refuses (a hidden item, or one set to
-  disappear after reading), whatever the app asks. For a new draft, the apps (Android, iOS and macOS, Windows)
-  do not allow it: no contact can be chosen while "Hide content" is on, and it cannot be turned on while a contact is chosen. An offer that says it is secret is refused on arrival. This
-  is about the *hidden* mark, not about what the text contains: a password sent without it goes to the contact like any other text.
+- **Hidden content goes to a contact only on purpose, and arrives hidden** (owner decision of 2026-12-17, `spec/contacts-v1.md` §7.6).
+  The ordinary sends refuse it in the core: for an item of the feed it reads the mark itself, for a new draft it relies on what the app
+  declares. The hidden send has calls of its own. An item set to disappear after reading goes by neither. Before each hidden send the app names the contact and asks for a fresh
+  local authentication; a device with no screen lock sends none. The core cannot check that the app asked. Only the contact's devices
+  that announce they read hidden offers receive it; with none, nothing leaves, and it is never sent unhidden instead.
+  - **It protects from eyes, not from the contact.** Once they accept, they can show it, copy it, save the files elsewhere and keep
+    them, and nothing you do reaches that copy.
+  - **The mark is what counts, not the content.** A password or the photo of an identity card sent without "Hide content" goes like any
+    other text or file. A hidden file saved in another folder is an ordinary file: Tomi does not recognise it.
+  - **The sender's record is short.** Once the offer is sent, it holds no title, text, link or file name, only the number of files and
+    their size. What the upload needs waits sealed until it is done.
 - **Sending an item of the feed** (the card menu) stages nothing: the core reads the item's own files. It has the same 3 s undo
   window as every send.
-- **The recipient decides every time.** A request shows its message (title, text, link) and the names and sizes of the files, never a file, and no
+- **The recipient decides every time.** A request shows its message (title, text, link) and the names and sizes of the files, never a file. For hidden
+  content it shows only that it is hidden, the number of files, their total size and whether one of them is a program. No
   file is downloaded before the answer (the blob of the message is, see below). Its notification is generic (no name, size or count, never an "Accept" action). The sender never
   deletes the recipient's copy.
 - **A new device** of a person receives the signed link statements of the contacts when it is paired, whatever it answered about the
@@ -454,10 +462,10 @@ author, or for a device that is not contact-capable.
   padded). It travels in a blob of its own, encrypted like a file under a key that only the sealed manifest holds: the relay
   sees one more blob and its size (padded to 256 bytes, so it learns the length of the message to within 256 bytes, as it
   does for an item), never its text. The relay serves that blob before any claim to the devices the offer is sealed to, so
-  the recipient's device fetches it when the offer arrives and shows the message on the request before answering; a blob
+  the recipient's device fetches it when the offer arrives and shows the message on the request before answering (not when it is hidden); a blob
   that does not authenticate refuses the offer. The text is plain or Markdown and is rendered like any received text (never
   HTML). Staged for upload, the message is encrypted in `outbox/` like the files, its key sealed with the offer's row. The
-  sender's devices keep it sealed in the store (the detail of a sent offer); the record that tells the sender's other devices
+  sender's devices keep it sealed in the store (the detail of a sent offer), except when it is hidden: it is not kept; the record that tells the sender's other devices
   carries the title only when there is no file.
 - **Thumbnails of received images are made by the recipient's device** when it accepts (the sender's never travels): the app
   decodes the decrypted image in memory, never on disk. Decoding an image a contact chose is a new surface at that moment; the
@@ -466,7 +474,7 @@ author, or for a device that is not contact-capable.
 ## Malicious content
 
 Hostile content can reach you from a compromised paired device or, if you use contacts, from a contact: the message of a request is
-shown before you answer, the files arrive only if you accept. A relay cannot forge either. Received
+shown before you answer (unless it is hidden), the files arrive only if you accept. A relay cannot forge either. Received
 HTML and Markdown are sanitized and rendered without JavaScript and without network access, so there is no tracking pixel.
 On iOS the HTML web view also carries a content rule list that blocks http(s), ws(s) and ftp loads (the sanitizer itself is
 hand-written; the page's JavaScript is disabled and a CSP applies). Links open only as http, https, mailto or tel, on a user
