@@ -1,4 +1,5 @@
-//! The way to the Tomi app: a local named pipe, Windows only.
+//! The way to the Tomi app: a local named pipe on Windows, a Unix socket elsewhere (no app for
+//! another system listens on it yet). `tomi backup` does not come through here.
 
 use tomi_cli_protocol::{Request, Response};
 
@@ -6,9 +7,9 @@ use tomi_cli_protocol::{Request, Response};
 #[allow(dead_code)]
 #[derive(Debug)]
 pub enum ClientError {
-    /// Not a Windows PC: the app this talks to only exists there.
+    /// Neither Windows nor Unix: there is no way to reach an app.
     Unsupported,
-    /// Nothing listens on the pipe: the app is not running, or the command line is off.
+    /// Nothing listens: the app is not running, or the command line is off.
     Unreachable,
     /// The app did not answer in time.
     Timeout,
@@ -18,9 +19,53 @@ pub enum ClientError {
     Io(String),
 }
 
-#[cfg(not(windows))]
+// A description of big files can take a while: a little longer than the app's own limit (60 s).
+#[cfg(any(windows, unix))]
+const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(75);
+
+#[cfg(not(any(windows, unix)))]
 pub fn exchange(_request: &Request) -> Result<Response, ClientError> {
     Err(ClientError::Unsupported)
+}
+
+/// One request, one response, over the socket of the current user.
+#[cfg(unix)]
+pub fn exchange(request: &Request) -> Result<Response, ClientError> {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::net::UnixStream;
+
+    use tomi_cli_protocol::MAX_LINE_BYTES;
+
+    let io = |e: std::io::Error| match e.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::ConnectionRefused => {
+            ClientError::Unreachable
+        }
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => ClientError::Timeout,
+        _ => ClientError::Io(e.to_string()),
+    };
+    let path = tomi_cli_protocol::socket_path().map_err(|e| ClientError::Io(e.to_string()))?;
+    // A directory others can write to could hold anyone's socket: the text may be a secret.
+    if let Some(dir) = path.parent() {
+        if std::fs::metadata(dir).map_err(io)?.mode() & 0o022 != 0 {
+            return Err(ClientError::Io(format!(
+                "{} is writable by other users",
+                dir.display()
+            )));
+        }
+    }
+    let mut socket = UnixStream::connect(&path).map_err(io)?;
+    socket.set_write_timeout(Some(ANSWER_WITHIN)).map_err(io)?;
+    socket.set_read_timeout(Some(ANSWER_WITHIN)).map_err(io)?;
+    socket
+        .write_all(&request.to_line())
+        .and_then(|()| socket.flush())
+        .map_err(io)?;
+    let mut answer = Vec::new();
+    BufReader::new((&mut socket).take(MAX_LINE_BYTES as u64 + 1))
+        .read_until(b'\n', &mut answer)
+        .map_err(io)?;
+    Response::parse(&answer).ok_or(ClientError::BadAnswer)
 }
 
 /// One request, one response. The pipe is the current user's own: its name carries their SID and
@@ -28,10 +73,6 @@ pub fn exchange(_request: &Request) -> Result<Response, ClientError> {
 #[cfg(windows)]
 pub fn exchange(request: &Request) -> Result<Response, ClientError> {
     use std::sync::mpsc;
-    use std::time::Duration;
-
-    // A description of big files can take a while: a little longer than the app's own limit (60 s).
-    const ANSWER_WITHIN: Duration = Duration::from_secs(75);
 
     let name = tomi_cli_protocol::pipe_name().map_err(|e| ClientError::Io(e.to_string()))?;
     let line = request.to_line();

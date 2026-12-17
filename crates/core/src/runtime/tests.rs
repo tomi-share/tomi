@@ -7919,5 +7919,7 @@ fn the_push_services_of_the_relay_are_read_from_its_features_at_each_session() {
     );
 }
 
+#[path = "backup_tests.rs"]
+mod backup_export;
 #[path = "support_tests.rs"]
 mod support;
