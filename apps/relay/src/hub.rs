@@ -105,6 +105,11 @@ impl Hub {
         lock(&self.conns).get(device).map_or(0, Vec::len)
     }
 
+    /// Number of open connections of all devices.
+    pub fn total_connections(&self) -> usize {
+        lock(&self.conns).values().map(Vec::len).sum()
+    }
+
     /// Sends a `wake` to every connection of `device`. Returns whether one existed. That is not a
     /// delivery yet (a phone can be gone without a word): the task of the connection asks for
     /// `push` itself if the device does not confirm.

@@ -30,6 +30,7 @@ pub mod input;
 pub mod install;
 pub mod logging;
 pub mod maintenance;
+pub mod metrics;
 pub mod middleware;
 pub mod migrate;
 pub mod purge;

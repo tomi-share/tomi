@@ -222,6 +222,10 @@ async fn serve(config: Option<PathBuf>) -> u8 {
         Ok(l) => l,
         Err(e) => return fail(format!("cannot listen on {addr}: {e}")),
     };
+    let metrics = match app::bind_metrics(&state.cfg).await {
+        Ok(m) => m,
+        Err(e) => return fail(format!("cannot listen on metrics_bind: {e}")),
+    };
     // A fresh install has no space and no invitation: one is created and its token logged.
     // A write that fails in `routing.db` is a refusal because of the data (`78`).
     if let Err(e) = app::announce_invitation(&state) {
@@ -233,7 +237,7 @@ async fn serve(config: Option<PathBuf>) -> u8 {
         tracing::warn!("the administration socket is not available: {e}");
     }
     tracing::info!(listen = %addr, version = env!("CARGO_PKG_VERSION"), "tomi-relay started");
-    let result = app::serve(state.clone(), listener, shutdown_signal()).await;
+    let result = app::serve_with_metrics(state.clone(), listener, metrics, shutdown_signal()).await;
     #[cfg(unix)]
     let _ = std::fs::remove_file(admin::socket::path(&state.cfg.data_dir));
     match result {
