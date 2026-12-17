@@ -10,6 +10,7 @@ use crate::envelope::{read_envelope_header, seal_item};
 use crate::error::{CoreError, Result};
 use crate::keyring::relay_expires_at_ms;
 use crate::pin::{read_item_state_header, seal_item_state, OutgoingItemState, StateStatement};
+use crate::runtime::diagnostics::Domain;
 use crate::runtime::engine::{lock, Engine};
 use crate::runtime::store::{BlobUpload, OpKind, OpRow, SendStatus};
 use crate::runtime::transport::{ApiProblem, PostItem, RelayError};
@@ -168,6 +169,21 @@ impl Engine {
         let outcome = self.run_op(op)?;
         let now = self.clock.now_ms();
         let mut offline = false;
+        match &outcome {
+            Outcome::Done => self.note_change(Domain::Outbox, "ok"),
+            Outcome::Defer { reason, .. } => self.note(
+                Domain::Outbox,
+                match reason.as_str() {
+                    "relay_full" => "relay_full",
+                    "rate_limited" => "rate_limited",
+                    _ => "deferred",
+                },
+            ),
+            Outcome::Offline(_) => self.note_change(Domain::Outbox, "offline"),
+            Outcome::NeedSync => self.note(Domain::Outbox, "stale_key_epoch"),
+            Outcome::Fail(_) => self.note(Domain::Outbox, "refused"),
+            Outcome::Expired => self.note(Domain::Outbox, "expired_before_send"),
+        }
         match outcome {
             Outcome::Done => {}
             Outcome::Defer { delay_ms, reason } => {
@@ -211,7 +227,15 @@ impl Engine {
                     db.set_send_status(id, status)?;
                 }
             } else {
-                db.diag(now, "outbox_dropped", &format!("{:?}: {why}", op.kind))?;
+                let kind = match op.kind {
+                    OpKind::SendItem => "send_item",
+                    OpKind::Tombstone => "tombstone",
+                    OpKind::Ack => "ack",
+                    OpKind::Read => "read",
+                    OpKind::ItemState => "item_state",
+                    OpKind::AttachmentTombstone => "attachment_tombstone",
+                };
+                db.diag(now, "outbox_dropped", &format!("{kind}: {why}"))?;
             }
             let uploads = db.blob_uploads("op", &op.op_id.to_string())?;
             db.delete_blob_uploads("op", &op.op_id.to_string())?;

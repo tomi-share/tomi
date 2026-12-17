@@ -23,6 +23,8 @@ use crate::keyring::{ReceivedItem, SpaceKeyRing};
 use crate::local::LocalKey;
 use crate::pin::{read_item_state_header, ItemStateKind, PinBook, ReceivedItemState};
 use crate::read::ReadBook;
+use crate::runtime::diagnostics::{Domain, EventRing};
+use crate::runtime::disk::{DiskProbe, RealDisk, DEFAULT_MIN_FREE_DISK_BYTES};
 use crate::runtime::relay::RelayState;
 use crate::runtime::store::{
     Db, DeviceRow, DeviceState, FileRow, FileState, ItemOrigin, ItemRow, ItemStatus, NewOp, OpKind,
@@ -71,6 +73,11 @@ pub struct EngineConfig {
     /// field). Never used to change the relay of a provisioned device, which keeps its own. When
     /// `None`, the relay the transport was made with is the default.
     pub default_relay_url: Option<String>,
+    /// Free space the downloads, decrypted copies and history transfers must leave on the disk
+    /// (`runtime::disk`); [`DEFAULT_MIN_FREE_DISK_BYTES`] by default.
+    pub min_free_disk_bytes: u64,
+    /// How the free space is read (a fixed value in tests).
+    pub disk: Arc<dyn DiskProbe>,
 }
 
 impl Default for EngineConfig {
@@ -80,6 +87,8 @@ impl Default for EngineConfig {
             platform: "cli".into(),
             auto_import: true,
             default_relay_url: None,
+            min_free_disk_bytes: DEFAULT_MIN_FREE_DISK_BYTES,
+            disk: Arc::new(RealDisk),
         }
     }
 }
@@ -383,6 +392,9 @@ pub struct Engine {
     /// Blobs being downloaded ([`BlobGate`]): one download per blob at a time. Taken alone, for
     /// the time of the download, and never while it is held is another engine lock waited for.
     pub(crate) downloading: (Mutex<HashSet<String>>, Condvar),
+    /// The recent events of this process, for [`Engine::diagnostic_report`]. A leaf lock: taken
+    /// alone, for an instant, under any other.
+    pub(crate) events: Mutex<EventRing>,
 }
 
 /// Holds one blob id in [`Engine::downloading`] for the time of its download; a second
@@ -565,6 +577,7 @@ impl Engine {
             relay_gate: Mutex::new(RelayState::default()),
             relay_default,
             downloading: (Mutex::new(HashSet::new()), Condvar::new()),
+            events: Mutex::new(EventRing::default()),
         };
         engine.load()?;
         engine.load_relay();
@@ -582,7 +595,7 @@ impl Engine {
                 db.clear_devices_last_seen()?;
                 db.meta_set(LAST_SEEN_FROM_RELAY, b"1")?;
             }
-            Ok(())
+            db.sanitize_diagnostics()
         })?;
         // An erasure (leaving the space) that a stop interrupted is finished first. A failure
         // must not prevent the start: it is retried at the next opening (and before any new
@@ -593,6 +606,9 @@ impl Engine {
         // retried at the next purge.
         let _ = engine.purge_plaintext_cache();
         engine.sweep_legacy_plaintext()?;
+        // Partial downloads and staging areas that belong to nothing any more. Done here too, for
+        // a device that is in no space (no periodic task).
+        let _ = engine.sweep_temporary_files();
         // The periodic task runs "at startup" too (`api-v1.md` §7.3): an item past its
         // expiration is erased even when the relay cannot be reached (offline, revoked device),
         // not only at the end of a sync that went through. A failure must not prevent the start.
@@ -774,6 +790,7 @@ impl Engine {
             // Written last: its presence means "provisioned".
             db.meta_set("space_id", space_id.as_bytes())
         })?;
+        self.note(Domain::Pairing, "provisioned");
         *lock(&self.flags)? = Flags::default();
         {
             let mut inner = lock(&self.inner)?;
@@ -943,6 +960,10 @@ impl Engine {
         }
         if let Ok(mut ops) = lock(&self.resynced_ops) {
             ops.clear();
+        }
+        // An erased device keeps no trace, not even in memory.
+        if let Ok(mut events) = lock(&self.events) {
+            events.clear();
         }
         self.sync_dirty.store(false, Ordering::SeqCst);
         self.dirty_again.store(false, Ordering::SeqCst);
@@ -1352,11 +1373,15 @@ impl Engine {
                     let _ = self.maintenance();
                     return match e {
                         CoreError::Network { .. } => {
+                            self.note_change(Domain::Sync, "offline");
                             report.offline = true;
                             report.outbox_pending = self.pending_count();
                             Ok(report)
                         }
-                        other => Err(other),
+                        other => {
+                            self.note(Domain::Sync, self.failure_code(&other));
+                            Err(other)
+                        }
                     };
                 }
             };
@@ -1372,6 +1397,11 @@ impl Engine {
         report.cursor = self.store.read(|db| db.cursor())?;
         report.outbox_pending = self.pending_count();
         report.rotation_required = lock(&self.flags)?.rotation_required;
+        if report.full_resync {
+            self.note(Domain::Sync, "full_resync");
+        }
+        let outcome = if report.offline { "offline" } else { "ok" };
+        self.note_change(Domain::Sync, outcome);
         self.notify();
         Ok(report)
     }
@@ -1813,12 +1843,24 @@ impl Engine {
         };
         match connected {
             Ok(mut source) => {
+                self.note(Domain::Doorbell, "connected");
                 let started = std::time::Instant::now();
                 let closed = self.run_wake_source(source.as_mut(), stop);
                 if started.elapsed() >= std::time::Duration::from_secs(60) {
                     *attempt = 0;
                 }
-                match Reconnect::for_close(closed.code) {
+                let next = Reconnect::for_close(closed.code);
+                self.note(
+                    Domain::Doorbell,
+                    match next {
+                        Reconnect::Stop => "closed_for_good",
+                        Reconnect::Probe => "closed_space_reset",
+                        Reconnect::RenewSession => "closed_session_expired",
+                        Reconnect::AfterRestart => "closed_relay_restart",
+                        Reconnect::Backoff => "closed",
+                    },
+                );
+                match next {
                     Reconnect::Stop => {
                         if closed.code == Some(4003) {
                             self.set_blocked(&active, Blocked::Revoked);
@@ -1850,13 +1892,17 @@ impl Engine {
             // that is really gone costs a few requests an hour instead of one every minute.
             // The wait ends early if the state stops being "not found" meanwhile.
             Err(_) if self.blocked() == Some(Blocked::NotFound) => {
+                self.note(Domain::Doorbell, "not_found");
                 let streak = lock(&self.flags).map_or(1, |f| f.not_found_streak);
                 Some(DoorbellWait {
                     ms: not_found_wait_ms(streak),
                     after_not_found: true,
                 })
             }
-            Err(_) => Some(plain(backoff(attempt))),
+            Err(e) => {
+                self.note_change(Domain::Doorbell, self.failure_code(&e));
+                Some(plain(backoff(attempt)))
+            }
         }
     }
 
@@ -2114,6 +2160,7 @@ impl Engine {
                             c.ring.erase_keys();
                             db.meta_set("blocked", b"revoked")?;
                             effects.revoked = true;
+                            self.note(Domain::Rotation, "self_revoked");
                         } else if let Some(key) = outcome.new_space_key {
                             // A rotation now exists: whatever kept ours from completing is over.
                             db.meta_delete(ROTATION_STALLED_KEY)?;
@@ -2124,14 +2171,18 @@ impl Engine {
                                 u64::try_from(now).unwrap_or(0),
                             )?;
                             self.retry_key_pending(c, db, a)?;
+                            self.note(Domain::Rotation, "applied");
                         }
                         Self::persist_crypto(c, db)
                     }
-                    Err(e) => self.diag(
-                        db,
-                        "rotation_refused",
-                        &format!("epoch {key_epoch}: {}", e.code()),
-                    ),
+                    Err(e) => {
+                        self.note(Domain::Rotation, "refused");
+                        self.diag(
+                            db,
+                            "rotation_refused",
+                            &format!("epoch {key_epoch}: {}", e.code()),
+                        )
+                    }
                 }
             }
             EventData::DeviceAdded { device } => {
@@ -2338,7 +2389,7 @@ impl Engine {
                 ));
                 if opened.item.created_at_ms < oldest {
                     row.status = ItemStatus::Unreadable(UnreadableReason::SuspectEpoch);
-                    self.diag(db, "item_too_old", &row.item_id)?;
+                    self.diag(db, "item_too_old", "expired_window")?;
                     return Ok(None);
                 }
                 fill_readable(row, &opened.item, a)?;
@@ -2963,6 +3014,8 @@ impl Engine {
         }
         // What was just erased must not linger in the write-ahead log.
         self.store.truncate_wal_if_due(expired_any);
+        // A failure to clean up is not one of the periodic task: tried again at the next one.
+        let _ = self.sweep_temporary_files();
         Ok(())
     }
 }

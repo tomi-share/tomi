@@ -873,6 +873,7 @@ fn open_engine(cfg: &RealCoreConfig) -> Result<(Engine, Arc<dyn RelayTransport>)
             // answered.
             auto_import: false,
             default_relay_url: relay_url.map(str::to_owned),
+            ..EngineConfig::default()
         },
         store,
         transport.clone(),
@@ -908,6 +909,7 @@ fn wipe_dir(dir: &Path) -> usize {
 pub(crate) fn map_failure(e: Failure) -> CoreError {
     match e {
         Failure::Storage { reason } => CoreError::Storage(reason),
+        e @ Failure::InsufficientSpace => CoreError::Storage(e.code().to_string()),
         Failure::Network { .. } => CoreError::Offline,
         // The relay is busy or down: same answer as no network, the outbox retries.
         Failure::Relay { status, .. } if status == 429 || status >= 500 => CoreError::Offline,
@@ -2208,6 +2210,7 @@ mod tests {
                 platform: "windows".into(),
                 auto_import: false,
                 default_relay_url: None,
+                ..EngineConfig::default()
             },
             store,
             Arc::new(StubRelay::new(relay)),
@@ -3323,6 +3326,7 @@ mod tests {
                 platform: "windows".into(),
                 auto_import: false,
                 default_relay_url: None,
+                ..EngineConfig::default()
             },
             store,
             stub.clone(),
@@ -4246,6 +4250,7 @@ mod tests {
                 platform: platform.into(),
                 auto_import: false,
                 default_relay_url: None,
+                ..EngineConfig::default()
             },
             store,
             transport.clone(),

@@ -380,6 +380,9 @@ impl DemoWorld {
                     platform: platform.into(),
                     auto_import: true,
                     default_relay_url: None,
+                    // Everything here lives in memory or is tiny: no floor on the disk.
+                    min_free_disk_bytes: 0,
+                    ..EngineConfig::default()
                 },
                 store,
                 relay.transport(),
@@ -676,6 +679,8 @@ impl DemoWorld {
                 platform: "android".into(),
                 auto_import: true,
                 default_relay_url: None,
+                min_free_disk_bytes: 0,
+                ..EngineConfig::default()
             },
             store,
             self._relay.transport(),

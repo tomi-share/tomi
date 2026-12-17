@@ -168,7 +168,8 @@ use crate::{CoreError, DeviceKeys, SpaceKey, TrustStore, UnreadableReason};
 /// Error of every call (`TomiCoreException` on Android). Never carries content or keys.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum TomiError {
-    /// The local database or files failed.
+    /// The local database or files failed. A reason `insufficient_space` says that the disk is
+    /// nearly full: nothing was downloaded or written, try again once space is freed.
     #[error("storage: {reason}")]
     Storage { reason: String },
     /// The relay could not be reached. Retry later.
@@ -213,6 +214,9 @@ impl From<CoreError> for TomiError {
             CoreError::Blocked { reason } => TomiError::Blocked { reason },
             CoreError::InvalidInput { reason } => TomiError::InvalidInput { reason },
             CoreError::Internal { reason } => TomiError::Internal { reason },
+            e @ CoreError::InsufficientSpace => TomiError::Storage {
+                reason: e.code().to_owned(),
+            },
             other => TomiError::Crypto {
                 code: other.code().to_owned(),
             },
@@ -1498,6 +1502,7 @@ impl RustTomiCore {
                 platform: config.platform,
                 auto_import: config.auto_import,
                 default_relay_url: config.relay_url,
+                ..EngineConfig::default()
             },
             store,
             transport,
@@ -1819,6 +1824,13 @@ impl RustTomiCore {
     /// `true` once after a full resync ("older items could not be recovered").
     pub fn take_resync_notice(&self) -> bool {
         self.engine().take_resync_notice()
+    }
+
+    /// The support bundle of this device as text: versions, state, counters and recent event
+    /// codes. No content, title, file name, device name, key, token or identifier. Reads the
+    /// local database only; call it off the main thread.
+    pub fn diagnostic_report(&self) -> FfiResult<String> {
+        Ok(self.engine().diagnostic_report()?.render())
     }
 
     // --- sending ---------------------------------------------------------------

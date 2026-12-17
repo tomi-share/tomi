@@ -266,8 +266,12 @@ impl Engine {
             };
             match result {
                 Ok(()) => {}
-                // Not reachable now: keep the task, try again later.
-                Err(CoreError::Network { .. } | CoreError::Blocked { .. }) => {}
+                // Not reachable now, or the disk is too full: keep the task, try again later.
+                Err(
+                    CoreError::Network { .. }
+                    | CoreError::Blocked { .. }
+                    | CoreError::InsufficientSpace,
+                ) => {}
                 // The relay cannot answer for this task now (overloaded, rate limit, no space
                 // mounted, session to renew): same, the task waits.
                 Err(CoreError::Relay { status, ref code })
@@ -304,7 +308,16 @@ impl Engine {
             }
             match t.state.as_str() {
                 "building" => {
-                    self.export_build(&mut t)?;
+                    if let Err(e) = self.export_build(&mut t) {
+                        // Built again from scratch later: what was written must not keep the
+                        // disk full meanwhile.
+                        if e == CoreError::InsufficientSpace && is_transfer_id(&t.transfer_id) {
+                            let _ = std::fs::remove_dir_all(
+                                self.store.file_path(&format!("export/{}", t.transfer_id)),
+                            );
+                        }
+                        return Err(e);
+                    }
                 }
                 "uploading" => {
                     self.ensure_session()?;
@@ -452,6 +465,34 @@ impl Engine {
                 .unwrap_or(u64::MAX)
                 .saturating_sub(index_estimate),
         );
+        // What gets written here: the index twice (temporary, then in parts) and a copy of each
+        // available file of the exported items (skipping `unavailable` files so long-purged
+        // attachments do not block an export that fits). Downloading a `Remote` file is counted
+        // once more so we do not run out of space midway through rebuilding the export.
+        let guard_bytes = self.store.read(|db| {
+            let mut total = index_estimate.saturating_mul(2);
+            for row in &rows {
+                if row.sealed.is_none() {
+                    continue;
+                }
+                for f in db.files(&row.item_id)? {
+                    match f.state {
+                        FileState::Done => {
+                            total = total.saturating_add(padding.blob_len(f.size));
+                        }
+                        FileState::Remote => {
+                            let blen = f.blob_size.unwrap_or_else(|| padding.blob_len(f.size));
+                            total = total
+                                .saturating_add(blen)
+                                .saturating_add(padding.blob_len(f.size));
+                        }
+                        FileState::Unavailable => {}
+                    }
+                }
+            }
+            Ok(total)
+        })?;
+        self.ensure_free_space(guard_bytes)?;
         let mut file_uploads: Vec<BlobUpload> = Vec::new();
         let mut items_total = 0u64;
         let mut files_total = 0u64;
@@ -670,6 +711,10 @@ impl Engine {
                         let path = self
                             .store
                             .file_path(&format!("import/{}/part-{i}", t.transfer_id));
+                        let have = std::fs::metadata(&path).map_or(0, |m| m.len());
+                        if have < b.size {
+                            self.ensure_free_space(b.size - have)?;
+                        }
                         let go = || !self.transfer_deferred(&t.transfer_id);
                         self.step_transfer_relay(self.fetch_blob(&b.blob_id, b.size, &path, &go))?;
                     }

@@ -293,6 +293,8 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun takeResyncNotice(): Boolean = unexpected()
 
+    override fun diagnosticReport(): String = unexpected()
+
     // The notices about the removal of a device: harmless defaults (RealTomiCore reads them after every change), settable by a test.
     @Volatile
     var rotationStalledNow = false

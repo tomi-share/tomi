@@ -43,6 +43,7 @@ use crate::error::{CoreError, Result};
 use crate::keyring::{KeyRingRecord, Supersession};
 use crate::pin::{PinBook, PinState};
 use crate::read::{ReadBook, ReadState};
+use crate::runtime::diagnostics::{safe_detail, safe_text};
 use crate::runtime::transport::BlobRef;
 use crate::UnreadableReason;
 
@@ -2689,11 +2690,13 @@ impl Db<'_> {
 
     // --- diagnostics --------------------------------------------------------
 
-    /// Records an ignored or refused event. `detail` must never contain content.
+    /// Records an ignored or refused event. `detail` must never contain content or an id:
+    /// whatever is not made of lowercase words and short numbers is stored as `redacted`
+    /// ([`safe_text`](crate::runtime::diagnostics)), since some codes are the relay's.
     pub fn diag(&self, at_ms: i64, kind: &str, detail: &str) -> Result<()> {
         self.conn.execute(
             "INSERT INTO diagnostics (at_ms, kind, detail) VALUES (?1,?2,?3)",
-            params![at_ms, kind, detail],
+            params![at_ms, safe_text(kind), safe_text(detail)],
         )?;
         // Keep the log small.
         self.conn.execute(
@@ -2746,6 +2749,79 @@ impl Db<'_> {
             .conn
             .prepare("SELECT at_ms, kind, detail FROM diagnostics ORDER BY id")?;
         let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Rewrites the rows that earlier builds wrote with an id or a text of the relay.
+    pub(crate) fn sanitize_diagnostics(&self) -> Result<()> {
+        let mut st = self
+            .conn
+            .prepare("SELECT id, kind, detail FROM diagnostics")?;
+        let rows = st
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        for (id, kind, detail) in rows {
+            let (safe_kind, safe) = (safe_text(&kind), safe_detail(&kind, &detail));
+            if safe_kind != kind || safe != detail {
+                self.conn.execute(
+                    "UPDATE diagnostics SET kind = ?2, detail = ?3 WHERE id = ?1",
+                    params![id, safe_kind, safe],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    // --- counts for the diagnostic report ------------------------------------
+
+    /// Pending operations by kind: `(kind, pending, already tried)`.
+    pub(crate) fn outbox_counts(&self) -> Result<Vec<(String, u64, u64)>> {
+        let mut st = self.conn.prepare(
+            "SELECT kind, COUNT(*), SUM(attempts > 0) FROM outbox WHERE status = 'pending'
+             GROUP BY kind ORDER BY kind",
+        )?;
+        let rows = st.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                u(r.get::<_, i64>(1)?),
+                u(r.get::<_, i64>(2)?),
+            ))
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Items that will never be sent.
+    pub(crate) fn unsent_item_count(&self) -> Result<u64> {
+        Ok(u(self.conn.query_row(
+            "SELECT COUNT(*) FROM items
+             WHERE send_status IN ('failed','expired_before_send')",
+            [],
+            |r| r.get::<_, i64>(0),
+        )?))
+    }
+
+    /// Attachments by local state: `(state, count)`.
+    pub(crate) fn file_state_counts(&self) -> Result<Vec<(String, u64)>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT state, COUNT(*) FROM item_files GROUP BY state")?;
+        let rows = st.query_map([], |r| Ok((r.get::<_, String>(0)?, u(r.get::<_, i64>(1)?))))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Blob ids of the files that may still be downloaded: a partial download of any other blob
+    /// belongs to nothing.
+    pub(crate) fn wanted_blob_ids(&self) -> Result<HashSet<String>> {
+        let mut st = self.conn.prepare(
+            "SELECT blob_id FROM item_files WHERE blob_id IS NOT NULL AND state <> 'unavailable'",
+        )?;
+        let rows = st.query_map([], |r| r.get::<_, String>(0))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 }
