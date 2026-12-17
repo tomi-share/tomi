@@ -1367,8 +1367,17 @@ synchronisation, for the relay's time.
   sending): this may be the only copy;
 - **unreadable** items (§9.4): they are never deleted;
 - items present on the device at a **full resync** (`api-v1.md` §7.5): a pin or an archive made in
-  the part of the log that was skipped is not known. They stay exempt until a history transfer
-  (§8.7) brings their states to this device.
+  the part of the log that was skipped is not known. The device keeps with each of them the
+  `head_seq` of that resync (the highest one, after several). They stay exempt until a history
+  transfer (§8.7) whose `as_of_seq` is **at least that** brings their states to this device: a
+  sender that had not read the log that far may not have the pin. Two limits:
+  - a full resync which happened **before the device applied this rule** (an upgrade from a build
+    without it) left **no hold**;
+  - a sender which **itself lost** the pin or the archive (its own full resync, or a state it
+    cannot read) still ends the hold: a history does not say what its sender is missing.
+
+  An item that arrives after the resync is not held, one brought by a history exported before it
+  included.
 
 **Age** counts from the **later of `created_at` and `received_at`**. For a received item,
 `created_at` is the relay's clear copy of the date, which is **not authenticated**: taking the
@@ -1388,7 +1397,8 @@ synchronisation has no effect.
 
 ```
 listed when  : not exempt, and now ≥ aged_from + period − 7 days
-week starts  : at the first successful synchronisation after the notice was shown
+week starts  : at the first successful synchronisation after the notice was shown,
+               and again if the device clock is found earlier than that start
 deleted when : aged_from + period passed, and 7 days elapsed since the week started
                on the device clock AND on the relay clock
 ```
@@ -1403,8 +1413,12 @@ need a notice and a week of their own.
 **When deletion runs.** Only at the end of a synchronisation that **succeeded**, read the log to its
 end and left no other pass asked for, so that a pin made on another device is applied first: never
 offline, never after a failed pass (explicit expiry, in contrast, is enforced offline too). The
-relay time must be read then; a cleanup that fails deletes nothing more and does not fail the
-synchronisation. A run deletes a bounded number of items (50, oldest first), the rest goes with the
+relay state (`GET /v1/space`) must be read then, for its time and its `head_seq`. A `head_seq`
+**greater than the local cursor** means that something reached the relay since the log was read,
+maybe a pin: **nothing is deleted** by this run (notices are still dated). This counts what the
+device itself sent during that synchronisation, so a deletion may wait for the next one. A pin that
+arrives after that read is only seen by the next synchronisation. A cleanup that fails deletes
+nothing more and does not fail the synchronisation. A run deletes a bounded number of items (50, oldest first), the rest goes with the
 next ones. It also waits while:
 
 - an item state is held that this device cannot read yet (§8.8.2: unknown format, or a space key
@@ -1415,6 +1429,10 @@ next ones. It also waits while:
 An item is old enough only when **both** the device clock and the relay clock are past the date,
 and the week is measured on each of them. A device clock set forward therefore deletes nothing
 early, and one set back only delays.
+
+A week dated while the device clock was **ahead** would last as long as the error, even once it is
+corrected. So when a run finds the device clock **earlier than the recorded start** of a week, it
+dates that week again, on both clocks. This only delays: 7 days then start over.
 
 Reference implementation: `Engine::set_cleanup_period`, `pending_cleanup`, `mark_cleanup_shown`,
 `preview_cleanup`, `keep_pending_cleanup` (which pins, §8.8.3).

@@ -2692,8 +2692,9 @@ full_resync():
                                No key is erased (that needs a verified signed rotation, format-v1.md §8.3 step 6)
                                The same applies, with `rotation_required` or without, after a restore of the relay
                                (`s.head_seq` below the cursor), before the rotation of §7.5.1
-  hold every local item out of the cleanup of old items (format-v1.md §8.8.6): a pin or an archive made in the
-                               part of the log skipped here is not known; a history transfer (§7.8) ends the hold
+  hold every local item out of the cleanup of old items (format-v1.md §8.8.6), with s.head_seq: a pin or an archive
+                               made in the part of the log skipped here is not known; a history transfer (§7.8) with
+                               as_of_seq >= that head_seq ends the hold
   cursor = s.head_seq      // never lower than the current cursor, except after `cursor_ahead` (relay restored): the
                            // cursor then follows the head and every superseded epoch is frozen (§7.3)
   display once: "Des éléments plus anciens n'ont pas pu être récupérés" (UI label)
@@ -2898,6 +2899,7 @@ resumable tasks, like the outbox.
 ```
 export(recipient R):                             // sender A
   sync() until cursor ≥ joined_seq(R)            // R has just been registered, or already exists
+                                                 // refused while another sync runs: A may not have caught up
   as_of_seq = cursor ; transfer_id = uuid v4 ; HK = HistoryKey::generate()   // HK persisted (Keystore/DPAPI)
   index (temporary file, encrypted locally):
     header ; one device line per known device (revoked ones included) ;
@@ -2953,6 +2955,8 @@ Normative import rules:
   whether the item is new or already present. An `item_state` event received through the log before or after the
   import converges to the same state (`format-v1.md` §8.8.3).
   The same goes for the `archive` field (`format-v1.md` §8.9.4), merged into the archive registry.
+- An `item` line, new or already present, ends the hold that a full resync put on that item against the local
+  cleanup (`format-v1.md` §8.8.6), only if the manifest's `as_of_seq` is at least the `head_seq` of that resync.
 
 ### 7.9 Device departure and space deletion, client side
 
