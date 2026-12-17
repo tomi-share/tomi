@@ -36,6 +36,7 @@ object ContactMessages {
         ContactFailure.OfferLimit -> R.string.contacts_error_offer_limit
         ContactFailure.InboxFull -> R.string.contacts_error_inbox_full
         ContactFailure.HiddenNotAllowed -> R.string.contacts_error_hidden
+        ContactFailure.HiddenNotSupported -> R.string.contacts_error_hidden_not_supported
         ContactFailure.FilesOnly -> R.string.contacts_error_files_only
         ContactFailure.Claimed -> R.string.contacts_error_claimed
         ContactFailure.Closed, ContactFailure.OfferNotFound -> R.string.contacts_error_offer_over

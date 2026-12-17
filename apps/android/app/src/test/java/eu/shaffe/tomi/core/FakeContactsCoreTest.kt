@@ -129,12 +129,15 @@ class FakeContactsCoreTest {
             FakeContactsCore.fakeContact(devices = listOf(old)),
             FakeContactsCore.fakeContact(peer = "other", state = ContactLinkState.Suspended),
         )
-        assertEquals(ContactFailure.NoConfirmedRecipient, reasonOf { fake.sendItem(peer, "item") })
-        assertEquals(ContactFailure.Suspended, reasonOf { fake.sendItem("other", "item") })
-        assertEquals(ContactFailure.ContactNotFound, reasonOf { fake.sendItem("nobody", "item") })
+        assertEquals(ContactFailure.NoConfirmedRecipient, reasonOf { fake.sendItem(peer, "item", hidden = false) })
+        assertEquals(ContactFailure.Suspended, reasonOf { fake.sendItem("other", "item", hidden = false) })
+        assertEquals(ContactFailure.ContactNotFound, reasonOf { fake.sendItem("nobody", "item", hidden = false) })
         // Once the contact has a device that can receive, it is possible.
         fake.contactsState.value = listOf(FakeContactsCore.fakeContact())
-        assertEquals("offer-1", fake.sendItem(peer, "item"))
+        assertEquals("offer-1", fake.sendItem(peer, "item", hidden = false))
+        // Hidden content needs a Tomi that reads it.
+        fake.contactsState.value = listOf(FakeContactsCore.fakeContact().copy(canSendHidden = false))
+        assertEquals(ContactFailure.HiddenNotSupported, reasonOf { fake.sendItem(peer, "item", hidden = true) })
     }
 
     @Test

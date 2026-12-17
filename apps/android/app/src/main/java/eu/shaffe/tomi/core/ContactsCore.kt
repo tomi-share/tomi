@@ -16,8 +16,10 @@ import java.time.Duration
  * Contract notes:
  * - A contact is another person's space. The recipient accepts every transfer: nothing is imported before [accept], and a sender only ever
  *   reads "not accepted" ([OfferState.NotAccepted]), never whether it was a refusal.
- * - An offer carries a message (title, text, link), files, or both, never a hidden item ([ContactFailure.HiddenNotAllowed]). A contact whose Tomi
- *   is older takes files only ([ContactFailure.FilesOnly]).
+ * - An offer carries a message (title, text, link), files, or both. A contact whose Tomi is older takes files only ([ContactFailure.FilesOnly]).
+ * - Hidden content goes hidden or not at all: by its own calls ([sendOffer] with `secret`, [sendItem] with `hidden`), only to a contact whose Tomi
+ *   reads it ([Contact.canSendHidden], else [ContactFailure.HiddenNotSupported]), and only after the screen confirmed it with the name of the
+ *   contact and authenticated the person. "After reading" is never sent to a contact ([ContactFailure.HiddenNotAllowed]).
  * - Every suspending call may throw [ContactException]; any other exception of this type is a bug. Cancelling the caller never cancels what
  *   created something at the relay (an exchange, an offer): it runs to its end ([sendOffer], [startInvite], [join], [accept]...).
  * - [available] is false on a relay without the feature, before a session told, and on the demo: hide the contacts then.
@@ -91,7 +93,8 @@ interface ContactsCore {
      * returns (the app may delete its staged copies after); the recipient is asked once the upload is done. [keep] is a suggestion the recipient
      * may follow (1 second to 30 days): it never expires or erases their copy. Suspends for the upload (up to 100 MiB) and runs to its end even
      * if the caller goes away. After a network failure the offer stays [OfferState.Uploading] and goes on at the next sync.
-     * [secret]: the content is hidden, the core refuses it ([ContactFailure.HiddenNotAllowed]). No default: only the caller can tell the core.
+     * [secret]: the content is hidden. It is sent as such, or refused ([ContactFailure.HiddenNotSupported]): never unhidden instead. The caller has
+     * confirmed it and authenticated the person first. No default: only the caller can tell the core.
      */
     suspend fun sendOffer(
         peer: String,
@@ -102,10 +105,10 @@ interface ContactsCore {
     ): String
 
     /**
-     * Forwards an item of the feed to a contact: its title, text and link with its files (same rules as [sendOffer]). A hidden item is
-     * [ContactFailure.HiddenNotAllowed].
+     * Forwards an item of the feed to a contact: its title, text and link with its files (same rules as [sendOffer]). [hidden]: the person
+     * confirmed that a hidden item goes to this contact, and authenticated. A hidden item without it is [ContactFailure.HiddenNotAllowed].
      */
-    suspend fun sendItem(peer: String, itemId: String): String
+    suspend fun sendItem(peer: String, itemId: String, hidden: Boolean): String
 
     /** Takes an offer back while the recipient has not accepted it ([ContactFailure.Claimed], [ContactFailure.Closed]). */
     suspend fun withdraw(offerId: String)
@@ -161,7 +164,7 @@ interface ContactsCore {
         override suspend fun block(peer: String) = unavailable()
         override suspend fun unblock(peer: String) = unavailable()
         override suspend fun sendOffer(peer: String, files: List<OfferFile>, keep: Duration?, message: OfferMessage, secret: Boolean): String = unavailable()
-        override suspend fun sendItem(peer: String, itemId: String): String = unavailable()
+        override suspend fun sendItem(peer: String, itemId: String, hidden: Boolean): String = unavailable()
         override suspend fun withdraw(offerId: String) = unavailable()
         override suspend fun dismissOffer(offerId: String) = unavailable()
         override suspend fun syncInbox(): InboxReport = unavailable()

@@ -58,8 +58,8 @@ enum class OfferDispatch {
  * The core does the work (consent, limits, encryption, upload, resume); this keeps the files until it has read them.
  *
  * - The checks here ([precheck]) are HINTS to say "too large" before copying anything. The core enforces the same limits.
- * - Hidden content never gets here: the screens refuse it. What they know of it still goes along ([OfferManifest.secret]) up to the core, which
- *   refuses it too: for a draft that is not an item yet, the core has no other way to know.
+ * - Hidden content goes along as such ([OfferManifest.secret]) up to the core, which sends it hidden or not at all. The screen asked first: a
+ *   confirmation with the name of the contact, then a fresh authentication. It waits sealed, like everything staged here.
  * - The staging is `cache/offer-staging/<draftId>/` with a manifest ([OfferManifest]); nothing goes into the data of the job (WorkManager keeps
  *   it in a plain SQLite database), which only has the draft id and the deadline.
  * - Undo before the deadline stops the job and deletes the staging. After it the offer is the core's: the person withdraws it from its card.
@@ -82,7 +82,7 @@ class ContactOfferCoordinator(
     /**
      * Stages [streams] and [message] for [peer] and schedules the job. [keepSecs] is the suggested keep time (see
      * [eu.shaffe.tomi.share.ExpiryPolicy.keepSecs]). [secret]: whether the content is hidden, as the screen
-     * knows it (the core refuses it). A [ContactException] ([ContactFailure.TooLarge], [ContactFailure.FileInvalid]) says why nothing
+     * knows it: it is then sent hidden. A [ContactException] ([ContactFailure.TooLarge], [ContactFailure.FileInvalid]) says why nothing
      * was staged; anything else is an I/O failure. Nothing stays behind when it throws.
      */
     suspend fun submit(

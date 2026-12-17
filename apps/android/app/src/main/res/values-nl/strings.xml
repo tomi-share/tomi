@@ -292,6 +292,7 @@
     <string name="biometric_subtitle_secret">Bevestig je identiteit. De bevestiging blijft 2 minuten geldig.</string>
     <string name="biometric_title_share">Verborgen inhoud delen</string>
     <string name="biometric_subtitle_share">Bevestig je identiteit voordat de inhoud naar een andere app gaat. De bevestiging blijft 2 minuten geldig.</string>
+    <string name="biometric_title_contact_send">Verborgen inhoud naar een contact sturen</string>
     <string name="biometric_title_copy_secret">Verborgen inhoud kopiëren</string>
     <string name="biometric_subtitle_from_notification">De inhoud wordt gekopieerd en na 30 s van het klembord gewist.</string>
     <string name="biometric_title_revoke">Toegang van apparaat intrekken</string>
@@ -692,7 +693,8 @@
     <string name="contacts_error_offer_limit">Er wachten al te veel verzendingen op dit contact. Wacht op een antwoord of trek er een in.</string>
     <string name="contacts_error_inbox_full">De inbox van dit contact is vol. Probeer het later opnieuw.</string>
     <string name="contacts_error_files_only">De Tomi van dit contact kan voorlopig alleen bestanden ontvangen. Stuur de bestanden zonder de tekst, of probeer het opnieuw na een update van Tomi.</string>
-    <string name="contacts_error_hidden">Verborgen inhoud wordt nooit naar een contact gestuurd.</string>
+    <string name="contacts_error_hidden">Deze inhoud is verborgen. Zet “Inhoud verbergen” aan om hem naar een contact te sturen.</string>
+    <string name="contacts_error_hidden_not_supported">De Tomi van dit contact kan nog geen verborgen inhoud ontvangen. Die moet daar eerst worden bijgewerkt.</string>
     <string name="contacts_error_claimed">Dit contact is het nu aan het accepteren, dus het kan niet meer worden ingetrokken.</string>
     <string name="contacts_error_offer_over">Deze verzending is al afgerond.</string>
     <string name="contacts_error_not_finished">Deze verzending is nog niet afgerond. Als je hem hebt ingetrokken, probeer het over een moment opnieuw.</string>
@@ -773,6 +775,8 @@
     <string name="requests_title">Verzoeken</string>
     <string name="requests_intro">Er wordt niets naar dit apparaat gedownload voordat je akkoord gaat, en bestanden krijgen geen voorbeeld. Accepteren kopieert wat is gestuurd opnieuw versleuteld naar je ruimte. Nieuwste eerst.</string>
     <string name="requests_wants_to_send_message">%1$s wil je een bericht sturen</string>
+    <string name="requests_wants_to_send_hidden">%1$s wil je verborgen inhoud sturen</string>
+    <string name="requests_hidden_note">Je ziet de inhoud nadat je hebt geaccepteerd. Op je apparaten blijft die verborgen.</string>
     <string name="requests_sender_unknown">Onbekende afzender</string>
     <string name="requests_keep_title">Slechts %1$s bewaren</string>
     <string name="requests_keep_help">%1$s stelt dit voor. Standaard verlopen je kopieën nooit.</string>
@@ -815,11 +819,15 @@
     <string name="recipient_my_devices">Mijn apparaten</string>
     <string name="recipient_to_contact">Naar %1$s, na goedkeuring</string>
     <string name="recipient_hint_approval">%1$s moet eerst accepteren voordat de bestanden aankomen. Je kunt de verzending intrekken zolang er geen antwoord is.</string>
+    <string name="hidden_send_title">Deze verborgen inhoud naar %1$s sturen?</string>
+    <string name="hidden_send_body">%1$s kan de inhoud lezen, kopiëren en bewaren, inclusief de bestanden. Je kunt die niet van de apparaten van dit contact wissen.</string>
+    <string name="hidden_content">Verborgen inhoud</string>
     <string name="recipient_hint_hidden">Verborgen inhoud kan niet naar een contact worden gestuurd. Zet “Inhoud verbergen” uit om er een te kiezen.</string>
     <string name="label_secret_contact">Niet mogelijk met een contact: verborgen inhoud blijft op je apparaten.</string>
     <string name="expiry_hint_contact">%1$s bepaalt of deze vervaltijd wordt toegepast.</string>
     <string name="recipient_contact_blocked">Geblokkeerd op dit apparaat</string>
     <string name="recipient_contact_not_ready">Kan nog niet ontvangen</string>
+    <string name="recipient_contact_no_hidden">Kan nog geen verborgen inhoud ontvangen</string>
     <string name="recipient_picker_title">Versturen naar</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Zoeken in %1$d contact</item>

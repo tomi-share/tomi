@@ -42,8 +42,8 @@ object ExpiryPolicy {
     fun isAllowed(choice: ExpiryChoice, secret: Boolean, hasAttachment: Boolean): Boolean = choice in optionsFor(secret, hasAttachment)
 
     /**
-     * Choices offered for a file sent to a CONTACT: the same without "After first read" (a hidden item never goes to a contact, and nothing the
-     * sender sends can erase the recipient's copy). They mean a SUGGESTION: the recipient decides whether to apply it (spec/contacts-v1.md 7.5).
+     * Choices offered for what is sent to a CONTACT, hidden or not: the same without "After first read" (nothing the sender sends can erase the
+     * recipient's copy). They mean a SUGGESTION: the recipient decides whether to apply it (spec/contacts-v1.md 7.5).
      */
     fun optionsForContact(): List<ExpiryChoice> = listOf(ExpiryChoice.Never, ExpiryChoice.Hour1, ExpiryChoice.Day1, ExpiryChoice.Day7, ExpiryChoice.Day30)
 

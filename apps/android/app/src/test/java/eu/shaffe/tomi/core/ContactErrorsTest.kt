@@ -32,6 +32,7 @@ class ContactErrorsTest {
         "offer_limit" to ContactFailure.OfferLimit,
         "inbox_full" to ContactFailure.InboxFull,
         "secret_not_allowed" to ContactFailure.HiddenNotAllowed,
+        "hidden_not_supported" to ContactFailure.HiddenNotSupported,
         "offer_files_only" to ContactFailure.FilesOnly,
         "offer_claimed" to ContactFailure.Claimed,
         "offer_closed" to ContactFailure.Closed,

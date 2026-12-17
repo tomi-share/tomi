@@ -44,7 +44,7 @@ Identifiers: application id `eu.shaffe.tomi`, URL scheme `tomi-share://`.
    sharing can finish), the core purges again when it opens at the next start, and if the process dies inside those 60 s the
    copy stays until that next start; on Windows it is purged 1 min after the last Tomi window stops being in use, on exit and
    at the next start. Do not extend these delays, do not hide that the copy exists and do not add any other clear copy. See
-   `docs/threat-model.md`. The files offered to a contact (never a hidden item) wait in `offer-staging/` until the job hands
+   `docs/threat-model.md`. The files offered to a contact (hidden ones too) wait in `offer-staging/` until the job hands
    them to the core, 24 h at most, but **sealed** under the key of the device (Android Keystore, Apple Keychain), names and
    manifest included: that is not a clear copy. They are opened only for the call to the core and deleted right after;
    Windows stages nothing of its own for them.

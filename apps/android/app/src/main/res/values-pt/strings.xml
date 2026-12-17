@@ -305,6 +305,7 @@
     <string name="biometric_subtitle_secret">Confirme sua identidade. A confirmação continua válida por 2 minutos.</string>
     <string name="biometric_title_share">Compartilhar conteúdo oculto</string>
     <string name="biometric_subtitle_share">Confirme sua identidade antes de enviá-lo para outro app. A confirmação continua válida por 2 minutos.</string>
+    <string name="biometric_title_contact_send">Enviar conteúdo oculto a um contato</string>
     <string name="biometric_title_copy_secret">Copiar conteúdo oculto</string>
     <string name="biometric_subtitle_from_notification">O conteúdo será copiado e depois apagado da área de transferência após 30 s.</string>
     <string name="biometric_title_revoke">Revogar dispositivo</string>
@@ -710,7 +711,8 @@
     <string name="contacts_error_offer_limit">Já há envios demais aguardando este contato. Espere uma resposta ou retire algum.</string>
     <string name="contacts_error_inbox_full">A caixa de entrada deste contato está cheia. Tente novamente mais tarde.</string>
     <string name="contacts_error_files_only">O Tomi deste contato só pode receber arquivos por enquanto. Envie os arquivos sem o texto ou tente de novo após a atualização do Tomi desse contato.</string>
-    <string name="contacts_error_hidden">Conteúdo oculto nunca é enviado a um contato.</string>
+    <string name="contacts_error_hidden">Este conteúdo está oculto. Ative “Ocultar conteúdo” para enviá-lo a um contato.</string>
+    <string name="contacts_error_hidden_not_supported">O Tomi deste contato ainda não pode receber conteúdo oculto. É preciso atualizá-lo do outro lado.</string>
     <string name="contacts_error_claimed">Este contato está aceitando agora, então não é possível retirar.</string>
     <string name="contacts_error_offer_over">Este envio já terminou.</string>
     <string name="contacts_error_not_finished">Este envio ainda não terminou. Se você o retirou, tente novamente em instantes.</string>
@@ -791,6 +793,8 @@
     <string name="requests_title">Solicitações</string>
     <string name="requests_intro">Nada é baixado para este dispositivo antes da sua autorização, e os arquivos não são pré-visualizados. Aceitar copia o que foi enviado para o seu espaço, criptografado de novo. As mais recentes primeiro.</string>
     <string name="requests_wants_to_send_message">%1$s quer enviar uma mensagem a você</string>
+    <string name="requests_wants_to_send_hidden">%1$s quer enviar conteúdo oculto a você</string>
+    <string name="requests_hidden_note">Você verá o conteúdo depois de aceitar. Ele continua oculto nos seus dispositivos.</string>
     <string name="requests_sender_unknown">Remetente desconhecido</string>
     <string name="requests_keep_title">Manter apenas por %1$s</string>
     <string name="requests_keep_help">%1$s sugere isso. Por padrão, suas cópias nunca expiram.</string>
@@ -835,11 +839,15 @@
     <string name="recipient_my_devices">Meus dispositivos</string>
     <string name="recipient_to_contact">Para %1$s, após a aprovação</string>
     <string name="recipient_hint_approval">%1$s precisa aceitar antes de receber. Você pode retirar o envio enquanto não houver resposta.</string>
+    <string name="hidden_send_title">Enviar este conteúdo oculto a %1$s?</string>
+    <string name="hidden_send_body">%1$s vai poder ler, copiar e guardar esse conteúdo, arquivos incluídos. Você não poderá apagá-lo dos dispositivos dessa pessoa.</string>
+    <string name="hidden_content">Conteúdo oculto</string>
     <string name="recipient_hint_hidden">Conteúdo oculto não pode ser enviado a um contato. Desative “Ocultar conteúdo” para escolher um.</string>
     <string name="label_secret_contact">Não é possível com um contato: o conteúdo oculto fica nos seus dispositivos.</string>
     <string name="expiry_hint_contact">%1$s decide se aplica esta expiração.</string>
     <string name="recipient_contact_blocked">Bloqueado neste dispositivo</string>
     <string name="recipient_contact_not_ready">Ainda não pode receber</string>
+    <string name="recipient_contact_no_hidden">Ainda não pode receber conteúdo oculto</string>
     <string name="recipient_picker_title">Enviar para</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Pesquisar entre %1$d contato</item>

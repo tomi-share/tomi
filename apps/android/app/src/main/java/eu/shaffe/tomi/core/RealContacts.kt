@@ -134,10 +134,12 @@ internal class RealContacts(
             markdown = message.markdown && !message.text.isNullOrEmpty(),
             url = message.url?.takeIf { it.isNotEmpty() },
         )
-        native.sendOffer(peer, draft)
+        if (secret) native.sendHiddenOffer(peer, draft) else native.sendOffer(peer, draft)
     }
 
-    override suspend fun sendItem(peer: String, itemId: String): String = toTheEnd { native.sendItemToContact(peer, itemId) }
+    override suspend fun sendItem(peer: String, itemId: String, hidden: Boolean): String = toTheEnd {
+        if (hidden) native.sendHiddenItemToContact(peer, itemId) else native.sendItemToContact(peer, itemId)
+    }
 
     override suspend fun accept(offerId: String, keep: Boolean): String =
         toTheEnd { native.acceptOfferWithThumbnails(offerId, keep, thumbnailer) }

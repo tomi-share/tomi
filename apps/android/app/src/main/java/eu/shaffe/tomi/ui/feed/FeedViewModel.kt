@@ -467,11 +467,13 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     /**
-     * "Send to a contact": the files of [item] go to [peer], who accepts first. The core checks everything again (a hidden item, anything but files,
-     * a contact that cannot receive...): a refusal is a message that never names the contact, and nothing was sent. [ContactsCore.sendItem] marks the
-     * contact as used itself.
+     * "Send to a contact": [item] goes to [peer], who accepts first. The core checks everything again (a contact that cannot receive...): a refusal
+     * is a message that never names the contact, and nothing was sent. [ContactsCore.sendItem] marks the contact as used itself.
+     * A hidden item goes hidden, and only when [hiddenConfirmed]: the person confirmed it with the name of the contact and authenticated
+     * ([eu.shaffe.tomi.ui.send.ConfirmHiddenSend]). Without it nothing happens.
      */
-    fun sendItemToContact(item: TomiItem, peer: String) {
+    fun sendItemToContact(item: TomiItem, peer: String, hiddenConfirmed: Boolean = false) {
+        if (item.secret && !hiddenConfirmed) return
         // One at a time: a second tap while a send waits for its window does nothing (a double tap must not send twice).
         if (pendingItemSend != null) return
         val pending = PendingItemSend()
@@ -482,7 +484,7 @@ class FeedViewModel(private val container: AppContainer) : ViewModel() {
                 delay(SendCoordinator.UNDO_WINDOW_MS)
                 // From here on Undo is too late. Exactly one of this and `undoItemSend` wins the swap (they run on two threads).
                 if (!pending.state.compareAndSet(PendingItemSend.WAITING, PendingItemSend.LEFT)) return@launch
-                core.contacts.sendItem(peer, item.id)
+                core.contacts.sendItem(peer, item.id, hidden = item.secret)
                 eventChannel.send(FeedEvent.OfferSent)
             } catch (e: CancellationException) {
                 throw e

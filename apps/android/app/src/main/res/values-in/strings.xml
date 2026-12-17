@@ -281,6 +281,7 @@
     <string name="biometric_subtitle_secret">Konfirmasi identitas Anda. Konfirmasi ini berlaku selama 2 menit.</string>
     <string name="biometric_title_share">Bagikan konten tersembunyi</string>
     <string name="biometric_subtitle_share">Konfirmasi identitas Anda sebelum mengirimnya ke aplikasi lain. Konfirmasi ini berlaku selama 2 menit.</string>
+    <string name="biometric_title_contact_send">Kirim konten tersembunyi ke kontak</string>
     <string name="biometric_title_copy_secret">Salin konten tersembunyi</string>
     <string name="biometric_subtitle_from_notification">Konten akan disalin, lalu dihapus dari papan klip setelah 30 dtk.</string>
     <string name="biometric_title_revoke">Cabut perangkat</string>
@@ -676,7 +677,8 @@
     <string name="contacts_error_offer_limit">Terlalu banyak pengiriman yang menunggu kontak ini. Tunggu jawaban atau tarik satu.</string>
     <string name="contacts_error_inbox_full">Kotak masuk kontak ini penuh. Coba lagi nanti.</string>
     <string name="contacts_error_files_only">Tomi milik kontak ini untuk sementara hanya bisa menerima berkas. Kirim berkas tanpa teks, atau coba lagi setelah Tomi mereka diperbarui.</string>
-    <string name="contacts_error_hidden">Konten tersembunyi tidak pernah dikirim ke kontak.</string>
+    <string name="contacts_error_hidden">Konten ini tersembunyi. Aktifkan “Sembunyikan konten” untuk mengirimnya ke kontak.</string>
+    <string name="contacts_error_hidden_not_supported">Tomi milik kontak ini belum bisa menerima konten tersembunyi. Mereka perlu memperbaruinya.</string>
     <string name="contacts_error_claimed">Kontak ini sedang menerimanya, jadi tidak dapat ditarik kembali.</string>
     <string name="contacts_error_offer_over">Pengiriman ini sudah berakhir.</string>
     <string name="contacts_error_not_finished">Pengiriman ini belum selesai. Jika Anda menariknya kembali, coba lagi sebentar lagi.</string>
@@ -757,6 +759,8 @@
     <string name="requests_title">Permintaan</string>
     <string name="requests_intro">Tidak ada yang diunduh ke perangkat ini sebelum Anda setuju, dan berkas tidak dipratinjau. Menerima akan menyalin apa yang dikirim ke ruang Anda, dienkripsi ulang. Yang terbaru lebih dulu.</string>
     <string name="requests_wants_to_send_message">%1$s ingin mengirim pesan kepada Anda</string>
+    <string name="requests_wants_to_send_hidden">%1$s ingin mengirim konten tersembunyi kepada Anda</string>
+    <string name="requests_hidden_note">Anda akan melihatnya setelah menerima. Konten ini tetap tersembunyi di perangkat Anda.</string>
     <string name="requests_sender_unknown">Pengirim tidak dikenal</string>
     <string name="requests_keep_title">Simpan hanya selama %1$s</string>
     <string name="requests_keep_help">%1$s menyarankannya. Secara default, salinan Anda tidak pernah kedaluwarsa.</string>
@@ -797,11 +801,15 @@
     <string name="recipient_my_devices">Perangkat saya</string>
     <string name="recipient_to_contact">Ke %1$s, setelah disetujui</string>
     <string name="recipient_hint_approval">%1$s harus menerima terlebih dahulu. Anda bisa menarik pengiriman selama belum ada jawaban.</string>
+    <string name="hidden_send_title">Kirim konten tersembunyi ini ke %1$s?</string>
+    <string name="hidden_send_body">%1$s akan bisa membaca, menyalin, dan menyimpannya, termasuk berkasnya. Anda tidak akan bisa menghapusnya dari perangkat mereka.</string>
+    <string name="hidden_content">Konten tersembunyi</string>
     <string name="recipient_hint_hidden">Konten tersembunyi tidak bisa dikirim ke kontak. Matikan “Sembunyikan konten” untuk memilih kontak.</string>
     <string name="label_secret_contact">Tidak bisa untuk kontak: konten tersembunyi tetap di perangkat Anda.</string>
     <string name="expiry_hint_contact">%1$s yang memutuskan apakah kedaluwarsa ini diterapkan.</string>
     <string name="recipient_contact_blocked">Diblokir di perangkat ini</string>
     <string name="recipient_contact_not_ready">Belum bisa menerima</string>
+    <string name="recipient_contact_no_hidden">Belum bisa menerima konten tersembunyi</string>
     <string name="recipient_picker_title">Kirim ke</string>
     <plurals name="recipient_picker_search">
         <item quantity="other">Cari di %1$d kontak</item>

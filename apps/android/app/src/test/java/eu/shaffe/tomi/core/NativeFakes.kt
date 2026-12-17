@@ -373,6 +373,8 @@ internal open class NativeFake : RustTomiCoreInterface {
     var unblockContactImpl: (String) -> Unit = { throw AssertionError("unblockContact was not expected") }
     var sendOfferImpl: (String, FfiOfferDraft) -> String = { _, _ -> throw AssertionError("sendOffer was not expected") }
     var sendItemToContactImpl: (String, String) -> String = { _, _ -> throw AssertionError("sendItemToContact was not expected") }
+    var sendHiddenOfferImpl: (String, FfiOfferDraft) -> String = { _, _ -> throw AssertionError("sendHiddenOffer was not expected") }
+    var sendHiddenItemToContactImpl: (String, String) -> String = { _, _ -> throw AssertionError("sendHiddenItemToContact was not expected") }
     var withdrawOfferImpl: (String) -> Unit = { throw AssertionError("withdrawOffer was not expected") }
     var dismissOutgoingOfferImpl: (String) -> Unit = { throw AssertionError("dismissOutgoingOffer was not expected") }
     var listOutgoingOffersImpl: (String?) -> List<FfiOutgoingOffer> = { throw AssertionError("listOutgoingOffers was not expected") }
@@ -485,6 +487,16 @@ internal open class NativeFake : RustTomiCoreInterface {
     override fun sendItemToContact(peer: String, itemId: String): String {
         record("sendItemToContact:$peer:$itemId")
         return sendItemToContactImpl(peer, itemId)
+    }
+
+    override fun sendHiddenOffer(peer: String, draft: FfiOfferDraft): String {
+        record("sendHiddenOffer:$peer")
+        return sendHiddenOfferImpl(peer, draft)
+    }
+
+    override fun sendHiddenItemToContact(peer: String, itemId: String): String {
+        record("sendHiddenItemToContact:$peer:$itemId")
+        return sendHiddenItemToContactImpl(peer, itemId)
     }
 
     override fun withdrawOffer(offerId: String) {

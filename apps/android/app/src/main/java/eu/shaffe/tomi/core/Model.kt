@@ -156,7 +156,7 @@ data class TomiItem(
     val archived: Boolean = false,
     /** Time of the decision to archive; null when not archived. */
     val archivedAt: Instant? = null,
-    /** The contact this item came from, when it was made by accepting an offer; null for any other item and for a hidden one. */
+    /** The contact this item came from, when it was made by accepting an offer (a hidden item too); null for any other item. */
     val provenance: Provenance? = null,
 ) {
     private val readable: ItemContent.Readable? get() = content as? ItemContent.Readable

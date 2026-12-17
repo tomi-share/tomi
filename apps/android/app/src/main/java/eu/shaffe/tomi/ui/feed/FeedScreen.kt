@@ -138,6 +138,8 @@ import eu.shaffe.tomi.ui.common.containerViewModel
 import eu.shaffe.tomi.ui.contacts.ContactMessages
 import eu.shaffe.tomi.ui.contacts.SentOfferCard
 import eu.shaffe.tomi.ui.send.Recipient
+import eu.shaffe.tomi.ui.send.ConfirmHiddenSend
+import eu.shaffe.tomi.ui.send.RecipientLogic
 import eu.shaffe.tomi.ui.send.RecipientPicker
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -194,6 +196,8 @@ fun FeedScreen(
     val contactChoices by viewModel.contactChoices.collectAsStateWithLifecycle()
     // The item whose files the person is choosing a contact for ("Send to a contact" of its menu).
     var sendingItem by remember { mutableStateOf<TomiItem?>(null) }
+    // A hidden one of them, and the contact chosen: asked to confirm before it is sent, every time.
+    var confirmingHidden by remember { mutableStateOf<Pair<TomiItem, Recipient.Contact>?>(null) }
     DepartureEventsEffect(leaveViewModel, snackbar)
     val onRetryDeparture = rememberDepartureRetry(leaveViewModel)
 
@@ -412,16 +416,31 @@ fun FeedScreen(
 
     LeaveSpaceDialog(leaveViewModel)
 
-    // Only contacts here: a picker with no "My devices" row. A tap on a row sends and closes it, with no confirm button.
+    // Only contacts here: a picker with no "My devices" row. A tap on a row sends and closes it, with no confirm button, except for a hidden item.
     sendingItem?.let { item ->
         RecipientPicker(
             contacts = contactChoices,
             selected = null,
             deviceNames = emptyList(),
             includeMyDevices = false,
-            contactsEnabled = true,
-            onPick = { picked -> if (picked is Recipient.Contact) viewModel.sendItemToContact(item, picked.peer) },
+            hidden = item.secret,
+            onPick = { picked ->
+                if (picked is Recipient.Contact) {
+                    if (RecipientLogic.needsConfirmation(picked, item.secret)) {
+                        confirmingHidden = item to picked
+                    } else {
+                        viewModel.sendItemToContact(item, picked.peer)
+                    }
+                }
+            },
             onDismiss = { sendingItem = null },
+        )
+    }
+    confirmingHidden?.let { (item, contact) ->
+        ConfirmHiddenSend(
+            petname = contact.petname,
+            onConfirmed = { viewModel.sendItemToContact(item, contact.peer, hiddenConfirmed = true) },
+            onDismiss = { confirmingHidden = null },
         )
     }
 }

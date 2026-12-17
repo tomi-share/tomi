@@ -35,6 +35,9 @@ sealed interface OfferHeading {
     /** Files whose names this device does not know (an offer another device of the person made): "3 files · 4.2 MB". */
     data class Count(val files: Int) : OfferHeading
 
+    /** Hidden content, and how many files are in it: "Hidden content · 2 files · 4.2 MB". Nothing else of it is known, on any device. */
+    data class Hidden(val files: Int) : OfferHeading
+
     /** A message this device knows nothing of (another device sent it, with no title): "Text". */
     data object Message : OfferHeading
 }
@@ -101,6 +104,7 @@ object OfferCards {
      * title, its link or the first line of its text. An offer another device made may only be known by its number of files.
      */
     fun heading(offer: OutgoingOffer): OfferHeading {
+        if (offer.hidden) return OfferHeading.Hidden(offer.fileCount)
         offer.message.title?.trim()?.takeIf { it.isNotEmpty() }?.let { return OfferHeading.Title(it) }
         firstName(offer)?.let { return OfferHeading.File(it, (offer.fileCount - 1).coerceAtLeast(0)) }
         if (offer.fileCount > 0) return OfferHeading.Count(offer.fileCount)
@@ -121,9 +125,12 @@ object OfferCards {
 
     /** The detail says that this device knows only part of the offer (its files or its message): another device of the person sent it. */
     fun knownInPart(offer: OutgoingOffer): Boolean =
-        (offer.fileCount > 0 && offer.sizes.size < offer.fileCount) ||
-            offer.names.any { it.isBlank() } ||
-            (offer.hasMessage && offer.message.isEmpty)
+        // Of hidden content no device says more than the number of files and their size: not a matter of which one sent it.
+        !offer.hidden && (
+            (offer.fileCount > 0 && offer.sizes.size < offer.fileCount) ||
+                offer.names.any { it.isBlank() } ||
+                (offer.hasMessage && offer.message.isEmpty)
+            )
 }
 
 /** What a person may type as the name of a contact: 1 to 255 bytes (UTF-8), no control character (the core refuses anything else). */

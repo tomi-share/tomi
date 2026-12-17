@@ -292,6 +292,7 @@
     <string name="biometric_subtitle_secret">Confirme ton identité. La validation reste valable 2 minutes.</string>
     <string name="biometric_title_share">Partager le contenu masqué</string>
     <string name="biometric_subtitle_share">Confirme ton identité avant de l’envoyer à une autre application. La validation reste valable 2 minutes.</string>
+    <string name="biometric_title_contact_send">Envoyer un contenu masqué à un contact</string>
     <string name="biometric_title_copy_secret">Copier le contenu masqué</string>
     <string name="biometric_subtitle_from_notification">Le contenu sera copié puis effacé du presse-papiers après 30 s.</string>
     <string name="biometric_title_revoke">Révoquer l’appareil</string>
@@ -695,7 +696,8 @@
     <string name="contacts_error_offer_limit">Trop d’envois attendent déjà une réponse de ce contact. Attends une réponse ou retire-en un.</string>
     <string name="contacts_error_inbox_full">La boîte de réception de ce contact est pleine. Réessaie plus tard.</string>
     <string name="contacts_error_files_only">Le Tomi de ce contact ne peut recevoir que des fichiers pour l’instant. Envoie les fichiers sans le texte, ou réessaie après la mise à jour de son Tomi.</string>
-    <string name="contacts_error_hidden">Un contenu masqué n’est jamais envoyé à un contact.</string>
+    <string name="contacts_error_hidden">Ce contenu est masqué. Active « Masquer le contenu » pour l’envoyer à un contact.</string>
+    <string name="contacts_error_hidden_not_supported">Le Tomi de ce contact ne peut pas encore recevoir de contenu masqué. Il faut le mettre à jour de son côté.</string>
     <string name="contacts_error_claimed">Ce contact est en train de l’accepter : impossible de le retirer.</string>
     <string name="contacts_error_offer_over">Cet envoi est déjà terminé.</string>
     <string name="contacts_error_not_finished">Cet envoi n’est pas encore terminé. Si tu l’as retiré, réessaie dans un instant.</string>
@@ -776,6 +778,8 @@
     <string name="requests_title">Demandes</string>
     <string name="requests_intro">Rien n’est téléchargé sur cet appareil avant ton accord, et les fichiers ne sont pas prévisualisés. Accepter copie ce qui a été envoyé dans ton espace, chiffré de nouveau. Les plus récentes d’abord.</string>
     <string name="requests_wants_to_send_message">%1$s veut t’envoyer un message</string>
+    <string name="requests_wants_to_send_hidden">%1$s veut t’envoyer un contenu masqué</string>
+    <string name="requests_hidden_note">Tu le verras après avoir accepté. Il reste masqué sur tes appareils.</string>
     <string name="requests_sender_unknown">Expéditeur inconnu</string>
     <string name="requests_keep_title">Garder %1$s seulement</string>
     <string name="requests_keep_help">%1$s le suggère. Par défaut, tes copies n’expirent jamais.</string>
@@ -818,11 +822,15 @@
     <string name="recipient_my_devices">Mes appareils</string>
     <string name="recipient_to_contact">Vers %1$s, après son accord</string>
     <string name="recipient_hint_approval">%1$s doit accepter avant de recevoir. Tu peux retirer l’envoi tant qu’il n’y a pas de réponse.</string>
+    <string name="hidden_send_title">Envoyer ce contenu masqué à %1$s ?</string>
+    <string name="hidden_send_body">%1$s pourra le lire, le copier et le garder, fichiers compris. Tu ne pourras pas l’effacer de ses appareils.</string>
+    <string name="hidden_content">Contenu masqué</string>
     <string name="recipient_hint_hidden">Un contenu masqué ne peut pas être envoyé à un contact. Désactive « Masquer le contenu » pour en choisir un.</string>
     <string name="label_secret_contact">Impossible avec un contact : le contenu masqué reste sur tes appareils.</string>
     <string name="expiry_hint_contact">%1$s décide d’appliquer ou non cette expiration.</string>
     <string name="recipient_contact_blocked">Bloqué sur cet appareil</string>
     <string name="recipient_contact_not_ready">Ne peut pas encore recevoir</string>
+    <string name="recipient_contact_no_hidden">Ne peut pas encore recevoir de contenu masqué</string>
     <string name="recipient_picker_title">Envoyer à</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Rechercher parmi %1$d contact</item>

@@ -280,6 +280,7 @@
     <string name="biometric_subtitle_secret">本人確認をしてください。確認は2分間有効です。</string>
     <string name="biometric_title_share">非表示のコンテンツを共有</string>
     <string name="biometric_subtitle_share">ほかのアプリに送る前に本人確認をしてください。確認は2分間有効です。</string>
+    <string name="biometric_title_contact_send">非表示の内容を連絡先に送信</string>
     <string name="biometric_title_copy_secret">非表示のコンテンツをコピー</string>
     <string name="biometric_subtitle_from_notification">コンテンツはコピーされ、30秒後にクリップボードから消去されます。</string>
     <string name="biometric_title_revoke">デバイスを無効化</string>
@@ -675,7 +676,8 @@
     <string name="contacts_error_offer_limit">この連絡先宛てに、返答待ちの送信がすでに多すぎます。返答を待つか、どれかを取り下げてください。</string>
     <string name="contacts_error_inbox_full">この連絡先の受信ボックスがいっぱいです。後でもう一度お試しください。</string>
     <string name="contacts_error_files_only">この連絡先の Tomi は、今のところファイルしか受け取れません。テキストなしでファイルを送るか、Tomi が更新されてからもう一度お試しください。</string>
-    <string name="contacts_error_hidden">非表示にした内容が連絡先に送られることはありません。</string>
+    <string name="contacts_error_hidden">この内容は非表示です。連絡先に送るには「内容を非表示にする」をオンにしてください。</string>
+    <string name="contacts_error_hidden_not_supported">この連絡先のTomiは、非表示の内容をまだ受け取れません。相手側でTomiの更新が必要です。</string>
     <string name="contacts_error_claimed">この連絡先がちょうど受け入れている最中のため、取り下げられません。</string>
     <string name="contacts_error_offer_over">この送信はすでに終了しています。</string>
     <string name="contacts_error_not_finished">この送信はまだ完了していません。取り下げた場合は、しばらくしてからもう一度お試しください。</string>
@@ -756,6 +758,8 @@
     <string name="requests_title">リクエスト</string>
     <string name="requests_intro">同意するまで、このデバイスには何もダウンロードされず、ファイルのプレビューも表示されません。受け入れると、送られてきたものが再び暗号化されてあなたのスペースにコピーされます。新しいものが先に表示されます。</string>
     <string name="requests_wants_to_send_message">%1$sがメッセージを送ろうとしています</string>
+    <string name="requests_wants_to_send_hidden">%1$sが非表示の内容を送ろうとしています</string>
+    <string name="requests_hidden_note">承認すると見られるようになります。あなたのデバイスでは非表示のままです。</string>
     <string name="requests_sender_unknown">不明な送信者</string>
     <string name="requests_keep_title">%1$sだけ保存する</string>
     <string name="requests_keep_help">%1$sが提案しています。デフォルトでは、コピーの期限はありません。</string>
@@ -796,11 +800,15 @@
     <string name="recipient_my_devices">自分のデバイス</string>
     <string name="recipient_to_contact">送信先：%1$s（承認後）</string>
     <string name="recipient_hint_approval">%1$sが受け入れるまで、ファイルは届きません。返答があるまでは送信を取り下げられます。</string>
+    <string name="hidden_send_title">この非表示の内容を%1$sに送りますか？</string>
+    <string name="hidden_send_body">%1$sはファイルも含めて内容を読み、コピーし、保存できるようになります。相手のデバイスから消去することはできません。</string>
+    <string name="hidden_content">非表示の内容</string>
     <string name="recipient_hint_hidden">非表示にした内容は連絡先に送れません。連絡先を選ぶには「内容を非表示にする」をオフにしてください。</string>
     <string name="label_secret_contact">連絡先宛てでは使えません。非表示の内容は自分のデバイスにとどまります。</string>
     <string name="expiry_hint_contact">この有効期限を適用するかどうかは、%1$sが決めます。</string>
     <string name="recipient_contact_blocked">このデバイスでブロック中</string>
     <string name="recipient_contact_not_ready">まだ受け取れません</string>
+    <string name="recipient_contact_no_hidden">非表示の内容はまだ受け取れません</string>
     <string name="recipient_picker_title">送信先を選ぶ</string>
     <plurals name="recipient_picker_search">
         <item quantity="other">%1$d件の連絡先を検索</item>

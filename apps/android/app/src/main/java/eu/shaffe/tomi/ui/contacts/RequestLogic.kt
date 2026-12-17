@@ -27,9 +27,6 @@ enum class AnsweredLine {
 
     /** Refused by this device without asking, for a reason that could not be verified: one line for all of them, the reason is not shown. */
     RejectedUnverified,
-
-    /** The offer carried a hidden item, which is never received. */
-    RejectedHiddenContent,
 }
 
 /** The rules of the Requests screen, with no Android in them (the strings are resource ids). */
@@ -37,9 +34,6 @@ object RequestLogic {
     /** The limits the footer states: what the relay keeps for one contact, and how long an unanswered offer lives (`spec/contacts-v1.md` 6.1). */
     const val MAX_PENDING_PER_CONTACT = 5
     const val OFFER_LIFETIME_DAYS = 7
-
-    /** The stable code the core gives a refusal because the offer carried a hidden item. */
-    const val REASON_HIDDEN_CONTENT = "offer_secret_refused"
 
     /** Newest first, whatever order the core gave (a request that came later sorts first; equal times keep the core's order). */
     fun newestFirst(requests: List<ContactRequest>): List<ContactRequest> = requests.sortedByDescending { it.receivedAt }
@@ -68,8 +62,13 @@ object RequestLogic {
     /** The warnings of [request], in the order they are shown. Computed from what the core says, never from what the person did. */
     fun warnings(request: ContactRequest): List<RequestWarning> = buildList {
         if (request.from == null) add(RequestWarning.UnknownSender)
-        if (request.preview?.files?.any { ExecutableNames.isExecutable(it.name) } == true) add(RequestWarning.Executable)
+        val preview = request.preview ?: return@buildList
+        // The names of hidden files are not given before the acceptance: the core says whether one of them is a program.
+        if (preview.hasExecutable || preview.files.any { ExecutableNames.isExecutable(it.name) }) add(RequestWarning.Executable)
     }
+
+    /** The content is hidden: the card says so, with the number of files and their size, and shows nothing else of it. */
+    fun isHidden(request: ContactRequest): Boolean = request.preview?.hidden == true
 
     /** Whether a file name is shown with the "program" mark. */
     fun isProgram(name: String): Boolean = ExecutableNames.isExecutable(name)
@@ -97,15 +96,14 @@ object RequestLogic {
 
     /**
      * The line of an answered request. A request this device refused without asking has several stable reasons, all of which read "could not be
-     * verified" (the sender, the relay or this device's clock may be at fault: nothing to act on), except the hidden item. A local refusal with
-     * no reason is what a removed or blocked contact leaves behind: it reads as a refusal.
+     * verified" (the sender, the relay or this device's clock may be at fault: nothing to act on). A local refusal with no reason is what a
+     * removed or blocked contact leaves behind: it reads as a refusal.
      */
     fun answeredLine(request: ContactRequest): AnsweredLine = when (request.status) {
         RequestStatus.Accepted -> AnsweredLine.Accepted
         RequestStatus.Refused -> AnsweredLine.Refused
         RequestStatus.Expired -> AnsweredLine.Expired
         RequestStatus.Rejected -> when {
-            request.reason == REASON_HIDDEN_CONTENT -> AnsweredLine.RejectedHiddenContent
             request.reason == null -> AnsweredLine.Refused
             else -> AnsweredLine.RejectedUnverified
         }
@@ -119,7 +117,6 @@ object RequestLogic {
         AnsweredLine.Refused -> R.string.requests_status_refused
         AnsweredLine.Expired -> R.string.requests_status_expired
         AnsweredLine.RejectedUnverified -> R.string.requests_rejected
-        AnsweredLine.RejectedHiddenContent -> R.string.requests_rejected_hidden
     }
 
     /**

@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.shaffe.tomi.R
 import eu.shaffe.tomi.send.readStreamMetadata
+import eu.shaffe.tomi.share.ExpiryChoice
 import eu.shaffe.tomi.share.LinkExtractor
 import eu.shaffe.tomi.ui.common.TomiSnackbarHost
 import eu.shaffe.tomi.ui.common.WithoutCopyActions
@@ -94,6 +95,8 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, onSent: () -> Unit 
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
     var showSecret by remember { mutableStateOf(false) }
+    // The contact hidden content is about to go to: asked on "Send", every time.
+    var confirming by remember { mutableStateOf<Recipient.Contact?>(null) }
     val clearance = rememberToolbarClearance()
     val recipients by viewModel.recipients.collectAsStateWithLifecycle()
     val contacts by viewModel.contactChoices.collectAsStateWithLifecycle()
@@ -142,6 +145,14 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, onSent: () -> Unit 
     // A revealed secret is masked again as soon as the screen leaves the foreground, or when the switch goes off.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { showSecret = false }
     LaunchedEffect(viewModel.secret) { if (!viewModel.secret) showSecret = false }
+
+    confirming?.let { contact ->
+        ConfirmHiddenSend(
+            petname = contact.petname,
+            onConfirmed = { viewModel.send(confirmedPeer = contact.peer) },
+            onDismiss = { confirming = null },
+        )
+    }
 
     // contentWindowInsets includes the keyboard: the content area (fields AND floating toolbar) ends above the IME.
     // The imePadding() calls below stay as a safety net; the Scaffold insets are already consumed, so they add nothing.
@@ -221,20 +232,14 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, onSent: () -> Unit 
 
                 // Between the detection row and the switch. Hidden with no contact (or contacts not offered): the screen is then as it always was.
                 RecipientSection(
-                    RecipientSectionModel(viewModel.recipient, contacts, recipients, rules, viewModel::onRecipientChange),
+                    RecipientSectionModel(viewModel.recipient, contacts, recipients, rules, viewModel.secret, viewModel::onRecipientChange),
                 )
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.label_secret), style = MaterialTheme.typography.labelLarge)
                         Text(
-                            stringResource(
-                                when {
-                                    !rules.secretSwitchEnabled -> R.string.label_secret_contact
-                                    viewModel.secret -> R.string.label_secret_on
-                                    else -> R.string.label_secret_off
-                                },
-                            ),
+                            stringResource(if (viewModel.secret) R.string.label_secret_on else R.string.label_secret_off),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -242,7 +247,7 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, onSent: () -> Unit 
                     Switch(
                         checked = viewModel.secret,
                         onCheckedChange = viewModel::onSecretChange,
-                        enabled = !viewModel.secretLocked && rules.secretSwitchEnabled,
+                        enabled = !viewModel.secretLocked,
                     )
                 }
 
@@ -261,7 +266,7 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, onSent: () -> Unit 
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (viewModel.secret && viewModel.attachments.isEmpty()) {
+                if (ExpiryChoice.AfterFirstRead in rules.expiryOptions) {
                     Text(
                         stringResource(R.string.expiry_after_read_hint),
                         style = MaterialTheme.typography.bodySmall,
@@ -294,7 +299,10 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, onSent: () -> Unit 
                         ToolbarFab(
                             contentDescription = stringResource(R.string.action_send),
                             icon = Icons.AutoMirrored.Outlined.Send,
-                            onClick = viewModel::send,
+                            onClick = {
+                                val contact = viewModel.contactToConfirm
+                                if (contact != null) confirming = contact else viewModel.send()
+                            },
                             enabled = viewModel.canSend,
                         )
                     },

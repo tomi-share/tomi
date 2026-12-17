@@ -21,7 +21,7 @@ sealed interface CardSource {
 object CardSources {
     /**
      * The contact comes first: an accepted item is made by the accepting device (so, on that device, it reads as sent from "this phone"), and
-     * its device says nothing about where it came from. The core gives no provenance for a hidden item or an unreadable one.
+     * its device says nothing about where it came from. A hidden item says who sent it too. The core gives no provenance for an unreadable one.
      */
     fun of(item: TomiItem, outgoing: Boolean): CardSource {
         val provenance = provenance(item)
@@ -32,6 +32,6 @@ object CardSources {
         }
     }
 
-    /** The provenance the detail screen shows (level and date of acceptance), or null for any other item. Never for a hidden item. */
-    fun provenance(item: TomiItem): Provenance? = item.provenance?.takeUnless { item.secret }
+    /** The provenance the detail screen shows (level and date of acceptance), or null for any other item. */
+    fun provenance(item: TomiItem): Provenance? = item.provenance
 }

@@ -45,8 +45,8 @@ enum class SecretHint { None, SourceSensitive, Heuristic }
  * click handler of the "Paste" button.
  *
  * The recipient is the person's own devices until they choose a contact, and it is never restored from anywhere: a new draft always starts on
- * [Recipient.MyDevices]. A contact gets what the person's devices get (title, text, link, files), never a hidden item ([RecipientLogic]); the core
- * refuses one too.
+ * [Recipient.MyDevices]. A contact gets what the person's devices get (title, text, link, files). Hidden content goes to one hidden, after a
+ * confirmation and an authentication, or not at all ([RecipientLogic], [send]); the core checks the same.
  */
 class SendViewModel(
     private val core: TomiCore,
@@ -94,7 +94,12 @@ class SendViewModel(
             hasText = title.isNotBlank() || text.isNotBlank(),
             hasFiles = attachments.isNotEmpty(),
             secret = secret,
+            receivesHidden = RecipientLogic.receivesHidden(recipient, contactChoices.value),
         )
+
+    /** The contact "Send" has to be confirmed for first, with an authentication ([ConfirmHiddenSend]); null when nothing is asked. */
+    val contactToConfirm: Recipient.Contact?
+        get() = (recipient as? Recipient.Contact)?.takeIf { RecipientLogic.needsConfirmation(it, secret) }
 
     /** The contacts the "Recipient" section offers: none (the section is hidden) while the relay does not offer contacts. */
     val contactChoices: StateFlow<List<Contact>> = core.contacts.selectable()
@@ -183,8 +188,6 @@ class SendViewModel(
 
     fun onSecretChange(value: Boolean) {
         if (secretLocked && !value) return
-        // The switch is off while a contact is chosen: hidden content stays on the person's own devices.
-        if (value && !recipientRules.secretSwitchEnabled) return
         secret = value
         expiry = ExpiryPolicy.onContentChanged(expiry, value, attachments.isNotEmpty())
         if (!value) secretHint = SecretHint.None
@@ -195,36 +198,25 @@ class SendViewModel(
     }
 
     /**
-     * The person chose a recipient in the section. A contact cannot be chosen while the content is hidden ([RecipientRules.contactsEnabled]); the
-     * expiry that a contact is never offered ("After reading") falls back to "Never". Whether the contact can receive is checked again when sending.
+     * The person chose a recipient in the section. The expiry that a contact is never offered ("After reading") falls back to "Never". Whether the
+     * contact can receive (hidden content included) is checked again when sending.
      */
     fun onRecipientChange(value: Recipient) {
-        if (value is Recipient.Contact && !recipientRules.contactsEnabled) return
         recipient = value
         expiry = if (value is Recipient.Contact) ExpiryPolicy.onRecipientIsContact(expiry) else ExpiryPolicy.onContentChanged(expiry, secret, attachments.isNotEmpty())
     }
 
     /**
      * "Send" on a contact's sheet: [contact] is chosen as if the person had picked it in the section, and a draft in progress is kept as it is
-     * (only the recipient changes, with the expiry rules of [onRecipientChange]). A hidden draft cannot go to a contact: the recipient stays as
-     * it was and the screen says why, with the words of the section.
+     * (only the recipient changes, with the expiry rules of [onRecipientChange]). When the draft is hidden and the contact's Tomi cannot read it, the
+     * section says so and nothing can be sent.
      */
-    fun chooseContact(contact: Recipient.Contact) {
-        onRecipientChange(contact)
-        if (recipient != contact && !recipientRules.contactsEnabled) notice = R.string.recipient_hint_hidden
-    }
-
-    /** Hidden content turned on by itself (a sensitive clip, a password that was pasted): it never goes to a contact, so the recipient is the person's devices again. */
-    private fun hiddenContentTurnedOn() {
-        if (recipient is Recipient.Contact) {
-            recipient = Recipient.MyDevices
-            notice = R.string.notice_recipient_hidden
-        }
-    }
+    fun chooseContact(contact: Recipient.Contact) = onRecipientChange(contact)
 
     /**
      * Receives what the user just pasted by tapping "Paste".
      * [sensitive] is the clip's EXTRA_IS_SENSITIVE flag: the content is then a secret, and the switch is locked on.
+     * The recipient never changes here: a contact already chosen stays, and sending then asks to confirm the hidden send ([send]).
      */
     fun onPasted(plain: String?, html: String?, sensitive: Boolean) {
         val clean = plain?.take(SharePayloadParser.MAX_TEXT)
@@ -241,13 +233,11 @@ class SendViewModel(
                 secretLocked = true
                 secretHint = SecretHint.SourceSensitive
                 expiry = ExpiryPolicy.onContentChanged(expiry, true, attachments.isNotEmpty())
-                hiddenContentTurnedOn()
             }
             SecretDetector.looksLikeSecret(clean) && !secret -> {
                 secret = true
                 secretHint = SecretHint.Heuristic
                 expiry = ExpiryPolicy.onContentChanged(expiry, true, attachments.isNotEmpty())
-                hiddenContentTurnedOn()
             }
         }
     }
@@ -281,8 +271,13 @@ class SendViewModel(
     val canSend: Boolean
         get() = (title.isNotBlank() || text.isNotBlank() || attachments.isNotEmpty()) && !sending && recipientRules.canSend
 
-    fun send() {
+    /**
+     * [confirmedPeer]: the contact the person just confirmed a hidden send to, authentication included ([ConfirmHiddenSend]). Hidden content for a
+     * contact ([contactToConfirm]) does nothing without it, or when the recipient is another one.
+     */
+    fun send(confirmedPeer: String? = null) {
         if (!canSend) return
+        contactToConfirm?.let { if (it.peer != confirmedPeer) return }
         sending = true
         val target = recipient as? Recipient.Contact
         if (target != null) {
@@ -336,7 +331,8 @@ class SendViewModel(
      * goes as its plain text, a Markdown text as Markdown), and its files. Staged now, handed to the core by a background job after the undo
      * window ([ContactOfferCoordinator]). The
      * contact is looked up again first: one that was removed, blocked or suspended meanwhile is never sent to, and nothing goes to the person's own
-     * devices instead without them knowing (the recipient goes back to "My devices" and the draft stays as it is).
+     * devices instead without them knowing (the recipient goes back to "My devices" and the draft stays as it is). Hidden content for a contact who
+     * cannot read it any more is not sent either, and never unhidden instead.
      */
     private fun sendToContact(target: Recipient.Contact) {
         // The same filter as the path of the person's own devices (SharePayloadParser): never a file of Tomi itself, nor a scheme that is not
@@ -357,16 +353,21 @@ class SendViewModel(
         val chosen = expiry
         viewModelScope.launch {
             try {
-                val fresh = RecipientLogic.resolve(target, core.contacts.selectable().first())
+                val contacts = core.contacts.selectable().first()
+                val fresh = RecipientLogic.resolve(target, contacts)
                 if (fresh !is Recipient.Contact) {
                     recipient = Recipient.MyDevices
                     notice = R.string.notice_recipient_gone
                     return@launch
                 }
+                if (current.secret && !RecipientLogic.receivesHidden(fresh, contacts)) {
+                    notice = ContactMessages.of(ContactFailure.HiddenNotSupported)
+                    return@launch
+                }
                 val sent = contactOffers.submit(fresh.peer, streams, keepSecs, message = message, secret = current.secret)
                 contactSubmission = sent
                 // `submission` first: a deadline already over expires on the spot and must be the last word on it.
-                submission = Submission(sent.id, ParsedShare(parsed.title, parsed.text, parsed.url, streams, false), false, chosen, 0, sent.deadline)
+                submission = Submission(sent.id, ParsedShare(parsed.title, parsed.text, parsed.url, streams, false), current.secret, chosen, 0, sent.deadline)
                 undoCopy.keep(current, sent.deadline) {
                     submission = null
                     contactSubmission = null

@@ -87,16 +87,20 @@ internal fun FfiContact.toDomain(): Contact = Contact(
     devices = devices.map { it.toDomain() },
     needsVerification = needsVerification,
     canSend = canSend,
+    canSendHidden = canSendHidden,
 )
 
 private fun FfiRequestContact.toDomain(): RequestSender = RequestSender(peerSpaceId, petname, level?.toDomain())
 
 private fun FfiRequestPreview.toDomain(): RequestPreview = RequestPreview(
     // `names` and `sizes` are parallel lists; a size the core did not give reads as 0.
-    files = names.mapIndexed { i, name -> RequestFile(name, sizes.getOrNull(i)?.toLongClamped() ?: 0L) },
+    files = if (hidden) emptyList() else names.mapIndexed { i, name -> RequestFile(name, sizes.getOrNull(i)?.toLongClamped() ?: 0L) },
     totalBytes = totalBytes.toLongClamped(),
     keepSuggestion = keepSecs?.let { Duration.ofSeconds(it.toLongClamped()) },
     message = OfferMessage(title = title.nonEmpty(), text = text.nonEmpty(), markdown = markdown, url = url.nonEmpty()),
+    hidden = hidden,
+    fileCount = count.toIntClamped(),
+    hasExecutable = hasExecutable,
 )
 
 /** An empty string of the core reads as none. */
@@ -129,6 +133,7 @@ internal fun FfiOutgoingOffer.toDomain(): OutgoingOffer = OutgoingOffer(
     message = OfferMessage(title = title.nonEmpty(), text = text.nonEmpty(), markdown = markdown, url = url.nonEmpty()),
     hasMessage = hasMessage,
     sizes = sizes.map { it.toLongClamped() },
+    hidden = hidden,
 )
 
 internal fun FfiInboxReport.toDomain(): InboxReport = InboxReport(

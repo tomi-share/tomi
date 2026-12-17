@@ -20,6 +20,7 @@ class ContactSendFailuresTest {
     fun `the refusals of a send have their own message`() {
         val expected = mapOf(
             "secret_not_allowed" to ContactFailure.HiddenNotAllowed,
+            "hidden_not_supported" to ContactFailure.HiddenNotSupported,
             "offer_files_only" to ContactFailure.FilesOnly,
             "offer_too_large" to ContactFailure.TooLarge,
             "offer_limit" to ContactFailure.OfferLimit,
@@ -34,6 +35,7 @@ class ContactSendFailuresTest {
     @Test
     fun `a hidden item and a contact that takes files only have their own sentence`() {
         assertEquals(R.string.contacts_error_hidden, ContactMessages.of(ContactFailure.HiddenNotAllowed))
+        assertEquals(R.string.contacts_error_hidden_not_supported, ContactMessages.of(ContactFailure.HiddenNotSupported))
         // offer_files_only: the contact's Tomi is older and takes files only for now (never "only files can go to a contact").
         assertEquals(R.string.contacts_error_files_only, ContactMessages.of(ContactFailure.FilesOnly))
     }

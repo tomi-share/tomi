@@ -292,6 +292,7 @@
     <string name="biometric_subtitle_secret">Kimliğinizi doğrulayın. Doğrulama 2 dakika geçerli kalır.</string>
     <string name="biometric_title_share">Gizli içeriği paylaş</string>
     <string name="biometric_subtitle_share">Başka bir uygulamaya göndermeden önce kimliğinizi doğrulayın. Doğrulama 2 dakika geçerli kalır.</string>
+    <string name="biometric_title_contact_send">Bir kişiye gizli içerik gönder</string>
     <string name="biometric_title_copy_secret">Gizli içeriği kopyala</string>
     <string name="biometric_subtitle_from_notification">İçerik kopyalanacak, ardından 30 sn sonra panodan temizlenecek.</string>
     <string name="biometric_title_revoke">Cihazın erişimini kes</string>
@@ -692,7 +693,8 @@
     <string name="contacts_error_offer_limit">Bu kişi için zaten çok fazla gönderim bekliyor. Bir yanıt bekleyin veya birini geri çekin.</string>
     <string name="contacts_error_inbox_full">Bu kişinin gelen kutusu dolu. Daha sonra yeniden deneyin.</string>
     <string name="contacts_error_files_only">Bu kişinin Tomi’si şimdilik yalnızca dosya alabiliyor. Dosyaları metin olmadan gönderin ya da Tomi güncellendikten sonra yeniden deneyin.</string>
-    <string name="contacts_error_hidden">Gizli içerik hiçbir zaman bir kişiye gönderilmez.</string>
+    <string name="contacts_error_hidden">Bu içerik gizli. Bir kişiye göndermek için “İçeriği gizle”yi açın.</string>
+    <string name="contacts_error_hidden_not_supported">Bu kişinin Tomi’si henüz gizli içerik alamıyor. Karşı tarafta güncellenmesi gerekiyor.</string>
     <string name="contacts_error_claimed">Bu kişi şu anda kabul ediyor, bu yüzden geri çekilemez.</string>
     <string name="contacts_error_offer_over">Bu gönderim zaten sona erdi.</string>
     <string name="contacts_error_not_finished">Bu gönderim henüz bitmedi. Geri çektiyseniz birazdan yeniden deneyin.</string>
@@ -773,6 +775,8 @@
     <string name="requests_title">İstekler</string>
     <string name="requests_intro">Siz onay vermeden bu cihaza hiçbir şey indirilmez ve dosyalar önizlenmez. Kabul etmek, gönderilenleri yeniden şifrelenmiş olarak alanınıza kopyalar. En yeniler önce.</string>
     <string name="requests_wants_to_send_message">%1$s size bir mesaj göndermek istiyor</string>
+    <string name="requests_wants_to_send_hidden">%1$s size gizli içerik göndermek istiyor</string>
+    <string name="requests_hidden_note">Kabul ettikten sonra göreceksiniz. Cihazlarınızda gizli kalır.</string>
     <string name="requests_sender_unknown">Bilinmeyen gönderen</string>
     <string name="requests_keep_title">Yalnızca %1$s boyunca sakla</string>
     <string name="requests_keep_help">%1$s bunu öneriyor. Varsayılan olarak kopyalarınızın süresi hiç dolmaz.</string>
@@ -815,11 +819,15 @@
     <string name="recipient_my_devices">Cihazlarım</string>
     <string name="recipient_to_contact">Alıcı: %1$s, onayından sonra</string>
     <string name="recipient_hint_approval">%1$s dosyaları almadan önce kabul etmelidir. Yanıt gelene kadar gönderimi geri çekebilirsiniz.</string>
+    <string name="hidden_send_title">Bu gizli içerik şu kişiye gönderilsin mi: %1$s?</string>
+    <string name="hidden_send_body">%1$s, dosyalar dahil içeriği okuyabilecek, kopyalayabilecek ve saklayabilecek. İçeriği bu kişinin cihazlarından silemezsiniz.</string>
+    <string name="hidden_content">Gizli içerik</string>
     <string name="recipient_hint_hidden">Gizli içerik bir kişiye gönderilemez. Bir kişi seçmek için “İçeriği gizle”yi kapatın.</string>
     <string name="label_secret_contact">Bir kişiyle mümkün değil: gizli içerik cihazlarınızda kalır.</string>
     <string name="expiry_hint_contact">Bu sona erme süresinin uygulanıp uygulanmayacağına %1$s karar verir.</string>
     <string name="recipient_contact_blocked">Bu cihazda engellendi</string>
     <string name="recipient_contact_not_ready">Henüz alım yapamıyor</string>
+    <string name="recipient_contact_no_hidden">Henüz gizli içerik alamıyor</string>
     <string name="recipient_picker_title">Alıcı seçin</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">%1$d kişide ara</item>

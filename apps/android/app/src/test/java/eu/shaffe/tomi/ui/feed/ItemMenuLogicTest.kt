@@ -97,7 +97,7 @@ class ItemMenuLogicTest {
         assertTrue(ItemMenuLogic.canToggleRead(item(text = RichText("court")).copy(read = true)))
     }
 
-    // --- "Send to a contact": files and nothing else, never a hidden item ---
+    // --- "Send to a contact" ---
 
     private val pdf = listOf(Attachment("a.pdf", "application/pdf", 10))
 
@@ -120,14 +120,17 @@ class ItemMenuLogicTest {
     }
 
     @Test
-    fun noEntryForAHiddenItem() {
-        assertFalse(SendToContact in withContacts(item(attachments = pdf, secret = true)))
+    fun aHiddenItemOffersItToo() {
+        // It goes hidden, after a confirmation and an authentication (RecipientLogic.needsConfirmation).
+        assertTrue(SendToContact in withContacts(item(attachments = pdf, secret = true)))
+        assertTrue(SendToContact in withContacts(item(text = RichText("court"), secret = true)))
     }
 
     @Test
     fun noEntryForAnItemThatIsReadAndErasedOnFirstRead() {
-        // "After reading" is hidden content too: the core refuses it as a secret.
+        // Reading it once erases it: it is never sent on, and the core refuses it.
         assertFalse(SendToContact in withContacts(item(attachments = pdf).copy(readPolicy = ReadPolicy.AfterFirstRead)))
+        assertFalse(SendToContact in withContacts(item(attachments = pdf, secret = true).copy(readPolicy = ReadPolicy.AfterFirstRead)))
     }
 
     @Test
@@ -138,8 +141,6 @@ class ItemMenuLogicTest {
         assertTrue(SendToContact in withContacts(item(attachments = pdf, text = RichText("a caption"))))
         assertTrue(SendToContact in withContacts(item(attachments = pdf, url = "https://a.example")))
         assertTrue(SendToContact in withContacts(readableItem(id = "1", sourceDevice = source, createdAt = now, title = "Devis", attachments = pdf)))
-        // Hidden stays hidden, whatever it holds.
-        assertFalse(SendToContact in withContacts(item(text = RichText("court"), secret = true)))
     }
 
     @Test

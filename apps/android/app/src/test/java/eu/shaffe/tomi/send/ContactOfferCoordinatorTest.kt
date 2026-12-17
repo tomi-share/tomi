@@ -135,18 +135,29 @@ class ContactOfferCoordinatorTest {
     }
 
     @Test
-    fun `a draft said to be hidden is refused by the core, and nothing of it stays`() = runTest {
+    fun `a hidden draft is handed to the core as hidden`() = runTest {
         val s = setup()
         s.coordinator.submit(PEER_A, listOf(stream("code.pdf")), null, message = OfferMessage(text = "0000"), secret = true)
-        assertEquals(OfferDispatch.Failed, s.coordinator.dispatch("draft-1"))
-        assertEquals("the core is told, whatever the screens checked", listOf(true), s.contacts.sentSecrets)
-        assertTrue(s.contacts.outgoingState.value.isEmpty())
-        assertEquals(ContactFailure.HiddenNotAllowed, s.outcomes.failures.replayCache.single())
+        assertEquals(OfferDispatch.Handed, s.coordinator.dispatch("draft-1"))
+        assertTrue(s.contacts.outgoingState.value.single().hidden)
         assertTrue(s.staging.dirs.isEmpty())
 
         s.coordinator.submit(PEER_A, listOf(stream("devis.pdf")), null)
         assertEquals(OfferDispatch.Handed, s.coordinator.dispatch("draft-2"))
         assertEquals(listOf(true, false), s.contacts.sentSecrets)
+        assertFalse(s.contacts.outgoingState.value.first().hidden)
+    }
+
+    @Test
+    fun `a hidden draft for a contact who cannot read it is not sent at all, and nothing of it stays`() = runTest {
+        val s = setup()
+        s.contacts.contactsState.value = s.contacts.contactsState.value.map { it.copy(canSendHidden = false) }
+        s.coordinator.submit(PEER_A, listOf(stream("code.pdf")), null, message = OfferMessage(text = "0000"), secret = true)
+        assertEquals(OfferDispatch.Failed, s.coordinator.dispatch("draft-1"))
+        assertEquals("told to the core as hidden, and never tried unhidden instead", listOf(true), s.contacts.sentSecrets)
+        assertTrue(s.contacts.outgoingState.value.isEmpty())
+        assertEquals(ContactFailure.HiddenNotSupported, s.outcomes.failures.replayCache.single())
+        assertTrue(s.staging.dirs.isEmpty())
     }
 
     @Test
@@ -280,7 +291,7 @@ class ContactOfferCoordinatorTest {
     @Test
     fun `every refusal of the core reaches the feed as its reason`() = runTest {
         val reasons = listOf(
-            ContactFailure.HiddenNotAllowed, ContactFailure.FilesOnly, ContactFailure.TooLarge, ContactFailure.OfferLimit,
+            ContactFailure.HiddenNotAllowed, ContactFailure.HiddenNotSupported, ContactFailure.FilesOnly, ContactFailure.TooLarge, ContactFailure.OfferLimit,
             ContactFailure.InboxFull, ContactFailure.NoConfirmedRecipient, ContactFailure.RecipientNotCapable, ContactFailure.NotAccepted,
         )
         for ((i, reason) in reasons.withIndex()) {

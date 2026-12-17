@@ -85,8 +85,10 @@ data class Contact(
     val devices: List<ContactDevice>,
     /** The link shows "needs verification": show it and offer a new exchange. */
     val needsVerification: Boolean,
-    /** Files can be sent right now: active, with a contact-capable device. */
+    /** Something can be sent right now: active, with a contact-capable device. */
     val canSend: Boolean,
+    /** Hidden content can be sent right now: [canSend], and one of their devices has a Tomi that reads hidden content (and keeps it hidden). */
+    val canSendHidden: Boolean = false,
 ) {
     /** The names and the codes are content: only the shape is printed. */
     override fun toString(): String = "Contact(state=$state, favourite=$favourite, blocked=$blocked, devices=${devices.size}, <redacted>)"
@@ -144,17 +146,26 @@ data class OfferMessage(
     }
 }
 
-/** What the user is shown before consenting: the message and the names and sizes of the files; nothing is downloaded yet. */
+/**
+ * What the user is shown before consenting: the message and the names and sizes of the files; nothing is downloaded yet. Of [hidden] content, only
+ * that it is hidden, how many files there are and their total size.
+ */
 data class RequestPreview(
-    /** None for a message alone. */
+    /** None for a message alone, and for hidden content, whose names are not given before the acceptance ([fileCount] counts them). */
     val files: List<RequestFile>,
     val totalBytes: Long,
     /** The sender's suggestion to keep the files; applied only if the user accepts with `keep`. Never an expiry the sender imposes. */
     val keepSuggestion: Duration?,
     /** The title, the text and the link that came with the files (sanitised by the core). */
     val message: OfferMessage = OfferMessage.NONE,
+    /** The content is hidden: [files] and [message] are empty, and the accepted item is hidden too. */
+    val hidden: Boolean = false,
+    /** How many files there are, hidden ones included. */
+    val fileCount: Int = files.size,
+    /** One of the files is a program or a script: the core looked at the names, which hidden content does not give here. */
+    val hasExecutable: Boolean = false,
 ) {
-    override fun toString(): String = "RequestPreview(files=${files.size}, totalBytes=$totalBytes, <redacted>)"
+    override fun toString(): String = "RequestPreview(files=$fileCount, totalBytes=$totalBytes, hidden=$hidden, <redacted>)"
 }
 
 /** The contact an attributed request comes from. */
@@ -223,8 +234,10 @@ data class OutgoingOffer(
     val hasMessage: Boolean = false,
     /** The size of each file, in the order of [names]; empty when this device does not know them (another device sent it). */
     val sizes: List<Long> = emptyList(),
+    /** Hidden content was sent: [names], [sizes] and [message] are empty, on every device of the person. */
+    val hidden: Boolean = false,
 ) {
-    override fun toString(): String = "OutgoingOffer(offerId=$offerId, state=$state, fileCount=$fileCount, <redacted>)"
+    override fun toString(): String = "OutgoingOffer(offerId=$offerId, state=$state, fileCount=$fileCount, hidden=$hidden, <redacted>)"
 }
 
 /** What one read of the inbox did. */
@@ -313,8 +326,11 @@ enum class ContactFailure {
     /** The contact's inbox is full. */
     InboxFull,
 
-    /** A hidden item is never sent to a contact. */
+    /** Hidden content was about to be sent as if it were not, or is "After reading", which is never sent to a contact. Nothing was sent. */
     HiddenNotAllowed,
+
+    /** No device of this contact has a Tomi that reads hidden content yet. Nothing was sent, and never unhidden instead. */
+    HiddenNotSupported,
 
     /** This contact's Tomi (their devices or their relay) can only receive files for now (an older version): send the files without the message. */
     FilesOnly,

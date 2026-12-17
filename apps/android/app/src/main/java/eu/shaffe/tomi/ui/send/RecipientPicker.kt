@@ -67,6 +67,8 @@ data class RecipientSectionModel(
     /** The other devices of the space: the caption of "My devices" in the picker. */
     val deviceNames: List<String>,
     val rules: RecipientRules,
+    /** What is sent is hidden: a contact whose Tomi cannot read it is shown disabled. */
+    val hidden: Boolean,
     val onSelect: (Recipient) -> Unit,
 ) {
     override fun toString(): String = "RecipientSectionModel(<redacted>)"
@@ -75,8 +77,8 @@ data class RecipientSectionModel(
 /**
  * The "Recipient" section of the send screen and of the options sheet: a label, "My devices" (the default), up to three contacts, "All · N" for
  * everybody else, and the line that says what the choice means. It is not there when there is nobody to choose (no contact, or contacts not
- * offered): the screen is then exactly as it always was. A contact that cannot be chosen (suspended, no confirmed device, blocked) is shown
- * disabled, with the reason in the picker.
+ * offered): the screen is then exactly as it always was. A contact that cannot be chosen (suspended, no confirmed device, blocked, a Tomi too old
+ * for hidden content) is shown disabled, with the reason in the picker.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -105,8 +107,8 @@ fun RecipientSection(model: RecipientSectionModel, modifier: Modifier = Modifier
                 val chosen = contact.peerSpaceId == selectedPeer
                 FilterChip(
                     selected = chosen,
-                    // A contact is chosen only when the content allows it and the link works; the chosen one stays enabled so that it can be left.
-                    enabled = chosen || (model.rules.contactsEnabled && RecipientLogic.availability(contact) == ContactAvailability.Ready),
+                    // A contact is chosen only when it can receive this content; the chosen one stays enabled so that it can be left.
+                    enabled = chosen || RecipientLogic.availability(contact, model.hidden) == ContactAvailability.Ready,
                     onClick = { model.onSelect(Recipient.Contact(contact.peerSpaceId, contact.petname)) },
                     label = { Text(contact.petname, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = if (chosen) {
@@ -131,7 +133,7 @@ fun RecipientSection(model: RecipientSectionModel, modifier: Modifier = Modifier
         val name = (model.recipient as? Recipient.Contact)?.petname.orEmpty()
         when (model.rules.hint) {
             RecipientHint.Approval -> HintLine(stringResource(R.string.recipient_hint_approval, name))
-            RecipientHint.HiddenContent -> HintLine(stringResource(R.string.recipient_hint_hidden))
+            RecipientHint.HiddenNotSupported -> HintLine(stringResource(R.string.contacts_error_hidden_not_supported))
             RecipientHint.FilesIncomplete -> HintLine(stringResource(R.string.recipient_hint_files_incomplete))
             RecipientHint.None -> Unit
         }
@@ -142,7 +144,7 @@ fun RecipientSection(model: RecipientSectionModel, modifier: Modifier = Modifier
             selected = model.recipient,
             deviceNames = model.deviceNames,
             includeMyDevices = true,
-            contactsEnabled = model.rules.contactsEnabled,
+            hidden = model.hidden,
             onPick = model.onSelect,
             onDismiss = { picking = false },
         )
@@ -161,7 +163,8 @@ private fun HintLine(text: String) {
 /**
  * The full-height sheet that picks one of many contacts: a search (accent and case insensitive), "My devices" when [includeMyDevices], the contacts
  * last sent to, the favourites, and everybody by letter with an index rail on a long list. A tap on a row picks it and closes the sheet: there is
- * no confirm button. A contact that cannot receive is shown disabled with the reason. The names are content: shown here, never logged.
+ * no confirm button. A contact that cannot receive is shown disabled with the reason ([hidden]: what is sent is hidden, so one whose Tomi cannot
+ * read it is too). The names are content: shown here, never logged.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -170,7 +173,7 @@ fun RecipientPicker(
     selected: Recipient?,
     deviceNames: List<String>,
     includeMyDevices: Boolean,
-    contactsEnabled: Boolean,
+    hidden: Boolean,
     onPick: (Recipient) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -248,7 +251,7 @@ fun RecipientPicker(
                                 PickerContactRow(
                                     contact = entry.contact,
                                     selected = entry.contact.peerSpaceId == selectedPeer,
-                                    enabled = contactsEnabled && RecipientLogic.availability(entry.contact) == ContactAvailability.Ready,
+                                    availability = RecipientLogic.availability(entry.contact, hidden),
                                     onClick = {
                                         onPick(Recipient.Contact(entry.contact.peerSpaceId, entry.contact.petname))
                                         onDismiss()
@@ -329,12 +332,14 @@ private fun MyDevicesRow(deviceNames: List<String>, selected: Boolean, onClick: 
 }
 
 @Composable
-private fun PickerContactRow(contact: Contact, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val reason = when (RecipientLogic.availability(contact)) {
+private fun PickerContactRow(contact: Contact, selected: Boolean, availability: ContactAvailability, onClick: () -> Unit) {
+    val enabled = availability == ContactAvailability.Ready
+    val reason = when (availability) {
         ContactAvailability.Ready -> null
         ContactAvailability.Blocked -> R.string.recipient_contact_blocked
         ContactAvailability.Suspended -> R.string.contacts_status_suspended
         ContactAvailability.NotReady -> R.string.recipient_contact_not_ready
+        ContactAvailability.NoHidden -> R.string.recipient_contact_no_hidden
     }
     ListItem(
         modifier = (if (enabled || selected) Modifier.clickable(onClick = onClick) else Modifier),

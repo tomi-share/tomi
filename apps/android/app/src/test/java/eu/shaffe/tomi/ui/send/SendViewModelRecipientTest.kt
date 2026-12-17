@@ -39,8 +39,8 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * The recipient of the compose screen: the person's own devices until they choose a contact, never restored, files only and never hidden for a
- * contact; a send to a contact goes through the offer coordinator, a send to the devices is exactly what it was.
+ * The recipient of the compose screen: the person's own devices until they choose a contact, never restored; hidden content goes to a contact only
+ * once confirmed; a send to a contact goes through the offer coordinator, a send to the devices is exactly what it was.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SendViewModelRecipientTest {
@@ -142,29 +142,72 @@ class SendViewModelRecipientTest {
     // --- what a contact allows ---
 
     @Test
-    fun `a contact cannot be chosen while the content is hidden, and the switch is off while one is chosen`() = runTest {
-        val h = harness(fakeContact(PEER_A, "Léa"))
+    fun `hidden content goes to a contact only once it was confirmed for that contact`() = runTest {
+        val h = harness(fakeContact(PEER_A, "Léa"), fakeContact(peerB, "Marc"))
         h.vm.onTextChange("mot de passe")
+        h.vm.onAttach(listOf(stream("cni.pdf")))
         h.vm.onSecretChange(true)
         h.vm.onRecipientChange(lea)
-        assertEquals("hidden content: no contact", Recipient.MyDevices, h.vm.recipient)
+        assertEquals(lea, h.vm.contactToConfirm)
+        assertTrue(h.vm.canSend)
 
-        h.vm.onSecretChange(false)
-        h.vm.onRecipientChange(lea)
-        assertEquals(lea, h.vm.recipient)
-        h.vm.onSecretChange(true)
-        assertFalse("the switch cannot be turned on for a contact", h.vm.secret)
-        assertFalse(h.vm.recipientRules.secretSwitchEnabled)
+        h.vm.send()
+        h.vm.send(confirmedPeer = peerB)
+        assertTrue("not confirmed, or for another contact: nothing", h.offerStaging.dirs.isEmpty())
+        assertFalse(h.vm.leaveAfterSend)
+
+        h.vm.send(confirmedPeer = PEER_A)
+        val manifest = h.offerStaging.read("draft-1")!!
+        assertTrue("told to the core as hidden", manifest.secret)
+        assertEquals("mot de passe", manifest.message.text)
+        assertEquals(listOf("cni.pdf"), manifest.files.map { it.name })
+        // Undo gives the hidden draft back as it was, the next send asks again.
+        h.vm.undo()
+        assertTrue(h.vm.secret)
+        assertEquals(lea, h.vm.contactToConfirm)
     }
 
     @Test
-    fun `a sensitive paste under a contact turns the recipient back to my devices and says so`() = runTest {
+    fun `nothing is asked for content that is not hidden, nor for my devices`() = runTest {
+        val h = harness(fakeContact(PEER_A, "Léa"))
+        h.vm.onTextChange("bonjour")
+        h.vm.onRecipientChange(lea)
+        assertNull(h.vm.contactToConfirm)
+        h.vm.onRecipientChange(Recipient.MyDevices)
+        h.vm.onSecretChange(true)
+        assertNull(h.vm.contactToConfirm)
+    }
+
+    @Test
+    fun `a sensitive paste under a contact hides the content and keeps the contact, who has to be confirmed`() = runTest {
         val h = harness(fakeContact(PEER_A, "Léa"))
         h.vm.onRecipientChange(lea)
         h.vm.onPasted("hunter2", null, sensitive = true)
+        assertTrue(h.vm.secret && h.vm.secretLocked)
+        assertEquals(lea, h.vm.recipient)
+        h.vm.send()
+        assertTrue(h.offerStaging.dirs.isEmpty())
+    }
+
+    @Test
+    fun `hidden content for a contact whose Tomi cannot read it is not sent, hidden or not`() = runTest {
+        val h = harness(fakeContact(PEER_A, "Léa").copy(canSendHidden = false))
+        h.vm.onTextChange("mot de passe")
+        h.vm.onSecretChange(true)
+        h.vm.onRecipientChange(lea)
+
+        h.vm.send(confirmedPeer = PEER_A)
+
+        assertEquals(ContactMessages.of(ContactFailure.HiddenNotSupported), h.vm.notice)
+        assertTrue(h.offerStaging.dirs.isEmpty())
+        assertTrue(h.sendScheduler.scheduled.isEmpty())
+        assertEquals("the draft stays as it is", "mot de passe", h.vm.text)
+        assertEquals(lea, h.vm.recipient)
         assertTrue(h.vm.secret)
-        assertEquals(Recipient.MyDevices, h.vm.recipient)
-        assertEquals(R.string.notice_recipient_hidden, h.vm.notice)
+        // Once the list is there, the section says it before the person tries.
+        h.vm.contactChoices.first { it.isNotEmpty() }
+        assertEquals(RecipientHint.HiddenNotSupported, h.vm.recipientRules.hint)
+        assertFalse(h.vm.canSend)
     }
 
     // --- "Send" on a contact's sheet ---
@@ -195,21 +238,20 @@ class SendViewModelRecipientTest {
         h.vm.chooseContact(lea)
         assertEquals(lea, h.vm.recipient)
         assertFalse(h.vm.canSend)
-        assertFalse("the switch is off for a contact", h.vm.recipientRules.secretSwitchEnabled)
     }
 
     @Test
-    fun `Send on a contact's sheet leaves a hidden draft on my devices and says why with the words of the section`() = runTest {
+    fun `Send on a contact's sheet keeps a hidden draft hidden`() = runTest {
         val h = harness(fakeContact(PEER_A, "Léa"))
         h.vm.onTextChange("mot de passe")
         h.vm.onSecretChange(true)
 
         h.vm.chooseContact(lea)
 
-        assertEquals(Recipient.MyDevices, h.vm.recipient)
+        assertEquals(lea, h.vm.recipient)
         assertTrue(h.vm.secret)
         assertEquals("mot de passe", h.vm.text)
-        assertEquals(R.string.recipient_hint_hidden, h.vm.notice)
+        assertEquals(lea, h.vm.contactToConfirm)
     }
 
     @Test

@@ -6730,6 +6730,101 @@
         }
       }
     },
+    "biometric_title_contact_send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verborgenen Inhalt an einen Kontakt senden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send hidden content to a contact"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar contenido oculto a un contacto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer un contenu masqué à un contact"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "संपर्क को छिपा हुआ कॉन्टेंट भेजें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kirim konten tersembunyi ke kontak"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invia un contenuto nascosto a un contatto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示の内容を連絡先に送信"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "숨긴 콘텐츠를 연락처에게 보내기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verborgen inhoud naar een contact sturen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wyślij ukrytą treść do kontaktu"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar conteúdo oculto a um contato"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить скрытое содержимое контакту"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bir kişiye gizli içerik gönder"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "向联系人发送隐藏内容"
+          }
+        }
+      }
+    },
     "biometric_title_copy_secret" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -21364,91 +21459,186 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verborgene Inhalte werden nie an einen Kontakt gesendet."
+            "value" : "Dieser Inhalt ist verborgen. Schalte „Inhalt verbergen“ ein, um ihn an einen Kontakt zu senden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hidden content is never sent to a contact."
+            "value" : "This content is hidden. Turn on “Hide content” to send it to a contact."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "El contenido oculto nunca se envía a un contacto."
+            "value" : "Este contenido está oculto. Activa “Ocultar contenido” para enviarlo a un contacto."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un contenu masqué n’est jamais envoyé à un contact."
+            "value" : "Ce contenu est masqué. Active « Masquer le contenu » pour l’envoyer à un contact."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "छिपाया गया कॉन्टेंट कभी भी किसी संपर्क को नहीं भेजा जाता।"
+            "value" : "यह कॉन्टेंट छिपा हुआ है। इसे संपर्क को भेजने के लिए “कॉन्टेंट छिपाएँ” चालू करें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Konten tersembunyi tidak pernah dikirim ke kontak."
+            "value" : "Konten ini tersembunyi. Aktifkan “Sembunyikan konten” untuk mengirimnya ke kontak."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un contenuto nascosto non viene mai inviato a un contatto."
+            "value" : "Questo contenuto è nascosto. Attiva “Nascondi il contenuto” per inviarlo a un contatto."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "非表示にした内容が連絡先に送られることはありません。"
+            "value" : "この内容は非表示です。連絡先に送るには「内容を非表示にする」をオンにしてください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "숨긴 콘텐츠는 연락처에게 절대 보내지 않아요."
+            "value" : "숨긴 콘텐츠예요. 연락처에게 보내려면 ‘콘텐츠 숨기기’를 켜세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verborgen inhoud wordt nooit naar een contact gestuurd."
+            "value" : "Deze inhoud is verborgen. Zet “Inhoud verbergen” aan om hem naar een contact te sturen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ukryta treść nigdy nie jest wysyłana do kontaktu."
+            "value" : "Ta treść jest ukryta. Włącz „Ukryj treść”, aby wysłać ją do kontaktu."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Conteúdo oculto nunca é enviado a um contato."
+            "value" : "Este conteúdo está oculto. Ative “Ocultar conteúdo” para enviá-lo a um contato."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Скрытое содержимое никогда не отправляется контакту."
+            "value" : "Это содержимое скрыто. Включите «Скрыть содержимое», чтобы отправить его контакту."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gizli içerik hiçbir zaman bir kişiye gönderilmez."
+            "value" : "Bu içerik gizli. Bir kişiye göndermek için “İçeriği gizle”yi açın."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "隐藏的内容永远不会发送给联系人。"
+            "value" : "此内容已隐藏。打开“隐藏内容”后才能发送给联系人。"
+          }
+        }
+      }
+    },
+    "contacts_error_hidden_not_supported" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Tomi dieses Kontakts kann noch keine verborgenen Inhalte empfangen. Es muss dort aktualisiert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This contact’s Tomi can’t receive hidden content yet. They need to update it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Tomi de este contacto aún no puede recibir contenido oculto. Tiene que actualizarlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le Tomi de ce contact ne peut pas encore recevoir de contenu masqué. Il faut le mettre à jour de son côté."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस संपर्क का Tomi अभी छिपा हुआ कॉन्टेंट प्राप्त नहीं कर सकता। उन्हें Tomi अपडेट करना होगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomi milik kontak ini belum bisa menerima konten tersembunyi. Mereka perlu memperbaruinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il Tomi di questo contatto non può ancora ricevere contenuti nascosti. Deve essere aggiornato dall’altra parte."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この連絡先のTomiは、非表示の内容をまだ受け取れません。相手側でTomiの更新が必要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 연락처의 Tomi는 아직 숨긴 콘텐츠를 받을 수 없어요. 상대방이 Tomi를 업데이트해야 해요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De Tomi van dit contact kan nog geen verborgen inhoud ontvangen. Die moet daar eerst worden bijgewerkt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomi tego kontaktu nie może jeszcze odbierać ukrytych treści. Trzeba je zaktualizować po drugiej stronie."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Tomi deste contato ainda não pode receber conteúdo oculto. É preciso atualizá-lo do outro lado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomi этого контакта пока не может получать скрытое содержимое. Его нужно обновить на той стороне."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu kişinin Tomi’si henüz gizli içerik alamıyor. Karşı tarafta güncellenmesi gerekiyor."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这位联系人的 Tomi 暂时无法接收隐藏内容，需要对方更新 Tomi。"
           }
         }
       }
@@ -40570,6 +40760,291 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文本"
+          }
+        }
+      }
+    },
+    "hidden_content" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verborgener Inhalt"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden content"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contenido oculto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contenu masqué"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "छिपा हुआ कॉन्टेंट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konten tersembunyi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contenuto nascosto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示の内容"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "숨긴 콘텐츠"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verborgen inhoud"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ukryta treść"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conteúdo oculto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрытое содержимое"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gizli içerik"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐藏内容"
+          }
+        }
+      }
+    },
+    "hidden_send_body" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ kann ihn lesen, kopieren und behalten, auch die Dateien. Du kannst ihn dort nicht mehr von den Geräten löschen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ will be able to read, copy and keep it, files included. You won’t be able to erase it from their devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ podrá leerlo, copiarlo y conservarlo, archivos incluidos. No podrás borrarlo de sus dispositivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ pourra le lire, le copier et le garder, fichiers compris. Tu ne pourras pas l’effacer de ses appareils."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ इसे फ़ाइलों सहित पढ़, कॉपी और अपने पास रख सकेंगे। आप इसे उनके डिवाइस से मिटा नहीं पाएँगे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ akan bisa membaca, menyalin, dan menyimpannya, termasuk berkasnya. Anda tidak akan bisa menghapusnya dari perangkat mereka."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ potrà leggerlo, copiarlo e conservarlo, file compresi. Non potrai cancellarlo dai suoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@はファイルも含めて内容を読み、コピーし、保存できるようになります。相手のデバイスから消去することはできません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 님이 파일을 포함해 내용을 읽고, 복사하고, 보관할 수 있게 돼요. 상대방 기기에서 지울 수는 없어요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ kan de inhoud lezen, kopiëren en bewaren, inclusief de bestanden. Je kunt die niet van de apparaten van dit contact wissen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ będzie mieć możliwość odczytania, skopiowania i zachowania tej treści, łącznie z plikami. Nie usuniesz jej z urządzeń tej osoby."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ vai poder ler, copiar e guardar esse conteúdo, arquivos incluídos. Você não poderá apagá-lo dos dispositivos dessa pessoa."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ сможет прочитать его, скопировать и сохранить, включая файлы. Стереть его с устройств этого контакта вы не сможете."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, dosyalar dahil içeriği okuyabilecek, kopyalayabilecek ve saklayabilecek. İçeriği bu kişinin cihazlarından silemezsiniz."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 将可以阅读、复制和保留该内容，包括文件。你将无法从对方的设备上抹掉它。"
+          }
+        }
+      }
+    },
+    "hidden_send_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen verborgenen Inhalt an %1$@ senden?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send this hidden content to %1$@?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Enviar este contenido oculto a %1$@?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyer ce contenu masqué à %1$@ ?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "यह छिपा हुआ कॉन्टेंट %1$@ को भेजें?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kirim konten tersembunyi ini ke %1$@?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inviare questo contenuto nascosto a %1$@?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この非表示の内容を%1$@に送りますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 숨긴 콘텐츠를 %1$@ 님에게 보낼까요?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deze verborgen inhoud naar %1$@ sturen?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wysłać tę ukrytą treść do: %1$@?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviar este conteúdo oculto a %1$@?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправить это скрытое содержимое контакту %1$@?"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bu gizli içerik şu kişiye gönderilsin mi: %1$@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将此隐藏内容发送给 %1$@？"
           }
         }
       }
@@ -74868,6 +75343,101 @@
         }
       }
     },
+    "recipient_contact_no_hidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kann noch keine verborgenen Inhalte empfangen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Can’t receive hidden content yet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no puede recibir contenido oculto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne peut pas encore recevoir de contenu masqué"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "अभी छिपा हुआ कॉन्टेंट नहीं पा सकता"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Belum bisa menerima konten tersembunyi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non può ancora ricevere contenuti nascosti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "非表示の内容はまだ受け取れません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 숨긴 콘텐츠를 받을 수 없어요"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kan nog geen verborgen inhoud ontvangen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie może jeszcze odbierać ukrytych treści"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não pode receber conteúdo oculto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока не может получать скрытое содержимое"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Henüz gizli içerik alamıyor"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时无法接收隐藏内容"
+          }
+        }
+      }
+    },
     "recipient_contact_not_ready" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -78708,6 +79278,101 @@
         }
       }
     },
+    "requests_hidden_note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du siehst ihn erst, nachdem du angenommen hast. Auf deinen Geräten bleibt er verborgen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You’ll see it after you accept. It stays hidden on your devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo verás después de aceptar. Seguirá oculto en tus dispositivos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu le verras après avoir accepté. Il reste masqué sur tes appareils."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "स्वीकार करने के बाद आप इसे देख पाएँगे। यह आपके डिवाइस पर छिपा रहेगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anda akan melihatnya setelah menerima. Konten ini tetap tersembunyi di perangkat Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo vedrai dopo aver accettato. Resta nascosto sui tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "承認すると見られるようになります。あなたのデバイスでは非表示のままです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "수락한 뒤에 볼 수 있어요. 내 기기에서는 계속 숨겨져 있어요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Je ziet de inhoud nadat je hebt geaccepteerd. Op je apparaten blijft die verborgen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zobaczysz ją po zaakceptowaniu. Na Twoich urządzeniach pozostanie ukryta."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Você verá o conteúdo depois de aceitar. Ele continua oculto nos seus dispositivos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вы увидите его после того, как примете. На ваших устройствах оно останется скрытым."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kabul ettikten sonra göreceksiniz. Cihazlarınızda gizli kalır."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接受后即可查看。它在你的设备上会保持隐藏。"
+          }
+        }
+      }
+    },
     "requests_intro" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -80327,6 +80992,101 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "requests_wants_to_send_hidden" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ möchte dir verborgenen Inhalt senden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ wants to send you hidden content"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ quiere enviarte contenido oculto"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ veut t’envoyer un contenu masqué"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ आपको छिपा हुआ कॉन्टेंट भेजना चाहता है"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ ingin mengirim konten tersembunyi kepada Anda"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ vuole inviarti un contenuto nascosto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@が非表示の内容を送ろうとしています"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 님이 숨긴 콘텐츠를 보내려고 해요"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ wil je verborgen inhoud sturen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ chce ci wysłać ukrytą treść"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ quer enviar conteúdo oculto a você"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ хочет отправить вам скрытое содержимое"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ size gizli içerik göndermek istiyor"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ 想给你发送隐藏内容"
           }
         }
       }

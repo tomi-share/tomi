@@ -292,6 +292,7 @@
     <string name="biometric_subtitle_secret">Bestätige deine Identität. Die Bestätigung bleibt 2 Minuten lang gültig.</string>
     <string name="biometric_title_share">Verborgenen Inhalt teilen</string>
     <string name="biometric_subtitle_share">Bestätige deine Identität, bevor der Inhalt an eine andere App gesendet wird. Die Bestätigung bleibt 2 Minuten lang gültig.</string>
+    <string name="biometric_title_contact_send">Verborgenen Inhalt an einen Kontakt senden</string>
     <string name="biometric_title_copy_secret">Verborgenen Inhalt kopieren</string>
     <string name="biometric_subtitle_from_notification">Der Inhalt wird kopiert und nach 30 s aus der Zwischenablage gelöscht.</string>
     <string name="biometric_title_revoke">Gerät ausschließen</string>
@@ -692,7 +693,8 @@
     <string name="contacts_error_offer_limit">Es warten schon zu viele Sendungen auf diesen Kontakt. Warte auf eine Antwort oder ziehe eine zurück.</string>
     <string name="contacts_error_inbox_full">Der Posteingang dieses Kontakts ist voll. Versuche es später erneut.</string>
     <string name="contacts_error_files_only">Das Tomi dieses Kontakts kann vorerst nur Dateien empfangen. Sende die Dateien ohne den Text oder versuche es nach einem Update von Tomi erneut.</string>
-    <string name="contacts_error_hidden">Verborgene Inhalte werden nie an einen Kontakt gesendet.</string>
+    <string name="contacts_error_hidden">Dieser Inhalt ist verborgen. Schalte „Inhalt verbergen“ ein, um ihn an einen Kontakt zu senden.</string>
+    <string name="contacts_error_hidden_not_supported">Das Tomi dieses Kontakts kann noch keine verborgenen Inhalte empfangen. Es muss dort aktualisiert werden.</string>
     <string name="contacts_error_claimed">Dieser Kontakt nimmt es gerade an, daher lässt es sich nicht mehr zurückziehen.</string>
     <string name="contacts_error_offer_over">Diese Sendung ist bereits beendet.</string>
     <string name="contacts_error_not_finished">Diese Sendung ist noch nicht beendet. Falls du sie zurückgezogen hast, versuche es gleich noch einmal.</string>
@@ -773,6 +775,8 @@
     <string name="requests_title">Anfragen</string>
     <string name="requests_intro">Vor deiner Zustimmung wird nichts auf dieses Gerät geladen, und Dateien werden nicht in der Vorschau gezeigt. Beim Annehmen wird das Gesendete erneut verschlüsselt in deinen Raum kopiert. Die neuesten zuerst.</string>
     <string name="requests_wants_to_send_message">%1$s möchte dir eine Nachricht senden</string>
+    <string name="requests_wants_to_send_hidden">%1$s möchte dir verborgenen Inhalt senden</string>
+    <string name="requests_hidden_note">Du siehst ihn erst, nachdem du angenommen hast. Auf deinen Geräten bleibt er verborgen.</string>
     <string name="requests_sender_unknown">Unbekannter Absender</string>
     <string name="requests_keep_title">Nur %1$s behalten</string>
     <string name="requests_keep_help">%1$s schlägt das vor. Standardmäßig laufen deine Kopien nie ab.</string>
@@ -815,11 +819,15 @@
     <string name="recipient_my_devices">Meine Geräte</string>
     <string name="recipient_to_contact">An %1$s, nach Zustimmung</string>
     <string name="recipient_hint_approval">%1$s muss zustimmen, bevor die Dateien ankommen. Du kannst die Sendung zurückziehen, solange keine Antwort vorliegt.</string>
+    <string name="hidden_send_title">Diesen verborgenen Inhalt an %1$s senden?</string>
+    <string name="hidden_send_body">%1$s kann ihn lesen, kopieren und behalten, auch die Dateien. Du kannst ihn dort nicht mehr von den Geräten löschen.</string>
+    <string name="hidden_content">Verborgener Inhalt</string>
     <string name="recipient_hint_hidden">Verborgene Inhalte lassen sich nicht an einen Kontakt senden. Schalte „Inhalt verbergen“ aus, um einen auszuwählen.</string>
     <string name="label_secret_contact">Mit einem Kontakt nicht möglich: Verborgene Inhalte bleiben auf deinen Geräten.</string>
     <string name="expiry_hint_contact">%1$s entscheidet, ob dieser Ablauf angewendet wird.</string>
     <string name="recipient_contact_blocked">Auf diesem Gerät blockiert</string>
     <string name="recipient_contact_not_ready">Kann noch nicht empfangen</string>
+    <string name="recipient_contact_no_hidden">Kann noch keine verborgenen Inhalte empfangen</string>
     <string name="recipient_picker_title">Senden an</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">%1$d Kontakt durchsuchen</item>

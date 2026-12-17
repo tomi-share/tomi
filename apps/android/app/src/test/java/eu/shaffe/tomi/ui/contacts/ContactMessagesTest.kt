@@ -41,6 +41,7 @@ class ContactMessagesTest {
     fun `failures that mean the same thing to the person share a message, the others do not`() {
         assertEquals(ContactMessages.of(ContactFailure.ExchangeBusy), ContactMessages.of(ContactFailure.ChannelLimit))
         assertNotEquals(ContactMessages.of(ContactFailure.HiddenNotAllowed), ContactMessages.of(ContactFailure.FilesOnly))
+        assertNotEquals(ContactMessages.of(ContactFailure.HiddenNotAllowed), ContactMessages.of(ContactFailure.HiddenNotSupported))
         assertEquals(ContactMessages.of(ContactFailure.Closed), ContactMessages.of(ContactFailure.OfferNotFound))
         assertNotEquals(ContactMessages.of(ContactFailure.Claimed), ContactMessages.of(ContactFailure.Closed))
         assertNotEquals(ContactMessages.of(ContactFailure.NotFinished), ContactMessages.of(ContactFailure.Closed))
