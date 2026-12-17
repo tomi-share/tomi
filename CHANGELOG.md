@@ -9,6 +9,10 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
+Android and Windows apps (`v0.3.0`). The core changes below need no update of the relay, except where said.
+
 ### Added
 - Windows: the `tomi` command now comes with the app and is updated with it. Still off by default: turn on Settings > Command
   line, open a new terminal, and `tomi` is there. The option adds the folder of the command to the PATH of your user and takes it away
