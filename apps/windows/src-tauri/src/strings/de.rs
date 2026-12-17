@@ -36,10 +36,12 @@ pub const DE: Table = Table {
     hello_revoke: "Ein Gerät aus deinem Tomi-Raum ausschließen. Die Schlüssel des Raums werden erneuert: Eine Bestätigung mit Windows Hello ist erforderlich.",
     hello_reveal: "Verborgenen Inhalt anzeigen, kopieren oder öffnen. Eine Bestätigung mit Windows Hello ist erforderlich (2 Minuten lang gültig).",
     hello_add_device: "Ein Gerät zu deinem Tomi-Raum hinzufügen. Es erhält den Schlüssel des Raums: Eine Bestätigung mit Windows Hello ist erforderlich.",
+    hello_send_hidden: "Verborgenen Inhalt an einen Kontakt senden. Jedes Mal ist eine Bestätigung mit Windows Hello erforderlich.",
     account_delete_space: "Deinen Tomi-Raum löschen. Diese Aktion kann nicht rückgängig gemacht werden: Gib zur Bestätigung das Kennwort deines Windows-Kontos ein.",
     account_erase: "Diesen PC ohne Bestätigung des Servers leeren. Diese Aktion kann nicht rückgängig gemacht werden: Gib zur Bestätigung das Kennwort deines Windows-Kontos ein.",
     account_revoke: "Ein Gerät aus deinem Tomi-Raum ausschließen. Die Schlüssel des Raums werden erneuert: Gib zur Bestätigung das Kennwort deines Windows-Kontos ein.",
     account_reveal: "Verborgenen Inhalt anzeigen, kopieren oder öffnen: Gib das Kennwort deines Windows-Kontos ein (2 Minuten lang gültig).",
     account_add_device: "Ein Gerät zu deinem Tomi-Raum hinzufügen. Es erhält den Schlüssel des Raums: Gib zur Bestätigung das Kennwort deines Windows-Kontos ein.",
+    account_send_hidden: "Verborgenen Inhalt an einen Kontakt senden: Gib zur Bestätigung das Kennwort deines Windows-Kontos ein.",
     account_generic: "Gib zur Bestätigung das Kennwort deines Windows-Kontos ein.",
 };

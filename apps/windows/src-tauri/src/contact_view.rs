@@ -628,6 +628,8 @@ pub struct OfferCard {
     pub has_message: bool,
     /// The files this device knows the names of, in order, with their sizes when known.
     pub files: Vec<SentFile>,
+    /// Hidden content: the card and its detail say so and name nothing of it.
+    pub hidden: bool,
 }
 
 impl std::fmt::Debug for OfferCard {
@@ -667,6 +669,7 @@ impl OfferCard {
                     size: o.sizes.get(i).copied(),
                 })
                 .collect(),
+            hidden: o.hidden,
         }
     }
 }
@@ -738,6 +741,7 @@ mod tests {
             }],
             needs_verification: false,
             can_send: true,
+            can_send_hidden: true,
         }
     }
 
@@ -1085,6 +1089,7 @@ mod tests {
             has_message: false,
             withdrawable,
             dismissable,
+            hidden: false,
         }
     }
 
@@ -1255,6 +1260,20 @@ mod tests {
             offer_detail(&offer(OfferState::Failed, false, true)),
             OfferDetail::ChangedAt
         );
+    }
+
+    #[test]
+    fn the_card_of_a_hidden_offer_says_so_and_names_nothing() {
+        let card = OfferCard::of(&OutgoingOffer {
+            names: Vec::new(),
+            sizes: Vec::new(),
+            hidden: true,
+            ..offer(OfferState::Pending, true, false)
+        });
+        assert!(card.hidden && card.files.is_empty());
+        assert!(card.first_name.is_none() && card.heading.is_none());
+        assert_eq!((card.file_count, card.total_bytes), (2, 10));
+        assert!(!OfferCard::of(&offer(OfferState::Pending, true, false)).hidden);
     }
 
     #[test]

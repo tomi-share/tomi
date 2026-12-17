@@ -36,10 +36,12 @@ pub const TR: Table = Table {
     hello_revoke: "Tomi alanınızdaki bir cihazın erişimini kesin. Alan anahtarları yenilenir: bir Windows Hello doğrulaması gerekir.",
     hello_reveal: "Gizli içeriği gösterin, kopyalayın veya açın. Bir Windows Hello doğrulaması gerekir (2 dakika geçerli).",
     hello_add_device: "Tomi alanınıza bir cihaz ekleyin. Cihaz alan anahtarını alacak: bir Windows Hello doğrulaması gerekiyor.",
+    hello_send_hidden: "Bir kişiye gizli içerik gönderin. Her seferinde bir Windows Hello doğrulaması gerekir.",
     account_delete_space: "Tomi alanınızı silin. Bu işlem geri alınamaz: onaylamak için Windows hesabınızın parolasını girin.",
     account_erase: "Bu bilgisayarı sunucu onayı olmadan temizleyin. Bu işlem geri alınamaz: onaylamak için Windows hesabınızın parolasını girin.",
     account_revoke: "Tomi alanınızdaki bir cihazın erişimini kesin. Alan anahtarları yenilenir: onaylamak için Windows hesabınızın parolasını girin.",
     account_reveal: "Gizli içeriği gösterin, kopyalayın veya açın: Windows hesabınızın parolasını girin (2 dakika geçerli).",
     account_add_device: "Tomi alanınıza bir cihaz ekleyin. Cihaz alan anahtarını alacak: onaylamak için Windows hesabınızın parolasını girin.",
+    account_send_hidden: "Bir kişiye gizli içerik gönderin: onaylamak için Windows hesabınızın parolasını girin.",
     account_generic: "Onaylamak için Windows hesabınızın parolasını girin.",
 };

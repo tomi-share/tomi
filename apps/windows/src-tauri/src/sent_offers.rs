@@ -123,6 +123,7 @@ mod tests {
             }],
             needs_verification: false,
             can_send: true,
+            can_send_hidden: true,
         }
     }
 
@@ -148,6 +149,7 @@ mod tests {
             has_message: false,
             withdrawable: state == OfferState::Pending,
             dismissable: state != OfferState::Pending && state != OfferState::Uploading,
+            hidden: false,
         }
     }
 

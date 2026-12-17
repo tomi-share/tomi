@@ -23,23 +23,27 @@
    * A handful of contacts needs neither a search nor sections: up to `SHORT_LIST` contacts, the picker is
    * the plain list (My devices, then the contacts by name), and the keys go to the list itself.
    *
-   * A contact whose link is suspended, who has no confirmed device or whom this person blocked is shown
-   * with the reason and cannot be picked. The popover may show this: names and nothing else, no code, no
+   * A contact whose link is suspended, who has no confirmed device, whom this person blocked or (for hidden
+   * content) whose Tomi cannot read it is shown with the reason and cannot be picked. The popover may show this: names and nothing else, no code, no
    * device. `modal`: the picker of an item (the "Send to a contact" of its menu) is its own small window
    * over the feed, with a "Cancel"; the composer's is a panel in the composer.
    */
   let {
     myDevices,
+    hidden,
     selected = null,
     modal = false,
     onpick,
     onclose,
   }: {
     myDevices: boolean;
+    /** What is sent is hidden: a contact whose Tomi cannot read it is shown with the reason. */
+    hidden: boolean;
     /** The contact chosen now (`null`: My devices). */
     selected?: string | null;
     modal?: boolean;
-    onpick: (peer: string | null) => void;
+    /** The contact picked and what this person calls them (`null` and nothing: My devices). */
+    onpick: (peer: string | null, name: string) => void;
     onclose: () => void;
   } = $props();
 
@@ -71,7 +75,7 @@
   async function load(): Promise<void> {
     const mine = ++seq;
     try {
-      const next = await api.recipientPicker(query, myDevices);
+      const next = await api.recipientPicker(query, myDevices, hidden);
       if (mine !== seq) return; // a newer search is in flight
       model = next;
       if (!pickable.some((e) => e.key === active)) active = pickable[0]?.key ?? null;
@@ -101,8 +105,8 @@
   });
 
   function pick(e: PickerEntry): void {
-    if (e.kind === "myDevices") onpick(null);
-    else if (e.kind === "row" && e.contact.availability === "ready") onpick(e.contact.peerSpaceId);
+    if (e.kind === "myDevices") onpick(null, "");
+    else if (e.kind === "row" && e.contact.availability === "ready") onpick(e.contact.peerSpaceId, e.contact.petname);
   }
 
   async function move(to: "next" | "previous" | "first" | "last"): Promise<void> {
@@ -154,6 +158,8 @@
         return msg.contacts.statusSuspended;
       case "notReady":
         return msg.contacts.recipientNotReady;
+      case "noHidden":
+        return msg.contacts.recipientNoHidden;
       case "ready":
         return null;
     }
@@ -179,7 +185,7 @@
     aria-disabled={why !== null}
     tabindex="-1"
     onclick={() => {
-      if (why === null) onpick(c.peerSpaceId);
+      if (why === null) onpick(c.peerSpaceId, c.petname);
     }}
     onmousemove={() => {
       if (why === null) active = key;
@@ -238,7 +244,7 @@
               data-key={e.key}
               aria-selected={selected === null}
               tabindex="-1"
-              onclick={() => onpick(null)}
+              onclick={() => onpick(null, "")}
               onmousemove={() => (active = e.key)}
             >
               <span class="avatar devices" aria-hidden="true"><Icon name="devices" size={20} /></span>

@@ -6,7 +6,9 @@
 //! in the tests. The recipient accepts or refuses EVERY transfer: there is no "accept all" and no
 //! auto-accept. Before consent the card shows the message of the offer (its title, its link and its text: plain
 //! or Markdown, never HTML) and the names, sizes and count of the files, all from the capped envelope; no file is
-//! downloaded and nothing is decoded: no preview, no thumbnail. A request may be a message with no file.
+//! downloaded and nothing is decoded: no preview, no thumbnail. A request may be a message with no file. A
+//! hidden one (`spec/contacts-v1.md` 7.6) only says so, with how many files and their total size: its title,
+//! its text, its link and the names of its files are shown to nobody before consent.
 //!
 //! * newest first; the first pending request is expanded and the others collapsed; only an expanded card has
 //!   its buttons;
@@ -38,8 +40,6 @@ use crate::executable_names;
 /// (`spec/contacts-v1.md` 6.1).
 pub const MAX_PENDING_PER_CONTACT: u32 = 5;
 pub const OFFER_LIFETIME_DAYS: u32 = 7;
-/// The stable code the core gives a refusal because the offer carried a hidden item.
-pub const REASON_HIDDEN_CONTENT: &str = "offer_secret_refused";
 
 /// What a request must tell the person before they can consent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -61,8 +61,6 @@ pub enum AnsweredLine {
     /// Refused by this device without asking, for a reason that could not be verified: one line for all of
     /// them, the reason is not shown.
     RejectedUnverified,
-    /// The offer carried a hidden item, which is never received.
-    RejectedHiddenContent,
 }
 
 // ---------------------------------------------------------------- the rules
@@ -123,9 +121,11 @@ pub fn warnings(r: &ContactRequest) -> Vec<RequestWarning> {
         out.push(RequestWarning::UnknownSender);
     }
     if r.preview.as_ref().is_some_and(|p| {
-        p.files
-            .iter()
-            .any(|f| executable_names::is_executable(&f.name))
+        // The core says it for a hidden request, whose names are not here.
+        p.has_executable
+            || p.files
+                .iter()
+                .any(|f| executable_names::is_executable(&f.name))
     }) {
         out.push(RequestWarning::Executable);
     }
@@ -168,15 +168,14 @@ pub fn can_block(r: &ContactRequest, working: bool) -> bool {
 
 /// The line of an answered request. A request this device refused without asking has several stable reasons,
 /// all of which read "could not be verified" (the sender, the relay or this device's clock may be at fault:
-/// nothing to act on), except the hidden item. A local refusal with no reason is what a removed or blocked
-/// contact leaves behind: it reads as a refusal.
+/// nothing to act on). A local refusal with no reason is what a removed or blocked contact leaves behind: it
+/// reads as a refusal.
 pub fn answered_line(r: &ContactRequest) -> AnsweredLine {
     match r.status {
         RequestStatus::Accepted => AnsweredLine::Accepted,
         RequestStatus::Refused => AnsweredLine::Refused,
         RequestStatus::Expired => AnsweredLine::Expired,
         RequestStatus::Rejected => match r.reason.as_deref() {
-            Some(REASON_HIDDEN_CONTENT) => AnsweredLine::RejectedHiddenContent,
             None => AnsweredLine::Refused,
             Some(_) => AnsweredLine::RejectedUnverified,
         },
@@ -268,9 +267,13 @@ pub struct RequestCard {
     /// The title, the link and the text sent with it (Markdown rendered when `markdown`, else plain
     /// text). Empty for a request that carries files only.
     pub message: OfferMessage,
-    /// None for a message alone.
+    /// None for a message alone, and for hidden content.
     pub files: Vec<FileView>,
+    /// How many files there are, the names of hidden ones being unknown.
+    pub file_count: u32,
     pub total_bytes: u64,
+    /// Hidden content: the card says so and names nothing of it.
+    pub hidden: bool,
     pub received_at: i64,
     pub expires_at: i64,
     /// The sender's suggestion to keep the files, in seconds: the box is only there when it is.
@@ -398,7 +401,9 @@ pub fn build(
                                 .collect()
                         })
                         .unwrap_or_default(),
+                    file_count: r.preview.as_ref().map_or(0, |p| p.file_count),
                     total_bytes: r.preview.as_ref().map_or(0, |p| p.total_bytes),
+                    hidden: r.preview.as_ref().is_some_and(|p| p.hidden),
                     received_at: r.received_at,
                     expires_at: r.expires_at,
                     keep_suggestion_secs: r.preview.as_ref().and_then(|p| p.keep_suggestion_secs),

@@ -177,8 +177,7 @@ pub struct Item {
     #[serde(default)]
     pub archived_at: Option<i64>,
     /// Which contact the item came from, when the files of an accepted offer became this item
-    /// (`spec/contacts-v1.md` §7.4). Never present on a hidden item: an accepted offer is an
-    /// ordinary one.
+    /// (`spec/contacts-v1.md` §7.4), hidden or not.
     #[serde(default)]
     pub provenance: Option<Provenance>,
 }

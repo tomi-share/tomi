@@ -60,11 +60,13 @@ pub struct Table {
     pub hello_revoke: &'static str,
     pub hello_reveal: &'static str,
     pub hello_add_device: &'static str,
+    pub hello_send_hidden: &'static str,
     pub account_delete_space: &'static str,
     pub account_erase: &'static str,
     pub account_revoke: &'static str,
     pub account_reveal: &'static str,
     pub account_add_device: &'static str,
+    pub account_send_hidden: &'static str,
     pub account_generic: &'static str,
 }
 
@@ -283,6 +285,9 @@ pub fn hello_reveal() -> &'static str {
 pub fn hello_add_device() -> &'static str {
     table().hello_add_device
 }
+pub fn hello_send_hidden() -> &'static str {
+    table().hello_send_hidden
+}
 
 fn account_prompt_in(t: &'static Table, hello: &str) -> &'static str {
     if hello == t.hello_delete_space {
@@ -295,6 +300,8 @@ fn account_prompt_in(t: &'static Table, hello: &str) -> &'static str {
         t.account_reveal
     } else if hello == t.hello_add_device {
         t.account_add_device
+    } else if hello == t.hello_send_hidden {
+        t.account_send_hidden
     } else {
         t.account_generic
     }
@@ -318,6 +325,7 @@ mod tests {
                 (t.hello_revoke, t.account_revoke),
                 (t.hello_reveal, t.account_reveal),
                 (t.hello_add_device, t.account_add_device),
+                (t.hello_send_hidden, t.account_send_hidden),
             ] {
                 assert_eq!(account_prompt_in(t, hello), account);
                 assert!(hello.contains("Hello"));

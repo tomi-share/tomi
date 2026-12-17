@@ -23,13 +23,15 @@ use crate::error::{AppError, AppResult};
 use crate::expiry::{self, AllExpiryRules};
 use crate::files;
 use crate::ingest::{self, FilesResult};
-use crate::model::{now_ms, Attachment, AttachmentRemoval, Device, SourceFormat, Transfer};
+use crate::model::{
+    now_ms, Attachment, AttachmentRemoval, Device, ReadPolicy, SourceFormat, Transfer,
+};
 #[cfg(any(test, debug_assertions))]
-use crate::model::{Item, ReadPolicy, TextBody, UnreadableReason};
+use crate::model::{Item, TextBody, UnreadableReason};
 use crate::notify;
 use crate::popover;
 use crate::queue::JobView;
-use crate::recipient::{self, FormShape, PickerModel, Recipient, RecipientHint, RecipientState};
+use crate::recipient::{self, FormShape, PickerModel, Recipient, RecipientState};
 use crate::render::{self, RenderMode, Rendered};
 use crate::request_view::{self, RequestsView};
 use crate::sent_offers::{self, SentOffersView};
@@ -532,8 +534,9 @@ pub async fn pick_files(
 
 /// Stores pasted bytes (a screenshot) in the staging directory. The raw request body
 /// is the file; the name travels in the `x-name` header (percent-encoded). When the clipboard holds
-/// what Tomi copied from a hidden item, the staged file is marked hidden: the mark of the clipboard is
-/// read here, not by the window.
+/// what Tomi copied from a hidden item, or what its program marked as not to be kept, the staged file is
+/// marked hidden: it goes to a contact in a hidden offer only. The mark of the clipboard is read here,
+/// not by the window.
 #[tauri::command]
 pub async fn stage_blob(
     state: State<'_, AppState>,
@@ -550,7 +553,10 @@ pub async fn stage_blob(
         .map(|n| files::sanitize_file_name(&n))
         .filter(|n| !n.is_empty())
         .unwrap_or_else(|| "capture.png".to_string());
-    let hidden = crate::clipboard::holds_tagged_secret();
+    let hidden = blocking(|| {
+        crate::clipboard::holds_tagged_secret() || crate::clipboard::flagged_sensitive()
+    })
+    .await?;
     let registry = state.paths.clone();
     let bytes = bytes.clone();
     blocking(move || ingest::stage_bytes(&registry, &name, &bytes, hidden)).await?
@@ -1479,30 +1485,39 @@ pub async fn recipient_state(
 }
 
 /// The lines of the picker of a recipient for a search (`my_devices`: the composer's picker has the
-/// "My devices" row, the one of an item has not).
+/// "My devices" row, the one of an item has not; `hidden`: what is sent is hidden, a contact who cannot
+/// read it is shown disabled).
 #[tauri::command]
 pub async fn recipient_picker(
     state: State<'_, AppState>,
     query: Option<String>,
     my_devices: bool,
+    hidden: bool,
 ) -> AppResult<PickerModel> {
     let contacts = selectable_contacts(&state).await?;
     Ok(recipient::picker_model(
         &contacts,
         &query.unwrap_or_default(),
         my_devices,
+        hidden,
     ))
 }
 
 /// Offers what the composer holds to a contact, who has to accept: queued like an item (the same
 /// "Envoi dans 3 s · Annuler" window, then handed to the core). The title, the text (plain or
-/// Markdown, never HTML), the link and the files, **never a hidden item**: the rules of the control
-/// are applied again here (the size limit of an item included), because the window is not trusted,
-/// and the core refuses the same things (a hidden draft because it is told that it is one). The expiry
-/// becomes a SUGGESTED keep time. Every path must be one Rust vouches for; one that cannot be read, or
-/// that was pasted from a hidden item, refuses the whole offer.
+/// Markdown, never HTML), the link and the files: the rules of the control are applied again here (the
+/// size limit of an item included), because the window is not trusted, and the core refuses the same
+/// things. The expiry becomes a SUGGESTED keep time. Every path must be one Rust vouches for; one that
+/// cannot be read, or that was pasted from a hidden item into a draft that is not hidden, refuses the
+/// whole offer.
+///
+/// **Hidden content** goes hidden, only to a contact who can read it, and only once Windows Hello (or the
+/// password of the account) said yes, each time: the window has asked for a confirmation that names the
+/// contact, and the authentication, which the window cannot skip, is here.
 #[tauri::command]
 pub async fn send_to_contact(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
     peer: String,
     input: DraftInput,
@@ -1513,19 +1528,13 @@ pub async fn send_to_contact(
         return Err(ContactFailure::Unavailable.into());
     }
     let recipient = Recipient::Contact(peer.clone());
-    if recipient::resolve(&recipient, &contacts) != recipient {
-        // Gone, blocked, suspended or not ready: nothing is sent, and the window says why.
-        let failure = contacts.iter().find(|c| c.peer_space_id == peer).map_or(
-            ContactFailure::ContactNotFound,
-            |c| match recipient::availability(c) {
-                recipient::ContactAvailability::Blocked => ContactFailure::ContactBlocked,
-                recipient::ContactAvailability::Suspended => ContactFailure::Suspended,
-                _ => ContactFailure::NoConfirmedRecipient,
-            },
-        );
+    // Gone, blocked, suspended, not ready or unable to read hidden content: nothing is sent, and the
+    // window says why.
+    if let Some(failure) = recipient::refusal(&contacts, &peer, input.secret) {
         return Err(failure.into());
     }
-    if input.secret {
+    // "After reading" means nothing for a contact: no screen offers it, and the core never sends it.
+    if input.secret && input.expiry == expiry::ExpiryChoice::AfterFirstRead {
         return Err(ContactFailure::HiddenNotAllowed.into());
     }
     let message = contacts::offer_message(&input)?;
@@ -1536,16 +1545,13 @@ pub async fn send_to_contact(
     }
     let rules = recipient::rules(
         &recipient,
+        input.secret,
         FormShape {
             has_text: !message.is_empty(),
             has_files: !input.attachments.is_empty(),
             secret: input.secret,
         },
     );
-    match rules.hint {
-        RecipientHint::HiddenContent => return Err(ContactFailure::HiddenNotAllowed.into()),
-        RecipientHint::Approval | RecipientHint::None => {}
-    }
     if !rules.can_send {
         return Err(AppError::new("error.empty_draft"));
     }
@@ -1558,10 +1564,14 @@ pub async fn send_to_contact(
     let keep_secs = recipient::keep_secs(&recipient, expiry);
     let registry = state.paths.clone();
     let declared = input.attachments;
-    let files = blocking(move || contacts::offer_files(&registry, &declared)).await??;
+    let secret = input.secret;
+    let files = blocking(move || contacts::offer_files(&registry, &declared, secret)).await??;
+    if secret {
+        unlock::confirm_hidden_send(&app, owner_of(&window)).await?;
+    }
     Ok(state
         .queue
-        .enqueue_offer(peer, files, message, keep_secs, input.secret))
+        .enqueue_offer(peer, files, message, keep_secs, secret))
 }
 
 /// The "Sent to contacts" section of the feed for its filter and search: the offers sent, newest first,
@@ -1585,15 +1595,29 @@ pub async fn contacts_sent_view(
 
 /// Queues an item of the feed for a contact (its title, text, link and files), who has to accept: the same 3 s
 /// undo window as every send (the job bar offers "Annuler", `cancel_job`), then the offer is handed to the core
-/// (and can be withdrawn from "Sent to contacts" until the contact answers). The core refuses a hidden item when
-/// the job runs. Safe against a double click: the same item to the same contact comes back as the job that is there.
+/// (and can be withdrawn from "Sent to contacts" until the contact answers). Whether the item is hidden is read
+/// from the core, never said by the window; a hidden one goes as [`send_to_contact`] says. Safe against a double
+/// click: the same item to the same contact comes back as the job that is there.
 #[tauri::command]
 pub async fn contacts_send_item(
+    app: AppHandle,
+    window: tauri::WebviewWindow,
     state: State<'_, AppState>,
     peer: String,
     item_id: String,
 ) -> AppResult<JobView> {
-    Ok(state.queue.enqueue_forward(peer, item_id))
+    let item = state.core.get_item(&item_id).await?;
+    if item.read_policy != ReadPolicy::Normal {
+        return Err(ContactFailure::HiddenNotAllowed.into());
+    }
+    if item.secret {
+        let contacts = selectable_contacts(&state).await?;
+        if let Some(failure) = recipient::refusal(&contacts, &peer, true) {
+            return Err(failure.into());
+        }
+        unlock::confirm_hidden_send(&app, owner_of(&window)).await?;
+    }
+    Ok(state.queue.enqueue_forward(peer, item_id, item.secret))
 }
 
 #[tauri::command]

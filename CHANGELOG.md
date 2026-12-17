@@ -19,7 +19,13 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   everything they sent until the space was reset. The devices removed since the backup are removed again; a device paired since the backup
   must be paired again (this case needs the update of the relay too). `spec/api-v1.md` §7.5.1.
 
+- Windows: hidden content (a password, an identity document) can be sent to a contact, from the composer or from the menu of an item.
+  It asks to confirm with the name of the contact, then for Windows Hello, every time, and it arrives hidden. The contact needs this
+  version too: until then they are greyed out for hidden content, and nothing is ever sent unhidden instead. Before accepting, they
+  only see that the content is hidden, how many files there are and their size. `spec/contacts-v1.md` §7.6.
+
 ### Changed
+- Windows: a file or an image pasted from a copy its program marked as sensitive ticks and locks "Hide content", as a text already did.
 - All apps: wherever a device is named (create, join, rename), the screen says that the administrator of the relay sees the name too.
 - All apps (core): the relay no longer learns the exact size of a file shared between your devices, only a range of a few percent.
   Random bytes follow the encrypted file (about 1 % more data on average, 4 KiB at least), also in a history transfer. Apps already

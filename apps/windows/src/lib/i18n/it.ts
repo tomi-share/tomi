@@ -84,8 +84,6 @@ export const it: Dictionary = {
     drop: "Rilascia per aggiungere",
     hiddenSensitive: "L’app di origine ha contrassegnato questo contenuto come sensibile: viene inviato nascosto.",
     hiddenLooksSecret: "Questo contenuto sembra una password o una chiave: è nascosto. Puoi cambiarlo.",
-    hiddenToMyDevices:
-      "Un contenuto nascosto non può andare a un contatto. Il destinatario è tornato a I miei dispositivi.",
     sourceFormat: "Formato rilevato",
     to: "A {devices}",
     prefillKept: "Il link o il titolo ricevuto non è stato aggiunto: il campo era già compilato.",
@@ -605,7 +603,6 @@ export const it: Dictionary = {
     requestsStatusRefused: "Rifiutata",
     requestsStatusExpired: "Scaduta senza risposta",
     requestsRejected: "Rifiutata automaticamente: non è stato possibile verificarla",
-    requestsRejectedHidden: "Rifiutata automaticamente: i contenuti nascosti non vengono mai accettati",
     requestsAnsweredTitle: "Con risposta",
     requestsLimits:
       "Ogni contatto può avere al massimo {max} richieste in sospeso. Una richiesta senza risposta scompare dopo {days} giorni.",
@@ -616,6 +613,9 @@ export const it: Dictionary = {
       other: "{name} vuole inviarti {n} file",
     },
     requestsWantsToSendMessage: "{name} vuole inviarti un messaggio",
+    requestsWantsToSendHidden: "{name} vuole inviarti un contenuto nascosto",
+    requestsHiddenNote: "Lo vedrai dopo aver accettato. Resta nascosto sui tuoi dispositivi.",
+    hiddenContent: "Contenuto nascosto",
     requestsBannerText: {
       one: "{n} richiesta attende la tua risposta",
       many: "{n} di richieste attendono la tua risposta",
@@ -628,12 +628,13 @@ export const it: Dictionary = {
     recipientToContact: "A {name}, dopo la sua approvazione",
     recipientHintApproval:
       "{name} deve accettare prima di ricevere. Puoi ritirare l’invio finché non c’è una risposta.",
-    recipientHintHidden:
-      "Un contenuto nascosto non può essere inviato a un contatto. Disattiva “Nascondi il contenuto” per sceglierne uno.",
-    recipientSecretOff: "Non possibile con un contatto: il contenuto nascosto resta sui tuoi dispositivi.",
+    recipientConfirmHiddenTitle: "Inviare questo contenuto nascosto a {name}?",
+    recipientConfirmHiddenBody:
+      "{name} potrà leggerlo, copiarlo e conservarlo, file compresi. Non potrai cancellarlo dai suoi dispositivi.",
     recipientExpiryHint: "{name} decide se applicare questa scadenza.",
     recipientBlocked: "Bloccato su questo dispositivo",
     recipientNotReady: "Non può ancora ricevere",
+    recipientNoHidden: "Non può ancora ricevere contenuti nascosti",
     recipientPickerTitle: "Invia a",
     recipientSearch: {
       one: "Cerca tra {n} contatto",
@@ -837,7 +838,8 @@ export const it: Dictionary = {
     "error.contact_file_invalid": "Un file non può essere inviato: è illeggibile o non consentito.",
     "error.contact_files_only": "Il Tomi di questo contatto per ora può ricevere solo file. Invia i file senza il testo, oppure riprova dopo l’aggiornamento di Tomi dall’altra parte.",
     "error.contact_full_code": "Confronta prima tutte le 20 cifre del codice di sicurezza.",
-    "error.contact_hidden": "Un contenuto nascosto non viene mai inviato a un contatto.",
+    "error.contact_hidden": "Questo contenuto è nascosto. Attiva “Nascondi il contenuto” per inviarlo a un contatto.",
+    "error.contact_hidden_not_supported": "Il Tomi di questo contatto non può ancora ricevere contenuti nascosti. Deve essere aggiornato dall’altra parte.",
     "error.contact_inbox_full": "La casella di ricezione di questo contatto è piena. Riprova più tardi.",
     "error.contact_interrupted": "Il caricamento è stato interrotto. Invia di nuovo i file.",
     "error.contact_invalid_code": "Quel codice o collegamento non è leggibile. Controllalo e riprova.",

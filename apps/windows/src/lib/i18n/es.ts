@@ -84,7 +84,6 @@ export const es: Dictionary = {
     drop: "Suelta para agregar",
     hiddenSensitive: "La app de origen marcó este contenido como confidencial: se envía oculto.",
     hiddenLooksSecret: "Este contenido parece una contraseña o una clave: está oculto. Puedes cambiarlo.",
-    hiddenToMyDevices: "El contenido oculto no puede ir a un contacto. El destinatario vuelve a ser Mis dispositivos.",
     sourceFormat: "Formato detectado",
     to: "Para {devices}",
     prefillKept: "No se agregó el enlace o el título recibido: el campo ya estaba rellenado.",
@@ -603,7 +602,6 @@ export const es: Dictionary = {
     requestsStatusRefused: "Rechazada",
     requestsStatusExpired: "Caducó sin respuesta",
     requestsRejected: "Rechazada automáticamente: no se pudo verificar",
-    requestsRejectedHidden: "Rechazada automáticamente: el contenido oculto nunca se acepta",
     requestsAnsweredTitle: "Respondidas",
     requestsLimits:
       "Cada contacto puede tener como máximo {max} solicitudes pendientes. Una solicitud sin respuesta desaparece a los {days} días.",
@@ -614,6 +612,9 @@ export const es: Dictionary = {
       other: "{name} quiere enviarte {n} archivos",
     },
     requestsWantsToSendMessage: "{name} quiere enviarte un mensaje",
+    requestsWantsToSendHidden: "{name} quiere enviarte contenido oculto",
+    requestsHiddenNote: "Lo verás después de aceptar. Seguirá oculto en tus dispositivos.",
+    hiddenContent: "Contenido oculto",
     requestsBannerText: {
       one: "{n} solicitud espera tu respuesta",
       many: "{n} de solicitudes esperan tu respuesta",
@@ -625,12 +626,13 @@ export const es: Dictionary = {
     recipientMyDevices: "Mis dispositivos",
     recipientToContact: "Para {name}, tras su aprobación",
     recipientHintApproval: "{name} debe aceptar antes de recibir. Puedes retirar el envío mientras no haya respuesta.",
-    recipientHintHidden:
-      "El contenido oculto no se puede enviar a un contacto. Desactiva “Ocultar contenido” para elegir uno.",
-    recipientSecretOff: "No es posible con un contacto: el contenido oculto se queda en tus dispositivos.",
+    recipientConfirmHiddenTitle: "¿Enviar este contenido oculto a {name}?",
+    recipientConfirmHiddenBody:
+      "{name} podrá leerlo, copiarlo y conservarlo, archivos incluidos. No podrás borrarlo de sus dispositivos.",
     recipientExpiryHint: "{name} decide si aplica esta expiración.",
     recipientBlocked: "Bloqueado en este dispositivo",
     recipientNotReady: "Aún no puede recibir",
+    recipientNoHidden: "Aún no puede recibir contenido oculto",
     recipientPickerTitle: "Enviar a",
     recipientSearch: {
       one: "Buscar entre {n} contacto",
@@ -834,7 +836,8 @@ export const es: Dictionary = {
     "error.contact_file_invalid": "No se puede enviar un archivo: no se puede leer o no está permitido.",
     "error.contact_files_only": "El Tomi de este contacto solo puede recibir archivos por ahora. Envía los archivos sin el texto, o vuelve a intentarlo cuando haya actualizado Tomi.",
     "error.contact_full_code": "Compara primero los 20 dígitos del código de seguridad.",
-    "error.contact_hidden": "El contenido oculto nunca se envía a un contacto.",
+    "error.contact_hidden": "Este contenido está oculto. Activa “Ocultar contenido” para enviarlo a un contacto.",
+    "error.contact_hidden_not_supported": "El Tomi de este contacto aún no puede recibir contenido oculto. Tiene que actualizarlo.",
     "error.contact_inbox_full": "La bandeja de entrada de este contacto está llena. Inténtalo más tarde.",
     "error.contact_interrupted": "La subida se interrumpió. Vuelve a enviar los archivos.",
     "error.contact_invalid_code": "No se puede leer ese código o enlace. Compruébalo e inténtalo de nuevo.",

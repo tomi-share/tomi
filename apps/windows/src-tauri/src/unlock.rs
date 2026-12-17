@@ -148,6 +148,15 @@ pub async fn confirm_add_device(app: &AppHandle, owner: Option<isize>) -> AppRes
     strong_auth::require(&state.auth, owner, crate::strings::hello_add_device()).await
 }
 
+/// Windows Hello before hidden content goes to a contact (once confirmed, with the name of the contact):
+/// always asked, never remembered, whatever [`SecretGate`] remembers of a reveal. With neither Windows
+/// Hello nor a password on the account, it is refused (`spec/contacts-v1.md` 7.6).
+pub async fn confirm_hidden_send(app: &AppHandle, owner: Option<isize>) -> AppResult<()> {
+    let state = app.state::<AppState>();
+    let _prompt = PromptGuard::open(app);
+    strong_auth::require(&state.auth, owner, crate::strings::hello_send_hidden()).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

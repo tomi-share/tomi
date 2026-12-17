@@ -316,8 +316,8 @@
         <aside class="side" aria-labelledby="detail-info">
           <h3 id="detail-info" class="muted small">{msg.detail.info}</h3>
           <!-- Where an accepted item came from: the name this person gave the contact WHEN they accepted, how the link
-               was verified, and the day. Never for a hidden item (the core gives none, and the view drops it). -->
-          {#if item.provenance && !item.secret}
+               was verified, and the day. For a hidden item too: it says nothing of the content. -->
+          {#if item.provenance}
             <div class="from-contact">
               <p>
                 {format(msg.contacts.detailFromContact, {

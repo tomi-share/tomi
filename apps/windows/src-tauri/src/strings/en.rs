@@ -36,10 +36,12 @@ pub const EN: Table = Table {
     hello_revoke: "Revoke a device from your Tomi space. The space keys are renewed: a Windows Hello verification is required.",
     hello_reveal: "Show, copy or open hidden content. A Windows Hello verification is required (valid for 2 minutes).",
     hello_add_device: "Add a device to your Tomi space. It will receive the space key: a Windows Hello verification is required.",
+    hello_send_hidden: "Send hidden content to a contact. A Windows Hello verification is required each time.",
     account_delete_space: "Delete your Tomi space. This action cannot be undone: enter the password of your Windows account to confirm.",
     account_erase: "Erase this PC without confirmation from the server. This action cannot be undone: enter the password of your Windows account to confirm.",
     account_revoke: "Revoke a device from your Tomi space. The space keys are renewed: enter the password of your Windows account to confirm.",
     account_reveal: "Show, copy or open hidden content: enter the password of your Windows account (valid for 2 minutes).",
     account_add_device: "Add a device to your Tomi space. It will receive the space key: enter the password of your Windows account to confirm.",
+    account_send_hidden: "Send hidden content to a contact: enter the password of your Windows account to confirm.",
     account_generic: "Enter the password of your Windows account to confirm.",
 };

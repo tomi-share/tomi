@@ -72,20 +72,20 @@ pub struct ItemView {
     /// Time of the decision to archive (ms), `null` when not (shown) archived.
     pub archived_at: Option<i64>,
     /// The contact the files of this item came from (an accepted offer), `null` for any other
-    /// item. Never set for a hidden item. The name is the one this person gave the contact WHEN
-    /// they accepted: it does not follow a later rename. Its `Debug` is redacted (a name is
-    /// content).
+    /// item. A hidden item a contact sent has it too: else it would read as one of this person's
+    /// devices. The name is the one this person gave the contact WHEN they accepted: it does not
+    /// follow a later rename. Its `Debug` is redacted (a name is content).
     pub provenance: Option<Provenance>,
     /// The item can be forwarded to a contact ("Send to a contact" in its menu): see
     /// [`can_send_to_contact`]. The menu also needs the relay to offer contacts.
     pub can_send_to_contact: bool,
 }
 
-/// Whether "Send to a contact" is offered for the item: it can be read, is not hidden (neither a secret
-/// nor "After reading", which is hidden content too) and has something to send: a title, a text, a link
-/// or files (the core forwards them all). The same rules as the core (`send_item_to_contact`:
-/// `secret_not_allowed`), which refuses the others on its own; this only keeps a menu from offering what
-/// would fail. The Windows copy of Android's `ItemMenuLogic.canSendToContact`.
+/// Whether "Send to a contact" is offered for the item: it can be read, is not "After reading" and has
+/// something to send: a title, a text, a link or files (the core forwards them all). A hidden item is
+/// offered too: it goes hidden, after a confirmation and an authentication (`commands.rs`). The same
+/// rules as the core, which refuses the others on its own; this only keeps a menu from offering what would
+/// fail. The Windows copy of Android's `ItemMenuLogic.canSendToContact`.
 pub fn can_send_to_contact(item: &Item) -> bool {
     let filled = |s: &Option<String>| s.as_deref().is_some_and(|v| !v.trim().is_empty());
     let has_text = item
@@ -93,7 +93,6 @@ pub fn can_send_to_contact(item: &Item) -> bool {
         .as_ref()
         .is_some_and(|t| !t.plain.trim().is_empty() || filled(&t.html) || filled(&t.markdown));
     !item.unreadable
-        && !item.secret
         && item.read_policy == ReadPolicy::Normal
         && (!item.attachments.is_empty() || filled(&item.title) || filled(&item.url) || has_text)
 }
@@ -218,9 +217,7 @@ impl ItemView {
             pinned_at: item.pinned_at,
             archived,
             archived_at: archived.then_some(item.archived_at).flatten(),
-            // An accepted offer is an ordinary item: a hidden one never carries a provenance, and
-            // if one ever did, it is not shown.
-            provenance: if secret { None } else { item.provenance },
+            provenance: item.provenance,
             can_send_to_contact: can_send,
         }
     }
@@ -278,7 +275,7 @@ fn matches_normalized_query(item: &Item, q: &str) -> bool {
         return false;
     }
     // The name this person gave the contact WHEN they accepted: an accepted item is found by it ("from Léa").
-    // A hidden item has none (it never carries a provenance) and is not searched here at all.
+    // A hidden item is not searched here at all.
     item.provenance.as_ref().is_some_and(|p| has(&p.petname))
         || item.title.as_deref().is_some_and(has)
         || item.url.as_deref().is_some_and(has)
@@ -397,12 +394,12 @@ mod tests {
     }
 
     #[test]
-    fn a_hidden_or_read_once_item_never_goes_to_a_contact() {
+    fn a_hidden_item_can_go_to_a_contact_and_a_read_once_one_never() {
         let mut secret = files_item();
         secret.secret = true;
-        assert!(!can_send_to_contact(&secret));
-        assert!(!ItemView::from_item(&secret).can_send_to_contact);
-        let mut once = files_item();
+        assert!(can_send_to_contact(&secret));
+        assert!(ItemView::from_item(&secret).can_send_to_contact);
+        let mut once = secret.clone();
         once.read_policy = ReadPolicy::AfterFirstRead;
         assert!(!can_send_to_contact(&once));
     }
@@ -423,10 +420,10 @@ mod tests {
         let mut titled = files_item();
         titled.title = Some("Devis".into());
         assert!(can_send_to_contact(&titled));
-        // A hidden text never does.
+        // A hidden text too (it goes hidden).
         let mut hidden = text_item("motdepasse");
         hidden.secret = true;
-        assert!(!can_send_to_contact(&hidden));
+        assert!(can_send_to_contact(&hidden));
         // Nothing at all: nothing to send.
         assert!(!can_send_to_contact(&base()));
     }

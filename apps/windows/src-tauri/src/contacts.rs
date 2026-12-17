@@ -20,12 +20,13 @@
 //!   key does not cross to the webview, and the confirmation finds the device again in Rust;
 //! * the files of an offer are paths the app itself vouches for ([`crate::paths::PathRegistry`]),
 //!   never a path the webview names ([`offer_files`]);
-//! * an offer carries files, a message (title, text, link) or both, never a hidden item: the core
-//!   checks the flag of an item of the feed itself, and refuses a new draft when it is told that its
-//!   content is hidden ([`ContactsCore::send_offer`]). Two kinds of files are refused here too, because
-//!   they come from a hidden item: the copy "Open" made of one (`real_core/contacts.rs`) and one
-//!   copied from Tomi, then pasted ([`crate::paths::PathRegistry::is_hidden`]). A copy the person
-//!   saved elsewhere is an ordinary file: nothing tells it apart.
+//! * an offer carries files, a message (title, text, link) or both. Hidden content goes only when the
+//!   caller says so (`secret`, `hidden`), after a confirmation that names the contact and an
+//!   authentication (`commands.rs`), and it arrives hidden: the core checks the flag of an item of the
+//!   feed itself, and never sends one the other way. A file that comes from a hidden item is refused
+//!   here in an ordinary offer: the copy "Open" made of one (`real_core/contacts.rs`) and one copied
+//!   from Tomi or marked as sensitive, then pasted ([`crate::paths::PathRegistry::is_hidden`]). A copy
+//!   the person saved elsewhere is an ordinary file: nothing tells it apart.
 //!
 //! Every name here is content (AGENTS.md, golden rule 3): the name this person gave a contact, the
 //! name the contact presents, the names of the files. The `Debug` of every type that holds one is
@@ -232,6 +233,8 @@ pub struct Contact {
     pub needs_verification: bool,
     /// Files can be sent right now: active, with a confirmed contact-capable device.
     pub can_send: bool,
+    /// Hidden content can be sent too: one of those devices reads it.
+    pub can_send_hidden: bool,
 }
 
 impl Contact {
@@ -335,23 +338,31 @@ impl std::fmt::Debug for RequestFile {
 }
 
 /// What the user is shown before consenting: the message (title, text, link) and the names and sizes
-/// of the files; no file is downloaded yet. A request may carry no file at all.
+/// of the files; no file is downloaded yet. A request may carry no file at all. For a hidden one,
+/// only how many files and their total size: nothing else is known before the person accepts.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestPreview {
     pub message: OfferMessage,
     pub files: Vec<RequestFile>,
+    pub file_count: u32,
     pub total_bytes: u64,
     /// The sender's suggestion to keep the files, in seconds; applied only if the user accepts with
     /// `keep`. Never an expiry the sender imposes.
     pub keep_suggestion_secs: Option<u64>,
+    /// Hidden content: `message` and `files` are empty.
+    pub hidden: bool,
+    /// One of the files is a program by its name (said by the core, which knows the names of a hidden
+    /// request).
+    pub has_executable: bool,
 }
 
 impl std::fmt::Debug for RequestPreview {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RequestPreview")
-            .field("files", &self.files.len())
+            .field("files", &self.file_count)
             .field("total_bytes", &self.total_bytes)
+            .field("hidden", &self.hidden)
             .finish_non_exhaustive()
     }
 }
@@ -461,6 +472,8 @@ pub struct OutgoingOffer {
     /// (shown as "being withdrawn"): clearing it would be refused with
     /// [`ContactFailure::NotFinished`].
     pub dismissable: bool,
+    /// Hidden content (known on the device that sent it): no name, no size and no message here.
+    pub hidden: bool,
 }
 
 impl std::fmt::Debug for OutgoingOffer {
@@ -487,7 +500,7 @@ pub struct InboxReport {
 }
 
 /// Where an accepted item came from. `petname` is what this person called the contact when they
-/// ACCEPTED: it does not follow a rename. Never present on a hidden item.
+/// ACCEPTED: it does not follow a rename. A hidden item has one too when a contact sent it hidden.
 #[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Provenance {
@@ -532,18 +545,24 @@ impl std::fmt::Debug for OfferFile {
 /// A file that is too large, or too many files, is [`ContactFailure::TooLarge`]; one that cannot be
 /// read (gone, moved, not a regular file, not a path the app vouched for) is
 /// [`ContactFailure::FileInvalid`], whose sentence says so and does not blame the size. One that was
-/// copied from a hidden item of Tomi, then pasted, is [`ContactFailure::HiddenNotAllowed`].
-pub fn offer_files(registry: &PathRegistry, declared: &[Attachment]) -> AppResult<Vec<OfferFile>> {
+/// copied from a hidden item of Tomi, or marked as sensitive, then pasted, goes in a hidden offer
+/// only (`secret`): else it is [`ContactFailure::HiddenNotAllowed`].
+pub fn offer_files(
+    registry: &PathRegistry,
+    declared: &[Attachment],
+    secret: bool,
+) -> AppResult<Vec<OfferFile>> {
     if declared.is_empty() {
         return Ok(Vec::new());
     }
     if declared.len() > MAX_OFFER_FILES {
         return Err(ContactFailure::TooLarge.into());
     }
-    if declared
-        .iter()
-        .filter_map(|a| a.path.as_deref())
-        .any(|p| registry.is_hidden(Path::new(p)))
+    if !secret
+        && declared
+            .iter()
+            .filter_map(|a| a.path.as_deref())
+            .any(|p| registry.is_hidden(Path::new(p)))
     {
         return Err(ContactFailure::HiddenNotAllowed.into());
     }
@@ -611,8 +630,10 @@ pub enum ContactFailure {
     OfferLimit,
     /// The contact's inbox is full.
     InboxFull,
-    /// A hidden item is never sent to a contact.
+    /// Hidden content never goes by an ordinary send, and an "after reading" item by none.
     HiddenNotAllowed,
+    /// No device of the contact reads hidden content yet (an older Tomi). Never sent unhidden instead.
+    HiddenNotSupported,
     /// The contact's Tomi (their devices or their relay) can only receive files for now (an older
     /// version): the message cannot go.
     FilesOnly,
@@ -649,7 +670,7 @@ pub enum ContactFailure {
 impl ContactFailure {
     /// Every failure, for the tests that walk them all.
     #[cfg(test)]
-    pub const ALL: [ContactFailure; 34] = [
+    pub const ALL: [ContactFailure; 35] = [
         Self::Unavailable,
         Self::PresentedNameRequired,
         Self::ExchangeBusy,
@@ -670,6 +691,7 @@ impl ContactFailure {
         Self::OfferLimit,
         Self::InboxFull,
         Self::HiddenNotAllowed,
+        Self::HiddenNotSupported,
         Self::FilesOnly,
         Self::Claimed,
         Self::Closed,
@@ -710,6 +732,7 @@ impl ContactFailure {
             Self::OfferLimit => "offer_limit",
             Self::InboxFull => "inbox_full",
             Self::HiddenNotAllowed => "hidden_not_allowed",
+            Self::HiddenNotSupported => "hidden_not_supported",
             Self::FilesOnly => "files_only",
             Self::Claimed => "claimed",
             Self::Closed => "closed",
@@ -755,6 +778,7 @@ impl ContactFailure {
             Self::OfferLimit => "error.contact_offer_limit",
             Self::InboxFull => "error.contact_inbox_full",
             Self::HiddenNotAllowed => "error.contact_hidden",
+            Self::HiddenNotSupported => "error.contact_hidden_not_supported",
             Self::FilesOnly => "error.contact_files_only",
             Self::Claimed => "error.contact_claimed",
             Self::Closed | Self::OfferNotFound => "error.contact_offer_over",
@@ -800,9 +824,10 @@ impl From<ContactFailure> for AppError {
 /// * The recipient accepts every transfer: nothing is imported before [`accept`](Self::accept),
 ///   and a sender only ever reads "not accepted" ([`OfferState::NotAccepted`]), never whether it
 ///   was a refusal.
-/// * Offers carry files, a message (title, text, link) or both, never a hidden item
-///   ([`ContactFailure::HiddenNotAllowed`]). A contact whose Tomi is older receives files only
-///   ([`ContactFailure::FilesOnly`] for an offer with a message).
+/// * Offers carry files, a message (title, text, link) or both. Hidden content goes by the two calls
+///   that say it is hidden, never by an ordinary one ([`ContactFailure::HiddenNotAllowed`]), and only
+///   to a contact who can read it ([`ContactFailure::HiddenNotSupported`]). A contact whose Tomi is
+///   older receives files only ([`ContactFailure::FilesOnly`] for an offer with a message).
 /// * [`available`](Self::available) is `false` on a relay without the feature, before a session
 ///   told, on the demo and on a PC that is in no space: hide the contacts then. The lists are empty
 ///   meanwhile and every other call fails with [`ContactFailure::Unavailable`].
@@ -907,8 +932,8 @@ pub trait ContactsCore: Send + Sync {
     /// done. `keep_secs` is a suggestion the recipient may follow (1 second to 30 days): it never
     /// expires or erases their copy. Runs to its end even if the window goes away. After a network
     /// failure the offer stays [`OfferState::Uploading`] and goes on at the next sync. `secret`: the
-    /// content is hidden, so the core refuses it ([`ContactFailure::HiddenNotAllowed`]); a draft is
-    /// not an item yet, so only the caller can tell the core.
+    /// content is hidden and arrives hidden; a draft is not an item yet, so only the caller can tell
+    /// the core. Call it so only after a confirmation that names the contact and an authentication.
     async fn send_offer(
         &self,
         peer: &str,
@@ -919,8 +944,14 @@ pub trait ContactsCore: Send + Sync {
     ) -> Result<String, ContactFailure>;
 
     /// Forwards an item of the feed to a contact: its title, text, link and files (same rules as
-    /// [`send_offer`](Self::send_offer)); a hidden item is [`ContactFailure::HiddenNotAllowed`].
-    async fn forward_item(&self, peer: &str, item_id: &str) -> Result<String, ContactFailure>;
+    /// [`send_offer`](Self::send_offer)). `hidden`: the item is hidden, and was confirmed as such; a
+    /// hidden item forwarded without it is [`ContactFailure::HiddenNotAllowed`].
+    async fn forward_item(
+        &self,
+        peer: &str,
+        item_id: &str,
+        hidden: bool,
+    ) -> Result<String, ContactFailure>;
 
     /// Takes an offer back while the recipient has not accepted it ([`ContactFailure::Claimed`],
     /// [`ContactFailure::Closed`]).
@@ -948,7 +979,7 @@ pub trait ContactsCore: Send + Sync {
     /// Forgets an answered request (accepted, refused, expired).
     async fn dismiss_request(&self, offer_id: &str) -> Result<(), ContactFailure>;
 
-    /// Where an item came from, `None` for an item that came from no contact and for a hidden item.
+    /// Where an item came from, `None` for an item that came from no contact.
     /// Needs neither the relay nor the feature: an item accepted earlier keeps it. The feed already
     /// carries it ([`crate::model::Item::provenance`]).
     async fn item_provenance(&self, item_id: &str) -> Result<Option<Provenance>, ContactFailure>;
@@ -1050,7 +1081,12 @@ impl ContactsCore for NoContacts {
     ) -> Result<String, ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
-    async fn forward_item(&self, _peer: &str, _item_id: &str) -> Result<String, ContactFailure> {
+    async fn forward_item(
+        &self,
+        _peer: &str,
+        _item_id: &str,
+        _hidden: bool,
+    ) -> Result<String, ContactFailure> {
         Err(ContactFailure::Unavailable)
     }
     async fn withdraw(&self, _offer_id: &str) -> Result<(), ContactFailure> {
@@ -1099,6 +1135,7 @@ mod tests {
             }],
             needs_verification: false,
             can_send: true,
+            can_send_hidden: true,
         }
     }
 
@@ -1160,8 +1197,11 @@ mod tests {
                     name: "devis-mars.pdf".into(),
                     size: 3,
                 }],
+                file_count: 1,
                 total_bytes: 3,
                 keep_suggestion_secs: Some(60),
+                hidden: false,
+                has_executable: false,
             }),
         };
         let offer = OutgoingOffer {
@@ -1184,6 +1224,7 @@ mod tests {
             has_message: true,
             withdrawable: true,
             dismissable: false,
+            hidden: false,
         };
         let provenance = Provenance {
             peer_space_id: c.peer_space_id.clone(),
@@ -1387,7 +1428,7 @@ mod tests {
         refused(c.join("x", VerificationLevel::Remote).await);
         refused(c.sync_inbox().await);
         refused(c.accept("o", true).await);
-        refused(c.forward_item("p", "i").await);
+        refused(c.forward_item("p", "i", false).await);
         refused(
             c.send_offer("p", Vec::new(), OfferMessage::default(), None, false)
                 .await,
@@ -1399,19 +1440,21 @@ mod tests {
     }
 
     #[test]
-    fn a_pasted_copy_of_a_hidden_file_is_never_offered() {
+    fn a_pasted_copy_of_a_hidden_file_goes_in_a_hidden_offer_only() {
         let dir = tempfile::tempdir().unwrap();
         let registry = PathRegistry::new(dir.path());
         let ordinary = ingest::stage_bytes(&registry, "capture.png", b"png", false).unwrap();
         let hidden = ingest::stage_bytes(&registry, "code.png", b"png", true).unwrap();
         assert_eq!(
-            offer_files(&registry, std::slice::from_ref(&ordinary))
+            offer_files(&registry, std::slice::from_ref(&ordinary), false)
                 .unwrap()
                 .len(),
             1
         );
-        let e = offer_files(&registry, &[ordinary, hidden.clone()]).unwrap_err();
+        let both = [ordinary, hidden.clone()];
+        let e = offer_files(&registry, &both, false).unwrap_err();
         assert_eq!(e.code, "error.contact_hidden");
+        assert_eq!(offer_files(&registry, &both, true).unwrap().len(), 2);
         // Nothing is deleted by the refusal: the draft can still go to the person's own devices.
         assert!(Path::new(hidden.path.as_deref().unwrap()).is_file());
     }
@@ -1439,29 +1482,30 @@ mod tests {
         };
 
         // The name and the size come from the disk, not from the window.
-        let files = offer_files(&registry, &[declared(&known)]).unwrap();
+        let files = offer_files(&registry, &[declared(&known)], false).unwrap();
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].name, "devis-mars.pdf");
         assert_eq!(Path::new(&files[0].path), known.as_path());
 
         // A path the app never vouched for, however real, is refused.
-        let e = offer_files(&registry, &[declared(&stranger)]).unwrap_err();
+        let e = offer_files(&registry, &[declared(&stranger)], false).unwrap_err();
         assert_eq!(e.code, "error.contact_file_invalid");
         // All or nothing: one file that cannot go keeps the others from going.
-        let e = offer_files(&registry, &[declared(&known), declared(&stranger)]).unwrap_err();
+        let e =
+            offer_files(&registry, &[declared(&known), declared(&stranger)], false).unwrap_err();
         assert_eq!(e.code, "error.contact_file_invalid");
         // The core's own store is never in the registry.
         let store = dir.path().join("store");
         std::fs::create_dir_all(&store).unwrap();
         let sealed = store.join("blob");
         std::fs::write(&sealed, b"sealed").unwrap();
-        assert!(offer_files(&registry, &[declared(&sealed)]).is_err());
+        assert!(offer_files(&registry, &[declared(&sealed)], false).is_err());
         // No path at all, none vouched through `..`.
         let mut bare = declared(&known);
         bare.path = None;
-        assert!(offer_files(&registry, &[bare]).is_err());
+        assert!(offer_files(&registry, &[bare], false).is_err());
         let sneaky = staging.join("..").join("secrets.txt");
-        assert!(offer_files(&registry, &[declared(&sneaky)]).is_err());
+        assert!(offer_files(&registry, &[declared(&sneaky)], false).is_err());
     }
 
     #[test]
@@ -1487,15 +1531,20 @@ mod tests {
         std::fs::write(&kept, b"pdf").unwrap();
         assert!(registry.register_user_file(&kept));
         std::fs::remove_file(&gone).unwrap();
-        let e = offer_files(&registry, &[declared(&kept), declared(&gone)]).unwrap_err();
+        let e = offer_files(&registry, &[declared(&kept), declared(&gone)], false).unwrap_err();
         assert_eq!(e.code, "error.contact_file_invalid");
         // A directory is not a file either.
         let folder = dir.path().join("folder");
         std::fs::create_dir_all(&folder).unwrap();
-        let e = offer_files(&registry, &[declared(&folder)]).unwrap_err();
+        let e = offer_files(&registry, &[declared(&folder)], false).unwrap_err();
         assert_eq!(e.code, "error.contact_file_invalid");
         // The one left alone goes.
-        assert_eq!(offer_files(&registry, &[declared(&kept)]).unwrap().len(), 1);
+        assert_eq!(
+            offer_files(&registry, &[declared(&kept)], false)
+                .unwrap()
+                .len(),
+            1
+        );
     }
 
     #[test]
@@ -1504,7 +1553,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let registry = PathRegistry::new(dir.path());
         // A message alone: no file is fine here (the command checks that something is sent).
-        assert!(offer_files(&registry, &[]).unwrap().is_empty());
+        assert!(offer_files(&registry, &[], false).unwrap().is_empty());
         let many: Vec<Attachment> = (0..=MAX_OFFER_FILES)
             .map(|i| Attachment {
                 slot: None,
@@ -1516,7 +1565,7 @@ mod tests {
                 available: true,
             })
             .collect();
-        let e = offer_files(&registry, &many).unwrap_err();
+        let e = offer_files(&registry, &many, false).unwrap_err();
         assert_eq!(e.code, "error.contact_too_large");
     }
 
@@ -1676,6 +1725,8 @@ mod tests {
             "[.]start_contact_invite[(]",
             "[.]join_contact[(]",
             "[.]send_item_to_contact[(]",
+            "[.]send_hidden_offer[(]",
+            "[.]send_hidden_item_to_contact[(]",
             "[.]accept_offer[(]",
             "[.]refuse_offer[(]",
             "[.]block_contact[(]",

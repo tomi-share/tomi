@@ -44,8 +44,10 @@
 
   const message = $derived(offer.message);
   const hasMessage = $derived(message.title !== null || message.text !== null || message.url !== null);
-  /** Another device made it: what it carried is only partly known here. */
-  const partial = $derived(offer.files.length < offer.fileCount || (offer.hasMessage && !hasMessage));
+  /** Another device made it: what it carried is only partly known here. (A hidden one says nothing more, on purpose.) */
+  const partial = $derived(
+    !offer.hidden && (offer.files.length < offer.fileCount || (offer.hasMessage && !hasMessage)),
+  );
 </script>
 
 <Modal ariaLabelledby="sent-title-{uid}" maxWidth="440px" {onclose}>
@@ -58,6 +60,7 @@
       </div>
     {/each}
   </dl>
+  {#if offer.hidden}<p>{msg.contacts.hiddenContent}</p>{/if}
   {#if hasMessage}<OfferMessageView {message} />{/if}
   {#if offer.files.length > 0}
     <ul class="files">

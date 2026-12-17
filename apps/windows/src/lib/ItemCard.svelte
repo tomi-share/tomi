@@ -28,6 +28,7 @@
     type CardTapAction,
   } from "./itemLogic";
   import Menu, { type MenuEntry } from "./Menu.svelte";
+  import ConfirmHiddenSend from "./ConfirmHiddenSend.svelte";
   import RecipientPicker from "./RecipientPicker.svelte";
   import RichText from "./RichText.svelte";
 
@@ -51,6 +52,8 @@
   let confirmDelete = $state(false);
   /** The picker of "Send to a contact" is open. */
   let choosingContact = $state(false);
+  /** A hidden item waits for "Send this hidden content to ...?": the contact picked. */
+  let confirmingContact = $state<{ peer: string; name: string } | null>(null);
   let menu: Menu | undefined = $state();
   let el: HTMLElement | undefined = $state();
 
@@ -133,12 +136,18 @@
   /**
    * "Send to a contact": the files of the item go to the contact picked, who accepts first, after the same 3 s undo window as
    * every send: the job bar says "Envoi dans 3 s · Annuler", then "Envoyé" (the offer is taken back from "Sent to contacts"
-   * while nobody answered). Rust refuses a hidden item and anything but files on its own, and a second click on the same item
-   * and contact is the job that is already there.
+   * while nobody answered). A hidden item goes hidden, once the person confirmed who gets it, then Windows Hello (asked by
+   * Rust, each time). A second click on the same item and contact is the job that is already there.
    */
-  async function sendToContact(peer: string | null) {
+  function contactPicked(peer: string | null, name: string) {
     choosingContact = false;
     if (peer === null) return;
+    if (item.secret) confirmingContact = { peer, name };
+    else void sendToContact(peer);
+  }
+
+  async function sendToContact(peer: string) {
+    confirmingContact = null;
     try {
       await api.contactsSendItem(peer, item.id);
     } catch (e) {
@@ -237,7 +246,7 @@
     if (flags.canSave) {
       list.push({ label: msg.card.save, icon: "download", onselect: () => void save() });
     }
-    // Any item that is not hidden (Rust: `can_send_to_contact`), and only while the relay offers contacts (Android: `ItemMenuLogic`).
+    // Any item that can be read and is not "After reading" (Rust: `can_send_to_contact`), and only while the relay offers contacts (Android: `ItemMenuLogic`).
     if (feed.contactsAvailable && item.canSendToContact) {
       list.push({ label: msg.contacts.sendToContact, icon: "send", onselect: () => (choosingContact = true) });
     }
@@ -472,7 +481,22 @@
 </article>
 
 {#if choosingContact}
-  <RecipientPicker modal myDevices={false} onpick={sendToContact} onclose={() => (choosingContact = false)} />
+  <RecipientPicker
+    modal
+    myDevices={false}
+    hidden={item.secret}
+    onpick={contactPicked}
+    onclose={() => (choosingContact = false)}
+  />
+{/if}
+
+{#if confirmingContact}
+  {@const to = confirmingContact}
+  <ConfirmHiddenSend
+    name={to.name}
+    onconfirm={() => void sendToContact(to.peer)}
+    oncancel={() => (confirmingContact = null)}
+  />
 {/if}
 
 {#if confirmDelete}

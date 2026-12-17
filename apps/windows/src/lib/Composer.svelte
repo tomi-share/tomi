@@ -18,6 +18,7 @@
   } from "./api";
   import { feed } from "./feed.svelte";
   import Icon from "./Icon.svelte";
+  import ConfirmHiddenSend from "./ConfirmHiddenSend.svelte";
   import RecipientPicker from "./RecipientPicker.svelte";
   import { errorMessage, format, formatBytes, msg } from "./i18n";
 
@@ -40,11 +41,15 @@
   let rich = $state<{ plain: string; html: string | null; format: SourceFormat | null } | null>(null);
   let notes = $state<string[]>([]);
   let dropping = $state(false);
+  /** A text pasted here was marked by the copying program as not to be kept (a password manager, a secret copied from Tomi). */
+  let sensitiveText = $state(false);
+  /** The pasted files of such a copy that are still in the draft (their staged paths). */
+  let sensitivePaths = $state<string[]>([]);
   /**
-   * "Hide content" was ticked by a paste that the copying program marked as not to be kept (a password manager, a
-   * secret copied from Tomi): it cannot be unticked until the field is emptied (Android and Apple `secretLocked`).
+   * "Hide content" was ticked by such a paste: it cannot be unticked until the field is emptied and those files are
+   * removed (Android and Apple `secretLocked`).
    */
-  let secretLocked = $state(false);
+  const secretLocked = $derived(sensitiveText || sensitivePaths.length > 0);
   /** Why a paste ticked "Hide content", said under the field: the copying program marked it, or it looks like a password. */
   let secretHint = $state<"none" | "sensitive" | "heuristic">("none");
   let sending = $state(false);
@@ -62,13 +67,16 @@
     }
   }
 
-  // ---- the recipient (the rules are in Rust, `recipient.rs`: what my devices get, with the same size limit, never hidden content)
+  // ---- the recipient (the rules are in Rust, `recipient.rs`: what my devices get, with the same size limit; hidden content
+  // goes hidden, after a confirmation that names the contact and Windows Hello, which Rust asks)
 
   /** The contact the draft goes to (its space id); `null` is the person's own devices. Never kept from one draft to the next. */
   let recipient = $state<string | null>(null);
   /** What Rust says of the recipient control for this form: whether it is there, who is chosen, what the form may do. */
   let rstate = $state<RecipientState | null>(null);
   let pickerOpen = $state(false);
+  /** The hidden draft waits for "Send this hidden content to ...?": the contact it would go to. */
+  let confirming = $state<{ peer: string; name: string } | null>(null);
   let recipientRow: HTMLElement | undefined = $state();
   let pickerPanel: HTMLElement | undefined = $state();
   let recipientSeq = 0;
@@ -107,6 +115,7 @@
         // The contact cannot receive any more (removed, blocked, suspended): back to My devices, said once.
         recipient = null;
         pickerOpen = false;
+        confirming = null;
         feed.say(msg.contacts.recipientGone, "info", 6000);
       }
     } catch {
@@ -130,8 +139,8 @@
     switch (h) {
       case "approval":
         return format(msg.contacts.recipientHintApproval, { name: chosenName });
-      case "hiddenContent":
-        return msg.contacts.recipientHintHidden;
+      case "hiddenNotSupported":
+        return errorMessage("error.contact_hidden_not_supported");
       case "none":
         return null;
     }
@@ -224,16 +233,11 @@
 
   /**
    * "Send" on a contact's page: the contact is chosen as if it had been picked in the control, and a draft in
-   * progress is kept as it is (only the recipient changes; Rust checks the contact again, `recipient.rs`). A
-   * hidden draft cannot go to a contact: the recipient stays as it was and the window says why, with the words
-   * of the control (Android and Apple `SendViewModel.chooseContact`).
+   * progress is kept as it is, hidden or not (only the recipient changes; Rust checks the contact again,
+   * `recipient.rs`, and the control says when it cannot read hidden content). Nothing is sent.
    */
   export function chooseContact(peer: string): void {
-    if (secret || rrules?.contactsEnabled === false) {
-      feed.say(msg.contacts.recipientHintHidden, "info", 6000);
-    } else {
-      pickRecipient(peer);
-    }
+    pickRecipient(peer);
     focus();
   }
 
@@ -273,7 +277,8 @@
     attachments = [];
     rich = null;
     notes = [];
-    secretLocked = false;
+    sensitiveText = false;
+    sensitivePaths = [];
     secretHint = "none";
     // A new draft starts on My devices, whoever the last one went to.
     recipient = null;
@@ -301,7 +306,13 @@
     }
   }
 
+  /**
+   * Pasted files (a screenshot, a document copied from a vault). When the copying program marked them as not to be kept,
+   * the draft is hidden and stays so while one of them is in it, like for a text.
+   */
   async function stageFiles(files: File[]): Promise<void> {
+    // Asked before anything is awaited, while the clipboard still holds what is being pasted.
+    const sensitive = await api.clipboardSensitive().catch(() => false);
     const rejected: string[] = [];
     for (const f of files) {
       if (f.size > MAX_FILE_BYTES) {
@@ -312,6 +323,10 @@
         const name = f.name || (f.type === "image/png" ? "capture.png" : "fichier");
         const a = await api.stageBlob(name, new Uint8Array(await f.arrayBuffer()));
         attachments = [...attachments, a];
+        if (sensitive && a.path) {
+          sensitivePaths = [...sensitivePaths, a.path];
+          hideByPaste("sensitive");
+        }
       } catch (e) {
         feed.fail(e);
       }
@@ -352,7 +367,10 @@
     const sensitive = await sensitiveCheck;
     const wasEmpty = text.trim() === "" && url === "";
     // Before anything else: a sensitive copy is hidden whatever it holds, a link included.
-    if (sensitive) hideByPaste("sensitive");
+    if (sensitive) {
+      sensitiveText = true;
+      hideByPaste("sensitive");
+    }
     // A link becomes a link item, except in a hidden item where it is just the value.
     if (!secret && d?.kind === "link" && d.url && wasEmpty) {
       url = d.url;
@@ -376,18 +394,12 @@
 
   /**
    * A paste ticked "Hide content" by itself ("sensitive": the copying program marked it, and the box is locked;
-   * "heuristic": it looks like a password). Hidden content never goes to a contact: the recipient is My devices again,
-   * and the window says so (Android and Apple `hiddenContentTurnedOn`).
+   * "heuristic": it looks like a password). A contact already chosen stays: the content goes to them hidden, and only
+   * once the person confirmed it.
    */
   function hideByPaste(why: "sensitive" | "heuristic"): void {
     setSecret(true);
     secretHint = why;
-    if (why === "sensitive") secretLocked = true;
-    if (recipient !== null) {
-      recipient = null;
-      pickerOpen = false;
-      feed.say(msg.composer.hiddenToMyDevices, "info", 6000);
-    }
   }
 
   /**
@@ -398,7 +410,8 @@
   function onTextInput(value: string): void {
     if (rich && rich.plain.trim() !== value.trim()) rich = null;
     if (value === "" && (secretLocked || secretHint !== "none")) {
-      secretLocked = false;
+      sensitiveText = false;
+      // Still locked by a sensitive file: nothing changes.
       setSecret(false);
     }
   }
@@ -422,14 +435,19 @@
 
   async function removeAttachment(i: number): Promise<void> {
     const [a] = attachments.splice(i, 1);
+    if (a?.path && sensitivePaths.includes(a.path)) {
+      sensitivePaths = sensitivePaths.filter((p) => p !== a.path);
+      // The last thing a paste hid is gone and nothing else is in the draft: back to a plain one. Anything left stays hidden.
+      if (!hasText && attachments.length === 0) setSecret(false);
+    }
     if (a?.path) await api.discardStaged(a.path).catch(() => {});
   }
 
   /**
    * Offers the draft to a contact (who accepts first): the same undo window as any send, and the same draft as for
-   * my devices (title, text, link, files). Rust applies the rules again (never hidden, never HTML, the limits of a
-   * contact); what is looked at here is only that the contact can still receive, so that nothing is sent to a
-   * recipient the person no longer sees.
+   * my devices (title, text, link, files). Rust applies the rules again (never HTML, the limits of a contact) and, for a
+   * hidden draft, asks Windows Hello each time; what is looked at here is only that the contact can still receive, so
+   * that nothing is sent to a recipient the person no longer sees. A hidden draft comes here only once confirmed.
    */
   async function sendToContact(peer: string): Promise<void> {
     sending = true;
@@ -443,7 +461,7 @@
         return;
       }
       if (!fresh.rules.canSend) return;
-      await api.sendToContact(peer, { ...(await buildInput()), secret: false });
+      await api.sendToContact(peer, await buildInput());
       reset();
     } catch (e) {
       feed.fail(e);
@@ -492,7 +510,11 @@
 
   async function send(): Promise<void> {
     if (!canSend) return;
-    if (recipient !== null) return sendToContact(recipient);
+    if (recipient !== null) {
+      if (!secret) return sendToContact(recipient);
+      confirming = { peer: recipient, name: chosenName };
+      return;
+    }
     sending = true;
     try {
       await api.sendDraft(await buildInput());
@@ -597,7 +619,7 @@
   {/each}
 
   {#if rstate?.showSection}
-    <!-- Who it goes to: My devices, or a contact who accepts first (never hidden content). -->
+    <!-- Who it goes to: My devices, or a contact who accepts first. -->
     <div class="row recipient" bind:this={recipientRow}>
       <span class="muted small">{msg.contacts.recipientLabel}</span>
       <button
@@ -606,7 +628,6 @@
         class:active={toContact}
         aria-haspopup="listbox"
         aria-expanded={pickerOpen}
-        disabled={!toContact && rrules !== null && !rrules.contactsEnabled}
         onclick={() => (pickerOpen = !pickerOpen)}
       >
         <span class="who">{toContact ? chosenName : msg.contacts.recipientMyDevices}</span>
@@ -619,7 +640,13 @@
     </div>
     {#if pickerOpen}
       <div class="picker-panel" bind:this={pickerPanel}>
-        <RecipientPicker myDevices selected={recipient} onpick={pickRecipient} onclose={() => (pickerOpen = false)} />
+        <RecipientPicker
+          myDevices
+          hidden={secret}
+          selected={recipient}
+          onpick={pickRecipient}
+          onclose={() => (pickerOpen = false)}
+        />
       </div>
     {/if}
     {#if rrules}
@@ -633,14 +660,12 @@
       <input
         type="checkbox"
         checked={secret}
-        disabled={secretLocked || (rrules !== null && !rrules.secretSwitchEnabled)}
+        disabled={secretLocked}
         onchange={(e) => setSecret(e.currentTarget.checked)}
       />
       <span>
         {msg.composer.secret}
-        <span class="muted small block"
-          >{toContact ? msg.contacts.recipientSecretOff : secret ? msg.composer.secretHint : msg.composer.secretOff}</span
-        >
+        <span class="muted small block">{secret ? msg.composer.secretHint : msg.composer.secretOff}</span>
       </span>
     </label>
   </div>
@@ -681,6 +706,18 @@
     <div class="muted small">{format(msg.composer.to, { devices: targets.join(", ") })}</div>
   {/if}
 </section>
+
+{#if confirming}
+  {@const to = confirming}
+  <ConfirmHiddenSend
+    name={to.name}
+    onconfirm={() => {
+      confirming = null;
+      void sendToContact(to.peer);
+    }}
+    oncancel={() => (confirming = null)}
+  />
+{/if}
 
 <style>
   .composer {
