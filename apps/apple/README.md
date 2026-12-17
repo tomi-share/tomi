@@ -92,6 +92,10 @@ The third job runs on the **`xcode-27`** image, a preview at GitHub: it is the o
 `toolbarVerticalEdge` (iOS 27.1) requires. `macos-latest` only has the iOS 26 SDK and would not build the app. When
 Xcode 27 becomes the default of `macos-latest`, switch the `runs-on` and remove this remark.
 
+It compiles the tests first, then boots the simulator (`tools/boot-simulator.sh`: two attempts of 6 minutes), then runs
+the tests. Each of these steps has its own time limit, so that a runner that hangs fails early. « The simulator did not
+boot » comes from the runner, not from the code: run the job again.
+
 The first job is the safety net that was missing on 12 November 2026: a string removed from `apps/android/.../strings.xml`
 disappeared silently from the iOS catalog and the app showed the raw key (« detail_title » instead of « Détail »).
 

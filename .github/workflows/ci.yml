@@ -407,28 +407,46 @@ jobs:
       # iPhone Duo, which has a runtime of its own: that two-screen simulator loses the test runner
       # on a runner ("Lost pending connection to the test runner before launch"). The layout rules
       # of the Duo are covered by the TomiKit tests, which run on macOS.
-      #
-      # The simulator is booted and awaited here: xcodebuild booting it itself at the moment of
-      # launching the tests is the other classic cause of this error.
-      - name: Boot a simulator
+      - name: Pick a simulator
+        timeout-minutes: 5
         run: |
           set -euo pipefail
           udid="$(bash apps/apple/tools/simulator-udid.sh --any-iphone)"
           name="$(xcrun simctl list devices available | grep "$udid" | sed 's/^ *//;s/ (.*//')"
           echo "Simulator picked: $name ($udid)"
-          xcrun simctl boot "$udid"
-          xcrun simctl bootstatus "$udid" -b
           echo "SIM_UDID=$udid" >> "$GITHUB_ENV"
+      # Everything is compiled before the simulator boots: the two would otherwise compete for the few
+      # cores of the runner, and a compilation error shows without waiting for a boot.
+      #
+      # The limits of the steps below are for a runner that hangs: without them it uses up the 60 minutes
+      # of the job. Usual durations: compilation 3 min, boot 2 to 5 min, TomiRuntime 7 min, app 2 min,
+      # Mac app 6 min. The margin is wide on purpose, the runners are sometimes twice as slow.
+      - name: Compile the tests (TomiRuntime and app)
+        timeout-minutes: 15
+        working-directory: apps/apple
+        run: |
+          set -euo pipefail
+          (cd Packages/TomiRuntime && xcodebuild build-for-testing -scheme TomiRuntime \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" -quiet)
+          xcodebuild build-for-testing -project Tomi.xcodeproj -scheme Tomi \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" -quiet
+      # Booted and awaited here: xcodebuild booting the simulator itself at the moment of launching
+      # the tests is the other classic cause of the lost connection. Two attempts of 6 minutes.
+      - name: Boot the simulator
+        timeout-minutes: 15
+        run: bash apps/apple/tools/boot-simulator.sh "$SIM_UDID"
       - name: TomiRuntime tests (simulator)
+        timeout-minutes: 15
         working-directory: apps/apple/Packages/TomiRuntime
         run: |
-          xcodebuild test -scheme TomiRuntime \
+          xcodebuild test-without-building -scheme TomiRuntime \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -resultBundlePath "$GITHUB_WORKSPACE/apps/apple/build/TomiRuntime.xcresult" -quiet
       - name: App tests (simulator)
+        timeout-minutes: 10
         working-directory: apps/apple
         run: |
-          xcodebuild test -project Tomi.xcodeproj -scheme Tomi \
+          xcodebuild test-without-building -project Tomi.xcodeproj -scheme Tomi \
             -destination "platform=iOS Simulator,id=$SIM_UDID" \
             -resultBundlePath build/Tomi.xcresult -quiet
       # The Mac app: the tests of the app compiled against the Mac build, plus the Mac-only ones.
@@ -436,6 +454,7 @@ jobs:
       # ask for (data protection keychain, app group). The two classes that depend on them are
       # left out here; they pass locally, signed (`apps/apple/README.md`).
       - name: Tests of the Mac app (unsigned)
+        timeout-minutes: 20
         working-directory: apps/apple
         run: |
           xcodebuild test -project Tomi.xcodeproj -scheme "Tomi Mac" \
