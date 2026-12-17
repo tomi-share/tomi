@@ -160,9 +160,11 @@ fn check_paths(files: &[String]) -> Result<(), ErrorInfo> {
 
 /// What the composer would have built for this text and these files. The expiry is the default
 /// ("Never", secrets included). A hidden item is its text alone: no link split off, no rich flavour.
+/// The title asked for wins over the one a "Title link" text carries, as in the composer.
 fn draft_input(request: &Request, attachments: Vec<Attachment>) -> DraftInput {
     let plain = request.text.clone().filter(|t| !t.trim().is_empty());
-    let (mut title, mut url, mut text, mut source_format) = (None, None, None, None);
+    let mut title = request.title.as_deref().map(|t| t.trim().to_string());
+    let (mut url, mut text, mut source_format) = (None, None, None);
     if let Some(plain) = plain {
         if request.secret {
             text = Some(plain);
@@ -172,7 +174,7 @@ fn draft_input(request: &Request, attachments: Vec<Attachment>) -> DraftInput {
                 // A lone link (or "Title link") is a link item when it travels without files.
                 ContentKind::Link if attachments.is_empty() => {
                     url = found.url;
-                    title = found.title;
+                    title = title.or(found.title);
                 }
                 _ => {
                     text = Some(plain);
@@ -478,6 +480,42 @@ mod tests {
         assert_eq!(t.plain, "https://example.org/reset?t=abc");
         assert!(t.html.is_none() && t.markdown.is_none());
         assert_eq!(d.source_format, None);
+    }
+
+    #[tokio::test]
+    async fn the_title_asked_for_is_kept_on_every_kind_of_item() {
+        let host = Host::new();
+        let file = host.file("a.txt", b"x");
+        let sends = [
+            Request::send(true, Some("p4ss".into()), vec![]),
+            Request::send(false, Some("just a note".into()), vec![]),
+            Request::send(false, Some("Docs https://example.org/a".into()), vec![]),
+            Request::send(false, Some("https://example.org/a".into()), vec![]),
+            Request::send(true, None, vec![file]),
+        ];
+        for request in sends {
+            let r = ask(&host, request.with_title(Some(" Mine ".into()))).await;
+            assert!(r.sent.is_some(), "{r:?}");
+        }
+        let drafts = host.drafts();
+        assert!(drafts.iter().all(|d| d.title.as_deref() == Some("Mine")));
+        assert!(drafts[0].secret && drafts[0].url.is_none());
+        assert_eq!(drafts[0].text.as_ref().unwrap().plain, "p4ss");
+        assert_eq!(drafts[2].url.as_deref(), Some("https://example.org/a"));
+        assert!(drafts[4].secret && drafts[4].attachments.len() == 1);
+    }
+
+    #[tokio::test]
+    async fn a_title_the_tool_should_have_refused_is_refused_by_the_app_too() {
+        let host = Host::new();
+        let request =
+            Request::send(false, Some("x".into()), vec![]).with_title(Some("a\nb".into()));
+        assert_eq!(code(&ask(&host, request).await), ErrorCode::Rejected);
+        assert!(host.drafts().is_empty());
+        assert_eq!(
+            tomi_cli_protocol::MAX_TITLE_CHARS,
+            crate::draft::MAX_TITLE_CHARS
+        );
     }
 
     #[tokio::test]

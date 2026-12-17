@@ -170,7 +170,7 @@ fn build_request(send: SendArgs, stdin: &mut dyn Read) -> Result<Request, String
                 .map_err(|_| format!("the path `{arg}` is not valid Unicode text."))?,
         );
     }
-    let request = Request::send(send.secret, text, files);
+    let request = Request::send(send.secret, text, files).with_title(send.title);
     request.check_shape().map_err(|e| e.message)?;
     Ok(request)
 }
@@ -322,6 +322,38 @@ mod tests {
         // The standard input does not warn.
         let r = go(&["send", "-s", "-"], b"p4ss", Ok(sent(0, true)));
         assert!(r.err.is_empty());
+    }
+
+    #[test]
+    fn a_title_goes_with_the_text_of_the_standard_input() {
+        let r = go(
+            &["send", "--secret", "--title", "MCP", "-"],
+            b"p4ss\n",
+            Ok(sent(0, true)),
+        );
+        assert_eq!(r.code, EXIT_OK, "{}", r.err);
+        assert_eq!(r.requests[0].title.as_deref(), Some("MCP"));
+        assert_eq!(r.requests[0].text.as_deref(), Some("p4ss"));
+        assert_eq!(r.requests[0].v, 2);
+        assert!(r.err.is_empty() && !r.out.contains("MCP"));
+    }
+
+    #[test]
+    fn a_bad_title_is_refused_before_asking_the_app() {
+        let long = "t".repeat(301);
+        for bad in ["", " ", "a\nb", long.as_str()] {
+            let r = go(
+                &["send", "--title", bad, "-t", "x"],
+                b"",
+                Err(ClientError::Unreachable),
+            );
+            assert_eq!(r.code, EXIT_FAILED);
+            assert!(
+                r.requests.is_empty() && r.err.contains("title"),
+                "{}",
+                r.err
+            );
+        }
     }
 
     #[test]

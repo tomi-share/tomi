@@ -9,6 +9,7 @@ tomi send report.pdf notes.txt           one item with two files
 tomi send -t "meeting at 3pm"            a text (a lone link becomes a link item)
 echo hello | tomi send -                 the text from the standard input
 tomi send --secret -                     a hidden item read from the standard input
+tomi send --secret --title "My site" -   the same, with a title (hidden with the item)
 tomi status                              is Tomi running, does this PC belong to a space, can it send
 tomi version
 ```
@@ -29,9 +30,18 @@ While it is on, the app listens on a Windows named
 pipe that only your user can open; turning it off (or quitting Tomi) closes the pipe. When the tool cannot reach the app it
 says so and where to turn the option on.
 
+## Title
+
+`--title T` (or `--title=T`) names the item: one line, 300 characters at most, neither empty nor with line breaks, tabs or
+control characters. It goes next to the content, never instead of it, and it wins over the title that a "Title https://…"
+text carries. On a hidden item the title is hidden like the rest: the list still shows only "Hidden", and the title appears
+once the item is revealed. It stays in the shell history and the process list, so put no secret value in it.
+
+A Tomi app older than this option refuses a send with a title and asks for an update; nothing is sent without its title.
+
 ## What it can and cannot do
 
-- It can queue **one item** (text and/or files, hidden or not) and ask the status. The item goes through the same checks,
+- It can queue **one item** (text and/or files, with or without a title, hidden or not) and ask the status. The item goes through the same checks,
   the same queue and the same 3-second undo window as one composed in the app.
 - It cannot read, list, copy or delete anything, pair, revoke or change a setting. No response carries any content.
 - While it is on, any program running as you on this PC can use it (see [`docs/threat-model.md`](../../docs/threat-model.md),

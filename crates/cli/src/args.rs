@@ -14,6 +14,8 @@ pub enum TextSource {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SendArgs {
     pub secret: bool,
+    /// `--title T`, as typed: `tomi-cli-protocol` checks it.
+    pub title: Option<String>,
     pub text: Option<TextSource>,
     pub files: Vec<String>,
 }
@@ -46,6 +48,13 @@ fn set_text(slot: &mut Option<TextSource>, source: TextSource) -> Result<(), Usa
         ));
     }
     *slot = Some(source);
+    Ok(())
+}
+
+fn set_title(slot: &mut Option<String>, title: String) -> Result<(), UsageError> {
+    if slot.replace(title).is_some() {
+        return Err(usage("Give the title once."));
+    }
     Ok(())
 }
 
@@ -90,8 +99,16 @@ fn parse_send(it: impl Iterator<Item = OsString>) -> Result<Parsed, UsageError> 
                     .ok_or_else(|| usage(format!("`{arg}` needs the text that follows it.")))?;
                 set_text(&mut send.text, TextSource::Inline(text_of(value)?))?;
             }
+            "--title" => {
+                let value = it
+                    .next()
+                    .ok_or_else(|| usage("`--title` needs the title that follows it."))?;
+                set_title(&mut send.title, text_of(value)?)?;
+            }
             _ => {
-                if let Some(value) = arg.strip_prefix("--text=") {
+                if let Some(value) = arg.strip_prefix("--title=") {
+                    set_title(&mut send.title, value.to_string())?;
+                } else if let Some(value) = arg.strip_prefix("--text=") {
                     set_text(&mut send.text, TextSource::Inline(value.to_string()))?;
                 } else {
                     return Err(usage(format!("Unknown option `{arg}`.")));
@@ -111,7 +128,7 @@ pub const USAGE: &str = "\
 tomi - send things to your Tomi space from the command line (Windows)
 
 Usage:
-  tomi send [--secret] [-t TEXT | -] [FILE...]
+  tomi send [--secret] [--title TITLE] [-t TEXT | -] [FILE...]
   tomi status
   tomi version
   tomi help
@@ -120,12 +137,15 @@ send:
   FILE...        one or more files, sent together as one item
   -t, --text T   a text to send (alone, or next to the files)
   -              read the text from the standard input (echo hello | tomi send -)
-  -s, --secret   send a hidden item (its text and file names are part of the secret)
+  -s, --secret   send a hidden item (its title, text and file names are part of the secret)
+  --title T      a title for the item: one line, 300 characters at most. It does not replace the
+                 content. On a hidden item it is hidden too, and shows once the item is revealed
 
 Tomi has to be running, with \"Command line\" turned on in its settings. The command can only
 send: nothing of your space can be read through it. An item leaves after a few seconds, during
 which Tomi can still cancel it. A secret given with -t stays in your shell history and in the
-process list: prefer the standard input for it.
+process list: prefer the standard input for it. A title always stays in both, hidden item or not:
+put no secret value in it.
 ";
 
 #[cfg(test)]
@@ -174,6 +194,22 @@ mod tests {
         assert_eq!(s.text, Some(TextSource::Stdin));
         let s = send(&["send", "-s", "-t", "x"]);
         assert!(s.secret);
+    }
+
+    #[test]
+    fn a_title_is_given_once_next_to_the_content() {
+        let s = send(&["send", "--secret", "--title", "MCP d'un site", "-"]);
+        assert_eq!(s.title.as_deref(), Some("MCP d'un site"));
+        assert_eq!(s.text, Some(TextSource::Stdin));
+        let s = send(&["send", "--title=-a=b", "f"]);
+        assert_eq!(s.title.as_deref(), Some("-a=b"));
+        for bad in [
+            &["send", "--title", "t"][..],
+            &["send", "f", "--title"],
+            &["send", "--title", "a", "--title=b", "f"],
+        ] {
+            assert!(p(bad).is_err(), "{bad:?}");
+        }
     }
 
     #[test]
