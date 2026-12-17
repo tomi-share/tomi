@@ -99,7 +99,7 @@ sees the metadata of all its spaces; no space sees that of another (§1.3).
 | Per item: `item_id`, issuing `device_id`, `created_at` (relay time), `expires_at`, `key_epoch`, envelope size, `seq`; the `format` is readable in the cleartext header of the envelope (§0.3) | storage and purge |
 | Per blob: `blob_id`, encrypted size, item or attached transfer | storage, quota |
 | Per history transfer: `transfer_id`, sending and receiving devices, signed manifest (public keys, `as_of_seq`, **sealed** `HK` key, `blob_id` and nonce prefixes of the parts), number and size of blobs, dates | temporary storage (≤ 7 days, §4.13) |
-| Acknowledgements of receipt, tombstones (with their time); the read receipts of devices that predate the shared read state (`POST /v1/items/{item_id}/read`, deprecated, §4.8) | delivery status, deletion |
+| Acknowledgements of receipt, tombstones (with their time) | delivery status, deletion |
 | Per item-state event (pin, archive, read state): random `event_id`, issuing `device_id`, `key_epoch`, size, time, `seq`; **neither `item_id`, nor state, nor the state type** (the size is that of a pin for a pin, an archive and a read state about at most 7 items; a larger one is a read state about more items, `format-v1.md` §8.11.2) | encrypted propagation of pin, archive and read state (§4.8) |
 | Space keys **encrypted for each device** (`wrapped`), unreadable by the relay | rotation |
 | Opaque messages of pairing channels, for ~2 minutes | pairing rendezvous |
@@ -330,7 +330,7 @@ is counted as a device at step (5). The observable order for an invalid token re
   Replaying a creation request with the same identifier and the same content returns the initial
   result (`200` instead of `201`) without creating a duplicate or a new event. Different content
   returns `409 item_id_conflict` / `blob_id_conflict`.
-- Acknowledgements (`ack`, `read`), tombstones, revocations, push key registration, presence: idempotent.
+- Acknowledgements (`ack`), tombstones, revocations, push key registration, presence: idempotent.
   A replay returns the same success and does not create a second event.
 - Any write request can therefore be replayed after a network interruption without side effects.
 
@@ -783,7 +783,7 @@ all `/v1` routes: `400 bad_request`, `410 update_required` (API version), `429 r
 | 22 | `POST /v1/items` | B | 201 / 200 | 409 `item_id_conflict`, `stale_key_epoch`, `blob_incomplete`, `blob_attached`; 404 (blob); 413; 422 `already_expired`; 507 `relay_full` | 4.8 |
 | 23 | `GET /v1/items/{item_id}` | B | 200 | 404 | 4.8 |
 | 24 | `POST /v1/items/{item_id}/ack` | B | 200 | 404 | 4.8 |
-| 25 | `POST /v1/items/{item_id}/read` | B | 200 | 404 | 4.8 |
+| 25 | *(removed: `POST /v1/items/{item_id}/read`)* | | | 404 | 4.8 |
 | 26 | `POST /v1/tombstones` | B | 201 / 200 | 422 (declaration) | 4.8 |
 | 27 | `POST /v1/blobs` | B | 201 / 200 | 409 `blob_id_conflict`; 413; 507 `relay_full` | 4.9 |
 | 28 | `GET /v1/blobs/{blob_id}/status` | B | 200 | 404 | 4.9 |
@@ -1406,7 +1406,7 @@ otherwise `404`. `200` response:
 }
 ```
 
-`receipts`: one entry per device that has acknowledged receipt; `received_at` required, `read_at` optional.
+`receipts`: one entry per device that has acknowledged receipt; `received_at` required.
 `blobs` and `receipts` are always present (possibly empty).
 
 #### `POST /v1/items/{item_id}/ack` — B (acknowledgement of receipt)
@@ -1416,7 +1416,7 @@ Request: `{ "release": boolean }` (optional, default `false`).
 - First `ack` from this device for this item: `received_at = now`, `ack` event.
 - `release: true`: the device no longer needs anything from the relay for this item (envelope and all wanted
   blobs retrieved, or item deleted locally). Counts for purging (§8.1). No event. A `release` cannot be undone.
-- **Visibility** (`ack` and `read`): the item's row exists (purged or not, §8.2) and the caller is its sender or
+- **Visibility**: the item's row exists (purged or not, §8.2) and the caller is its sender or
   a member with `joined_seq < seq` of the item. Otherwise → `404` (unknown item, row already deleted, or a device
   that arrived after the item).
 - Sender of the item: `200` without effect, without event.
@@ -1431,20 +1431,14 @@ this is what makes "delivered to X" display on the sender's side. `release` = th
 A device that downloads files on demand (D20) sends `ack` straight away, and `release` only after the download,
 the local deletion, or never (purging will happen at `expires_at`).
 
-#### `POST /v1/items/{item_id}/read` — B (deprecated)
+#### `POST /v1/items/{item_id}/read` (removed)
 
-**Deprecated: a client no longer calls it.** The read state of an item is a state of the item for the person,
-shared by their devices as an encrypted item-state event (`POST /v1/item-states`, `format-v1.md` §8.11): the
-relay no longer learns which device read which item. This route recorded a receipt **per device**, in clear,
-that no client ever applied to what it showed. The relay keeps it, unchanged, for the devices that predate the
-shared read state; a client ignores the `read` events it still produces (§7.3).
-
-Body `{}`. Marks the item as read by this device; implies `ack` if that has not taken place.
-First call: `read_at = now`; an `ack` event if the device had not yet acknowledged receipt, then a `read` event.
-Replay: `200` without event.
-Same visibility, sender and `purged` rules as `ack`.
-`200` response: `{ "read_at": timestamp }`, plus `"purged": true` if the item is purged; `read_at` is absent for
-the sender and for a purged item not previously read by this device.
+**Removed: the relay answers `404`, like any unknown route, and records nothing.** The route recorded, in clear and
+**per device**, who read what and when, and no client ever applied it to what it showed. The read state of an item is a
+state of the item for the person, shared by their devices as an encrypted item-state event (`POST /v1/item-states`,
+`format-v1.md` §8.11). An app that predates it (before 0.2.0) still calls the route: it treats `404` as final, drops the
+receipt and goes on. Receipts and `read` events recorded before the removal are not served with the item any more, and
+leave the relay with the item and the log (§8.2); a client ignores such an event (§7.3). Number 25 is not reused.
 
 #### `POST /v1/tombstones` — B (delete everywhere)
 
@@ -1689,8 +1683,8 @@ Clients MUST ignore an unknown `type` (while advancing their cursor).
 | `type` | `data` | Produced by | FCM doorbell |
 |--------|--------|-------------|--------------|
 | `item` | `item_id`, `sender_device_id`, `created_at`, `expires_at`, `key_epoch`, `envelope` (b64), `envelope_size`, `blobs` `[{blob_id, size}]`, `ring` (boolean **specific to the device that reads it**; always `false` for the sender) | `POST /v1/items` | yes, `HIGH` if `ring`, otherwise `NORMAL` |
-| `ack` | `item_id`, `device_id`, `received_at` | first `ack` or `read` | no |
-| `read` | `item_id`, `device_id`, `read_at` | first `read` of a device that predates the shared read state (deprecated route, §4.8); a client ignores it | yes, `NORMAL` |
+| `ack` | `item_id`, `device_id`, `received_at` | first `ack` | no |
+| `read` | `item_id`, `device_id`, `read_at` | no longer produced (route removed, §4.8): only events recorded before that remain; a client ignores it | no |
 | `tombstone` | `item_id` (uuid), `device_id` (signer), `deleted_at`, `tombstone` (statement, the received declaration, to be verified by the client) | `POST /v1/tombstones` | yes, `NORMAL` |
 | `attachment_tombstone` | `item_id` (uuid), `slot` (integer), `blob_id` (uuid), `device_id` (signer), `deleted_at`, `statement` (the received declaration, to be verified by the client; the other fields are only a copy by the relay) | `POST /v1/attachment-tombstones` | yes, `NORMAL` |
 | `item_state` | `event_id` (uuid), `device_id` (sender), `key_epoch`, `envelope` (b64, encrypted state envelope, to be opened and verified by the client), `envelope_size` | `POST /v1/item-states` | yes, `NORMAL` (not for the sender) |
@@ -2504,7 +2498,7 @@ apply(ev):
     acknowledgement queue: ack(item_id, release = release_possible(item))
     notification: if ev.data.ring and unread and now − created_at < 15 min → ring; otherwise dot only
   "ack"            : update the delivery status of my sent items ("livré à X" UI label)
-  "read"           : ignore (the per-device receipt of a device that predates the shared read state: it is
+  "read"           : ignore (an old per-device receipt, no longer produced, of a device that predates the shared read state: it is
                      not a decision of the person about the item; the read state is an item_state, below)
   "tombstone"      : trust_store.verify_tombstone(Tombstone::from_bytes(ev.data.tombstone)) ;
                      if invalid: ignore and log; otherwise erase the local copy and the files,
@@ -3791,7 +3785,7 @@ CREATE TABLE receipts (
   item_id      BLOB NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,
   device_id    TEXT NOT NULL,
   received_at  INTEGER NOT NULL,
-  read_at      INTEGER,
+  read_at      INTEGER,               -- no longer written (route removed, §4.8)
   released_at  INTEGER,
   PRIMARY KEY (item_id, device_id)
 );
@@ -3998,9 +3992,9 @@ clock). "Member" = a device with a valid session, unless stated otherwise.
 - **A45** Given an `expires_at` in the past, then `422 already_expired`; at `now + max_ttl_secs + 1 s`, then `422 validation_failed`.
 - **A46** Given an envelope of `max_envelope_bytes + 1` bytes, then `413 payload_too_large`.
 - **A47** Given a referenced blob that is not complete, then `409 blob_incomplete`; a blob of another device, then `404`; an already attached blob, then `409 blob_attached`.
-- **A48** Given an item received by B, when B `ack`s twice, then a single `ack` event; when B does `read`, then a `read` event and no second `ack`.
-- **A49** Given the sender of an item, when it does `ack` or `read` on its own item, then `200` without event.
-- **A50** Given a device registered after the item (`joined_seq ≥ item.seq`), then `GET /v1/items/{id}`, `ack`, `read` and the blob downloads answer `404`, and `GET /v1/events?after=0` starts only after its `joined_seq`.
+- **A48** Given an item received by B, when B `ack`s twice, then a single `ack` event; when B calls the removed `read` route, then `404`, no event and no receipt.
+- **A49** Given the sender of an item, when it does `ack` on its own item, then `200` without event.
+- **A50** Given a device registered after the item (`joined_seq ≥ item.seq`), then `GET /v1/items/{id}`, `ack` and the blob downloads answer `404`, and `GET /v1/events?after=0` starts only after its `joined_seq`.
 
 ### 11.6 Log and synchronization
 
@@ -4020,7 +4014,7 @@ clock). "Member" = a device with a valid session, unless stated otherwise.
 - **A73** Given PC1 present and PC2 absent, when the phone sends an item, then the event read by PC1 has `ring: true` and the one read by PC2 has `ring: false`; the same applies in the `wake` messages.
 - **A74** Given no recipient present, then `ring: true` for all recipients and `false` for the sender.
 - **A75** Given a presence signalled 121 s ago with no refresh, then the device is no longer present.
-- **A76** Given an Android device with no WebSocket and an FCM token, when an item that must make it ring arrives, then exactly one call to `PushSender::wake(High)`; for a `read`, `wake(Normal)`; for an `ack`, no call. With an open WebSocket, no FCM call.
+- **A76** Given an Android device with no WebSocket and an FCM token, when an item that must make it ring arrives, then exactly one call to `PushSender::wake(High)`; for a `tombstone`, `wake(Normal)`; for an `ack`, no call. With an open WebSocket, no FCM call.
 - **A76b** Given a device with a token and a WebSocket that stays registered but answers no ping, when an item arrives, then exactly one push; the same if the connection ends before the `wake` was confirmed; none if the pong came back, or if the device already has another connection when the first one ends.
 - **A77** Given 5 items within 1 s for the same device, then at most 2 FCM calls (2 s anti-burst).
 - **A78** Given an FCM `UNREGISTERED` response, then the device's token is deleted and `push = false` in `GET /v1/devices`.
@@ -4132,7 +4126,7 @@ Test envelopes are built with `tomi-core` (`PinBook::set_pinned`, `seal_item_sta
 
 Each scenario starts from a relay and two spaces A and B (two invitations, two founders).
 
-- **A160** Given A and B, when a member of B calls `GET /v1/items/{id}`, `ack`, `read`, `GET`, `HEAD` or `DELETE /v1/blobs/{id}`, or attaches to an item the `blob_id` of a blob of A, using valid identifiers **of A**, then `404 not_found`; the log and the device list of B contain nothing from A; renaming a device of A from B → `404`. The same `item_id` and `blob_id` are free in B (`201`), without A knowing; a tombstone from B for an item of A is accepted (`201`) and purges nothing at A.
+- **A160** Given A and B, when a member of B calls `GET /v1/items/{id}`, `ack`, `GET`, `HEAD` or `DELETE /v1/blobs/{id}`, or attaches to an item the `blob_id` of a blob of A, using valid identifiers **of A**, then `404 not_found`; the log and the device list of B contain nothing from A; renaming a device of A from B → `404`. The same `item_id` and `blob_id` are free in B (`201`), without A knowing; a tombstone from B for an item of A is accepted (`201`) and purges nothing at A.
 - **A161** Given A and B, when an item of A is sent, then a device of A receives `wake` on its WebSocket and a device of B receives nothing; the FCM doorbell of a device of A looks for its token only in A.
 - **A162** Given A and B, when the challenge requested for a device of A is signed with the `space_id` of B, or when the challenge of a device of B is presented for a device of A, then `401 unauthorized`; a `device_id` unknown to all receives a challenge like a known one, then `401` at the session.
 - **A163** Given a pairing channel of A, when a member of B writes to it, reads it, closes it, or registers a device there (`POST /v1/devices`), then `404`; the `Pairing` token obtained by `claim` opens only that channel (`401` on a channel of B); the channel number is never given twice on the relay, even when A occupies half of them (B's numbers are all outside A's).
@@ -4319,8 +4313,8 @@ its devices.
    (b) `cursor_expired` (§4.10) is evaluated on `max(after, joined_seq)`, consistent with §8.2 (`joined_seq ≤ N < floor`):
    a device never "misses" an event prior to its arrival; (c) the `key_epoch` of a JSON body is accepted in
    `1..=u32::MAX`, and any other value (including `0`) is `422`; epochs `≥ 2^31` otherwise give `409 stale_key_epoch`
-   (§4.8, keys outside the space); (d) a `read` (or a `release`) of an item never acknowledged also creates the receipt
-   and the `ack` event, consistent with §4.8 (reading implies receipt).
+   (§4.8, keys outside the space); (d) a `release` of an item never acknowledged also creates the receipt
+   and the `ack` event, consistent with §4.8.
 6. **Web admin panel**: `apps/relay/src/admin_web.rs` sets a `__Host-` `SameSite=Strict` session cookie and exposes
    `POST /<segment>/api/invitations`, which contradicted "the relay MUST NOT set a cookie" (§2.4) and "no administration
    API is exposed on the network" (§8.7). Decision: **amend** the spec with a documented, bounded exception (§8.7.1)

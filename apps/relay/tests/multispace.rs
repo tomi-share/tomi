@@ -125,9 +125,6 @@ async fn a_session_of_one_space_reads_and_writes_nothing_of_the_other() {
     b.post(&db[0], &format!("{item_path}/ack"), json!({}))
         .await
         .err(404, "not_found");
-    b.post(&db[0], &format!("{item_path}/read"), json!({}))
-        .await
-        .err(404, "not_found");
     b.download(&db[0], &blob, None).await.err(404, "not_found");
     b.get(&db[0], &format!("/v1/blobs/{blob}/status"))
         .await

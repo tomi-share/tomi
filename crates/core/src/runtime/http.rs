@@ -1207,15 +1207,6 @@ impl RelayTransport for HttpTransport {
         .map(|_| ())
     }
 
-    fn read_item(&self, item_id: &str) -> TResult<()> {
-        self.json_call(
-            "POST",
-            &format!("/v1/items/{item_id}/read"),
-            Some(json!({})),
-        )
-        .map(|_| ())
-    }
-
     fn post_tombstone(&self, tombstone: &[u8]) -> TResult<Accepted> {
         let (status, v) = self.json_call(
             "POST",
@@ -2164,7 +2155,7 @@ mod tests {
         };
         assert_eq!((p.status, p.retry_after_secs), (429, Some(7)));
         let e = t
-            .read_item("308339b6-1358-4bed-8328-23cc68b7f02b")
+            .ack_item("308339b6-1358-4bed-8328-23cc68b7f02b", true)
             .unwrap_err();
         assert!(e.is_retryable());
         let seen = h.join().unwrap();

@@ -860,7 +860,6 @@ fn pin_state_event_reaches_the_other_device() {
     assert_eq!(theirs.pinned_at_ms, mine.pinned_at_ms);
     // No download, no release, no read triggered by the pin.
     assert_eq!(w.relay.count("get_blob_range"), 0);
-    assert_eq!(w.relay.count("read_item"), 0);
 
     // Idempotent: pinning again sends nothing.
     w.e(0).pin(&id).unwrap();
@@ -995,7 +994,7 @@ fn archive_state_event_reaches_the_other_device() {
     w.e(0).sync().unwrap();
     assert_eq!(w.relay.count("post_item_state"), 1);
 
-    let (reads, blobs) = (w.relay.count("read_item"), w.relay.count("get_blob_range"));
+    let blobs = w.relay.count("get_blob_range");
     w.e(1).sync().unwrap();
     let theirs = w.e(1).get_item(&id).unwrap().unwrap();
     assert!(theirs.archived);
@@ -1003,7 +1002,6 @@ fn archive_state_event_reaches_the_other_device() {
     // Still in the feed list (the filter is the UI's), and not read.
     assert!(w.e(1).list_items().unwrap().iter().any(|v| v.id == id));
     assert!(!theirs.read);
-    assert_eq!(w.relay.count("read_item"), reads);
     assert_eq!(w.relay.count("get_blob_range"), blobs);
 
     // Idempotent: archiving again sends nothing.
@@ -1034,9 +1032,8 @@ fn archiving_never_reads_consumes_or_releases() {
     d.secret = true;
     let id = send(&w, 0, d);
     w.e(1).sync().unwrap();
-    let (acks, reads, blobs, tombs) = (
+    let (acks, blobs, tombs) = (
         w.relay.count("ack_item"),
-        w.relay.count("read_item"),
         w.relay.count("get_blob_range"),
         w.relay.count("post_tombstone"),
     );
@@ -1057,7 +1054,6 @@ fn archiving_never_reads_consumes_or_releases() {
     }
     assert!(archived_of(&w, 0, &id) && archived_of(&w, 1, &id));
     assert_eq!(w.relay.count("ack_item"), acks);
-    assert_eq!(w.relay.count("read_item"), reads);
     assert_eq!(w.relay.count("get_blob_range"), blobs);
     assert_eq!(w.relay.count("post_tombstone"), tombs);
     // The archive never queues anything but its own state event.
@@ -1565,7 +1561,6 @@ fn archive_state_is_transferred_with_the_history_secrets_included() {
         ItemContentView::Readable { secret: true, .. }
     ));
     assert!(!w.e(1).get_item(&ids[2]).unwrap().unwrap().archived);
-    assert_eq!(w.relay.count("read_item"), 0);
 }
 
 #[test]
@@ -2588,7 +2583,6 @@ fn history_export_and_import_end_to_end() {
     assert_eq!(std::fs::metadata(enc).unwrap().len(), padded);
     // No ack / read / release was sent for the imported items.
     assert_eq!(w.relay.count("ack_item"), 0);
-    assert_eq!(w.relay.count("read_item"), 0);
     // The relay dropped the blobs (transfer closed), and A learns the outcome.
     assert_eq!(
         w.relay.with(|s| s
@@ -3203,7 +3197,6 @@ fn an_imported_unread_item_is_read_on_every_device_once_read_on_one() {
     w.e(2).sync().unwrap();
     // The relay never held the item for this device: no receipt, no ack, no release
     // (`api-v1.md` §7.8). The decision is an item state, which needs none of them.
-    assert_eq!(w.relay.count("read_item"), 0, "no read receipt");
     assert_eq!(w.relay.count("ack_item"), acks, "no ack, no release");
     assert!(w.e(2).store.read(|db| db.pending_ops()).unwrap().is_empty());
     w.e(0).sync().unwrap();

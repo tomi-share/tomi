@@ -281,10 +281,8 @@ async fn a76_push_goes_to_sleeping_devices_only_and_by_urgency() {
     env.settle(800).await;
     assert_eq!(env.push.count(), 0, "no push for an ack");
 
-    // C reads: A and B get a NORMAL wake-up.
-    env.post(c, &format!("/v1/items/{id}/read"), json!({}))
-        .await
-        .ok(200);
+    // C deletes the item everywhere: A and B get a NORMAL wake-up.
+    env.post_tombstone(c, &id).await.ok(201);
     env.settle(300).await;
     let mut calls = env.push.calls();
     calls.sort();

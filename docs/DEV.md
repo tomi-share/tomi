@@ -58,7 +58,7 @@ build or has not been reviewed.
    Type, secret flag, file names, titles, previews: all of it is **inside** the ciphertext.
    *Note:* the relay also knows, because operation requires it (access control, versioning, device activity
    notifications) and without revealing content: the device name, platform, `app_version`,
-   `format_min`/`format_max`, each device's push token, its activity/presence dates, and delivery/read
+   `format_min`/`format_max`, each device's push token, its activity/presence dates, and delivery
    receipts. None of this reveals the type, content, or secret status of an item. See `spec/api-v1.md` §1.2.
 2. **No automatic clipboard reads.** The clipboard is read only when the user explicitly pastes
    (`Ctrl+V` or a « Coller » (Paste) button).

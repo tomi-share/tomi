@@ -1653,7 +1653,7 @@ unread again).
 
 It replaces the per-device read receipt of the relay (`POST /v1/items/{item_id}/read` and the `read`
 event, `api-v1.md` §4.8), which told the relay in clear which device read which item and when, and
-which no device ever applied to what it showed. A device no longer calls that route; a `read` event
+which no device ever applied to what it showed. That route has been removed from the relay; a `read` event
 written by an older device is accepted and shows nothing (`api-v1.md` §7.3).
 
 A **purely additive** change (§5.4.4): a read statement is state content of an **unknown type** for

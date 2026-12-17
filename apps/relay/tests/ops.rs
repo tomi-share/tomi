@@ -687,9 +687,11 @@ async fn a126b_a_valid_fcm_account_starts_unknown() {
 
 #[tokio::test]
 async fn a127_no_route_gives_access_to_the_administration() {
-    assert_eq!(ENDPOINTS.len(), 43);
-    for (i, e) in ENDPOINTS.iter().enumerate() {
-        assert_eq!(usize::from(e.n), i + 1, "numbered like the table of §4.1");
+    // Numbered like the table of §4.1; 25 (`POST /v1/items/{item_id}/read`) was removed.
+    let numbers: Vec<_> = ENDPOINTS.iter().map(|e| usize::from(e.n)).collect();
+    let expected: Vec<_> = (1..=43).filter(|n| *n != 25).collect();
+    assert_eq!(numbers, expected);
+    for e in ENDPOINTS.iter() {
         let p = e.path.to_ascii_lowercase();
         for forbidden in ["admin", "reset", "install", "token", "invite"] {
             assert!(!p.contains(forbidden), "{} {}", e.method, e.path);

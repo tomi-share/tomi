@@ -632,10 +632,6 @@ fn cross_space_probes(
         t.ack_item(victim_item, false),
     ));
     p.push(denied(
-        format!("{label}: read receipt of a foreign item"),
-        t.read_item(victim_item),
-    ));
-    p.push(denied(
         format!("{label}: rename of a foreign device"),
         t.rename_device(&victim_id, "pwned"),
     ));

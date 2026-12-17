@@ -312,18 +312,14 @@ pub async fn get(
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             let mut st = tx.prepare(
-                "SELECT device_id, received_at, read_at FROM receipts WHERE item_id = ?1 ORDER BY received_at, device_id",
+                "SELECT device_id, received_at FROM receipts WHERE item_id = ?1 ORDER BY received_at, device_id",
             )?;
             let receipts = st
                 .query_map(params![id.to_vec()], |r| {
-                    let mut m = json!({
+                    Ok(json!({
                         "device_id": r.get::<_, String>(0)?,
                         "received_at": ts_format(r.get(1)?),
-                    });
-                    if let Some(t) = r.get::<_, Option<i64>>(2)? {
-                        m["read_at"] = json!(ts_format(t));
-                    }
-                    Ok(m)
+                    }))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok(json!({
@@ -350,7 +346,7 @@ struct Visible {
     purged: bool,
 }
 
-/// The item for `ack`/`read`: the row exists (purged or not) and the caller sent it or was a
+/// The item for `ack`: the row exists (purged or not) and the caller sent it or was a
 /// member before it; otherwise `404`.
 fn visible_item(tx: &Connection, id: &[u8; 16], me: &str, joined_seq: i64) -> ApiResult<Visible> {
     let row = tx
@@ -473,103 +469,6 @@ pub async fn ack(
                 v["purged"] = json!(true);
             }
             let _ = item.seq;
-            Ok((v, fx))
-        })
-        .await?;
-    st.apply(&space, fx).await;
-    Ok(json(StatusCode::OK, v))
-}
-
-/// `POST /v1/items/{item_id}/read`.
-pub async fn read(
-    State(st): State<AppState>,
-    Path(item_id): Path<String>,
-    req: Request,
-) -> ApiResult<Response> {
-    let (ctx, body) = gate(&st, req, Gate::bearer(&[Rl::Device])).await?;
-    let o = json_body(&ctx.parts, body, st.cfg.max_json_body_bytes, false).await?;
-    let id = parse_item_id(&item_id);
-    o.finish()?;
-    let id = id?;
-    let dev = ctx.dev()?.clone();
-    let space = ctx.space()?.clone();
-    let now = ctx.now;
-    let (v, fx) = space
-        .db
-        .write(move |tx| {
-            let mut fx = Effects::default();
-            // Still a member, still this session (see `store::require_caller`).
-            store::require_caller(tx, &dev)?;
-            store::require_space(tx)?;
-            let item = visible_item(tx, &id, &dev.device_id, dev.joined_seq)?;
-            let receipt: Option<Option<i64>> = tx
-                .query_row(
-                    "SELECT read_at FROM receipts WHERE item_id = ?1 AND device_id = ?2",
-                    params![id.to_vec(), dev.device_id],
-                    |r| r.get(0),
-                )
-                .optional()?;
-            let mut v = json!({});
-            if item.sender == dev.device_id {
-                // The sender's own copy: nothing to record.
-            } else if item.purged {
-                if let Some(Some(t)) = receipt {
-                    v["read_at"] = json!(ts_format(t));
-                }
-            } else if let Some(Some(t)) = receipt {
-                v["read_at"] = json!(ts_format(t));
-            } else {
-                if receipt.is_none() {
-                    tx.execute(
-                        "INSERT INTO receipts (item_id, device_id, received_at, read_at) VALUES (?1, ?2, ?3, ?3)",
-                        params![id.to_vec(), dev.device_id, now],
-                    )?;
-                    let seq = add_event(
-                        tx,
-                        now,
-                        "ack",
-                        Some(&dev.device_id),
-                        Some(&id),
-                        &json!({
-                            "item_id": uuid_format(&id),
-                            "device_id": dev.device_id,
-                            "received_at": ts_format(now),
-                        }),
-                    )?;
-                    wake_sender(&mut fx, seq, &item.sender, &dev.device_id);
-                } else {
-                    tx.execute(
-                        "UPDATE receipts SET read_at = ?3 WHERE item_id = ?1 AND device_id = ?2",
-                        params![id.to_vec(), dev.device_id, now],
-                    )?;
-                }
-                let seq = add_event(
-                    tx,
-                    now,
-                    "read",
-                    Some(&dev.device_id),
-                    Some(&id),
-                    &json!({
-                        "item_id": uuid_format(&id),
-                        "device_id": dev.device_id,
-                        "read_at": ts_format(now),
-                    }),
-                )?;
-                let targets = members(tx)?
-                    .into_iter()
-                    .filter(|m| m.device_id != dev.device_id)
-                    .map(|m| Target::quiet(&m.device_id))
-                    .collect();
-                fx.wakes.push(WakeEvent {
-                    seq,
-                    fcm: true,
-                    targets,
-                });
-                v["read_at"] = json!(ts_format(now));
-            }
-            if item.purged {
-                v["purged"] = json!(true);
-            }
             Ok((v, fx))
         })
         .await?;
