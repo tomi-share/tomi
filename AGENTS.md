@@ -154,6 +154,9 @@ Identifiers: application id `eu.shaffe.tomi`, URL scheme `tomi-share://`.
 - Make coherent, separate commits; do not commit generated artifacts (`target/`, `build/`, `.gradle/`, `node_modules/`, APKs,
   keys) and never commit a secret.
 - Do not commit code that does not compile or has not been reviewed.
+- **Linear history: never a merge commit.** Integrate with `git rebase` and fast-forward, or `git cherry-pick`; merge a PR
+  with "Rebase and merge" (`gh pr merge --rebase`). This also holds when gathering several branches (worktrees, delegated
+  work) into one: apply them one after the other, never `git merge`, not even temporarily.
 - Line endings are normalized by `.gitattributes`: do not rewrite files only to change line endings.
 - **Committing a finished feature needs no confirmation.** Once a feature is developed, reviewed, then tested (the
   checks of "Build and checks" for every platform it touches pass, and it compiles), commit it without asking the user.
