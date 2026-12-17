@@ -5147,7 +5147,7 @@ dependencies = [
 
 [[package]]
 name = "tomi-windows"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "ammonia",
  "async-trait",
