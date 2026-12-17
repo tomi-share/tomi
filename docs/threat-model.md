@@ -304,7 +304,7 @@ without a click. It is a new local interface, so it is small, closed by default 
   of the current user and nobody else (not Everyone, not Authenticated Users), with remote clients rejected (it is not
   reachable over SMB), and as the *first* instance of its name: if the name is already taken, the app does not listen
   rather than join a pipe it did not create. The name carries the user's SID, so two users of one PC do not collide.
-- **Write-only.** A request can queue one item (a text and/or files, hidden or not) or ask the status (version, "this PC
+- **Write-only.** A request can queue one item (a text and/or files, with an optional title, hidden or not) or ask the status (version, "this PC
   belongs to a space", "can send"). There is no command to list, read, copy, delete, pair, revoke or change a setting, and
   no response carries any content: only counts and the id of the queued item. Nothing of the space can be read back
   through it.
@@ -325,7 +325,8 @@ junk or send your own files to your other devices. A program running as you can 
 DPAPI (see above), so the channel adds little to what such malware has, which is why it is opt-in rather than forbidden.
 Sending a hidden item this way does not ask Windows Hello (sending never did; the gate is on reading). A secret given as
 `tomi send -t …` stays in the shell history and the process list: the tool warns and the standard input is the way
-(`tomi send --secret -`).
+(`tomi send --secret -`). A title given with `--title` stays there too, even for a hidden item (in the item it is hidden
+with the rest): the help says to put no secret value in it.
 
 ## Hidden secrets: the trade-offs, stated plainly
 

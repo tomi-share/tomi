@@ -9,9 +9,10 @@
 //! state, and that is all. Nothing the space holds can be read back through it, and no response
 //! carries any content.
 //!
-//! Compatibility: the protocol version [`PROTOCOL_VERSION`] changes only for a change the other
-//! side cannot ignore. Unknown fields are ignored on both sides, and a response carries the
-//! version the app speaks.
+//! Compatibility: the protocol version changes only for a change the other side cannot ignore.
+//! Unknown fields are ignored on both sides, and a response carries the newest version the app
+//! speaks ([`PROTOCOL_VERSION`]). A request carries the OLDEST version that says all of it: an app
+//! that would silently drop a part refuses the request instead. Version 2 is a send with a title.
 
 use std::fmt;
 
@@ -22,8 +23,12 @@ mod windows;
 #[cfg(windows)]
 pub use windows::{current_user_sid, pipe_name};
 
-/// The version of this contract. Requests of another version are refused.
-pub const PROTOCOL_VERSION: u32 = 1;
+/// The newest version of this contract. Requests of a newer one are refused.
+pub const PROTOCOL_VERSION: u32 = 2;
+/// The version of a request without a title, which an app of any version understands.
+pub const BASE_VERSION: u32 = 1;
+/// Longest title of an item, in characters (`draft::MAX_TITLE_CHARS` of the app).
+pub const MAX_TITLE_CHARS: usize = 300;
 
 /// Longest request or response line (without its newline). The text of an item is at most
 /// [`MAX_TEXT_BYTES`] but JSON escaping may multiply it (a control character is six bytes).
@@ -51,9 +56,12 @@ pub enum Command {
 pub struct Request {
     pub v: u32,
     pub cmd: Command,
-    /// A hidden ("masqué") item: its text and file names are part of the secret.
+    /// A hidden ("masqué") item: its title, text and file names are part of the secret.
     #[serde(default)]
     pub secret: bool,
+    /// The title of the item, hidden with it when it is hidden. Present only from version 2.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     /// The text of the item. May be a secret value: kept in memory only, never logged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -62,13 +70,14 @@ pub struct Request {
     pub files: Vec<String>,
 }
 
-// The text may be a secret value: never print it.
+// The text may be a secret value and the title of a hidden item is part of it: never print them.
 impl fmt::Debug for Request {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Request")
             .field("v", &self.v)
             .field("cmd", &self.cmd)
             .field("secret", &self.secret)
+            .field("has_title", &self.title.is_some())
             .field("has_text", &self.text.is_some())
             .field("files", &self.files.len())
             .finish()
@@ -78,9 +87,10 @@ impl fmt::Debug for Request {
 impl Request {
     pub fn status() -> Self {
         Self {
-            v: PROTOCOL_VERSION,
+            v: BASE_VERSION,
             cmd: Command::Status,
             secret: false,
+            title: None,
             text: None,
             files: Vec::new(),
         }
@@ -88,12 +98,22 @@ impl Request {
 
     pub fn send(secret: bool, text: Option<String>, files: Vec<String>) -> Self {
         Self {
-            v: PROTOCOL_VERSION,
+            v: BASE_VERSION,
             cmd: Command::Send,
             secret,
+            title: None,
             text,
             files,
         }
+    }
+
+    /// The same request with a title, which moves it to version 2; without one it is unchanged.
+    pub fn with_title(mut self, title: Option<String>) -> Self {
+        if title.is_some() {
+            self.v = PROTOCOL_VERSION;
+        }
+        self.title = title;
+        self
     }
 
     /// The request as one line (with its newline).
@@ -109,6 +129,9 @@ impl Request {
     pub fn check_shape(&self) -> Result<(), ErrorInfo> {
         if self.cmd != Command::Send {
             return Ok(());
+        }
+        if let Some(title) = &self.title {
+            check_title(title)?;
         }
         let has_text = self.text.as_deref().is_some_and(|t| !t.trim().is_empty());
         if !has_text && self.files.is_empty() {
@@ -143,6 +166,32 @@ impl Request {
         }
         Ok(())
     }
+}
+
+/// A title is one line of at most [`MAX_TITLE_CHARS`] characters, and not empty. The messages
+/// never repeat it.
+fn check_title(title: &str) -> Result<(), ErrorInfo> {
+    // Line and tab breaks are control characters, except the two Unicode separators.
+    if title
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    {
+        return Err(ErrorInfo::new(
+            ErrorCode::Rejected,
+            "The title must be a single line, without line breaks, tabs or control characters.",
+        ));
+    }
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(ErrorInfo::new(ErrorCode::Rejected, "The title is empty."));
+    }
+    if title.chars().count() > MAX_TITLE_CHARS {
+        return Err(ErrorInfo::new(
+            ErrorCode::TooLarge,
+            format!("The title is too long ({MAX_TITLE_CHARS} characters at most)."),
+        ));
+    }
+    Ok(())
 }
 
 /// Why a request was refused. A new app may add codes; an old tool shows them as `Unknown`.
@@ -305,7 +354,7 @@ pub fn parse_request(line: &[u8]) -> Result<Request, ErrorInfo> {
     let v = serde_json::from_slice::<VersionOnly>(line)
         .map_err(|_| ErrorInfo::new(ErrorCode::BadRequest, "The request is not understood."))?
         .v;
-    if v != PROTOCOL_VERSION {
+    if !(BASE_VERSION..=PROTOCOL_VERSION).contains(&v) {
         return Err(ErrorInfo::new(
             ErrorCode::UnsupportedVersion,
             format!(
@@ -374,7 +423,7 @@ mod tests {
 
     #[test]
     fn another_version_is_refused_with_its_own_code() {
-        let e = parse_request(b"{\"v\":2,\"cmd\":\"status\"}").unwrap_err();
+        let e = parse_request(b"{\"v\":3,\"cmd\":\"status\"}").unwrap_err();
         assert_eq!(e.code, ErrorCode::UnsupportedVersion);
         // Even a request of a future shape: only the version is read first.
         let e = parse_request(b"{\"v\":9,\"cmd\":\"teleport\",\"x\":[1,2]}").unwrap_err();
@@ -435,6 +484,44 @@ mod tests {
         assert!(Request::send(true, None, vec!["C:\\f".into(); MAX_FILES])
             .check_shape()
             .is_ok());
+    }
+
+    #[test]
+    fn only_a_request_with_a_title_takes_version_2() {
+        let plain = Request::send(true, Some("x".into()), vec![]);
+        assert_eq!(plain.v, 1);
+        assert_eq!(plain.clone().with_title(None), plain);
+        assert_eq!(Request::status().v, 1);
+        // An app of version 1 reads only the version first, so it refuses this one.
+        assert!(!String::from_utf8(plain.to_line())
+            .unwrap()
+            .contains("title"));
+        let titled = plain.with_title(Some("Site MCP".into()));
+        assert_eq!(titled.v, 2);
+        assert_eq!(parse_request(&titled.to_line()).unwrap(), titled);
+        assert!(!format!("{titled:?}").contains("MCP"));
+    }
+
+    #[test]
+    fn a_title_is_one_short_line() {
+        let check = |title: &str| {
+            Request::send(false, Some("x".into()), vec![])
+                .with_title(Some(title.into()))
+                .check_shape()
+        };
+        // Characters, not bytes.
+        assert!(check(&"é".repeat(MAX_TITLE_CHARS)).is_ok());
+        assert_eq!(
+            check(&"é".repeat(MAX_TITLE_CHARS + 1)).unwrap_err().code,
+            ErrorCode::TooLarge
+        );
+        for bad in ["", "   ", "a\nb", "a\r", "a\tb", "a\0", "a\u{2028}b"] {
+            let e = check(bad).unwrap_err();
+            assert_eq!(e.code, ErrorCode::Rejected, "{bad:?}");
+        }
+        // A title alone is not content.
+        let alone = Request::send(false, None, vec![]).with_title(Some("t".into()));
+        assert_eq!(alone.check_shape().unwrap_err().code, ErrorCode::Empty);
     }
 
     #[test]

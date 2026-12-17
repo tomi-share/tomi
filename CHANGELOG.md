@@ -9,6 +9,10 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+### Added
+- Windows: `tomi send --title "…"` gives a title to what the command sends (one line, 300 characters at most). On a hidden item
+  the title is hidden like the rest. An app that does not know the option refuses the send and asks for an update.
+
 ## [0.3.1] - 2026-12-17
 
 Android and Windows apps (`v0.3.1`). The Android app only changes its version number.
