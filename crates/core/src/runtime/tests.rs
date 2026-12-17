@@ -7877,6 +7877,9 @@ mod automatic_cleanup;
 #[path = "contacts_maintenance_tests.rs"]
 mod contacts_maintenance;
 
+#[path = "migration_tests.rs"]
+mod relay_migration;
+
 // ---------------------------------------------------------------------------
 // Activity of the devices (`last_seen_at` of `GET /v1/devices`, api-v1 §4.3)
 // ---------------------------------------------------------------------------

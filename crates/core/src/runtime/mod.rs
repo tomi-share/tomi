@@ -80,6 +80,7 @@ pub use pairing::{
     AwaitedHistory, InviteOutcome, InvitePhase, InviteSession, JoinOutcome, JoinPhase, JoinPrompt,
     JoinSession, PairingPeer, ResumeOutcome, VerifyPrompt,
 };
+pub use relay::PendingMigration;
 pub use removal::AttachmentRemoval;
 pub use store::{DeviceState, ItemOrigin, SendStatus, Store};
 pub use transfer::TransferView;

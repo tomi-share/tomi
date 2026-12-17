@@ -80,6 +80,8 @@ pub mod labels {
     /// Signature label of the relay authentication challenge (`api-v1.md` §3.6). Reserved
     /// for that use: no other statement can be replayed as an authentication proof.
     pub const SIG_RELAY_AUTH_RESERVED: &[u8] = b"tomi/v1/sig/relay-auth";
+    /// "The space moved to another relay" (`migration.rs`).
+    pub const SIG_RELAY_MIGRATION: &[u8] = b"tomi/v1/sig/relay-migration";
     /// AAD label of a secret (device keys, local key, space keys, history key) sealed in the
     /// local database under the wrapping key given by the OS secure storage (never exchanged).
     pub const AAD_LOCAL_SECRET: &[u8] = b"tomi/v1/aad/local-secret";

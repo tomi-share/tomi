@@ -1341,6 +1341,41 @@ impl RelayTransport for HttpTransport {
         Ok(())
     }
 
+    fn adopt_space(&self, relay_url: &str, s: &AdoptSpace) -> TResult<AdoptedSpace> {
+        // A transport of its own: the one in use keeps its relay and its session.
+        let other = HttpTransport::with_relay(Some(relay_url))
+            .map_err(|e| RelayError::Network(e.to_string()))?;
+        let devices: Vec<Value> = s
+            .devices
+            .iter()
+            .map(|d| {
+                json!({
+                    "device_id": d.device_id,
+                    "name": d.name,
+                    "platform": d.platform,
+                    "sign_pk": B64.encode(&d.sign_pk),
+                    "box_pk": B64.encode(&d.box_pk),
+                    "certificate": B64.encode(&d.certificate),
+                })
+            })
+            .collect();
+        let body = json!({
+            "install_token": s.install_token.as_str(),
+            "space_id": s.space_id,
+            "key_epoch": s.key_epoch,
+            "member_list": B64.encode(&s.member_list),
+            "devices": devices,
+        });
+        // Without session: the install token authorises the call.
+        let (_, v) = other.json_call_as(Auth::None, "POST", "/v1/space/adopt", Some(body))?;
+        Ok(AdoptedSpace {
+            space_id: get_str(&v, "space_id")?.to_owned(),
+            created_at_ms: get_ts(&v, "created_at")?,
+            key_epoch: u32::try_from(get_u64(&v, "key_epoch")?).unwrap_or(u32::MAX),
+            head_seq: get_u64(&v, "head_seq")?,
+        })
+    }
+
     fn post_space(&self, s: &NewSpace) -> TResult<CreatedSpace> {
         let body = json!({
             "install_token": s.install_token,

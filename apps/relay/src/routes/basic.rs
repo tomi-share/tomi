@@ -1,6 +1,7 @@
-//! `GET /`, `GET /healthz`, `GET /v1/hello`, `POST /v1/space`, `GET /v1/space`,
-//! `DELETE /v1/space`, `POST /v1/space/receipt`.
+//! `GET /`, `GET /healthz`, `GET /v1/hello`, `POST /v1/space`, `POST /v1/space/adopt`,
+//! `GET /v1/space`, `DELETE /v1/space`, `POST /v1/space/receipt`.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +12,8 @@ use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::json;
-use tomi_core::{device_id_from_ed25519, DeviceCert};
+use tomi_core::{device_id_from_ed25519, DeviceCert, MemberList, SPACE_KEY_EPOCH_MAX};
+use zeroize::Zeroizing;
 
 use super::json;
 use crate::error::{ApiError, ApiResult, Code};
@@ -414,6 +416,240 @@ pub async fn post_space(State(st): State<AppState>, req: Request) -> ApiResult<R
     .map_err(|e| ApiError::internal(format!("blocking task: {e}")))??;
     tracing::info!(space = &uuid_format(&space_id)[..8], "space created");
     Ok(json(StatusCode::CREATED, created))
+}
+
+/// `POST /v1/space/adopt` (§3.2.1): recreates, on this relay, a space that was on another one,
+/// with all its devices and at the key epoch the caller gives. It takes an installation token,
+/// with the same order of checks and the same consumption as `POST /v1/space`.
+///
+/// What it believes is what is signed: one of the devices signs the list of exactly these
+/// devices, for this space and this epoch, and every device has a certificate of that signer.
+/// The relay stays blind: no key, no content, no past event. The log starts empty (`head_seq`
+/// 0); the devices bring the rest themselves.
+pub async fn adopt_space(State(st): State<AppState>, req: Request) -> ApiResult<Response> {
+    let g = Gate {
+        ip: &[Rl::IpPublic, Rl::IpSpaceCreate],
+        space: false,
+        auth: Auth::None,
+        dev: &[],
+    };
+    let (ctx, body) = gate(&st, req, g).await?;
+    let mut o = json_body(&ctx.parts, body, st.cfg.max_json_body_bytes, true).await?;
+    let token = o.string("install_token", true).map(Zeroizing::new);
+    let space_id = o.uuid("space_id", true);
+    let key_epoch = o.uint("key_epoch", true, 1, u64::from(SPACE_KEY_EPOCH_MAX));
+    let list = o.b64("member_list", true);
+    // More than any configuration allows devices is refused while parsing.
+    let entries = o.objects("devices", true, 1000);
+    let mut devices = Vec::new();
+    for mut e in entries.unwrap_or_default() {
+        let device_id = e.device_id("device_id", true);
+        let name = e.name("name", true);
+        let platform = e.platform("platform", true);
+        let sign_pk = e.b64_exact("sign_pk", true, 32);
+        let box_pk = e.b64_exact("box_pk", true, 32);
+        let cert = e.b64("certificate", true);
+        o.absorb(e);
+        if let (
+            Some(device_id),
+            Some(name),
+            Some(platform),
+            Some(sign_pk),
+            Some(box_pk),
+            Some(cert),
+        ) = (device_id, name, platform, sign_pk, box_pk, cert)
+        {
+            devices.push(AdoptedDevice {
+                device_id,
+                name,
+                platform,
+                sign_pk,
+                box_pk,
+                cert,
+            });
+        }
+    }
+    o.finish()?;
+    let (Some(token), Some(space_id), Some(key_epoch), Some(list)) =
+        (token, space_id, key_epoch, list)
+    else {
+        return Err(ApiError::internal("validated fields missing"));
+    };
+    let key_epoch =
+        u32::try_from(key_epoch).map_err(|_| ApiError::field("/key_epoch", "out of range"))?;
+
+    let _registry = st.spaces.lock_registry().await;
+    let stc = Arc::clone(&st);
+    let now = ctx.now;
+    let created = tokio::task::spawn_blocking(move || {
+        let spaces = &stc.spaces;
+        match install::state(spaces.routing(), &token)? {
+            install::TokenState::Unknown => {
+                return Err(ApiError::new(Code::InstallTokenInvalid)
+                    .detail("The installation token is wrong."));
+            }
+            install::TokenState::Consumed => {
+                return Err(ApiError::new(Code::SpaceExists)
+                    .detail("This installation token has already created a space."));
+            }
+            install::TokenState::Pending => {}
+        }
+        match spaces.route_space(&space_id) {
+            Route::Live(_) => {
+                return Err(ApiError::new(Code::SpaceExists)
+                    .detail("This space already exists on this relay."));
+            }
+            Route::Pending => return Err(ApiError::pending()),
+            Route::Unknown => {}
+        }
+        if devices.len() as u64 > stc.cfg.max_devices {
+            return Err(ApiError::new(Code::TooManyDevices)
+                .detail("The maximum number of devices is reached.")
+                .with("max_devices", stc.cfg.max_devices));
+        }
+        let issuer = check_adoption(&list, space_id, key_epoch, &devices)?;
+        if devices
+            .iter()
+            .any(|d| spaces.key_known(&d.sign_pk) || spaces.device_known(&d.device_id))
+        {
+            return Err(
+                ApiError::new(Code::DeviceExists).detail("This device is already registered.")
+            );
+        }
+        let Some(_invited_at) =
+            install::consume(spaces.routing(), &token, now, &uuid_format(&space_id))?
+        else {
+            return Err(ApiError::new(Code::SpaceExists)
+                .detail("This installation token has already created a space."));
+        };
+        let made = spaces.create(space_id, |tx| {
+            create_adopted_space(tx, now, space_id, key_epoch, &issuer, &devices)
+        });
+        match made {
+            Ok((_space, value)) => Ok(value),
+            Err(e) => {
+                let _ = install::restore(spaces.routing(), &token);
+                Err(e)
+            }
+        }
+    })
+    .await
+    .map_err(|e| ApiError::internal(format!("blocking task: {e}")))??;
+    tracing::info!(space = &uuid_format(&space_id)[..8], "space adopted");
+    Ok(json(StatusCode::CREATED, created))
+}
+
+/// One device of `POST /v1/space/adopt`, its fields already well formed.
+struct AdoptedDevice {
+    device_id: String,
+    name: String,
+    platform: String,
+    sign_pk: Vec<u8>,
+    box_pk: Vec<u8>,
+    cert: Vec<u8>,
+}
+
+/// Checks what `POST /v1/space/adopt` claims (by `tomi-core`) and returns the device id of the
+/// signer of the member list: the list names this space and this epoch, it is signed by one of
+/// its members, it holds exactly the devices of the request, and each of them has a certificate
+/// of that same signer (its own one is self-signed).
+fn check_adoption(
+    list_bytes: &[u8],
+    space_id: [u8; 16],
+    key_epoch: u32,
+    devices: &[AdoptedDevice],
+) -> ApiResult<String> {
+    let bad_list = |why: &str| ApiError::field("/member_list", why);
+    let list =
+        MemberList::from_bytes(list_bytes).map_err(|_| bad_list("not a signed member list"))?;
+    if wire::uuid_parse(&list.space_id) != Some(space_id) {
+        return Err(bad_list("space_id differs from the request"));
+    }
+    if list.key_epoch != key_epoch {
+        return Err(bad_list("key_epoch differs from the request"));
+    }
+    list.verify_signature()
+        .map_err(|_| bad_list("invalid signature"))?;
+    if !list
+        .members
+        .iter()
+        .any(|m| m.ed25519 == list.issuer_ed25519)
+    {
+        return Err(bad_list("the signer is not one of the members"));
+    }
+    let listed: BTreeSet<(&[u8], &[u8])> = list
+        .members
+        .iter()
+        .map(|m| (m.ed25519.as_slice(), m.x25519.as_slice()))
+        .collect();
+    let given: BTreeSet<(&[u8], &[u8])> = devices
+        .iter()
+        .map(|d| (d.sign_pk.as_slice(), d.box_pk.as_slice()))
+        .collect();
+    let distinct: BTreeSet<&[u8]> = devices.iter().map(|d| d.sign_pk.as_slice()).collect();
+    if listed != given || distinct.len() != devices.len() {
+        return Err(ApiError::field(
+            "/devices",
+            "not exactly the members of the member list",
+        ));
+    }
+    for (i, d) in devices.iter().enumerate() {
+        let bad = |field: &str, why: &str| ApiError::field(&format!("/devices/{i}/{field}"), why);
+        let device_id =
+            device_id_from_ed25519(&d.sign_pk).map_err(|_| bad("sign_pk", "invalid key"))?;
+        if device_id != d.device_id {
+            return Err(bad("device_id", "not the id of this key"));
+        }
+        let cert = DeviceCert::from_bytes(&d.cert)
+            .map_err(|_| bad("certificate", "not a device certificate"))?;
+        if wire::uuid_parse(&cert.space_id) != Some(space_id) {
+            return Err(bad("certificate", "space_id differs from the request"));
+        }
+        if cert.subject.ed25519 != d.sign_pk || cert.subject.x25519 != d.box_pk {
+            return Err(bad(
+                "certificate",
+                "it is not the certificate of this device",
+            ));
+        }
+        if cert.issuer_ed25519 != list.issuer_ed25519 {
+            return Err(bad(
+                "certificate",
+                "not issued by the signer of the member list",
+            ));
+        }
+        cert.verify_signature()
+            .map_err(|_| bad("certificate", "invalid signature"))?;
+    }
+    device_id_from_ed25519(&list.issuer_ed25519).map_err(|_| bad_list("invalid key"))
+}
+
+/// The space and its devices, with an empty log.
+fn create_adopted_space(
+    tx: &Connection,
+    now: i64,
+    space_id: [u8; 16],
+    key_epoch: u32,
+    issuer: &str,
+    devices: &[AdoptedDevice],
+) -> ApiResult<serde_json::Value> {
+    tx.execute(
+        "INSERT INTO space (id, space_id, created_at, key_epoch, rotation_required, retention_floor_seq, last_seq)
+         VALUES (1, ?1, ?2, ?3, 0, 0, 0)",
+        params![space_id.to_vec(), now, key_epoch],
+    )?;
+    for d in devices {
+        tx.execute(
+            "INSERT INTO devices (device_id, name, platform, sign_pk, kx_pk, certificate, issuer_device_id, joined_seq, registered_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8)",
+            params![d.device_id, d.name, d.platform, d.sign_pk, d.box_pk, d.cert, issuer, now],
+        )?;
+    }
+    Ok(json!({
+        "space_id": uuid_format(&space_id),
+        "created_at": ts_format(now),
+        "key_epoch": key_epoch,
+        "head_seq": 0,
+    }))
 }
 
 /// The founder of a space: the subject of the self-signed certificate of `POST /v1/space`.

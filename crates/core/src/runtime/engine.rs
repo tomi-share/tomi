@@ -21,11 +21,12 @@ use crate::error::{CoreError, Result};
 use crate::item::{Item, ReadPolicy};
 use crate::keyring::{ReceivedItem, SpaceKeyRing};
 use crate::local::LocalKey;
+use crate::migration::RelayMigration;
 use crate::pin::{read_item_state_header, ItemStateKind, PinBook, ReceivedItemState};
 use crate::read::ReadBook;
 use crate::runtime::diagnostics::{Domain, EventRing};
 use crate::runtime::disk::{DiskProbe, RealDisk, DEFAULT_MIN_FREE_DISK_BYTES};
-use crate::runtime::relay::RelayState;
+use crate::runtime::relay::{kept_relay, RelayState, PENDING_MIGRATION_KEY, ROSTER_DUE_KEY};
 use crate::runtime::store::{
     Db, DeviceRow, DeviceState, FileRow, FileState, ItemOrigin, ItemRow, ItemStatus, NewOp, OpKind,
     SendStatus, Store,
@@ -222,7 +223,7 @@ pub(crate) struct Inner {
     pub crypto: Option<Crypto>,
     session: Option<Session>,
     pub limits: Limits,
-    server_offset_ms: i64,
+    pub(crate) server_offset_ms: i64,
 }
 
 /// Flags that closures running under `inner` must be able to set: kept in their own lock.
@@ -397,6 +398,11 @@ pub struct Engine {
     /// The relay of a device that keeps none: `EngineConfig::default_relay_url`, else the one the
     /// transport was made with.
     pub(crate) relay_default: Option<String>,
+    /// Counts the changes of relay of this process ([`Engine::confirm_relay_migration`] and the
+    /// like): a doorbell connection opened before the last one is to the old relay, and ends.
+    pub(crate) relay_generation: AtomicU64,
+    /// The pending relay migration as [`Engine::pending_relay_migration`] last returned it (wire
+    /// bytes): only that one can be confirmed, so that what the user was shown is what is used.
     /// Blobs being downloaded ([`BlobGate`]): one download per blob at a time. Taken alone, for
     /// the time of the download, and never while it is held is another engine lock waited for.
     pub(crate) downloading: (Mutex<HashSet<String>>, Condvar),
@@ -585,6 +591,7 @@ impl Engine {
             network_metered: AtomicBool::new(false),
             relay_gate: Mutex::new(RelayState::default()),
             relay_default,
+            relay_generation: AtomicU64::new(0),
             downloading: (Mutex::new(HashSet::new()), Condvar::new()),
             events: Mutex::new(EventRing::default()),
         };
@@ -1426,6 +1433,7 @@ impl Engine {
         self.retry_update_required_if_updated()?;
         let caught_up = {
             let _log = self.serial(&self.log_lock);
+            self.refresh_roster_if_due()?;
             let caught_up = self.pull_log(report)?;
             if caught_up {
                 // Before anything is sent: the others could not read it.
@@ -1442,6 +1450,61 @@ impl Engine {
         self.step_transfers_quiet();
         self.refresh_devices_if_due();
         Ok(caught_up)
+    }
+
+    /// Keeps a verified declaration that the space moved, until the user confirms or dismisses
+    /// it. Anything else (unknown or revoked signer, another space, a bad signature, an epoch
+    /// already applied, the relay already in use) is ignored.
+    fn record_relay_migration(&self, c: &Crypto, db: &Db<'_>, m: &RelayMigration) -> Result<()> {
+        if let Err(e) = c.trust.verify_relay_migration(m) {
+            return self.diag(db, "relay_migration_refused", e.code());
+        }
+        if m.migration_epoch <= crate::runtime::relay::highest_migration_epoch(db)? {
+            return self.diag(db, "relay_migration_refused", "epoch already applied");
+        }
+        let now_secs = u64::try_from(self.clock.now_ms()).unwrap_or(0) / 1000;
+        let max_epoch =
+            now_secs.saturating_add(crate::runtime::relay::MAX_MIGRATION_EPOCH_AHEAD_SECS);
+        if m.migration_epoch == u32::MAX || u64::from(m.migration_epoch) > max_epoch {
+            return self.diag(db, "relay_migration_refused", "epoch too far ahead");
+        }
+        if kept_relay(db)?.as_deref() == Some(m.new_relay_url.as_str()) {
+            return Ok(());
+        }
+        let waiting = db
+            .meta_get(PENDING_MIGRATION_KEY)?
+            .and_then(|b| RelayMigration::from_bytes(&b).ok())
+            .filter(|w| c.trust.verify_relay_migration(w).is_ok());
+        if waiting.is_some_and(|w| w.migration_epoch > m.migration_epoch) {
+            return Ok(());
+        }
+        db.meta_set(PENDING_MIGRATION_KEY, &m.to_bytes()?)
+    }
+
+    /// Once after a change of relay: the members that joined since this device last read the old
+    /// one are learned from the list of the new relay, by their certificates (the log of a space
+    /// recreated there starts empty). Only certificates of members are believed, as ever.
+    fn refresh_roster_if_due(&self) -> Result<()> {
+        if self.store.read(|db| db.meta_get(ROSTER_DUE_KEY))?.is_none() {
+            return Ok(());
+        }
+        let devices = self.authed(|| self.transport.devices())?;
+        self.with_crypto(|c, db, _| {
+            for d in &devices {
+                let known = db.device(&d.device_id)?;
+                if known.is_some_and(|row| row.state != DeviceState::Unverified) {
+                    continue;
+                }
+                let state = if accept_cert_chain(&mut c.trust, &devices, &d.sign_pk) {
+                    DeviceState::Verified
+                } else {
+                    DeviceState::Unverified
+                };
+                self.upsert_device(db, d, state)?;
+            }
+            db.meta_delete(ROSTER_DUE_KEY)?;
+            Self::persist_crypto(c, db)
+        })
     }
 
     /// Reads the relay log up to its head and applies it. `Ok(true)`: it was read to its end.
@@ -1691,13 +1754,28 @@ impl Engine {
         source: &mut dyn super::transport::WakeSource,
         stop: &AtomicBool,
     ) -> super::transport::WakeClosed {
+        let generation = self.relay_generation.load(Ordering::SeqCst);
+        self.run_wake_source_since(generation, source, stop)
+    }
+
+    /// [`run_wake_source`](Self::run_wake_source) for a connection opened while the relay was the
+    /// one of `generation`: it ends as soon as the device moved to another.
+    fn run_wake_source_since(
+        &self,
+        generation: u64,
+        source: &mut dyn super::transport::WakeSource,
+        stop: &AtomicBool,
+    ) -> super::transport::WakeClosed {
         // A catch-up right after `ready` (§5.1 step 4); the inbox is caught up the same way: the
         // doorbell may have missed an `inbox` message while it was down.
         let _ = self.sync();
         self.inbox_may_have_changed_on_connect();
         loop {
             // Stopped, or the device left the space meanwhile (nothing to sync any more).
-            if stop.load(Ordering::SeqCst) || !self.is_provisioned() {
+            if stop.load(Ordering::SeqCst)
+                || !self.is_provisioned()
+                || self.relay_generation.load(Ordering::SeqCst) != generation
+            {
                 return super::transport::WakeClosed { code: None };
             }
             match source.next_event() {
@@ -1806,7 +1884,12 @@ impl Engine {
         sleep: &mut dyn FnMut(u64),
     ) {
         let mut left = wait.ms;
+        let generation = self.relay_generation.load(Ordering::SeqCst);
         while left > 0 && !stop.load(Ordering::SeqCst) {
+            // The device moved to another relay meanwhile: no reason to wait any longer.
+            if self.relay_generation.load(Ordering::SeqCst) != generation {
+                return;
+            }
             if wait.after_not_found && self.blocked() != Some(Blocked::NotFound) {
                 return;
             }
@@ -1838,6 +1921,7 @@ impl Engine {
         };
         // Left the space (or never provisioned): there is nothing to ring for.
         let active = self.active().ok()?;
+        let generation = self.relay_generation.load(Ordering::SeqCst);
         let connected = self.ensure_session().and_then(|()| {
             self.transport.open_wake().map_err(|e| {
                 if e.code() == Some("space_not_initialized") {
@@ -1855,9 +1939,15 @@ impl Engine {
             Ok(mut source) => {
                 self.note(Domain::Doorbell, "connected");
                 let started = std::time::Instant::now();
-                let closed = self.run_wake_source(source.as_mut(), stop);
+                let closed = self.run_wake_source_since(generation, source.as_mut(), stop);
                 if started.elapsed() >= std::time::Duration::from_secs(60) {
                     *attempt = 0;
+                }
+                // Another relay since: connect to it at once.
+                if self.relay_generation.load(Ordering::SeqCst) != generation {
+                    self.note(Domain::Doorbell, "relay_changed");
+                    *attempt = 0;
+                    return Some(plain(0));
                 }
                 let next = Reconnect::for_close(closed.code);
                 self.note(
@@ -2517,6 +2607,11 @@ impl Engine {
             | ItemStateKind::OfferOutcome(_) => {
                 self.apply_contact_state(c, db, a, state, self.clock.now_ms())
             }
+            // Never applied by itself: kept for the user to confirm (`runtime::relay`).
+            ItemStateKind::RelayMigration(m) => {
+                self.record_relay_migration(c, db, m)?;
+                Ok(true)
+            }
             ItemStateKind::Unknown => Ok(false),
         }
     }
@@ -2559,7 +2654,8 @@ impl Engine {
     pub(crate) fn decoder_version() -> String {
         // `c1`: this decoder reads the records of the contacts (`contacts-v1.md` §5). An older
         // one kept them raw, so a device that just updated reads them again.
-        format!("{}+f{}+c1", env!("CARGO_PKG_VERSION"), FORMAT_MAX)
+        // `m1`: the same for the relay migrations.
+        format!("{}+f{}+m1+c1", env!("CARGO_PKG_VERSION"), FORMAT_MAX)
     }
 
     /// Called at every sync: replays what an older version could not read (spec §8.8.2,
@@ -3060,8 +3156,8 @@ pub struct RelayRevocation {
 }
 
 /// Name and platform stored for a member the device has not been told about yet.
-const UNNAMED_DEVICE: &str = "Appareil";
-const UNKNOWN_PLATFORM: &str = "unknown";
+pub(crate) const UNNAMED_DEVICE: &str = "Appareil";
+pub(crate) const UNKNOWN_PLATFORM: &str = "unknown";
 
 /// The `via` values of an unsigned `device_revoked` that start a relay revocation (`rotation` is
 /// the signed one, already applied by the rotation itself).

@@ -9,6 +9,7 @@
 //! engine obtains it with the challenge/response of §3.3 and installs it.
 
 use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
 
 // The contact calls and their types (`api-v1.md` §4.15) are in `contact_transport`; everything is
 // reached through this module like the rest of the transport.
@@ -457,6 +458,52 @@ pub struct CreatedSpace {
     pub head_seq: u64,
 }
 
+/// One member of a space that is recreated on another relay ([`AdoptSpace`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdoptDevice {
+    pub device_id: String,
+    pub name: String,
+    pub platform: String,
+    pub sign_pk: Vec<u8>,
+    pub box_pk: Vec<u8>,
+    /// `DeviceCert` wire bytes, issued by the calling device (self-signed for itself).
+    pub certificate: Vec<u8>,
+}
+
+/// `POST /v1/space/adopt` body (`api-v1.md` §3.2.1): a member recreates an existing space, with
+/// all its devices, on a relay that does not know it.
+///
+/// `install_token` is a secret: `Debug` hides it and it is wiped when the value is dropped.
+#[derive(Clone)]
+pub struct AdoptSpace {
+    pub install_token: Zeroizing<String>,
+    pub space_id: String,
+    pub key_epoch: u32,
+    /// `MemberList` wire bytes: exactly these devices at `key_epoch`, signed by the caller.
+    pub member_list: Vec<u8>,
+    pub devices: Vec<AdoptDevice>,
+}
+
+impl std::fmt::Debug for AdoptSpace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AdoptSpace")
+            .field("install_token", &"<redacted>")
+            .field("space_id", &self.space_id)
+            .field("key_epoch", &self.key_epoch)
+            .field("devices", &self.devices.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Answer of `POST /v1/space/adopt` (`201`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdoptedSpace {
+    pub space_id: String,
+    pub created_at_ms: i64,
+    pub key_epoch: u32,
+    pub head_seq: u64,
+}
+
 /// `POST /v1/devices` body (`api-v1.md` §4.3): the inviter registers the new device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewDevice {
@@ -690,6 +737,14 @@ pub trait RelayTransport: Send + Sync {
         Err(RelayError::Network(
             "this transport has a fixed relay".into(),
         ))
+    }
+
+    /// `POST /v1/space/adopt` on the relay at `relay_url`, without session (`api-v1.md` §3.2.1).
+    /// One request to that relay only: the relay this transport is pointed at and its session
+    /// do not change. The default refuses.
+    fn adopt_space(&self, relay_url: &str, space: &AdoptSpace) -> TResult<AdoptedSpace> {
+        let _ = (relay_url, space);
+        Err(RelayError::Network(NO_PAIRING.into()))
     }
 
     /// `POST /v1/space`, without session (`api-v1.md` §3.2).

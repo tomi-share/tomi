@@ -37,6 +37,7 @@ use crate::envelope::{pad_payload, unpad_payload};
 use crate::error::{CoreError, Result};
 use crate::format::{is_format_supported, FORMAT_MAX, FORMAT_MIN, PAYLOAD_PAD_BLOCK, TAG_LEN};
 use crate::keyring::{SpaceKeyRing, UnreadableReason};
+use crate::migration::{RelayMigration, RELAY_MIGRATION_VERSION};
 use crate::read::ReadStatement;
 
 /// Wire length of a [`PinStatement`]: `TBS (89) || signature (64)`.
@@ -297,6 +298,9 @@ pub enum ItemStateKind {
     /// What the person did with an offer they received (`contacts-v1.md` §5.3). Still to be
     /// checked with [`OfferOutcome::verify`].
     OfferOutcome(Box<OfferOutcome>),
+    /// The space moved to another relay (still to be checked with
+    /// [`TrustStore::verify_relay_migration`]).
+    RelayMigration(Box<RelayMigration>),
     /// A state kind added by a later version: it changes nothing here (additive change), but
     /// the engine keeps the raw envelope in `pending_states` and replays it after an update
     /// (spec §8.8.2, step 6).
@@ -550,6 +554,10 @@ pub fn open_item_state(
         ItemStateKind::OutgoingOffer(Box::new(OutgoingOffer::from_bytes(inner)?))
     } else if starts_with_label(inner, labels::CONTACT_SIG_OFFER_OUTCOME) {
         ItemStateKind::OfferOutcome(Box::new(OfferOutcome::from_bytes(inner)?))
+    } else if starts_with_label(inner, labels::SIG_RELAY_MIGRATION)
+        && RelayMigration::wire_version(inner) == Some(RELAY_MIGRATION_VERSION)
+    {
+        ItemStateKind::RelayMigration(Box::new(RelayMigration::from_bytes(inner)?))
     } else {
         ItemStateKind::Unknown
     };

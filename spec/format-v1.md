@@ -203,6 +203,7 @@ use a new label; no raw key serves two purposes.
 | `tomi/v1/sig/archive` | signed prefix (and content type of an item state) | §8.9.1 |
 | `tomi/v1/sig/read` | signed prefix (and content type of an item state) | §8.11.1 |
 | `tomi/v1/sig/attachment-tombstone` | signed prefix | §8.10.1 |
+| `tomi/v1/sig/relay-migration` | signed prefix (and content type of an item state) | `api-v1.md` §7.10 |
 | `tomi/v1/sig/relay-auth` | **reserved** for the relay authentication challenge (API spec) | — |
 
 The labels of the contact protocol (`tomi/contact/v1/…`) and of offers (`tomi/offer/v1/…`) are registered in `contacts-v1.md` §2 and

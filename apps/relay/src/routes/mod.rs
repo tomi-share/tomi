@@ -1,4 +1,4 @@
-//! The HTTP surface: the 42 endpoints of `api-v1.md` §4.1.
+//! The HTTP surface: the endpoints of `api-v1.md` §4.1.
 
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -51,12 +51,13 @@ pub struct Endpoint {
     pub auth: AuthClass,
 }
 
-/// The 43 endpoints. Nothing else is routed: no administration route exists on the network
+/// The endpoints of the table of §4.1 other than the contact ones (44 to 66, §4.15), numbered like
+/// it. No administration route exists on the network
 /// (`revoke`, `reset` and the installation token are reachable only through the local
 /// `admin` commands, §8.7).
 /// The web administration panel (off by default, read-only plus invitations) is not routed here:
 /// it is served by the fallback below, only under its secret path (admin_web.rs).
-pub const ENDPOINTS: [Endpoint; 42] = [
+pub const ENDPOINTS: [Endpoint; 43] = [
     Endpoint {
         n: 1,
         method: "GET",
@@ -309,6 +310,12 @@ pub const ENDPOINTS: [Endpoint; 42] = [
         path: "/v1/attachment-tombstones",
         auth: AuthClass::Bearer,
     },
+    Endpoint {
+        n: 67,
+        method: "POST",
+        path: "/v1/space/adopt",
+        auth: AuthClass::Install,
+    },
 ];
 
 /// A JSON response.
@@ -349,6 +356,7 @@ pub fn router(state: AppState) -> Router {
                 .delete(basic::delete_space),
         )
         .route("/v1/space/receipt", post(basic::space_receipt))
+        .route("/v1/space/adopt", post(basic::adopt_space))
         .route("/v1/auth/challenge", post(auth::challenge))
         .route(
             "/v1/auth/session",

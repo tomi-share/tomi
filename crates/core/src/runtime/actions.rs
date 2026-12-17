@@ -1541,6 +1541,11 @@ impl Engine {
         if !look || !self.is_provisioned() || self.departure_pending() {
             return;
         }
+        // The space moved to another relay and the user has not answered yet: a new key made
+        // here would not be the one of that epoch over there (§7.10).
+        if self.waiting_migration().is_ok_and(|m| m.is_some()) {
+            return;
+        }
         let Some(_rotating) = RotatingGuard::try_take(self) else {
             return;
         };

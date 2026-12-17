@@ -687,9 +687,10 @@ async fn a126b_a_valid_fcm_account_starts_unknown() {
 
 #[tokio::test]
 async fn a127_no_route_gives_access_to_the_administration() {
-    // Numbered like the table of §4.1; 25 (`POST /v1/items/{item_id}/read`) was removed.
+    // Numbered like the table of §4.1; 25 (`POST /v1/items/{item_id}/read`) was removed, and
+    // 44 to 66 are the contact routes, not listed here.
     let numbers: Vec<_> = ENDPOINTS.iter().map(|e| usize::from(e.n)).collect();
-    let expected: Vec<_> = (1..=43).filter(|n| *n != 25).collect();
+    let expected: Vec<_> = (1..=43).filter(|n| *n != 25).chain([67]).collect();
     assert_eq!(numbers, expected);
     for e in ENDPOINTS.iter() {
         let p = e.path.to_ascii_lowercase();
