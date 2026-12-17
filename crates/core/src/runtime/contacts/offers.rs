@@ -95,6 +95,7 @@ use crate::item::{Attachment, SourceFormat};
 use crate::pin::StateStatement;
 use crate::runtime::actions::{local_attachment, read_full, DraftAttachment};
 use crate::runtime::contact_transport::{ContactFailure, PostOffer, SentOfferState};
+use crate::runtime::diagnostics::Domain;
 use crate::runtime::engine::{lock, Active, Crypto, Engine};
 use crate::runtime::padding::open_stream;
 use crate::runtime::store::{
@@ -857,6 +858,7 @@ impl Engine {
         let step = match self.drive_offer(a, &offer_id) {
             Ok(s) => s,
             Err(e) => {
+                self.note(Domain::Contacts, e.code());
                 let _ = self
                     .store
                     .tx(|db| self.diag(db, "outgoing_offer_deferred", e.code()));

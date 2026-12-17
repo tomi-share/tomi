@@ -28,6 +28,7 @@ use crate::pairing::{
     InviterPhase,
 };
 use crate::runtime::contacts::republish_links;
+use crate::runtime::diagnostics::Domain;
 use crate::runtime::engine::{blocked_err, Blocked, Engine};
 use crate::runtime::store::{DeviceRow, DeviceState};
 use crate::runtime::transport::{ApiProblem, ChannelState, DeviceRecord, NewDevice, RelayError};
@@ -452,6 +453,7 @@ impl InviteSession {
         if is_transient(&e) {
             return e;
         }
+        self.wire.engine.note(Domain::Pairing, e.code());
         let registering = {
             let mut sh = guard(&self.shared);
             if sh.failure.is_none() && sh.done.is_none() {

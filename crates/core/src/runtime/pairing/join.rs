@@ -29,6 +29,7 @@ use crate::error::{CoreError, Result};
 use crate::pairing::{
     HistoryAnnouncement, HistoryOffer, Joiner, JoinerEvent, JoinerParams, JoinerPhase, PairingCode,
 };
+use crate::runtime::diagnostics::Domain;
 use crate::runtime::engine::Engine;
 use crate::runtime::relay::RelayHold;
 use crate::runtime::transport::ChannelState;
@@ -487,6 +488,7 @@ impl JoinSession {
         if is_transient(&e) {
             return e;
         }
+        self.wire.engine.note(Domain::Pairing, e.code());
         {
             let mut sh = guard(&self.shared);
             if sh.failure.is_none() && sh.done.is_none() {

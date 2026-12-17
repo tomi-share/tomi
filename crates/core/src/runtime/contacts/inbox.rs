@@ -68,6 +68,7 @@ use crate::crypto::{format_uuid, parse_uuid};
 use crate::error::{CoreError, Result};
 use crate::format::{CHUNK_CIPHERTEXT_SIZE, MAX_PAYLOAD_LEN};
 use crate::runtime::contact_transport::{ClosedOutcome, ContactInbox, InboxOffer, InboxOfferState};
+use crate::runtime::diagnostics::Domain;
 use crate::runtime::engine::{lock, Active, Engine};
 use crate::runtime::store::{
     ContactLinkRow, ContactRequestRow, NewContactRequest, RequestAnswer, RequestState,
@@ -323,6 +324,7 @@ impl Engine {
         report.failed = u32::try_from(failures.len()).unwrap_or(u32::MAX);
         if let Some(first) = failures.first() {
             self.mark_inbox_stale();
+            self.note(Domain::Contacts, first.code());
             let _ = self
                 .store
                 .tx(|db| self.diag(db, "inbox_step_failed", first.code()));

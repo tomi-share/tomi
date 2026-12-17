@@ -47,6 +47,7 @@ use crate::pairing::contact::{
 };
 use crate::pairing::{LinkPurpose, PairingCode};
 use crate::runtime::contact_transport::{ContactFailure, ContactLinkRequest, ContactLinkState};
+use crate::runtime::diagnostics::Domain;
 use crate::runtime::engine::Engine;
 use crate::runtime::pairing::{
     claim_channel, guard, idle_pause, is_transient, Cursor, Link, Role, LONG_POLL_SECS,
@@ -656,6 +657,7 @@ impl ContactExchange {
         if is_transient(&e) {
             return e;
         }
+        self.engine.note(Domain::Contacts, e.code());
         {
             let mut sh = guard(&self.shared);
             if sh.failure.is_none() && sh.done.is_none() {

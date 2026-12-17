@@ -7,12 +7,20 @@
 //! the end of a sync that succeeded, so that what another device decided (a pin) is applied
 //! first. Which items are exempt is decided in one place, `Db::cleanup_candidates`.
 
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::PoisonError;
+use std::time::{Duration, SystemTime};
+
 use crate::error::Result;
 use crate::runtime::engine::{is_final_state, Active, Crypto, Engine};
 use crate::runtime::store::Db;
 use crate::{ReceivedItemState, UnreadableReason};
 
 const DAY_MS: i64 = 86_400_000;
+
+/// Age (since it was last written to) past which a partial download is dropped, wanted or not.
+const STALE_PARTIAL: Duration = Duration::from_secs(24 * 3_600);
 
 /// How long an item stays announced before it may be deleted.
 pub const CLEANUP_NOTICE_MS: i64 = 7 * DAY_MS;
@@ -70,6 +78,18 @@ pub struct PendingCleanup {
     /// From when this device may delete it (the next successful sync after that date does), ms
     /// since the Unix epoch. In the past when nothing has synced since.
     pub delete_at_ms: i64,
+}
+
+/// Names and paths of what a directory holds; empty when it is not there.
+fn entries(dir: &std::path::Path) -> Result<Vec<(String, PathBuf)>> {
+    match std::fs::read_dir(dir) {
+        Ok(found) => Ok(found
+            .flatten()
+            .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+            .collect()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 fn stored_period(db: &Db<'_>) -> Result<CleanupPeriod> {
@@ -151,6 +171,81 @@ fn deletion_must_wait(c: &Crypto, db: &Db<'_>) -> Result<bool> {
 }
 
 impl Engine {
+    /// Removes the temporary files that nothing will use again: partial downloads
+    /// (`dl/<blob_id>.part`) and the staging areas of history transfers (`export/`, `import/`).
+    /// Independent of the "delete old items" setting; no item is touched.
+    pub(crate) fn sweep_temporary_files(&self) -> Result<()> {
+        self.sweep_partial_downloads()?;
+        self.sweep_transfer_staging()
+    }
+
+    /// A partial download goes when no file wants its blob any more, or when nothing was written
+    /// to it for [`STALE_PARTIAL`]; never while a thread downloads that blob.
+    fn sweep_partial_downloads(&self) -> Result<()> {
+        // Listed before the database is read: a part listed here was created for a row that the
+        // read below sees.
+        let parts: Vec<(String, PathBuf, bool)> = entries(&self.store.file_path("dl"))?
+            .into_iter()
+            .filter_map(|(name, path)| {
+                let blob_id = name.strip_suffix(".part")?.to_owned();
+                let stale = std::fs::metadata(&path)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|at| SystemTime::now().duration_since(at).ok())
+                    .is_some_and(|age| age > STALE_PARTIAL);
+                Some((blob_id, path, stale))
+            })
+            .collect();
+        if parts.is_empty() {
+            return Ok(());
+        }
+        let wanted: HashSet<String> = self.store.read(|db| db.wanted_blob_ids())?;
+        // Held while deleting, so that no download of one of these blobs can start in between.
+        let busy = self
+            .downloading
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (blob_id, path, stale) in parts {
+            if !busy.contains(&blob_id) && (stale || !wanted.contains(&blob_id)) {
+                let _ = std::fs::remove_file(path);
+            }
+        }
+        Ok(())
+    }
+
+    /// Everything under `export/` and `import/` that is not the staging area of a transfer that
+    /// is still going on.
+    fn sweep_transfer_staging(&self) -> Result<()> {
+        for role in ["export", "import"] {
+            // Same order as above: a transfer has its row before it has a directory.
+            let found = entries(&self.store.file_path(role))?;
+            if found.is_empty() {
+                continue;
+            }
+            let live: HashSet<String> = self.store.read(|db| {
+                Ok(db
+                    .transfers()?
+                    .into_iter()
+                    .filter(|t| t.role == role && !is_final_state(&t.state))
+                    .map(|t| t.transfer_id)
+                    .collect())
+            })?;
+            for (name, path) in found {
+                if live.contains(&name) {
+                    continue;
+                }
+                // `symlink_metadata`: a link is removed, never followed.
+                let _ = if std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_dir()) {
+                    std::fs::remove_dir_all(&path)
+                } else {
+                    std::fs::remove_file(&path)
+                };
+            }
+        }
+        Ok(())
+    }
+
     /// The setting of this device.
     pub fn cleanup_period(&self) -> Result<CleanupPeriod> {
         self.store.read(stored_period)

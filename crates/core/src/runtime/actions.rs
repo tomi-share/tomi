@@ -13,6 +13,7 @@ use crate::error::{CoreError, Result};
 use crate::format::{encrypted_attachment_len, PaddingLevel, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE};
 use crate::item::{Attachment, Item, ItemText, ReadPolicy, SourceFormat, Thumbnail};
 use crate::keyring::SPACE_KEY_MAX_AGE_MS;
+use crate::runtime::diagnostics::Domain;
 use crate::runtime::engine::{
     jitter_i64, lock, revoked_for_list, set_key_unsettled, Active, BlobGate, Blocked, Crypto,
     Engine, SyncReport, FEATURE_PUSH_LISTED, SPACE_KEY_RETRY_KEY, SPACE_KEY_SINCE_KEY,
@@ -1507,12 +1508,14 @@ impl Engine {
                 // rotation that succeeds or that another member applies) the apps show as a
                 // banner, since until then the revoked device may still hold the space key.
                 self.set_rotation_stalled(true);
+                self.note(Domain::Rotation, "stalled");
                 if let Ok(mut f) = lock(&self.flags) {
                     f.rotation_due_at_ms = Some(now.saturating_add(3_600_000));
                 }
                 self.notify();
             }
-            Err(_) => {
+            Err(e) => {
+                self.note(Domain::Rotation, self.failure_code(&e));
                 if let Ok(mut f) = lock(&self.flags) {
                     f.rotation_failures = f.rotation_failures.saturating_add(1);
                     let ceiling = (30_000i64 << f.rotation_failures.min(5)).min(900_000);
@@ -1800,11 +1803,22 @@ impl Engine {
                     }
                     Self::persist_crypto(c, db)
                 })?;
+                self.note(Domain::Rotation, "posted");
                 self.set_rotation_stalled(false);
                 self.notify();
                 Ok(RotationTry::Posted)
             }
-            Err(RelayError::Api(p)) => Ok(RotationTry::Refused(p)),
+            Err(RelayError::Api(p)) => {
+                self.note(
+                    Domain::Rotation,
+                    match p.code.as_str() {
+                        "epoch_conflict" => "epoch_conflict",
+                        "device_set_mismatch" => "device_set_mismatch",
+                        _ => "post_refused",
+                    },
+                );
+                Ok(RotationTry::Refused(p))
+            }
             Err(e) => Err(e.into()),
         }
     }
@@ -2137,6 +2151,11 @@ impl Engine {
         {
             return Ok(rel);
         }
+        // Only what is left to fetch needs room.
+        let have = std::fs::metadata(&staging).map_or(0, |m| m.len());
+        if have < total {
+            self.ensure_free_space(total - have)?;
+        }
         self.fetch_blob(&att.blob_id, total, &staging, go)?;
         if let Err(e) = decrypt_file(&staging, None, item_id, index, att) {
             // Tampered or truncated: do not keep the bytes.
@@ -2161,6 +2180,7 @@ impl Engine {
         if dest.exists() {
             return Ok(dest);
         }
+        self.ensure_free_space(att.size)?;
         if let Some(dir) = dest.parent() {
             std::fs::create_dir_all(dir)?;
         }

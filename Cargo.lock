@@ -2049,6 +2049,7 @@ dependencies = [
  "chacha20poly1305",
  "curve25519-dalek",
  "ed25519-dalek",
+ "fs4",
  "getrandom 0.4.4",
  "hex",
  "hkdf",

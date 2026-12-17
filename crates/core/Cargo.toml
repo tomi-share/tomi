@@ -38,6 +38,8 @@ hex = "0.4"
 # `bundled` compiles SQLite from source: no system library (works for Windows MSVC and for
 # Android through the NDK; the Android system SQLite is not linkable from native code).
 rusqlite = { version = "0.44.0", features = ["bundled"], optional = true }
+# Free disk space (`statvfs`, `GetDiskFreeSpaceExW`) for `runtime::disk`. Same version as the relay.
+fs4 = { version = "1.1", default-features = false, optional = true }
 # --- real transport (feature `http`): blocking HTTPS client + WebSocket doorbell ---
 # rustls with the `ring` provider and bundled webpki roots: no OpenSSL, no JNI verifier. `rustls-no-provider`, not `rustls`:
 # since ureq 3.6 the latter pulls aws-lc-rs (C, cmake and NASM, a second crypto stack to cross-compile); `ring` is handed to
@@ -52,7 +54,7 @@ http = { version = "1.5.0", optional = true }
 
 [features]
 default = ["runtime", "http", "ffi"]
-runtime = ["dep:rusqlite"]
+runtime = ["dep:rusqlite", "dep:fs4"]
 http = ["runtime", "dep:ureq", "dep:tungstenite", "dep:rustls", "dep:webpki-roots", "dep:http"]
 ffi = ["runtime", "http", "dep:uniffi"]
 # Adds the `uniffi-bindgen` binary (Kotlin / Swift generation), see docs in src/ffi.rs.

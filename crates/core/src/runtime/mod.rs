@@ -27,6 +27,8 @@ mod demo_data;
 mod demo_files;
 #[cfg(feature = "demo")]
 mod demo_history;
+pub mod diagnostics;
+pub mod disk;
 pub mod engine;
 #[cfg(feature = "http")]
 pub mod http;
@@ -59,6 +61,11 @@ pub use contacts::{
     InboxReport, OfferDraft, OutgoingOfferView, RequestContact, RequestPreview, RequestStatus,
     RequestView,
 };
+pub use diagnostics::{
+    DiagnosticEvent, DiagnosticReport, DiagnosticSummary, Domain, OutboxCount, TransferSummary,
+    EVENT_CAPACITY,
+};
+pub use disk::{DiskProbe, FixedDisk, RealDisk, DEFAULT_MIN_FREE_DISK_BYTES};
 pub use engine::{
     Blocked, Clock, Engine, EngineConfig, Provision, RelayRevocation, SyncReport, SystemClock,
 };

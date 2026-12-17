@@ -109,6 +109,10 @@ pub enum CoreError {
     /// given one yet (a link, a QR code or the "Relais" field). Nothing was sent.
     #[error("no relay configured")]
     RelayNotConfigured,
+    /// Writing the file would leave less than `EngineConfig::min_free_disk_bytes` free. Nothing
+    /// was written and nothing is lost: retry once some space is freed.
+    #[error("not enough free disk space")]
+    InsufficientSpace,
     /// A contacts or direct-offer failure (`spec/contacts-v1.md`), with its own stable code.
     #[error("contact: {0}")]
     Contact(ContactError),
@@ -151,6 +155,7 @@ impl CoreError {
             CoreError::PairingCancelled => "pairing_cancelled",
             CoreError::PairingUnsupported => "pairing_unsupported",
             CoreError::RelayNotConfigured => "relay_not_configured",
+            CoreError::InsufficientSpace => "insufficient_space",
             CoreError::Contact(e) => e.code(),
         }
     }
