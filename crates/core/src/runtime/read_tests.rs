@@ -65,8 +65,6 @@ fn read_on_one_device_is_read_on_all_of_them() {
     assert_eq!(w.relay.count("post_item_state"), 0, "through the outbox");
     w.e(1).sync().unwrap();
     assert_eq!(w.relay.count("post_item_state"), 1);
-    // The relay is never told who read what: the per-device receipt is no longer sent.
-    assert_eq!(w.relay.count("read_item"), 0);
 
     w.e(2).sync().unwrap();
     w.e(0).sync().unwrap();
@@ -442,7 +440,6 @@ fn the_read_state_is_transferred_with_the_history_and_an_imported_item_reads_eve
     w.e(0).sync().unwrap();
     assert!(read_of(&w, 0, &ids[0]));
     assert_eq!(w.relay.count("ack_item"), acks);
-    assert_eq!(w.relay.count("read_item"), 0);
 }
 
 #[test]
@@ -485,7 +482,6 @@ fn a_read_left_in_the_outbox_by_an_earlier_build_becomes_a_shared_decision() {
         })
         .unwrap();
     w.e(1).sync().unwrap();
-    assert_eq!(w.relay.count("read_item"), 0, "the receipt is never sent");
     assert_eq!(
         w.relay.count("post_item_state"),
         1,

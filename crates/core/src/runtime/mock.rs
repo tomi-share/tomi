@@ -122,7 +122,7 @@ pub struct State {
     /// `(item_id, slot) -> seq` of the attachment removals already accepted.
     attachment_tombstones: BTreeMap<(String, u32), u64>,
     item_states: BTreeMap<String, (String, Vec<u8>, u32, u64)>,
-    receipts: BTreeSet<(String, String, bool)>,
+    receipts: BTreeSet<(String, String)>,
     blobs: BTreeMap<String, MockBlob>,
     transfers: BTreeMap<String, MockTransfer>,
     rotations: Vec<RotationRecord>,
@@ -1368,33 +1368,13 @@ impl RelayTransport for MockTransport {
             if it.sender == caller {
                 return Ok(());
             }
-            if s.receipts.insert((item_id.into(), caller.into(), false)) {
+            if s.receipts.insert((item_id.into(), caller.into())) {
                 let at = s.now();
                 s.push(
                     EventData::Ack {
                         item_id: item_id.into(),
                         device_id: caller.into(),
                         received_at_ms: at,
-                    },
-                    Some(caller),
-                );
-            }
-            Ok(())
-        })
-    }
-
-    fn read_item(&self, item_id: &str) -> TResult<()> {
-        self.authed("read_item", |s, caller| {
-            if !s.items.contains_key(item_id) {
-                return api(404, "not_found");
-            }
-            if s.receipts.insert((item_id.into(), caller.into(), true)) {
-                let at = s.now();
-                s.push(
-                    EventData::Read {
-                        item_id: item_id.into(),
-                        device_id: caller.into(),
-                        read_at_ms: at,
                     },
                     Some(caller),
                 );

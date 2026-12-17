@@ -258,7 +258,7 @@ impl Engine {
                 }
             }
             // Left by a build that sent a per-device read receipt to the relay
-            // (`POST /v1/items/{id}/read`, no longer called): the reading it stood for becomes
+            // (`POST /v1/items/{id}/read`, since removed): the reading it stood for becomes
             // a shared decision (`format-v1.md` §8.11), which the next pass sends.
             OpKind::Read => {
                 let id = op.item_id.as_deref().unwrap_or("");

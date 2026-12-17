@@ -119,7 +119,7 @@ CREATE TABLE receipts (
   item_id      BLOB NOT NULL REFERENCES items(item_id) ON DELETE CASCADE,
   device_id    TEXT NOT NULL,
   received_at  INTEGER NOT NULL,
-  read_at      INTEGER,
+  read_at      INTEGER, -- no longer written (the route that did was removed, api-v1.md §4.8)
   released_at  INTEGER,
   PRIMARY KEY (item_id, device_id)
 );

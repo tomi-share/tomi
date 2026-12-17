@@ -2154,9 +2154,6 @@ mod tests {
         fn ack_item(&self, _item_id: &str, _release: bool) -> TResult<()> {
             off()
         }
-        fn read_item(&self, _item_id: &str) -> TResult<()> {
-            off()
-        }
         fn post_tombstone(&self, _tombstone: &[u8]) -> TResult<Accepted> {
             off()
         }

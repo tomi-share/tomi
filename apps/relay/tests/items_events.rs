@@ -273,41 +273,28 @@ async fn a48_receipts_make_one_event_each() {
     assert_eq!(again["received_at"], received_at, "the first date is kept");
     let events = env.all_events(&devs[0]).await;
     assert_eq!(events.iter().filter(|e| e["type"] == "ack").count(), 1);
-
-    let read = env
-        .post(&devs[1], &format!("/v1/items/{id}/read"), json!({}))
-        .await
-        .ok(200);
-    assert!(read["read_at"].is_string());
-    env.post(&devs[1], &format!("/v1/items/{id}/read"), json!({}))
-        .await
-        .ok(200);
-    let events = env.all_events(&devs[0]).await;
-    assert_eq!(
-        events.iter().filter(|e| e["type"] == "ack").count(),
-        1,
-        "no second ack"
-    );
-    assert_eq!(events.iter().filter(|e| e["type"] == "read").count(), 1);
     // GET shows the receipt.
     let item = env.get(&devs[0], &format!("/v1/items/{id}")).await.ok(200);
     assert_eq!(item["receipts"][0]["device_id"], devs[1].id);
-    assert!(item["receipts"][0]["read_at"].is_string());
+    assert_eq!(item["receipts"][0]["received_at"], received_at);
 }
 
 #[tokio::test]
-async fn a48b_a_read_without_a_prior_ack_makes_ack_then_read() {
+async fn a48b_the_relay_records_no_reading() {
     let env = Env::new().await;
     let (devs, _) = env.space_of(2).await;
-    let (id, _) = env.send_item(&devs[0], &[]).await;
-    env.post(&devs[1], &format!("/v1/items/{id}/read"), json!({}))
-        .await
-        .ok(200);
-    let events = env.all_events(&devs[0]).await;
-    let kinds: Vec<&str> = events.iter().map(|e| e["type"].as_str().unwrap()).collect();
-    let ack = kinds.iter().position(|k| *k == "ack").unwrap();
-    let read = kinds.iter().position(|k| *k == "read").unwrap();
-    assert!(ack < read);
+    let (id, r) = env.send_item(&devs[0], &[]).await;
+    r.ok(201);
+    let head = env.head_seq().await;
+    // The removed route, as an app older than the shared read state still calls it. `404` is
+    // what makes that app drop the receipt instead of trying again.
+    let r = env
+        .post(&devs[1], &format!("/v1/items/{id}/read"), json!({}))
+        .await;
+    assert_eq!(r.status, 404);
+    assert_eq!(env.head_seq().await, head, "no event");
+    let item = env.get(&devs[0], &format!("/v1/items/{id}")).await.ok(200);
+    assert_eq!(item["receipts"], json!([]));
 }
 
 #[tokio::test]
@@ -322,11 +309,6 @@ async fn a49_the_sender_makes_no_receipt_of_its_own_item() {
         .ok(200);
     assert_eq!(ack["released"], false);
     assert!(ack.get("received_at").is_none());
-    let read = env
-        .post(&devs[0], &format!("/v1/items/{id}/read"), json!({}))
-        .await
-        .ok(200);
-    assert!(read.get("read_at").is_none());
     assert_eq!(env.head_seq().await, head, "no event");
 }
 
@@ -343,9 +325,6 @@ async fn a50_a_later_device_does_not_see_earlier_items() {
         .await
         .err(404, "not_found");
     env.post(&late, &format!("/v1/items/{id}/ack"), json!({}))
-        .await
-        .err(404, "not_found");
-    env.post(&late, &format!("/v1/items/{id}/read"), json!({}))
         .await
         .err(404, "not_found");
     env.download(&late, &blob, None).await.err(404, "not_found");

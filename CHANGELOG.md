@@ -19,6 +19,11 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   Random bytes follow the encrypted file (about 1 % more data on average, 4 KiB at least), also in a history transfer. Apps already
   installed open these files. Files sent to a contact keep their exact size. `spec/format-v1.md` §6.7.
 
+### Removed
+- Relay: `POST /v1/items/{item_id}/read`, which recorded in clear which device read which item. Since 0.2.0 the apps share the read
+  state encrypted. **An app older than 0.2.0 keeps working, but what it reads is no longer reported to the relay.**
+  `spec/api-v1.md` §4.8.
+
 ## [0.2.2] - 2026-12-16
 
 Android and Windows apps (`v0.2.2`). The Windows app only changes its version number.

@@ -632,7 +632,6 @@ pub trait RelayTransport: Send + Sync {
     // --- items ---
     fn post_item(&self, item: &PostItem) -> TResult<Accepted>;
     fn ack_item(&self, item_id: &str, release: bool) -> TResult<()>;
-    fn read_item(&self, item_id: &str) -> TResult<()>;
     fn post_tombstone(&self, tombstone: &[u8]) -> TResult<Accepted>;
     /// `POST /v1/attachment-tombstones` (`api-v1.md` §4.8 bis). The default answers like a
     /// relay without the route (`404`): the operation stays queued, never dropped.

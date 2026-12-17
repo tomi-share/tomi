@@ -56,7 +56,7 @@ pub struct Endpoint {
 /// `admin` commands, §8.7).
 /// The web administration panel (off by default, read-only plus invitations) is not routed here:
 /// it is served by the fallback below, only under its secret path (admin_web.rs).
-pub const ENDPOINTS: [Endpoint; 43] = [
+pub const ENDPOINTS: [Endpoint; 42] = [
     Endpoint {
         n: 1,
         method: "GET",
@@ -199,12 +199,6 @@ pub const ENDPOINTS: [Endpoint; 43] = [
         n: 24,
         method: "POST",
         path: "/v1/items/{item_id}/ack",
-        auth: AuthClass::Bearer,
-    },
-    Endpoint {
-        n: 25,
-        method: "POST",
-        path: "/v1/items/{item_id}/read",
         auth: AuthClass::Bearer,
     },
     Endpoint {
@@ -383,7 +377,6 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/items", post(items::post))
         .route("/v1/items/{item_id}", get(items::get))
         .route("/v1/items/{item_id}/ack", post(items::ack))
-        .route("/v1/items/{item_id}/read", post(items::read))
         .route("/v1/tombstones", post(items::tombstone))
         .route(
             "/v1/attachment-tombstones",
