@@ -224,6 +224,7 @@ mod tests {
                 platform: "ios".into(),
                 auto_import: false,
                 default_relay_url: None,
+                lan_transfer_enabled: false,
                 ..EngineConfig::default()
             },
             store,

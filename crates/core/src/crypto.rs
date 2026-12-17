@@ -55,6 +55,14 @@ pub mod labels {
     pub const AAD_HISTORY_CHUNK: &[u8] = b"tomi/v1/aad/history-chunk";
     /// Signature label of a history transfer manifest.
     pub const SIG_HISTORY_TRANSFER: &[u8] = b"tomi/v1/sig/history-transfer";
+    // The three LAN labels belong to the optional LAN shortcut between two devices
+    // (`docs/lan-history-transfer.md`), not to the format: nothing stored or relayed uses them.
+    /// HKDF info: history key -> LAN key of one transfer.
+    pub const HKDF_LAN_SESSION: &[u8] = b"tomi/v1/hkdf/lan-transfer-session";
+    /// HKDF info: LAN key and the randoms of both ends -> key of one connection.
+    pub const HKDF_LAN_CONNECTION: &[u8] = b"tomi/v1/hkdf/lan-transfer-connection";
+    /// AAD label of a LAN frame.
+    pub const AAD_LAN_FRAME: &[u8] = b"tomi/v1/aad/lan-frame";
     /// AAD label of an item re-sealed under the device-local key (never leaves the device).
     pub const AAD_LOCAL_ITEM: &[u8] = b"tomi/v1/aad/local-item";
     /// HKDF info: space key -> key of the encrypted item-state events (pin, spec §8.8).

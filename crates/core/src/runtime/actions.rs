@@ -24,6 +24,7 @@ use crate::runtime::store::{
     cache_file_name, encrypted_file_name, BlobUpload, DeviceRow, DeviceState, FileRow, FileState,
     ItemOrigin, ItemRow, ItemStatus, NewOp, OpKind, SendStatus, CACHE_DIR,
 };
+use crate::runtime::transfer::LanSource;
 use crate::runtime::transport::{ApiProblem, Limits, RelayError};
 use crate::stream::{ChunkDecryptor, ChunkEncryptor};
 use crate::{DevicePublic, UnreadableReason};
@@ -2135,6 +2136,19 @@ impl Engine {
         att: &Attachment,
         go: &dyn Fn() -> bool,
     ) -> std::result::Result<String, StepErr> {
+        self.download_encrypted_via(item_id, index, att, None, go)
+    }
+
+    /// [`download_encrypted`](Self::download_encrypted), asking the sender of a history
+    /// transfer on the local network first (`lan`), then the relay.
+    pub(crate) fn download_encrypted_via(
+        &self,
+        item_id: &str,
+        index: u32,
+        att: &Attachment,
+        lan: Option<&LanSource>,
+        go: &dyn Fn() -> bool,
+    ) -> std::result::Result<String, StepErr> {
         // Padding included, so that the requests do not show where the file ends (spec §6.7).
         let total = att.blob_len();
         let staging = self.store.file_path(&format!("dl/{}.part", att.blob_id));
@@ -2156,11 +2170,21 @@ impl Engine {
         if have < total {
             self.ensure_free_space(total - have)?;
         }
-        self.fetch_blob(&att.blob_id, total, &staging, go)?;
+        self.fetch_blob_lan_first(lan, &att.blob_id, total, &staging, go)?;
         if let Err(e) = decrypt_file(&staging, None, item_id, index, att) {
             // Tampered or truncated: do not keep the bytes.
             let _ = std::fs::remove_file(&staging);
-            return Err(e.into());
+            let Some(lan) = lan else {
+                return Err(e.into());
+            };
+            // Staged bytes may have come from the local network, now or in an earlier attempt:
+            // the relay is asked for the whole blob before the file is given up.
+            self.lan_give_up(lan);
+            self.fetch_blob(&att.blob_id, total, &staging, go)?;
+            if let Err(e) = decrypt_file(&staging, None, item_id, index, att) {
+                let _ = std::fs::remove_file(&staging);
+                return Err(e.into());
+            }
         }
         std::fs::rename(&staging, &dest)?;
         Ok(rel)

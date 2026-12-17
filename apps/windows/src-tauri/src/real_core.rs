@@ -873,6 +873,7 @@ fn open_engine(cfg: &RealCoreConfig) -> Result<(Engine, Arc<dyn RelayTransport>)
             // answered.
             auto_import: false,
             default_relay_url: relay_url.map(str::to_owned),
+            lan_transfer_enabled: false,
             ..EngineConfig::default()
         },
         store,
@@ -2210,6 +2211,7 @@ mod tests {
                 platform: "windows".into(),
                 auto_import: false,
                 default_relay_url: None,
+                lan_transfer_enabled: false,
                 ..EngineConfig::default()
             },
             store,
@@ -3326,6 +3328,7 @@ mod tests {
                 platform: "windows".into(),
                 auto_import: false,
                 default_relay_url: None,
+                lan_transfer_enabled: false,
                 ..EngineConfig::default()
             },
             store,
@@ -4250,6 +4253,7 @@ mod tests {
                 platform: platform.into(),
                 auto_import: false,
                 default_relay_url: None,
+                lan_transfer_enabled: false,
                 ..EngineConfig::default()
             },
             store,
