@@ -243,6 +243,9 @@ pub(crate) struct Flags {
     /// Engine clock time from which the age of the space key is looked at again (the periodic
     /// rotation, `api-v1.md` §7.6.1). 0 = at the first opportunity of the process.
     pub key_age_check_at_ms: i64,
+    /// The key epoch the relay last named (a session, `stale_key_epoch`, `epoch_conflict`), until
+    /// the next read of the log compares it with the one of this device (`api-v1.md` §7.5.1).
+    pub relay_epoch: Option<u32>,
 }
 
 /// What a [`Engine::sync`] did.
@@ -475,6 +478,10 @@ pub(crate) const ROTATION_STALLED_KEY: &str = "rotation_stalled";
 pub(crate) const SPACE_KEY_SINCE_KEY: &str = "space_key_since";
 /// Not before when (ms, engine clock) a periodic rotation that failed is tried again.
 pub(crate) const SPACE_KEY_RETRY_KEY: &str = "space_key_retry_at";
+
+/// `meta` key: after a restore of the relay, the members may not all hold the same key or know the
+/// same devices. Present until a rotation settles it (`api-v1.md` §7.5.1).
+const KEY_UNSETTLED_KEY: &str = "space_key_unsettled";
 
 /// `meta` key of the capabilities announced by the relay (JSON list of strings).
 pub(crate) const FEATURES_KEY: &str = "relay_features";
@@ -1185,6 +1192,7 @@ impl Engine {
             .store(grant.space.limits.max_ttl_secs, Ordering::SeqCst);
         inner.limits = grant.space.limits.clone();
         if let Ok(mut f) = lock(&self.flags) {
+            f.relay_epoch = Some(grant.space.key_epoch);
             f.rotation_required = grant.space.rotation_required;
             if grant.space.rotation_required {
                 // Drawn once; a due date already drawn is not pushed back (§7.6).
@@ -1277,6 +1285,11 @@ impl Engine {
             match p.code.as_str() {
                 "revoked" => self.set_blocked(a, Blocked::Revoked),
                 "space_not_initialized" => self.set_not_found(a),
+                "stale_key_epoch" | "epoch_conflict" => {
+                    if let (Some(epoch), Ok(mut f)) = (p.key_epoch, lock(&self.flags)) {
+                        f.relay_epoch = Some(epoch);
+                    }
+                }
                 _ => {}
             }
         }
@@ -1370,7 +1383,12 @@ impl Engine {
         self.retry_update_required_if_updated()?;
         let caught_up = {
             let _log = self.serial(&self.log_lock);
-            self.pull_log(report)?
+            let caught_up = self.pull_log(report)?;
+            if caught_up {
+                // Before anything is sent: the others could not read it.
+                self.settle_space_key(report)?;
+            }
+            caught_up
         };
         let sent_before = self.pending_count();
         if self.drain_outbox()? {
@@ -1386,6 +1404,15 @@ impl Engine {
     /// Reads the relay log up to its head and applies it. `Ok(true)`: it was read to its end.
     /// The caller holds `log_lock`.
     pub(crate) fn pull_log(&self, report: &mut SyncReport) -> Result<bool> {
+        let caught_up = self.read_log(report)?;
+        if self.bring_relay_up()? {
+            // What the other members posted meanwhile, and the rotations just made.
+            return self.read_log(report);
+        }
+        Ok(caught_up)
+    }
+
+    fn read_log(&self, report: &mut SyncReport) -> Result<bool> {
         // One full resync per pass: a relay that refuses the cursor again right after it must
         // not keep this loop (and the sync lock) forever.
         let mut resynced = false;
@@ -2048,6 +2075,9 @@ impl Engine {
                 rotation,
                 ..
             } => {
+                if key_diverged(c, a, rotation) {
+                    db.meta_set(KEY_UNSETTLED_KEY, b"1")?;
+                }
                 let parsed = KeyRotation::from_bytes(rotation).and_then(|r| {
                     if r.new_epoch <= c.trust.key_epoch() {
                         // Already applied (a rotation this device made itself, or a full
@@ -2059,7 +2089,9 @@ impl Engine {
                         }
                         return Ok(None);
                     }
-                    c.trust.apply_rotation(&r, &a.keys).map(Some)
+                    let outcome = c.trust.apply_rotation(&r, &a.keys)?;
+                    let unsettled = seals_for_revoked(&c.trust, db, &r)?;
+                    Ok(Some((outcome, unsettled)))
                 });
                 let parsed = match parsed {
                     Ok(None) => return Ok(()),
@@ -2067,7 +2099,7 @@ impl Engine {
                     Err(e) => Err(e),
                 };
                 match parsed {
-                    Ok(outcome) => {
+                    Ok((outcome, unsettled)) => {
                         let revoked_ids = outcome_revoked(&c.trust, db)?;
                         for id in revoked_ids {
                             db.set_device_state(&id, DeviceState::Revoked)?;
@@ -2082,6 +2114,7 @@ impl Engine {
                         } else if let Some(key) = outcome.new_space_key {
                             // A rotation now exists: whatever kept ours from completing is over.
                             db.meta_delete(ROTATION_STALLED_KEY)?;
+                            set_key_unsettled(db, unsettled)?;
                             c.ring.add_rotation_key(
                                 key,
                                 ev.seq,
@@ -2128,6 +2161,14 @@ impl Engine {
             EventData::DeviceUpdated { device_id, name } => db.set_device_name(device_id, name),
             EventData::DeviceRevoked { device_id, via } => {
                 if via == "rotation" {
+                    // The signed rotation revokes a member. A device that was never verified may be
+                    // named only by one this device does not apply (§7.5.1).
+                    if db
+                        .device(device_id)?
+                        .is_some_and(|d| d.state == DeviceState::Unverified)
+                    {
+                        db.set_device_state(device_id, DeviceState::Revoked)?;
+                    }
                     return Ok(());
                 }
                 if *device_id == a.device_id {
@@ -2508,6 +2549,13 @@ impl Engine {
             rotations.sort_by_key(|r| r.key_epoch);
             for r in rotations {
                 if r.key_epoch <= c.trust.key_epoch() {
+                    // The issuer may have joined while this one was away (below).
+                    if let Ok(rot) = KeyRotation::from_bytes(&r.rotation) {
+                        accept_cert_chain(&mut c.trust, &devices, &rot.issuer_ed25519);
+                    }
+                    if key_diverged(c, a, &r.rotation) {
+                        db.meta_set(KEY_UNSETTLED_KEY, b"1")?;
+                    }
                     continue;
                 }
                 let applied = KeyRotation::from_bytes(&r.rotation).and_then(|rot| {
@@ -2521,10 +2569,12 @@ impl Engine {
                             accept_cert_chain(&mut c.trust, &devices, &to.ed25519);
                         }
                     }
-                    c.trust.apply_rotation(&rot, &a.keys)
+                    let outcome = c.trust.apply_rotation(&rot, &a.keys)?;
+                    let unsettled = seals_for_revoked(&c.trust, db, &rot)?;
+                    Ok((outcome, unsettled))
                 });
                 match applied {
-                    Ok(outcome) => {
+                    Ok((outcome, unsettled)) => {
                         if outcome.self_revoked {
                             // Verified signed proof of the revocation: erase the space keys.
                             c.ring.erase_keys();
@@ -2535,6 +2585,7 @@ impl Engine {
                             break;
                         }
                         if let Some(key) = outcome.new_space_key {
+                            set_key_unsettled(db, unsettled)?;
                             // Nothing the log serves from now on can sit below the head: a
                             // `seq` above it (a relay's lie) must not widen the window.
                             c.ring.add_rotation_key(
@@ -2547,6 +2598,9 @@ impl Engine {
                     }
                     Err(e) => self.diag(db, "rotation_refused", e.code())?,
                 }
+            }
+            for id in outcome_revoked(&c.trust, db)? {
+                db.set_device_state(&id, DeviceState::Revoked)?;
             }
             let known: Vec<String> = devices.iter().map(|d| d.device_id.clone()).collect();
             for d in &devices {
@@ -2622,6 +2676,15 @@ impl Engine {
                     "relay_log_went_back",
                     &format!("cursor {cursor}, head {}", space.head_seq),
                 )?;
+                // A restore (§7.5.1): the devices that joined since the backup are unknown to this
+                // relay, which refuses every rotation sealed for them; one removed since by the
+                // administrator is a member again, if nobody had changed the key yet.
+                let back = db.devices()?.iter().any(|d| {
+                    d.state == DeviceState::RevokedByRelay && known.contains(&d.device_id)
+                });
+                if (back || !missing.is_empty()) && known.contains(&a.device_id) {
+                    db.meta_set(KEY_UNSETTLED_KEY, b"1")?;
+                }
             }
             db.set_cursor(space.head_seq)?;
             // What was decided in the part of the log that was skipped (a pin, maybe) is not
@@ -2632,8 +2695,133 @@ impl Engine {
         })?;
         if let Ok(mut f) = lock(&self.flags) {
             f.resync_notice = true;
+            f.relay_epoch = Some(space.key_epoch);
         }
         Ok(())
+    }
+
+    /// A relay restored from a backup older than the last change of key is at an epoch the members no
+    /// longer use, and refuses everything they send. Brings it, and the members that are still
+    /// there, up to the epoch of this device (`api-v1.md` §7.5.1): one new rotation per missing epoch,
+    /// signed by this device. The devices revoked since the backup are revoked again, those the relay
+    /// lost are left out. These keys serve nobody for long: the one that follows
+    /// ([`settle_space_key`](Self::settle_space_key)) is the first that every member holds.
+    ///
+    /// Returns whether the relay moved on. The caller holds `log_lock`. A relay whose last known epoch
+    /// is not behind is asked nothing.
+    fn bring_relay_up(&self) -> Result<bool> {
+        let Some(seen) = lock(&self.flags)?.relay_epoch.take() else {
+            return Ok(false);
+        };
+        if seen >= self.read_crypto(|c, _| Ok(c.trust.key_epoch()))? || self.departure_pending() {
+            return Ok(false);
+        }
+        let moved = self.fill_epochs();
+        if moved.is_err() {
+            // Not reached, or cut half-way: the next read of the log goes on.
+            lock(&self.flags)?.relay_epoch = Some(seen);
+        }
+        moved
+    }
+
+    fn fill_epochs(&self) -> Result<bool> {
+        let space = self.authed(|| self.transport.space())?;
+        let here = self.read_crypto(|c, _| Ok(c.trust.key_epoch()))?;
+        if space.key_epoch >= here {
+            return Ok(false);
+        }
+        // Before the list is asked for: one that joins in between is not a lost one.
+        let members = self.read_crypto(|c, _| Ok(c.trust.members()))?;
+        let devices = self.authed(|| self.transport.devices())?;
+        let me = self.device_id()?;
+        if !devices.iter().any(|d| d.device_id == me) {
+            return Ok(false);
+        }
+        self.store.tx(|db| {
+            let detail = format!("relay at {}, this device at {here}", space.key_epoch);
+            self.diag(db, "relay_epoch_went_back", &detail)?;
+            db.meta_set(KEY_UNSETTLED_KEY, b"1")
+        })?;
+        let mut at = space.key_epoch;
+        while at < here {
+            let next = at.saturating_add(1);
+            let now = u64::try_from(self.clock.now_ms()).unwrap_or(0);
+            let bytes = self.read_crypto(|c, a| {
+                let mut trust = c.trust.clone();
+                for d in &devices {
+                    accept_cert_chain(&mut trust, &devices, &d.sign_pk);
+                }
+                let revoke = revoked_for_list(&trust, &members, &devices);
+                trust
+                    .create_past_rotation(&a.keys, &revoke, now, next)?
+                    .rotation
+                    .to_bytes()
+            })?;
+            match self.authed(|| self.transport.post_rotation(&bytes)) {
+                Ok(_) => at = next,
+                Err(RelayError::Api(p)) => {
+                    match p
+                        .key_epoch
+                        .filter(|k| p.code == "epoch_conflict" && *k > at)
+                    {
+                        // Another member is doing the same.
+                        Some(epoch) => at = epoch,
+                        None => {
+                            let detail = format!("epoch {next}: {}", p.code);
+                            self.store
+                                .tx(|db| self.diag(db, "relay_epoch_refused", &detail))?;
+                            break;
+                        }
+                    }
+                }
+                Err(e) => return Err(e.into()),
+            }
+        }
+        Ok(at > space.key_epoch)
+    }
+
+    /// Whether a rotation is needed for the members to share one key again (§7.5.1).
+    pub(crate) fn space_key_unsettled(&self) -> Result<bool> {
+        Ok(self
+            .store
+            .read(|db| db.meta_get(KEY_UNSETTLED_KEY))?
+            .is_some())
+    }
+
+    /// The devices this one verified. Read **before** the list of the relay is asked for, so that a
+    /// device that joins in between is never taken for a lost one.
+    pub(crate) fn verified_devices(&self) -> Result<Vec<String>> {
+        self.store.read(|db| {
+            Ok(db
+                .devices()?
+                .into_iter()
+                .filter(|d| d.state == DeviceState::Verified)
+                .map(|d| d.device_id)
+                .collect())
+        })
+    }
+
+    /// Treats the `verified` devices that `known` (the list of the relay) leaves out like an unsigned
+    /// `device_revoked`: marked as removed by the relay, left out of the next rotation, reported to
+    /// the user. No key is erased. The list must look sane: an empty one, or one without this
+    /// device, removes nobody.
+    pub(crate) fn remove_unlisted_devices(
+        &self,
+        verified: &[String],
+        known: &[String],
+    ) -> Result<()> {
+        let me = self.device_id()?;
+        if !known.contains(&me) {
+            return Ok(());
+        }
+        self.store.tx(|db| {
+            for id in verified.iter().filter(|id| !known.contains(id)) {
+                db.set_device_state(id, DeviceState::RevokedByRelay)?;
+                record_relay_revocation(db, id, "admin")?;
+                self.diag(db, "device_missing_removed", "relay restored")?;
+            }
+            Ok(())
+        })
     }
 
     /// Whether the removal of a device is **not finished**: the automatic rotation that must
@@ -2930,6 +3118,111 @@ pub(crate) fn is_final_state(state: &str) -> bool {
 /// directory name under `export/` and `import/`, and it may come from the relay.
 pub(crate) fn is_transfer_id(id: &str) -> bool {
     crate::crypto::parse_uuid(id, "transfer id").is_ok()
+}
+
+/// Records whether the members still have to be given one key that they all hold (§7.5.1).
+pub(crate) fn set_key_unsettled(db: &Db<'_>, unsettled: bool) -> Result<()> {
+    if unsettled {
+        db.meta_set(KEY_UNSETTLED_KEY, b"1")
+    } else {
+        db.meta_delete(KEY_UNSETTLED_KEY)
+    }
+}
+
+/// Whether `rotation` opens the current epoch with another key than the one this device holds:
+/// possible after a restore of the relay only (`api-v1.md` §7.5.1). The issuer may be a device
+/// revoked since the backup, which has not heard of it. A rotation that is not sealed for this device
+/// says nothing: it was paired after it.
+fn key_diverged(c: &Crypto, a: &Active, rotation: &[u8]) -> bool {
+    let Ok(r) = KeyRotation::from_bytes(rotation) else {
+        return false;
+    };
+    let (here, issuer) = (c.trust.key_epoch(), &r.issuer_ed25519);
+    let Some(ours) = c.ring.key(here) else {
+        return false;
+    };
+    if r.new_epoch != here
+        || r.space_id != c.trust.space_id()
+        || !(c.trust.is_member(issuer) || c.trust.is_revoked(issuer))
+        || r.verify_signature().is_err()
+    {
+        return false;
+    }
+    let me = a.keys.public().ed25519;
+    let theirs = r
+        .recipients
+        .iter()
+        .find(|to| to.ed25519 == me)
+        .and_then(|to| {
+            a.keys
+                .open_space_key(&r.space_id, here, &to.sealed_key)
+                .ok()
+        });
+    theirs.is_some_and(|k| k.to_bytes() != ours.to_bytes())
+}
+
+/// Whether a rotation that was just applied gives the key to a device this one knows as removed (by a
+/// rotation, or by the administrator): its issuer had not heard of it.
+fn seals_for_revoked(trust: &TrustStore, db: &Db<'_>, r: &KeyRotation) -> Result<bool> {
+    let by_relay: Vec<Vec<u8>> = db
+        .devices()?
+        .into_iter()
+        .filter(|d| d.state == DeviceState::RevokedByRelay)
+        .filter_map(|d| d.ed25519)
+        .collect();
+    Ok(r.recipients
+        .iter()
+        .any(|to| trust.is_revoked(&to.ed25519) || by_relay.contains(&to.ed25519)))
+}
+
+/// The keys a rotation must name in `revoked` so that the members that stay are the ones this device
+/// trusts among those the relay lists: the `members` the relay lost, the devices already revoked that
+/// it lists again, and those such a device paired (§7.5.1).
+pub(crate) fn revoked_for_list(
+    trust: &TrustStore,
+    members: &[crate::DevicePublic],
+    devices: &[crate::runtime::transport::DeviceRecord],
+) -> Vec<Vec<u8>> {
+    let lost = members
+        .iter()
+        .map(|m| &m.ed25519)
+        .filter(|key| !devices.iter().any(|d| d.sign_pk == **key));
+    let back = devices
+        .iter()
+        .map(|d| &d.sign_pk)
+        .filter(|key| vouched_by_revoked(trust, devices, key));
+    lost.chain(back).cloned().collect()
+}
+
+/// Whether `sign_pk` is revoked, or was paired by a revoked device (directly or not). Never true of a
+/// member.
+fn vouched_by_revoked(
+    trust: &TrustStore,
+    devices: &[crate::runtime::transport::DeviceRecord],
+    sign_pk: &[u8],
+) -> bool {
+    let mut wanted = sign_pk.to_vec();
+    // More steps than devices: a loop.
+    for _ in 0..=devices.len() {
+        if trust.is_revoked(&wanted) {
+            return true;
+        }
+        if trust.is_member(&wanted) {
+            return false;
+        }
+        let cert = devices
+            .iter()
+            .find(|d| d.sign_pk == wanted)
+            .and_then(|d| DeviceCert::from_bytes(&d.certificate).ok())
+            .filter(|c| {
+                !c.is_self_signed() && c.subject.ed25519 == wanted && c.verify_signature().is_ok()
+            });
+        let Some(cert) = cert else {
+            return false;
+        };
+        wanted = cert.issuer_ed25519;
+    }
+    false
 }
 
 /// Device ids that the trust store now lists as revoked.

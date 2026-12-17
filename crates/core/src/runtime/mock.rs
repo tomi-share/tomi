@@ -56,6 +56,7 @@ impl Clock for TestClock {
     }
 }
 
+#[derive(Clone)]
 struct MockDevice {
     record: DeviceRecord,
     revoked: bool,
@@ -108,10 +109,23 @@ fn valid_platform(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
+/// What [`MockRelay::restore`] puts back: the members, the epoch and the log of the space.
+#[derive(Clone)]
+pub struct Backup {
+    key_epoch: u32,
+    rotation_required: bool,
+    head: u64,
+    events: Vec<Event>,
+    devices: BTreeMap<String, MockDevice>,
+    rotations: Vec<RotationRecord>,
+}
+
 pub struct State {
     pub space_id: String,
     pub key_epoch: u32,
     pub head: u64,
+    /// After a restore, new events are numbered above everything served before it (§8.2).
+    seq_floor: u64,
     pub floor: u64,
     pub events: Vec<Event>,
     devices: BTreeMap<String, MockDevice>,
@@ -225,7 +239,7 @@ impl State {
     }
 
     pub fn push(&mut self, data: EventData, author: Option<&str>) -> u64 {
-        self.head += 1;
+        self.head = (self.head + 1).max(self.seq_floor);
         let seq = self.head;
         let ev = Event {
             seq,
@@ -325,6 +339,7 @@ impl MockRelay {
             space_id: space_id.into(),
             key_epoch: 1,
             head: 0,
+            seq_floor: 0,
             floor: 0,
             events: Vec::new(),
             devices: BTreeMap::new(),
@@ -705,7 +720,33 @@ impl MockRelay {
         self.with(|s| s.injected_events.extend(events));
     }
 
-    /// Simulates a restore from an older backup: the head goes back to `seq`.
+    /// A backup of the space, for [`restore`](Self::restore).
+    pub fn backup(&self) -> Backup {
+        self.with(|s| Backup {
+            key_epoch: s.key_epoch,
+            rotation_required: s.rotation_required,
+            head: s.head,
+            events: s.events.clone(),
+            devices: s.devices.clone(),
+            rotations: s.rotations.clone(),
+        })
+    }
+
+    /// Restores `backup`: the epoch, the log and the members go back, revocations included.
+    pub fn restore(&self, backup: Backup) {
+        self.with(|s| {
+            s.seq_floor = s.head + 1;
+            s.key_epoch = backup.key_epoch;
+            s.rotation_required = backup.rotation_required;
+            s.head = backup.head;
+            s.events = backup.events;
+            s.devices = backup.devices;
+            s.rotations = backup.rotations;
+            s.sessions.clear();
+        });
+    }
+
+    /// The log alone goes back to `seq`.
     pub fn rewind_head(&self, seq: u64) {
         self.with(|s| {
             s.head = seq;

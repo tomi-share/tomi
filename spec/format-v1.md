@@ -872,7 +872,8 @@ at decoding (`malformed_statement`), before signature verification.
 
 1. `new_epoch = key_epoch + 1`; draw `SK_new` at random.
 2. Recipients = all members of I's store **minus** the revoked ones, I included.
-   I cannot revoke itself; only a member is revoked.
+   I cannot revoke itself. A revoked device is a member or, after a restore of the relay,
+   one already revoked or paired by a revoked one (`api-v1.md` §7.5.1).
 3. For each recipient, seal `SK_new` (§7.3) with the `x_pk` **taken from I's store**.
 4. Sort, sign, publish via the relay. The relay MUST refuse a rotation whose
    `new_epoch` ≠ its current epoch + 1 (one rotation per epoch) and remove the

@@ -14,8 +14,8 @@ use crate::format::{encrypted_attachment_len, PaddingLevel, CHUNK_CIPHERTEXT_SIZ
 use crate::item::{Attachment, Item, ItemText, ReadPolicy, SourceFormat, Thumbnail};
 use crate::keyring::SPACE_KEY_MAX_AGE_MS;
 use crate::runtime::engine::{
-    jitter_i64, lock, Active, BlobGate, Blocked, Crypto, Engine, SyncReport, FEATURE_PUSH_LISTED,
-    SPACE_KEY_RETRY_KEY, SPACE_KEY_SINCE_KEY,
+    jitter_i64, lock, revoked_for_list, set_key_unsettled, Active, BlobGate, Blocked, Crypto,
+    Engine, SyncReport, FEATURE_PUSH_LISTED, SPACE_KEY_RETRY_KEY, SPACE_KEY_SINCE_KEY,
 };
 use crate::runtime::outbox::StepErr;
 use crate::runtime::padding::{open_stream, pad_copy};
@@ -23,9 +23,18 @@ use crate::runtime::store::{
     cache_file_name, encrypted_file_name, BlobUpload, DeviceRow, DeviceState, FileRow, FileState,
     ItemOrigin, ItemRow, ItemStatus, NewOp, OpKind, SendStatus, CACHE_DIR,
 };
-use crate::runtime::transport::{Limits, RelayError};
+use crate::runtime::transport::{ApiProblem, Limits, RelayError};
 use crate::stream::{ChunkDecryptor, ChunkEncryptor};
 use crate::{DevicePublic, UnreadableReason};
+
+/// What became of one rotation.
+enum RotationTry {
+    Posted,
+    /// Another member did it, or the device to revoke already was.
+    NothingToDo,
+    /// By the relay (`epoch_conflict`, `device_set_mismatch`...).
+    Refused(Box<ApiProblem>),
+}
 
 // ---------------------------------------------------------------------------
 // Inputs
@@ -877,6 +886,13 @@ impl Engine {
     /// Tries to send one queued item now. Safe to repeat.
     pub fn dispatch(&self, item_id: &str) -> Result<DispatchOutcome> {
         for _round in 0..2 {
+            // Not under a key the others may not hold (`api-v1.md` §7.5.1).
+            if self.space_key_unsettled()? {
+                match self.sync_to_send()? {
+                    Some(r) if !r.offline && !r.already_running => {}
+                    _ => return Ok(DispatchOutcome::RetryLater),
+                }
+            }
             {
                 let _serial = self.serial(&self.dispatch_lock);
                 let op = self
@@ -910,7 +926,9 @@ impl Engine {
                 .swap(false, std::sync::atomic::Ordering::SeqCst)
             {
                 // Stale epoch: catch up with the log (rotation), then try once more.
-                self.sync()?;
+                if self.sync_to_send()?.is_none() {
+                    return Ok(DispatchOutcome::RetryLater);
+                }
                 continue;
             }
             break;
@@ -923,6 +941,16 @@ impl Engine {
                 _ => DispatchOutcome::RetryLater,
             },
         })
+    }
+
+    /// [`sync`](Self::sync) before an item is sent. `None`: the relay cannot answer now (`429`, `5xx`),
+    /// the item stays queued.
+    fn sync_to_send(&self) -> Result<Option<SyncReport>> {
+        match self.sync() {
+            Ok(r) => Ok(Some(r)),
+            Err(CoreError::Relay { status, .. }) if status >= 500 || status == 429 => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// Cancels an item that has not left the device (the "Undo" of the send banner). Atomic
@@ -1610,6 +1638,7 @@ impl Engine {
         }
         let epoch_of = |c: &Crypto, _: &Active| Ok(c.ring.current_epoch());
         let seen = self.read_crypto(epoch_of)?;
+        let mut mismatch = false;
         for attempt in 0..2 {
             if self.sync()?.offline {
                 return Err(CoreError::Network {
@@ -1634,81 +1663,150 @@ impl Engine {
                     return Ok(false);
                 }
             }
-            let now = u64::try_from(self.clock.now_ms()).unwrap_or(0);
-            let bundle = self.read_crypto(|c, a| {
-                if periodic.is_some_and(|epoch| c.ring.current_epoch() != epoch) {
-                    // The synchronisation above applied the rotation of another member.
-                    return Ok(None);
+            match self.post_new_rotation(target, periodic, mismatch)? {
+                RotationTry::Posted => return Ok(true),
+                RotationTry::NothingToDo => return Ok(false),
+                RotationTry::Refused(p)
+                    if attempt == 0
+                        && (p.code == "epoch_conflict" || p.code == "device_set_mismatch") =>
+                {
+                    mismatch = p.code == "device_set_mismatch";
                 }
-                let members = c.trust.members();
-                let relay_revoked: Vec<String> = self.store.read(|db| {
-                    Ok(db
-                        .devices()?
-                        .into_iter()
-                        .filter(|d| d.state == DeviceState::RevokedByRelay)
-                        .map(|d| d.device_id)
-                        .collect())
-                })?;
-                let revoke: Vec<Vec<u8>> = members
-                    .iter()
-                    .filter(|m: &&DevicePublic| {
-                        m.device_id().is_ok_and(|id| {
-                            Some(id.as_str()) == target || relay_revoked.contains(&id)
-                        })
-                    })
-                    .map(|m| m.ed25519.clone())
-                    .collect();
-                if let Some(t) = target {
-                    if revoke.is_empty() {
-                        let row = self.store.read(|db| db.device(t))?;
-                        let key = row.and_then(|d| d.ed25519);
-                        if key.is_some_and(|k| c.trust.is_revoked(&k)) {
-                            // Revoked by the rotation of another member: done.
-                            return Ok(None);
-                        }
-                        return Err(CoreError::input(format!("unknown device {t}")));
-                    }
-                }
-                c.trust.create_rotation(&a.keys, &revoke, now).map(Some)
-            })?;
-            let Some(bundle) = bundle else {
-                return Ok(false);
-            };
-            let bytes = bundle.rotation.to_bytes()?;
-            // The position the relay answers is its own word, and so is the position at which it
-            // later serves the event: neither bounds what an honest old-epoch item can be. What
-            // this device has seen before posting does: the event is numbered above it. Items of
-            // the old epoch above it are judged suspect, which can only hide an item that another
-            // device sealed in the round trip of this very post.
-            let cursor_at_post = self.store.read(|db| db.cursor())?;
-            match self.authed(|| self.transport.post_rotation(&bytes)) {
-                Ok(_answered_seq) => {
-                    self.with_crypto(|c, db, a| {
-                        let out = c.trust.apply_rotation(&bundle.rotation, &a.keys)?;
-                        if let Some(key) = out.new_space_key {
-                            c.ring.add_rotation_key(key, cursor_at_post, now)?;
-                        }
-                        for d in db.devices()? {
-                            if d.ed25519.as_ref().is_some_and(|k| c.trust.is_revoked(k)) {
-                                db.set_device_state(&d.device_id, DeviceState::Revoked)?;
-                            }
-                        }
-                        Self::persist_crypto(c, db)
-                    })?;
-                    self.set_rotation_stalled(false);
-                    self.notify();
-                    return Ok(true);
-                }
-                Err(RelayError::Api(p))
-                    if (p.code == "epoch_conflict" || p.code == "device_set_mismatch")
-                        && attempt == 0 => {}
-                Err(e) => return Err(e.into()),
+                RotationTry::Refused(p) => return Err(RelayError::Api(p).into()),
             }
         }
         Err(CoreError::Relay {
             status: 409,
             code: "device_set_mismatch".into(),
         })
+    }
+
+    /// After a restore of the relay (`api-v1.md` §7.5.1), one rotation that every member can follow:
+    /// before it, what this device sends may not be readable by the others. The caller has just read
+    /// the log to its head and holds `log_lock`. An error stops the sync before it sends anything; a
+    /// relay that refuses for good does not (it is asked again at the next sync).
+    pub(crate) fn settle_space_key(&self, report: &mut SyncReport) -> Result<()> {
+        for attempt in 0..2 {
+            if !self.space_key_unsettled()? || self.departure_pending() || self.blocked().is_some()
+            {
+                return Ok(());
+            }
+            let epoch = self.read_crypto(|c, _| Ok(c.ring.current_epoch()))?;
+            match self.post_new_rotation(None, Some(epoch), false)? {
+                RotationTry::Posted | RotationTry::NothingToDo => return Ok(()),
+                // The relay moved on since the log was read.
+                RotationTry::Refused(p) if attempt == 0 && p.status == 409 => {
+                    self.pull_log(report)?;
+                }
+                RotationTry::Refused(p) if p.status >= 500 || p.status == 429 => {
+                    return Err(RelayError::Api(p).into());
+                }
+                RotationTry::Refused(p) => {
+                    return self
+                        .store
+                        .tx(|db| self.diag(db, "space_key_unsettled", &p.code));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Makes one rotation, posts it and applies it. The caller holds `log_lock` and has just read the
+    /// log to its head. `mismatch`: the relay has just refused the set of devices.
+    fn post_new_rotation(
+        &self,
+        target: Option<&str>,
+        periodic: Option<u32>,
+        mismatch: bool,
+    ) -> Result<RotationTry> {
+        // Refused although this device is up to date, or known to be restored from a backup
+        // (§7.5.1): the relay may lack the devices that joined since, and still list some that were
+        // revoked since. The former are removed, the latter named again.
+        let listed = if mismatch || self.space_key_unsettled()? {
+            // Before the list is asked for: one that joins in between is not a lost one.
+            let verified = self.verified_devices()?;
+            let members = self.read_crypto(|c, _| Ok(c.trust.members()))?;
+            let devices = self.authed(|| self.transport.devices())?;
+            let known: Vec<String> = devices.iter().map(|d| d.device_id.clone()).collect();
+            self.remove_unlisted_devices(&verified, &known)?;
+            Some((members, devices))
+        } else {
+            None
+        };
+        let now = u64::try_from(self.clock.now_ms()).unwrap_or(0);
+        let bundle = self.read_crypto(|c, a| {
+            if periodic.is_some_and(|epoch| c.ring.current_epoch() != epoch) {
+                // The synchronisation above applied the rotation of another member.
+                return Ok(None);
+            }
+            let members = c.trust.members();
+            let relay_revoked: Vec<String> = self.store.read(|db| {
+                Ok(db
+                    .devices()?
+                    .into_iter()
+                    .filter(|d| d.state == DeviceState::RevokedByRelay)
+                    .map(|d| d.device_id)
+                    .collect())
+            })?;
+            let mut revoke: Vec<Vec<u8>> = members
+                .iter()
+                .filter(|m: &&DevicePublic| {
+                    m.device_id()
+                        .is_ok_and(|id| Some(id.as_str()) == target || relay_revoked.contains(&id))
+                })
+                .map(|m| m.ed25519.clone())
+                .collect();
+            if let Some(t) = target {
+                if revoke.is_empty() {
+                    let row = self.store.read(|db| db.device(t))?;
+                    let key = row.and_then(|d| d.ed25519);
+                    if key.is_some_and(|k| c.trust.is_revoked(&k)) {
+                        // Revoked by the rotation of another member: done.
+                        return Ok(None);
+                    }
+                    return Err(CoreError::input(format!("unknown device {t}")));
+                }
+            }
+            if let Some((members, devices)) = &listed {
+                // A list without this device is not a plausible one.
+                if devices.iter().any(|d| d.device_id == a.device_id) {
+                    revoke.extend(revoked_for_list(&c.trust, members, devices));
+                }
+            }
+            c.trust.create_rotation(&a.keys, &revoke, now).map(Some)
+        })?;
+        let Some(bundle) = bundle else {
+            return Ok(RotationTry::NothingToDo);
+        };
+        let bytes = bundle.rotation.to_bytes()?;
+        // The position the relay answers is its own word, and so is the position at which it
+        // later serves the event: neither bounds what an honest old-epoch item can be. What
+        // this device has seen before posting does: the event is numbered above it. Items of
+        // the old epoch above it are judged suspect, which can only hide an item that another
+        // device sealed in the round trip of this very post.
+        let cursor_at_post = self.store.read(|db| db.cursor())?;
+        match self.authed(|| self.transport.post_rotation(&bytes)) {
+            Ok(_answered_seq) => {
+                self.with_crypto(|c, db, a| {
+                    let out = c.trust.apply_rotation(&bundle.rotation, &a.keys)?;
+                    set_key_unsettled(db, false)?;
+                    if let Some(key) = out.new_space_key {
+                        c.ring.add_rotation_key(key, cursor_at_post, now)?;
+                    }
+                    for d in db.devices()? {
+                        if d.ed25519.as_ref().is_some_and(|k| c.trust.is_revoked(k)) {
+                            db.set_device_state(&d.device_id, DeviceState::Revoked)?;
+                        }
+                    }
+                    Self::persist_crypto(c, db)
+                })?;
+                self.set_rotation_stalled(false);
+                self.notify();
+                Ok(RotationTry::Posted)
+            }
+            Err(RelayError::Api(p)) => Ok(RotationTry::Refused(p)),
+            Err(e) => Err(e.into()),
+        }
     }
 
     // -----------------------------------------------------------------------

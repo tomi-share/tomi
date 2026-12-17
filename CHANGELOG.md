@@ -15,6 +15,9 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 - Apps (core): the space key is now replaced about every 30 days, not only when a device leaves or is removed, so one stolen key opens
   about a month of items instead of all of them. Automatic and silent, done by one device; the count starts when the app is updated.
   `spec/api-v1.md` §7.6.1.
+- Apps (core) and relay: the devices repair a relay restored from a backup older than the last change of key. Before, it refused
+  everything they sent until the space was reset. The devices removed since the backup are removed again; a device paired since the backup
+  must be paired again (this case needs the update of the relay too). `spec/api-v1.md` §7.5.1.
 
 ### Changed
 - All apps: wherever a device is named (create, join, rename), the screen says that the administrator of the relay sees the name too.

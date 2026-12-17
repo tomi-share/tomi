@@ -117,7 +117,7 @@ Three of these are **kept on purpose**:
   show it as a one-time notice (nothing was tried on a device). The core records a notice only for a device
 it already knows and has verified, accepts only the `via` values `admin` and `self`, shows a name stripped of control characters and
 limited to 64 characters, and keeps at most 32 pending notices. A device that is merely missing from the relay's device list during a full resync is no longer treated
-  as revoked and never triggers a rotation by itself. The one exception: when the relay also says that a rotation is owed, a verified device it no longer lists is handled like an unsigned revocation (reported, left out of the rotation), so that the rotation can complete instead of failing for good. An empty list, or one that omits this device itself, removes nobody. This gives the relay no power it did not have, and no key is erased.
+  as revoked and never triggers a rotation by itself. The one exception: when the relay also says that a rotation is owed, a verified device it no longer lists is handled like an unsigned revocation (reported, left out of the rotation), so that the rotation can complete instead of failing for good. The same applies when the relay went back to an older state (a restore from a backup, `api-v1.md` §7.5.1) or refuses a rotation because of that device. An empty list, or one that omits this device itself, removes nobody. This gives the relay no power it did not have, and no key is erased.
 - **Rename devices** (names are not signed).
 - Together with a **revoked device** that still has the old key: inject items sealed with the old epoch key. Mitigation: the
   clients write only with the latest epoch, refuse and flag as "unreadable (suspect)" an old-epoch item whose log position
@@ -535,9 +535,10 @@ Open at the time of writing. [`FEATURES.md`](FEATURES.md) (section "Open gaps") 
 - **No optional app lock** with a timeout, and the Recents thumbnail can show the non-secret feed.
 - **No per-message forward secrecy.** The space key of an epoch opens every item of that epoch, including relay backups and
   history-transfer blobs. The key changes when a device is revoked or leaves, and about once a month.
-- **A relay restored from an old backup can block a space.** If the archive is older than the last change of key, the relay
-  refuses what the devices send and nothing repairs it by itself: the space is reset and the devices paired again
-  ([`infra/backup.md`](../infra/backup.md)).
+- **A relay restored from a backup forgets the removals made since.** A device removed after the backup is a member again, until
+  one of your devices that knew of the removal comes back and replaces the key (`api-v1.md` §7.5.1; tested in code only), or until the
+  operator revokes it ([`infra/backup.md`](../infra/backup.md)). If another of your devices, which had not heard of the removal,
+  changes the key meanwhile, the removed device gets that key, until the next one.
 - **No hardware-bound keys.** The database key is wrapped by the OS key store but is usable without the user, and is not a
   Secure Enclave, StrongBox or TPM key bound to user presence.
 - **iOS data protection is the "after first unlock" class** for the database and the Keychain item, because the app must work
