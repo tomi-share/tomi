@@ -155,6 +155,7 @@ pub fn run() {
             commands::read_image,
             commands::copy_item,
             commands::copy_secret,
+            commands::copy_hidden_selection,
             commands::reveal_secret,
             commands::pin_item,
             commands::unpin_item,

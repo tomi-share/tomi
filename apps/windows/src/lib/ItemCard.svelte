@@ -191,7 +191,8 @@
     if (expanded) return;
     const target = e.target as HTMLElement;
     // A button, a link or the preview inside the card has its own action; selecting text is not a tap.
-    if (target.closest("button, a, input, iframe")) return;
+    // Nor is a click on a shown hidden text: the first click of a double-click would mask it.
+    if (target.closest("button, a, input, iframe, .pickable")) return;
     if ((window.getSelection()?.toString() ?? "") !== "") return;
     perform(tap);
   }
@@ -200,11 +201,6 @@
     if (!showMenu || gone || !menu) return;
     e.preventDefault();
     menu.openAt(e.clientX, e.clientY);
-  }
-
-  /** A plain Ctrl+C would copy the value without the "sensitive" clipboard formats. */
-  function blockCopy(e: ClipboardEvent) {
-    e.preventDefault();
   }
 
   function openMore() {
@@ -391,19 +387,19 @@
       {:else if shown}
         {#if shown.title}
           <div
-            class="title"
+            class="title pickable"
             class:clamp={!expanded}
-            use:cutWatch={{ enabled: !expanded, report: (c) => (titleCut = c) }}
-            oncopy={blockCopy}>{shown.title}</div>
+            data-hidden-item={item.id}
+            use:cutWatch={{ enabled: !expanded, report: (c) => (titleCut = c) }}>{shown.title}</div>
         {/if}
-        <div class="revealed" oncopy={blockCopy}>
+        <div class="revealed" data-hidden-item={item.id}>
           {#if shown.text}
             <pre
-              class="value mono password"
+              class="value mono password pickable"
               class:clamp6={!expanded}
               use:cutWatch={{ enabled: !expanded, report: (c) => (bodyCut = c) }}>{shown.text}</pre>
           {/if}
-          {#if shown.url}<div class="value mono">{shown.url}</div>{/if}
+          {#if shown.url}<div class="value mono pickable">{shown.url}</div>{/if}
           {#if revealedFiles.length > 0}
             <AttachmentList
               {item}
@@ -648,9 +644,11 @@
     margin: 0;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    /* Not selectable on purpose (see blockCopy): copying goes through "Copier". */
-    user-select: none;
-    -webkit-user-select: none;
+  }
+  /* A shown hidden text: selectable, its copy is taken over (see hiddenContent.ts). */
+  .pickable {
+    user-select: text;
+    cursor: text;
   }
   .clamp6 {
     display: -webkit-box;

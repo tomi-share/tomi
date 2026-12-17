@@ -9,6 +9,11 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+### Fixed
+- Windows: the text of hidden content that is shown can be selected, to take the user name or the password out of a note.
+  Ctrl+C copies the selection with the same protection as "Copy": kept out of the clipboard history and the cloud clipboard,
+  and wiped after 30 s.
+
 ## [0.3.0] - 2026-12-17
 
 Android and Windows apps (`v0.3.0`). The core changes below need no update of the relay, except where said.

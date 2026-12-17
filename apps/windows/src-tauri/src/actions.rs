@@ -263,6 +263,19 @@ pub async fn copy_secret(app: &AppHandle, id: &str, owner: Option<isize>) -> App
     copy_secret_value(app, &item, value).await
 }
 
+/// Ctrl+C on a selection of a shown hidden item (a password inside a longer note): the same
+/// clipboard protection as "Copier". No Windows Hello, the text is already on screen, and
+/// nothing is consumed here: a selection is not an action on the whole item.
+pub async fn copy_hidden_selection(app: &AppHandle, id: &str, text: String) -> AppResult<()> {
+    let value = Zeroizing::new(text);
+    // A read-once item may already be erased by its showing: no tie then.
+    let item = fetch(app, id).await.ok();
+    let v = value.clone();
+    let seq = blocking(move || clipboard::set_text(&v, true)).await??;
+    schedule_clear(app, item.as_ref().and_then(clear_tie), &value, seq);
+    Ok(())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RevealedFile {

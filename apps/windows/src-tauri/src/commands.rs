@@ -268,6 +268,11 @@ pub async fn copy_secret(
     actions::copy_secret(&app, &id, owner_of(&window)).await
 }
 
+#[tauri::command]
+pub async fn copy_hidden_selection(app: AppHandle, id: String, text: String) -> AppResult<()> {
+    actions::copy_hidden_selection(&app, &id, text).await
+}
+
 /// Content of a hidden item (title, text, link, file names). The window that is about to
 /// show it is excluded from screen capture first (it already is, permanently: see
 /// `tauri.conf.json` and `popover::open_history`; this is the explicit guarantee at the

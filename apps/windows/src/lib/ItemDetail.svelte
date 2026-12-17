@@ -115,7 +115,7 @@
       e.preventDefault();
       if (flags?.canOpen && !gone) void openItem(item);
     } else if (ctrl && key === "c") {
-      // With a selection, the plain copy stays (a hidden value blocks it on its own).
+      // With a selection, the plain copy stays (that of a hidden text is taken over, see hiddenContent.ts).
       if ((window.getSelection()?.toString() ?? "") !== "") return;
       if (flags?.canCopy && !gone) {
         e.preventDefault();

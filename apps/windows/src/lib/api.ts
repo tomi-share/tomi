@@ -814,6 +814,7 @@ export const api = {
     invoke<{ name: string; dataUrl: string }>("read_image", { id, slot }),
   copyItem: (id: string, mode?: RenderMode) => invoke<void>("copy_item", { id, mode }),
   copySecret: (id: string) => invoke<void>("copy_secret", { id }),
+  copyHiddenSelection: (id: string, text: string) => invoke<void>("copy_hidden_selection", { id, text }),
   revealSecret: (id: string) => invoke<RevealedSecret>("reveal_secret", { id }),
   pinItem: (id: string) => invoke<void>("pin_item", { id }),
   unpinItem: (id: string) => invoke<void>("unpin_item", { id }),
