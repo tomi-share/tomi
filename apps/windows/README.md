@@ -255,9 +255,12 @@ and the reason, never any content, with the single button « Ouvrir ».
 
 ## Command line
 
-`tomi send` pushes an item into the space without opening the window (`crates/cli`, bin `tomi`; build it with
-`cargo build -p tomi-cli --release` from the repository root, the installer does not ship it yet). **Off by default**:
-turn on Settings > « Ligne de commande ». While it is on, the app listens on a Windows named pipe
+`tomi send` pushes an item into the space without opening the window (`crates/cli`, bin `tomi`). The installer
+ships it as `bin\tomi.exe`, built by `beforeBundleCommand` with the version of the app. **Off by default**: turn on
+Settings > « Ligne de commande », then open a new terminal. The option puts that `bin` folder at the end of the user's PATH and takes
+it off when it is turned off (`src-tauri/src/cli_path.rs`; the uninstaller calls the same code, see
+`src-tauri/installer-hooks.nsh`). In a development build there is no `bin` folder: the settings say the command could not be added,
+and `cargo run -p tomi-cli` from the repository root does the job. While it is on, the app listens on a Windows named pipe
 (`\\.\pipe\tomi-share-cli-<SID>`, `src-tauri/src/cli_server.rs`) that only the current user can open, remote clients
 are rejected, and the pipe is closed when the option is turned off and at exit.
 
@@ -282,7 +285,7 @@ npm install
 npm run check          # svelte-check
 npm run build          # the front end (dist/)
 npm run tauri dev      # dev window (TOMI_DEMO=1 for the demo mode)
-npm run tauri build    # NSIS installer
+npm run tauri build    # NSIS installer, with tomi.exe in it
 
 cd src-tauri
 cargo fmt -- --check ; cargo clippy --all-targets -- -D warnings ; cargo test

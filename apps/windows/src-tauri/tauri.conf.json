@@ -7,6 +7,7 @@
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://127.0.0.1:1420",
     "beforeBuildCommand": "npm run build",
+    "beforeBundleCommand": "cargo build --manifest-path ../../Cargo.toml -p tomi-cli --release --locked --target-dir src-tauri/target/cli --config src-tauri/cli-build.toml",
     "frontendDist": "../dist"
   },
   "app": {

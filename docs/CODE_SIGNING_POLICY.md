@@ -21,7 +21,8 @@ status above:
 - Only the **Windows installer** of Tomi (`tomi-windows-X.Y.Z-setup.exe`, NSIS), and only the files built by the project's own
   GitHub Actions workflows from the source code of this repository.
 - The Android app is **not** covered by this policy: it is signed with the project's own release key, which is documented in
-  [`docs/RELEASES.md`](RELEASES.md#android-release-signing). The relay and the command-line client are not signed.
+  [`docs/RELEASES.md`](RELEASES.md#android-release-signing). The relay is not signed. The `tomi` command is
+  inside the installer and covered by its signature; the file it installs carries none of its own, like the app.
 - Everything in the installer is built from this repository. The build scripts and the CI configuration are part of the source.
   Third-party libraries are used as published by their authors (Rust crates and npm packages, pinned by lock files and audited
   in CI: see [`security.yml`](../.github/workflows/security.yml)).
@@ -60,7 +61,8 @@ opaque data (see [`docs/threat-model.md`](threat-model.md) for what the project 
 - The installer does not change your system configuration beyond what a per-user installation does. It installs for the current
   user, does not need administrator rights, and adds: the program files under your user profile, a Start menu shortcut, an
   entry in *Settings > Apps*, and a *Send to > Tomi* shortcut (`%APPDATA%\Microsoft\Windows\SendTo\Tomi.lnk`) so that you can
-  send a file to Tomi from Explorer. The uninstaller removes all of them.
+  send a file to Tomi from Explorer. If you turn on *Settings > Command line* (off by default), the app also adds its `bin` folder
+  to the PATH of your user, and removes it when you turn it off. The uninstaller removes all of them.
 - **Third-party component:** the installer relies on the Microsoft Edge WebView2 runtime. If it is missing from your PC, the
   installer downloads Microsoft's WebView2 bootstrapper from Microsoft. That download is governed by
   [Microsoft's privacy statement](https://privacy.microsoft.com/privacystatement).

@@ -1,7 +1,8 @@
 [package]
 name = "tomi-cli"
 description = "Tomi command line client (`tomi`)."
-version.workspace = true
+# The version of the Windows app, whose installer ships this tool (checked for each release, docs/RELEASES.md).
+version = "0.2.2"
 edition.workspace = true
 license.workspace = true
 # Shipped as binaries from this repository, not published to crates.io (also lets cargo-deny accept the path dependency).
@@ -12,7 +13,8 @@ name = "tomi"
 path = "src/main.rs"
 
 [dependencies]
-tomi-core = { path = "../core" }
+# Only for the protocol versions that `tomi version` prints: no database, no network, no bindings.
+tomi-core = { path = "../core", default-features = false }
 # The wire contract with the Windows app: shared, so that the two sides cannot drift.
 tomi-cli-protocol = { path = "../cli-protocol" }
 anyhow.workspace = true

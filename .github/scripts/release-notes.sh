@@ -46,7 +46,7 @@ fi
 title="Tomi ${version}"
 paths=(crates/core spec)
 case ",${built}," in *,android,*) paths=(apps/android "${paths[@]}") ;; esac
-case ",${built}," in *,windows,*) paths=(apps/windows "${paths[@]}") ;; esac
+case ",${built}," in *,windows,*) paths=(apps/windows crates/cli "${paths[@]}") ;; esac
 
 joined="$(IFS=,; echo "${paths[*]}")"; joined="${joined//,/, }"
 # The previous release: the highest earlier `vX.Y.Z` tag or, before the grouped releases, `android-vX.Y.Z` / `windows-vX.Y.Z`.
@@ -113,7 +113,9 @@ for app in android windows; do
   case ",${built}," in *,"${app}",*) ;; *) continue ;; esac
   start="$(since_of "$app")"
   if [ -n "$start" ]; then app_range="${start}..${sha}"; else app_range="${sha}"; fi
-  commits="${commits}$(git rev-list --no-merges "$app_range" -- "apps/${app}" crates/core spec)"$'\n'
+  # The Windows installer also ships the `tomi` command.
+  folders=("apps/${app}"); [ "$app" = windows ] && folders+=(crates/cli)
+  commits="${commits}$(git rev-list --no-merges "$app_range" -- "${folders[@]}" crates/core spec)"$'\n'
   starts="${starts}${start}"$'\n'
   case "$app" in android) name="Android" ;; *) name="Windows" ;; esac
   labels="${labels:+${labels}, }${name}: \`${start:-the first commit}\`"

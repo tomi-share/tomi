@@ -10,6 +10,9 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 ## [Unreleased]
 
 ### Added
+- Windows: the `tomi` command now comes with the app and is updated with it. Still off by default: turn on Settings > Command
+  line, open a new terminal, and `tomi` is there. The option adds the folder of the command to the PATH of your user and takes it away
+  when you turn it off or uninstall Tomi. `tomi version` now gives the version of the app.
 - Android, iOS, macOS: the name of the device can be changed before it joins a space, as it already could when creating one and on
   Windows. The app used to send the name of the phone without asking.
 - Apps (core): the space key is now replaced about every 30 days, not only when a device leaves or is removed, so one stolen key opens

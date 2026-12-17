@@ -61,6 +61,7 @@ jobs:
       apple: ${{ steps.filter.outputs.apple }}
       apple_app: ${{ steps.filter.outputs.apple_app }}
       windows: ${{ steps.filter.outputs.windows }}
+      windows_installer: ${{ steps.filter.outputs.windows_installer }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,6 +84,7 @@ jobs:
             echo "apple=true" >> "$GITHUB_OUTPUT"
             echo "apple_app=true" >> "$GITHUB_OUTPUT"
             echo "windows=true" >> "$GITHUB_OUTPUT"
+            echo "windows_installer=true" >> "$GITHUB_OUTPUT"
             if [ -f apps/android/gradlew ]; then echo "android=true" >> "$GITHUB_OUTPUT"; else echo "android=false" >> "$GITHUB_OUTPUT"; fi
           }
 
@@ -123,6 +125,9 @@ jobs:
           # Windows: the Tauri app (its own workspace), the core it embeds and the contract it shares with the `tomi`
           # command line. The root Cargo.toml counts: the core takes its dependencies from it (`[workspace.dependencies]`).
           windows="$(matches '^(apps/windows/|crates/core/|crates/cli-protocol/|Cargo\.toml$|\.github/workflows/ci\.yml$)')"
+          # Windows installer: only what decides what it installs and how (a release build is slow). Includes every
+          # version bump, so a release is never the first build of its installer.
+          windows_installer="$(matches '^(apps/windows/src-tauri/(tauri\.conf\.json|installer-hooks\.nsh|cli-build\.toml|src/(main|cli_path)\.rs)$|crates/(cli|cli-protocol)/|\.github/scripts/test-windows-installer\.ps1$|\.github/workflows/ci\.yml$)')"
 
           # No Android project in the repository: nothing to build.
           if [ "$android" = "true" ] && [ ! -f apps/android/gradlew ]; then
@@ -131,8 +136,9 @@ jobs:
           fi
 
           { echo "rust=$rust"; echo "android=$android"; echo "spec=$spec"
-            echo "apple=$apple"; echo "apple_app=$apple_app"; echo "windows=$windows"; } >> "$GITHUB_OUTPUT"
-          echo "rust=$rust android=$android spec=$spec apple=$apple apple_app=$apple_app windows=$windows"
+            echo "apple=$apple"; echo "apple_app=$apple_app"; echo "windows=$windows"
+            echo "windows_installer=$windows_installer"; } >> "$GITHUB_OUTPUT"
+          echo "rust=$rust android=$android spec=$spec apple=$apple apple_app=$apple_app windows=$windows windows_installer=$windows_installer"
 
   rust:
     name: Rust (fmt, clippy, tests)
@@ -247,6 +253,43 @@ jobs:
       - name: App Rust tests
         working-directory: apps/windows/src-tauri
         run: cargo test --locked
+
+  # The installer, built as in build-apps.yml, then installed, updated and uninstalled on the runner: the `tomi` command it
+  # ships, the PATH of the user, and what is left afterwards. Nothing is published.
+  windows-installer:
+    name: Windows (installer, install to uninstall)
+    needs: changes
+    if: needs.changes.outputs.windows_installer == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/windows/src-tauri
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/windows/package-lock.json
+      - name: Front-end dependencies
+        working-directory: apps/windows
+        run: npm ci
+      - name: tauri build
+        working-directory: apps/windows
+        run: npx tauri build --bundles nsis
+      - name: Install, update, uninstall
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $version = (Get-Content apps/windows/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $installer = Get-ChildItem apps/windows/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          .github/scripts/test-windows-installer.ps1 -Installer $installer.FullName -Version $version
 
   android:
     name: Android (assembleDebug, unit tests, lint)

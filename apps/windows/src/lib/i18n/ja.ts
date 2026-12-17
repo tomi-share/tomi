@@ -338,6 +338,8 @@ export const ja: Dictionary = {
     allow: "この PC で tomi コマンドを許可する",
     help: "この PC のあなたのアカウントから実行した tomi コマンドラインツールが、テキストやファイルをあなたのスペースに送信できるようにします。送信のみ可能で、これを通じて何かを読み取ることはできません。オンの間は、この PC であなたとして動作するどのプログラムも使用できます。初期設定ではオフです。",
     notListening: "Tomi はコマンドラインのチャネルを開けませんでした。このオプションをオフにしてからオンに戻すか、Tomi を再起動してください。",
+    newTerminal: "新しいターミナルを開いて tomi help と入力してください。",
+    notOnPath: "Tomi は tomi コマンドを PATH に追加できませんでした。このオプションをオフにしてからオンに戻すか、Tomi を再起動してください。",
   },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".
