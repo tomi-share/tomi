@@ -75,13 +75,23 @@ size (rounded up to a 256-byte block), and its position in the log; per file: it
 padded before it leaves, to at least 4 KiB, and by about 1 % on average above 64 KiB, 3.2 % at most: `spec/format-v1.md`
 §6.7), and the number of files; delivery receipts with their time; deletions, with their time; and for pin,
 archive and **read-state** changes, that a device emitted *some* state event, and when (not which item and not what the
-state means; a state event larger than a pin's is a read state about more than 7 items). The relay no longer learns which
-device read which item: only a device that has not been updated since still sends it a read receipt.
+state means; a state event larger than a pin's is a read state about more than 7 items). The relay does not learn which
+device read which item: the route that
+recorded it, used by the apps before 0.2.0, is removed (a relay up to 0.6.0 still has it).
 It does not see the number of items in a history transfer or their types. A relay hosting several spaces sees the metadata
 of all of them. The padding hides the exact size of a file, not its order of magnitude, and three cases keep the exact size:
 the files offered to a contact (and their copy once accepted), the files sent by a device that has not been updated, and a
 file so close to a limit of the relay that no padding fits. There is no dummy traffic: the pattern of when you send, roughly
 how much, and from which device is visible to whoever runs the relay.
+
+Three of these are **kept on purpose**:
+
+- **When and how much you send.** Hiding it needs constant dummy traffic, or sends held back: battery, mobile data and quota on
+  every device, and items that no longer arrive within seconds.
+- **Which device sends.** The relay accepts a write only from the session of a member device: this is what lets it refuse a
+  stranger or a revoked device, and not ring the device that sent the item.
+- **Which spaces are linked as contacts.** The relay has to know where to deliver an offer, and refuses those of a space that is
+  not a contact.
 
 ### What it can do (availability and ordering are out of scope)
 
@@ -223,15 +233,22 @@ a calm banner while the flag is set (not tried on a device). A device that left 
 **Key retention.** After applying a rotation `e → e+1`, the remaining devices keep the old key `e` for `max_ttl + 1 day`
 (31 days with the default 30-day maximum) so they can still read items that were in transit under it, then erase it. Items
 you have already opened are re-sealed under a local key that is independent of the space key, so they do not depend on the
-old key. There is **no periodic rotation**: the key changes only when a device is revoked.
+old key.
+
+**Periodic rotation.** The key changes when a device is revoked or leaves, and also once it is about 30 days old
+(`api-v1.md` §7.6.1): one device replaces it by itself, after a sync. An app that is never opened or rung replaces nothing, and
+the count starts when the app is updated to a version that has this rule (not tried on a device).
 
 ## No forward secrecy, and what rotation does and does not do
 
 - Whoever obtains the space key of an epoch can read every item of that epoch that is still available, including old
-  ciphertext kept by the relay or its backups. Rotation protects the **future**, not the past. The same holds for a history
+  ciphertext kept by the relay or its backups. Rotation protects the **future**, not the past; the monthly one bounds
+  an epoch to about a month of items. A device also holds the previous key for up to 31 days, so what can be taken from it opens
+  about two months. The same holds for a history
   transfer: its ciphertext stays on the relay for up to seven days, and whoever later obtains the receiving device's key and
   a copy of those blobs can read it. It also holds for what you send to a contact, with the key of one of *their* devices.
-- There is no automatic recovery after a compromise: a compromised device is a reader until you revoke it.
+- There is no automatic recovery after a compromise: a compromised device is a reader until you revoke it. The monthly rotation
+  does not change that: it seals the new key for every member, that device included.
 - Items are not signed per sender. They are encrypted under the shared space key, so one of your own devices can produce an
   item that appears to come from another (`source_device` is only an indication), or from a contact (the mark "from this
   contact" on an accepted item is sealed under the same key). Acceptable between the devices of one person; it is the reason
@@ -517,16 +534,18 @@ Open at the time of writing. [`FEATURES.md`](FEATURES.md) (section "Open gaps") 
   secrets.
 - **No optional app lock** with a timeout, and the Recents thumbnail can show the non-secret feed.
 - **No per-message forward secrecy.** The space key of an epoch opens every item of that epoch, including relay backups and
-  history-transfer blobs. The key changes only when a device is revoked.
+  history-transfer blobs. The key changes when a device is revoked or leaves, and about once a month.
+- **A relay restored from an old backup can block a space.** If the archive is older than the last change of key, the relay
+  refuses what the devices send and nothing repairs it by itself: the space is reset and the devices paired again
+  ([`infra/backup.md`](../infra/backup.md)).
 - **No hardware-bound keys.** The database key is wrapped by the OS key store but is usable without the user, and is not a
   Secure Enclave, StrongBox or TPM key bound to user presence.
 - **iOS data protection is the "after first unlock" class** for the database and the Keychain item, because the app must work
   in the background.
 - **Metadata is visible to the relay:** device names (in clear, unsigned), platforms, public keys, activity and presence
   times, file sizes (rounded up; exact for the files offered to a contact), the number of files, envelope sizes, delivery
-  times, deletion times, and the fact and time of pin, archive or read-state changes (which item was read, and when, only from a
-  device that has not been updated since the read state is shared). With contacts, also which space sends to which, when, how
-  much, and the answer. There is no dummy traffic.
+  times, deletion times, and the fact and time of pin, archive or read-state changes (not which item). With contacts, also which
+  space sends to which, when, how much, and the answer. There is no dummy traffic.
 - **A contact's devices are not shown and not confirmed.** If one is stolen, or one is added by somebody else, what you send to
   that contact reaches it until they remove it, and nothing tells you (see "Contacts (devices)").
 - **The two notices are best-effort.** The `rotation_stalled` banner and the "removed by the relay" notice are shown by the
@@ -560,15 +579,12 @@ Not commitments. In rough order of value for cost:
 4. **Hardware-bound keys** where the platform offers them (StrongBox, Secure Enclave, TPM), together with sealed secrets.
 5. **Making the notices reliable** (acknowledge only after display, announce verified devices only), and a **safety
    number** for the member list, comparable between devices, to detect a rogue member.
-6. **Periodic automatic key rotation** (for example monthly), giving a bounded "forward secrecy lite": a space key stolen later
-   would not open relay backups older than about two months. This is not per-message forward secrecy, which Tomi does not
-   provide.
-7. **An optional printable recovery key** for the "all devices lost" case (`format-v1.md` §13).
-8. **Windows code signing** (SignPath Foundation or an alternative), the update channel (done, see above; its key and the first real update still to be tried),
+6. **An optional printable recovery key** for the "all devices lost" case (`format-v1.md` §13).
+7. **Windows code signing** (SignPath Foundation or an alternative), the update channel (done, see above; its key and the first real update still to be tried),
    and an attestation for the relay binaries.
-9. **Less metadata for the relay** (for example signed or hidden device names, padding of the files offered to a contact). This changes the
+8. **Less metadata for the relay** (for example signed or hidden device names, padding of the files offered to a contact). This changes the
    protocol and the operator's ability to choose which device to revoke.
-10. Longer term, groups of people on top of one space per person (contacts link two spaces, not more)
+9. Longer term, groups of people on top of one space per person (contacts link two spaces, not more)
     ([`multi-person-evolution.md`](multi-person-evolution.md)): a different threat model, to be written when it exists.
 
 ## Out of scope
