@@ -36,6 +36,8 @@ tokio-util = { version = "0.7", features = ["io"] }
 futures-util = "0.3"
 http-body-util = "0.1"
 bytes = "1"
+# The installation token of a request is wiped once used.
+zeroize = "1"
 form_urlencoded = "1"
 async-trait = "0.1"
 

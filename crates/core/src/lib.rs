@@ -26,6 +26,7 @@
 //! * portable encrypted backup, read offline with its recovery key: [`verify_backup`],
 //!   [`extract_backup`] (`docs/encrypted-backup.md`);
 //! * relay authentication: [`DeviceKeys::sign_relay_auth`], [`verify_relay_auth`];
+//! * the move of a space to another relay, declared by a member: [`RelayMigration`];
 //! * pairing a new device (code, QR, CPace session, batch), pure part without network:
 //!   [`pairing`] (`spec/pairing-v1.md`);
 //! * a text form with check characters for secrets typed by hand (not used by `v1`):
@@ -55,6 +56,7 @@ mod history;
 mod item;
 mod keyring;
 mod local;
+mod migration;
 pub mod pairing;
 mod pin;
 mod read;
@@ -113,6 +115,7 @@ pub use keyring::{
     DEFAULT_MAX_TTL_SECS, RELAY_EXPIRY_MARGIN_MS, SPACE_KEY_GRACE_MS,
 };
 pub use local::{LocalKey, LOCAL_RECORD_OVERHEAD, LOCAL_RECORD_VERSION};
+pub use migration::{RelayMigration, RELAY_MIGRATION_URL_MAX_LEN, RELAY_MIGRATION_VERSION};
 pub use pin::{
     open_item_state, read_item_state_header, seal_item_state, ItemStateHeader, ItemStateKind,
     ItemStateWire, OpenedItemState, OutgoingItemState, PinBook, PinState, PinStatement,

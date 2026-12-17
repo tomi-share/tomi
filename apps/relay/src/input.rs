@@ -349,6 +349,38 @@ impl Obj {
         Some(out)
     }
 
+    /// A list of at most `max` objects, each with its own path for its errors: validate them,
+    /// then [`absorb`](Self::absorb) each one.
+    pub fn objects(&mut self, key: &str, required: bool, max: usize) -> Option<Vec<Obj>> {
+        let path = self.path(key);
+        let arr = match self.map.remove(key) {
+            None | Some(Value::Null) => {
+                self.required_missing(key, required);
+                return None;
+            }
+            Some(Value::Array(a)) => a,
+            Some(_) => {
+                self.error(key, "expected an array");
+                return None;
+            }
+        };
+        if arr.len() > max {
+            self.error(key, &format!("at most {max} elements"));
+            return None;
+        }
+        let mut out = Vec::with_capacity(arr.len());
+        for (i, v) in arr.into_iter().enumerate() {
+            match v {
+                Value::Object(m) => out.push(Obj::new(m, format!("{path}/{i}"))),
+                _ => {
+                    self.error(key, "expected objects");
+                    return None;
+                }
+            }
+        }
+        Some(out)
+    }
+
     /// A nested object (its errors carry the parent path). Takes ownership from the parent map.
     pub fn object(&mut self, key: &str, required: bool) -> Option<Obj> {
         match self.map.get(key).filter(|v| !v.is_null()) {

@@ -544,6 +544,18 @@ pub struct FfiPendingCleanup {
     pub delete_at_ms: i64,
 }
 
+/// A relay migration declared by another device of the space, waiting for the user.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FfiPendingMigration {
+    /// The whole address of the new relay: show all of it before asking for the confirmation.
+    pub new_relay_url: String,
+    pub migration_epoch: u32,
+    /// When it was declared, ms since the Unix epoch.
+    pub issued_at_ms: u64,
+    pub issued_by_device_id: String,
+    pub issued_by_name: String,
+}
+
 /// What `delete_attachment` did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum AttachmentRemovalKind {
@@ -1673,6 +1685,73 @@ impl RustTomiCore {
     /// [`create_space`](Self::create_space): nothing is then kept before it worked.
     pub fn set_relay(&self, url: String) -> FfiResult<()> {
         Ok(self.engine().set_relay(&url)?)
+    }
+
+    // --- relay migration (`docs/relay-migration.md`) -------------------------------------
+    //
+    // The three calls that move the device ask for a fresh strong authentication (biometrics)
+    // in the application, which shows the whole URL of the new relay first.
+
+    /// Moves the space to another relay while the current one still answers: recreates it there
+    /// with all its devices (`install_token`: an unused invitation of the new relay), tells the
+    /// other devices, then moves this one. Calling it again after a failure finishes the job.
+    /// Blocks.
+    pub fn start_relay_migration(
+        &self,
+        new_relay_url: String,
+        install_token: String,
+    ) -> FfiResult<()> {
+        let install_token = Zeroizing::new(install_token);
+        Ok(self
+            .engine()
+            .start_relay_migration(&new_relay_url, &install_token)?)
+    }
+
+    /// The migration another device declared and that waits for the user, `null` when none.
+    /// Never moves anything.
+    pub fn pending_relay_migration(&self) -> FfiResult<Option<FfiPendingMigration>> {
+        Ok(self
+            .engine()
+            .pending_relay_migration()?
+            .map(|p| FfiPendingMigration {
+                new_relay_url: p.new_relay_url,
+                migration_epoch: p.migration_epoch,
+                issued_at_ms: p.issued_at_ms,
+                issued_by_device_id: p.issued_by_device_id,
+                issued_by_name: p.issued_by_name,
+            }))
+    }
+
+    /// Moves this device to the relay of the pending migration, once the user confirmed the exact
+    /// `new_relay_url` and `migration_epoch` returned by
+    /// [`pending_relay_migration`](Self::pending_relay_migration). Blocks.
+    pub fn confirm_relay_migration(
+        &self,
+        new_relay_url: String,
+        migration_epoch: u32,
+    ) -> FfiResult<()> {
+        Ok(self
+            .engine()
+            .confirm_relay_migration(&new_relay_url, migration_epoch)?)
+    }
+
+    /// Forgets the pending migration: this device stays on its relay.
+    pub fn dismiss_relay_migration(&self) -> FfiResult<()> {
+        Ok(self.engine().dismiss_relay_migration()?)
+    }
+
+    /// Moves this device to another relay without the current one (lost, or gone).
+    /// `install_token` on the first device only, to recreate the space there; `null` on the
+    /// others. Blocks.
+    pub fn switch_relay_emergency(
+        &self,
+        new_relay_url: String,
+        install_token: Option<String>,
+    ) -> FfiResult<()> {
+        let install_token = install_token.map(Zeroizing::new);
+        Ok(self
+            .engine()
+            .switch_relay_emergency(&new_relay_url, install_token.as_ref().map(|t| t.as_str()))?)
     }
 
     // --- state ---------------------------------------------------------------

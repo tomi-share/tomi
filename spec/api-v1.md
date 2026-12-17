@@ -143,7 +143,7 @@ request already carries and that belongs to only one space:
 |-------|-------------|------------|
 | `Bearer` routes (§2.4) and `GET /v1/ws` | session token | `SHA-256(token)` → space |
 | `POST /v1/auth/challenge`, `POST /v1/auth/session` | `device_id` from the body | `device_id` → space |
-| `POST /v1/space` | `install_token` from the body | token → invitation, pending or already consumed (§3.1, §3.2); the space does not exist yet |
+| `POST /v1/space`, `POST /v1/space/adopt` | `install_token` from the body | token → invitation, pending or already consumed (§3.1, §3.2); the space does not exist yet |
 | `POST /v1/pairing/channels` | session of the inviting device | space of the session |
 | `POST …/claim`, `Pairing <token>` routes of channels | `channel_id` in the URL | `channel_id` → space |
 | Channel routes with `Bearer` | session **and** `channel_id` | space of the session; the channel MUST belong to that space, otherwise it is unknown (`404`) |
@@ -274,7 +274,7 @@ Example:
 | `forbidden` | 403 | Action not permitted for this device (e.g. deleting another device's blob) | |
 | `not_found` | 404 | Resource unknown or not visible to this device | |
 | `method_not_allowed` | 405 | | |
-| `space_exists` | 409 | `POST /v1/space`: the `space_id` already exists on this relay (token pending, not consumed), **or** the token has already created a space, whatever `space_id` is sent (§3.2) | |
+| `space_exists` | 409 | `POST /v1/space` and `/v1/space/adopt`: the `space_id` already exists on this relay (token pending, not consumed), **or** the token has already created a space, whatever `space_id` is sent (§3.2) | |
 | `space_not_initialized` | 409 | The relay hosts **no** space (never created, or the last space deleted by `admin reset` or by `DELETE /v1/space`, §4.4.1). Never returned as long as a space exists (§1.4) | |
 | `update_required` | 409 (410 for a retired API version) | The client cannot read the space's effective version, or speaks a retired API version | `effective_format`, `update_url` |
 | `format_unsupported` | 409 | The client can no longer write the effective version (its `format_min` is too high) | `effective_format`, `limited_by` (list of `device_id`) |
@@ -315,8 +315,8 @@ reserved for a future multi-recipient sharing (`format-v1.md` §5.8.4): a code a
 understood, down to the HTTP class, by a v1 client.
 
 **Order of checks** (determines which error wins): (1) API version of the path; (2) rate limit per IP;
-(3) the relay hosts at least one space (`space_not_initialized`), except for `hello`, `POST /v1/space`
-and the update distribution; the request's space is then the one designated by its identifier
+(3) the relay hosts at least one space (`space_not_initialized`), except for `hello`, `POST /v1/space`,
+`POST /v1/space/adopt` and the update distribution; the request's space is then the one designated by its identifier
 (§1.4); (4) authentication (`unauthorized`, `session_expired`, `revoked`); (5) rate limit per device;
 (6) content type and body size; (7) validation; (8) business rules.
 
@@ -510,6 +510,40 @@ Other errors: `422 validation_failed` (fields), `429 rate_limited`.
 Two simultaneous creations with the same token: exactly one succeeds (`201`), the other finds the
 invitation consumed (`409 space_exists`). Two different tokens for the same `space_id`: the second receives
 `409 space_exists`. An invalid token consumes nothing.
+
+### 3.2.1 Space adoption — `POST /v1/space/adopt`
+
+No session. A member of a space that exists elsewhere recreates it on this relay, with all its devices
+(migration to another relay, §7.10). It takes an installation token (§3.1), with the same consumption as
+`POST /v1/space`. The relay receives no key, no content and no past event.
+
+Request:
+
+| Field | Type | Req. | Rule |
+|-------|------|--------|-------|
+| `install_token` | string | yes | token from §3.1 |
+| `space_id` | uuid | yes | |
+| `key_epoch` | integer ≥ 1 | yes | epoch at which the space is created (may be lower than the current one, §7.10) |
+| `member_list` | statement | yes | `MemberList` for this `space_id` and `key_epoch`, signed by one of its members (the caller) |
+| `devices` | array | yes | one object per member of the list: `device_id`, `name`, `platform`, `sign_pk` (b64, 32 bytes), `box_pk` (b64, 32 bytes), `certificate` (`DeviceCert` issued by the signer of the list; the signer's own is self-signed) |
+
+Processing, under the creation lock, in order:
+1. steps 1 to 3 of §3.2 (token unknown → `403 install_token_invalid`; token consumed → `409 space_exists`;
+   `space_id` already on this relay → `409 space_exists`, the invitation is not consumed);
+2. more devices than `max_devices` → `409 too_many_devices`;
+3. the list does not decode, names another space or epoch, has an invalid signature or is not signed by one
+   of its members → `422 validation_failed` (`field = "/member_list"`); the devices are not exactly its
+   members (`sign_pk` and `box_pk`), a `device_id` that does not derive from `sign_pk`, or a certificate that
+   is not this device's, not of this space, not issued by the signer of the list or not correctly signed →
+   `422 validation_failed`;
+4. a key or a `device_id` already exists on this relay → `409 device_exists`;
+5. consume the invitation and create the space, restored as in step 6 of §3.2 if the creation fails: the
+   given `key_epoch`, every device with `joined_seq = 0` and the signer as its issuer, **no event**.
+
+`201` response: `{ "space_id", "created_at", "key_epoch", "head_seq": 0 }`.
+
+A caller that receives `409 space_exists` (lost `201`, retry, or another device that moved first) opens a
+session (§3.3): if it succeeds, the space is there and the caller is one of its devices.
 
 ### 3.3 Session by challenge-response
 
@@ -725,7 +759,8 @@ The relay decodes and verifies these declarations with `tomi-core` (functions `f
 
 | Declaration | Received by | Relay checks |
 |-------------|-----------|--------------------|
-| `DeviceCert` | `POST /v1/space`, `POST /v1/devices` | decoding; `space_id` of the space; signature; at creation: self-signed; at pairing: issuer = `sign_pk` of the caller; subject (`sign_pk`) never seen, member or revoked (otherwise `409 device_exists`) |
+| `DeviceCert` | `POST /v1/space`, `POST /v1/devices`, `POST /v1/space/adopt` | decoding; `space_id` of the space; signature; at creation: self-signed; at pairing: issuer = `sign_pk` of the caller; at adoption: issuer = signer of the member list; subject (`sign_pk`) never seen, member or revoked (otherwise `409 device_exists`) |
+| `MemberList` | `POST /v1/space/adopt` | decoding; `space_id` and `key_epoch` of the request; signature; issuer among the members; the devices of the request are exactly its members (§3.2.1) |
 | `KeyRotation` | `POST /v1/rotations` | decoding; `space_id`; `new_epoch` = current epoch + 1 (otherwise `409 epoch_conflict`); issuer = `sign_pk` of the caller; signature; no key in `revoked` is the caller's (one that is not the key of a known device is accepted without effect, §4.7); the set of keys in `recipients` equals exactly the current members minus those in `revoked` (otherwise `409 device_set_mismatch`) |
 | `Tombstone` | `POST /v1/tombstones` | decoding; `space_id`; "everywhere" scope (a "local" scope is never sent); signer = `sign_pk` of the caller; signature |
 | `AttachmentTombstone` | `POST /v1/attachment-tombstones` | decoding (exact length, label, `deleted_at ≤ 2^53 − 1`); `space_id`; signer = `sign_pk` of the caller; signature; blob read at `(item_id, slot)` and `blob_id` consistent with what the relay holds (§4.8 bis) |
@@ -754,8 +789,9 @@ Auth: **—** none; **B** `Bearer` session of a member device; **P** `Pairing` (
 all `/v1` routes: `400 bad_request`, `410 update_required` (API version), `429 rate_limited`,
 `500 internal`, `503 unavailable`; routes with a JSON body: `413 payload_too_large`,
 `415 unsupported_media_type`, `422 validation_failed`; **B** routes: `401 unauthorized`,
-`401 session_expired`, `403 revoked`; all `/v1` routes except `hello`, `POST /v1/space` and
-`POST /v1/space/receipt`: `409 space_not_initialized` (only if the relay hosts no space, §1.4).
+`401 session_expired`, `403 revoked`; all `/v1` routes except `hello`, `POST /v1/space`,
+`POST /v1/space/adopt` and `POST /v1/space/receipt`: `409 space_not_initialized` (only if the relay hosts
+no space, §1.4).
 
 | # | Method and path | Auth | Success | Specific errors | § |
 |---|-------------------|------|--------|-----------------|---|
@@ -825,6 +861,7 @@ all `/v1` routes: `400 bad_request`, `410 update_required` (API version), `429 r
 | 64 | `POST /v1/contacts/inbox/{offer_id}/commit` | B | 200 | 404, 409 `offer_claimed`, `offer_closed`; 422 | 4.15.4 |
 | 65 | `POST /v1/contacts/inbox/{offer_id}/refuse` | B | 204 | 404, 409 `offer_claimed`, `offer_closed` | 4.15.4 |
 | 66 | `GET /v1/contacts/device-set` | B | 200 | 404 | 4.15.2 |
+| 67 | `POST /v1/space/adopt` | I | 201 | 403 `install_token_invalid`, 409 `space_exists`, `device_exists`, `too_many_devices` | 3.2.1 |
 
 Rows 44 to 66 exist only when the relay lists the feature `contacts` (§4.15): otherwise they answer `404 not_found`. `{peer}` is `{peer_space_id}`.
 
@@ -3133,6 +3170,47 @@ receipt. An earlier client that erases on `409 space_not_initialized` or on a ke
 this version) remains exposed to the false positive of an empty relay; on the relay side, only the presence check
 (§4.4.1) and `require_existing_data_dir` (§8.6) reduce this risk.
 
+### 7.10 Moving a space to another relay
+
+A space moves as a whole: keys, devices and local items do not change, no device is paired again. Design and
+threat model: `docs/relay-migration.md`.
+
+**The declaration.** An item-state content (`format-v1.md` §8.8.2: a device that does not know it keeps it
+raw, without effect), sealed under the current space key and deposited on the relay being left
+(`POST /v1/item-states`), which sees nothing of it.
+
+```
+TBS  = "tomi/v1/sig/relay-migration" || 0x00 || version u8 (= 1) || space_id (16 bytes)
+       || migration_epoch u32 || url_len u16 || new_relay_url (UTF-8) || issued_at_ms u64
+       || issued_by (Ed25519 public key, 32 bytes)
+wire = TBS || Ed25519(issuer, TBS)
+```
+
+`new_relay_url` is at most 512 bytes, `https` only, in the canonical form of a relay URL; a statement with
+another spelling is not read. A later `version` is an unknown content.
+
+**Receiving it.** A device keeps a declaration as *pending* when: it verifies (same space, signer a trusted,
+non-revoked member), `migration_epoch` is above the last one the device applied, and the URL is not the relay
+it uses; a pending one is replaced only by one that is not lower. **It never moves by itself.** It shows the
+whole URL and moves only on the user's confirmation, which requires a fresh strong authentication. While one
+is pending, the device does not make the periodic rotation (§7.6.1) on the relay it is on.
+
+**Moving first, the old relay answering:** read its log to the end; `POST /v1/space/adopt` (§3.2.1) on the new
+relay; deposit the declaration on the old one; switch. `migration_epoch` = the larger of the highest one known
+plus one and the current time in seconds.
+
+**Moving without the old relay:** the user enters the new URL on each device; the first one also an
+installation token, and adopts the space. No declaration is involved and the applied epoch does not change.
+
+**Adopting.** The members are those of the device's trust list that are not revoked. `key_epoch` is
+`max(1, current − 24)`: the rotations up to the current epoch are then deposited as after a restore
+(§7.5.1, the new rotation that ends it included), so that a device that had not seen the last ones can follow
+them one by one.
+
+**Switching.** Keep the new URL; drop the session; `cursor = 0` (the log of the new relay is another one:
+every superseded key epoch becomes final, as in §7.5); read `GET /v1/devices` once and verify the
+certificates of members not yet known; what waits to be sent goes to the new relay.
+
 ## 8. Purge, compaction, quotas, rate limits, configuration, administration
 
 ### 8.1 Item purge
@@ -3300,7 +3378,7 @@ client is found, makes the header unusable: the TCP address (the proxy) is count
 | Key | Scope | Rate / min | Burst |
 |-----|--------|-------------|--------|
 | `rl_ip_public` | per IP: all `/v1` routes without a session (except `hello`); a `Pairing` request is counted here only if its token is not the channel's own (see below) | 30 | 10 |
-| `rl_ip_space_create` | per IP: `POST /v1/space` | 1 | 5 |
+| `rl_ip_space_create` | per IP: `POST /v1/space`, `POST /v1/space/adopt` | 1 | 5 |
 | `rl_ip_auth` | per IP: `auth/challenge` + `auth/session` | 20 | 10 |
 | `rl_ip_claim` | per IP: `claim` | 5 | 5 |
 | `rl_global_claim` | whole relay: `claim` | 60 | 20 |

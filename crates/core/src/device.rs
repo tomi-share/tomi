@@ -819,6 +819,34 @@ impl TrustStore {
         Ok(list)
     }
 
+    /// The member list a device signs when it recreates the space on another relay
+    /// (`api-v1.md` §3.2.1): `members` (those of this store that are still there) at `key_epoch`,
+    /// which is not above the current one.
+    #[cfg(feature = "runtime")]
+    pub(crate) fn issue_adoption_list(
+        &self,
+        issuer: &DeviceKeys,
+        mut members: Vec<DevicePublic>,
+        key_epoch: u32,
+        issued_at_ms: u64,
+    ) -> Result<MemberList> {
+        self.require_signer(&issuer.ed_public())?;
+        if key_epoch == 0 || key_epoch > self.key_epoch {
+            return Err(CoreError::input("not an epoch of this space"));
+        }
+        members.sort_by(|a, b| a.ed25519.cmp(&b.ed25519));
+        let mut list = MemberList {
+            space_id: self.space_id(),
+            key_epoch,
+            issued_at_ms,
+            issuer_ed25519: issuer.ed_public().to_vec(),
+            members,
+            signature: Vec::new(),
+        };
+        list.signature = issuer.sign(&list.tbs()?);
+        Ok(list)
+    }
+
     /// Creates a rotation to `key_epoch + 1` that revokes `revoke` (Ed25519 keys) and
     /// seals a fresh space key for every other member, using only keys of this store.
     pub fn create_rotation(

@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
@@ -30,7 +30,7 @@ use crate::runtime::engine::Clock;
 use crate::runtime::mock_contacts::{Caller, ChanAuth, ContactHub};
 use crate::runtime::transport::*;
 use crate::tombstone::{DeletionScope, Tombstone};
-use crate::{device_id_from_ed25519, DeviceCert, KeyRotation};
+use crate::{device_id_from_ed25519, DeviceCert, KeyRotation, MemberList};
 
 /// Locks without panicking: a panic while the state was held leaves it usable for a double.
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -320,6 +320,8 @@ pub struct MockRelay {
     pub st: Arc<Mutex<State>>,
     /// Signalled by every change a long poll may wait for.
     cv: Arc<Condvar>,
+    /// Another relay the transports of this one can be pointed at ([`MockRelay::link`]).
+    next: Arc<OnceLock<MockRelay>>,
 }
 
 impl MockRelay {
@@ -391,7 +393,31 @@ impl MockRelay {
         Self {
             st: Arc::new(Mutex::new(st)),
             cv: Arc::new(Condvar::new()),
+            next: Arc::new(OnceLock::new()),
         }
+    }
+
+    /// Puts `other` on the same network: the transports made by this relay reach it when they are
+    /// pointed at its authority (a migration to another relay). Links add up.
+    pub fn link(&self, other: &MockRelay) {
+        let mut last = self;
+        while let Some(next) = last.next.get() {
+            last = next;
+        }
+        let _ = last.next.set(other.clone());
+    }
+
+    /// The relay of this network that answers to the authority of `url`.
+    fn at(&self, url: &str) -> Option<&MockRelay> {
+        let wanted = authority_of(url)?;
+        let mut relay = Some(self);
+        while let Some(r) = relay {
+            if r.with(|s| s.authority == wanted) {
+                return Some(r);
+            }
+            relay = r.next.get();
+        }
+        None
     }
 
     /// Puts this space on a relay that has contacts: it shares `hub` with the other spaces of that
@@ -840,14 +866,107 @@ fn api<T>(status: u16, code: &str) -> TResult<T> {
     Err(RelayError::api(status, code))
 }
 
+/// Dashes and blanks of an install token are ignored, the case too (`api-v1.md` §3.1).
+fn normalised_token(t: &str) -> String {
+    t.chars()
+        .filter(|c| *c != '-' && !c.is_whitespace())
+        .collect::<String>()
+        .to_lowercase()
+}
+
+/// The checks and the effect of `POST /v1/space/adopt`, as the relay makes them.
+fn adopt(s: &mut State, req: &AdoptSpace) -> TResult<AdoptedSpace> {
+    // As at the relay: the token first, so that nobody without one learns which spaces exist.
+    let right_token = s.install_token.as_deref().map(normalised_token)
+        == Some(normalised_token(&req.install_token));
+    if s.initialized {
+        return api(409, "space_exists");
+    }
+    if !right_token {
+        return api(403, "install_token_invalid");
+    }
+    let invalid = || RelayError::api(422, "validation_failed");
+    let list = MemberList::from_bytes(&req.member_list).map_err(|_| invalid())?;
+    if list.space_id != req.space_id
+        || list.key_epoch != req.key_epoch
+        || list.verify_signature().is_err()
+        || list.members.len() != req.devices.len()
+    {
+        return Err(invalid());
+    }
+    let now = s.now();
+    let issuer_id = device_id_from_ed25519(&list.issuer_ed25519).map_err(|_| invalid())?;
+    let mut devices = BTreeMap::new();
+    for d in &req.devices {
+        let cert = DeviceCert::from_bytes(&d.certificate).map_err(|_| invalid())?;
+        if cert.space_id != req.space_id
+            || cert.issuer_ed25519 != list.issuer_ed25519
+            || cert.verify_signature().is_err()
+            || cert.subject.ed25519 != d.sign_pk
+            || cert.subject.x25519 != d.box_pk
+            || !list.members.contains(&cert.subject)
+            || device_id_from_ed25519(&d.sign_pk).map_err(|_| invalid())? != d.device_id
+            || !valid_name(&d.name)
+            || !valid_platform(&d.platform)
+        {
+            return Err(invalid());
+        }
+        let record = DeviceRecord {
+            device_id: d.device_id.clone(),
+            name: d.name.clone(),
+            platform: d.platform.clone(),
+            sign_pk: d.sign_pk.clone(),
+            kx_pk: d.box_pk.clone(),
+            certificate: d.certificate.clone(),
+            issuer_device_id: issuer_id.clone(),
+            joined_seq: 0,
+            registered_at_ms: now,
+            last_seen_at_ms: None,
+            active: Some(false),
+        };
+        devices.insert(
+            d.device_id.clone(),
+            MockDevice {
+                record,
+                revoked: false,
+            },
+        );
+    }
+    if devices.len() != req.devices.len() || !devices.contains_key(&issuer_id) {
+        return Err(invalid());
+    }
+    s.initialized = true;
+    s.install_token = None;
+    s.space_id = req.space_id.clone();
+    s.key_epoch = req.key_epoch;
+    s.devices = devices;
+    Ok(AdoptedSpace {
+        space_id: req.space_id.clone(),
+        created_at_ms: now,
+        key_epoch: req.key_epoch,
+        head_seq: 0,
+    })
+}
+
 impl MockTransport {
+    /// The relay the URL of this transport names; its own when none does (the call then finds
+    /// that it reaches nothing).
+    fn target(&self) -> &MockRelay {
+        let url = lock(&self.url).clone();
+        url.and_then(|u| self.relay.at(&u)).unwrap_or(&self.relay)
+    }
+
     /// Common prologue: call log, offline, injected faults.
     fn enter(&self, s: &mut State, method: &str) -> TResult<()> {
         // Nothing is sent without a relay, and nothing arrives at another one.
         let Some(url) = lock(&self.url).clone() else {
             return Err(RelayError::Network("no relay configured".into()));
         };
-        if authority_of(&url).as_deref() != Some(s.authority.as_str()) {
+        Self::enter_at(&url, s, method)
+    }
+
+    fn enter_at(url: &str, s: &mut State, method: &str) -> TResult<()> {
+        if authority_of(url).as_deref() != Some(s.authority.as_str()) {
             return Err(RelayError::Network("relay unreachable".into()));
         }
         s.calls.push(method.into());
@@ -866,10 +985,10 @@ impl MockTransport {
 
     fn open<R>(&self, method: &str, f: impl FnOnce(&mut State) -> TResult<R>) -> TResult<R> {
         let r = {
-            let mut s = lock(&self.relay.st);
+            let mut s = lock(&self.target().st);
             self.enter(&mut s, method).and_then(|()| f(&mut s))
         };
-        self.relay.run_during(method);
+        self.target().run_during(method);
         r
     }
 
@@ -881,7 +1000,7 @@ impl MockTransport {
     ) -> TResult<R> {
         let token = lock(&self.token).clone();
         let r = {
-            let mut s = lock(&self.relay.st);
+            let mut s = lock(&self.target().st);
             (|| {
                 self.enter(&mut s, method)?;
                 // A relay that hosts no space answers so to every space route (§1.4 rule 4).
@@ -903,7 +1022,7 @@ impl MockTransport {
                 f(&mut s, &dev)
             })()
         };
-        self.relay.run_during(method);
+        self.target().run_during(method);
         r
     }
 }
@@ -921,7 +1040,7 @@ impl MockTransport {
         let token = lock(&self.token).clone();
         let r = (|| {
             let (hub, who) = {
-                let mut s = lock(&self.relay.st);
+                let mut s = lock(&self.target().st);
                 self.enter(&mut s, method)?;
                 let Some(hub) = s.contact_hub() else {
                     return api(404, "not_found");
@@ -951,9 +1070,9 @@ impl MockTransport {
             };
             // A call that was processed whose answer is lost (`lose_next_response`).
             let r = f(&hub, &who);
-            lock(&self.relay.st).lose(method, r)
+            lock(&self.target().st).lose(method, r)
         })();
-        self.relay.run_during(method);
+        self.target().run_during(method);
         r
     }
 
@@ -965,7 +1084,7 @@ impl MockTransport {
     ) -> TResult<R> {
         let r = (|| {
             let (hub, now) = {
-                let mut s = lock(&self.relay.st);
+                let mut s = lock(&self.target().st);
                 self.enter(&mut s, method)?;
                 let Some(hub) = s.contact_hub() else {
                     return api(404, "not_found");
@@ -974,7 +1093,7 @@ impl MockTransport {
             };
             f(&hub, now)
         })();
-        self.relay.run_during(method);
+        self.target().run_during(method);
         r
     }
 
@@ -1089,7 +1208,7 @@ impl RelayTransport for MockTransport {
                 space: s.space_info(),
             })
         });
-        let hook = self.relay.with(|s| s.after_auth_session.take());
+        let hook = self.target().with(|s| s.after_auth_session.take());
         if let Some(hook) = hook {
             hook();
         }
@@ -1142,7 +1261,7 @@ impl RelayTransport for MockTransport {
     /// `409 space_not_initialized` afterwards), every doorbell closes with `4004` and the
     /// receipt is kept.
     fn delete_space(&self, deletion_id: &[u8; 32]) -> TResult<()> {
-        self.relay.with(|s| s.delete_ids.push(*deletion_id));
+        self.target().with(|s| s.delete_ids.push(*deletion_id));
         self.authed("delete_space", |s, _caller| {
             let r = (|| {
                 if s.devices.values().filter(|d| !d.revoked).count() != 1 {
@@ -1406,7 +1525,7 @@ impl RelayTransport for MockTransport {
                 replayed: false,
             })
         });
-        lock(&self.relay.st).lose("post_item", r)
+        lock(&self.target().st).lose("post_item", r)
     }
 
     fn ack_item(&self, item_id: &str, release: bool) -> TResult<()> {
@@ -1664,7 +1783,7 @@ impl RelayTransport for MockTransport {
     fn open_wake(&self) -> TResult<Box<dyn WakeSource>> {
         let token = lock(&self.token).clone();
         let device = {
-            let mut s = lock(&self.relay.st);
+            let mut s = lock(&self.target().st);
             self.enter(&mut s, "open_wake")?;
             if !s.initialized {
                 return api(409, "space_not_initialized");
@@ -1673,7 +1792,7 @@ impl RelayTransport for MockTransport {
                 .and_then(|t| s.sessions.get(&t).map(|(d, _)| d.clone()))
                 .ok_or_else(|| RelayError::api(401, "unauthorized"))?
         };
-        Ok(Box::new(self.relay.wake_source(&device)))
+        Ok(Box::new(self.target().wake_source(&device)))
     }
 
     fn post_transfer(&self, transfer: &PostTransfer) -> TResult<Accepted> {
@@ -1847,6 +1966,23 @@ impl RelayTransport for MockTransport {
         Ok(())
     }
 
+    /// `POST /v1/space/adopt` (`api-v1.md` §3.2.1), at the relay the URL names.
+    fn adopt_space(&self, relay_url: &str, req: &AdoptSpace) -> TResult<AdoptedSpace> {
+        let Some(relay) = self.relay.at(relay_url) else {
+            return Err(RelayError::Network("relay unreachable".into()));
+        };
+        let r = {
+            let mut s = lock(&relay.st);
+            Self::enter_at(relay_url, &mut s, "adopt_space").and_then(|()| {
+                let r = adopt(&mut s, req);
+                s.lose("adopt_space", r)
+            })
+        };
+        relay.run_during("adopt_space");
+        relay.cv.notify_all();
+        r
+    }
+
     /// `POST /v1/space` (`api-v1.md` §3.2), checks in the order of the spec.
     fn post_space(&self, req: &NewSpace) -> TResult<CreatedSpace> {
         let r = self.open("post_space", |s| {
@@ -1912,7 +2048,7 @@ impl RelayTransport for MockTransport {
             })();
             s.lose("post_space", r)
         });
-        self.relay.cv.notify_all();
+        self.target().cv.notify_all();
         r
     }
 
@@ -1994,7 +2130,7 @@ impl RelayTransport for MockTransport {
             })();
             s.lose("post_device", r)
         });
-        self.relay.cv.notify_all();
+        self.target().cv.notify_all();
         r
     }
 
@@ -2039,7 +2175,7 @@ impl RelayTransport for MockTransport {
                 expires_at_ms: expires_ms,
             })
         });
-        self.relay.cv.notify_all();
+        self.target().cv.notify_all();
         r
     }
 
@@ -2070,7 +2206,7 @@ impl RelayTransport for MockTransport {
                 ChannelState::Completed | ChannelState::Closed => api(409, "channel_closed"),
             }
         });
-        self.relay.cv.notify_all();
+        self.target().cv.notify_all();
         r
     }
 
@@ -2112,7 +2248,7 @@ impl RelayTransport for MockTransport {
             })();
             s.lose("post_pairing_message", r)
         });
-        self.relay.cv.notify_all();
+        self.target().cv.notify_all();
         r
     }
 
@@ -2124,7 +2260,7 @@ impl RelayTransport for MockTransport {
         wait_secs: u32,
     ) -> TResult<PairingMessages> {
         let session = lock(&self.token).clone();
-        let mut s = lock(&self.relay.st);
+        let mut s = lock(&self.target().st);
         s.pairing_waits.push(wait_secs);
         self.enter(&mut s, "pairing_messages")?;
         let cap = Duration::from_millis(s.long_poll_cap_ms.min(u64::from(wait_secs) * 1000));
@@ -2188,7 +2324,7 @@ impl RelayTransport for MockTransport {
             }
             Ok(())
         });
-        self.relay.cv.notify_all();
+        self.target().cv.notify_all();
         r
     }
 

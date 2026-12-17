@@ -44,6 +44,7 @@ import uniffi.tomi_core.NoHandle
 import uniffi.tomi_core.OfferStateKind
 import uniffi.tomi_core.FfiCleanupPeriod
 import uniffi.tomi_core.FfiPendingCleanup
+import uniffi.tomi_core.FfiPendingMigration
 import uniffi.tomi_core.PairingOutcome
 import uniffi.tomi_core.ProvisionData
 import uniffi.tomi_core.RequestStatusKind
@@ -271,6 +272,16 @@ internal open class NativeFake : RustTomiCoreInterface {
     override fun pin(id: String) = unexpected()
 
     override fun archive(id: String) = unexpected()
+
+    override fun startRelayMigration(newRelayUrl: String, installToken: String) = unexpected()
+
+    override fun pendingRelayMigration(): FfiPendingMigration? = unexpected()
+
+    override fun confirmRelayMigration(newRelayUrl: String, migrationEpoch: UInt) = unexpected()
+
+    override fun dismissRelayMigration() = unexpected()
+
+    override fun switchRelayEmergency(newRelayUrl: String, installToken: String?) = unexpected()
 
     override fun cleanupPeriod(): FfiCleanupPeriod = unexpected()
 
