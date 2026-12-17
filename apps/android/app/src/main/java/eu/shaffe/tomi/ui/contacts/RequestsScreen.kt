@@ -74,7 +74,7 @@ import java.time.Instant
  * the others collapsed; every transfer is accepted or refused on its own card (there is no "accept all"). A card shows the sender, the message
  * (title, link, text: never HTML), the names and sizes of the files, the count and the total, how long the request lives and what the sender
  * suggests about keeping the copies, with the warnings that cannot be dismissed. No preview of a file and no thumbnail: no file was downloaded,
- * and the core read only the capped envelope.
+ * and the core read only the capped envelope. Of hidden content the card says that it is hidden, the number of files and their size, nothing else.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -232,13 +232,17 @@ private fun RequestList(
 @Composable
 private fun senderName(request: ContactRequest): String = request.from?.petname ?: stringResource(R.string.requests_sender_unknown)
 
-/** "2 files · 4.1 MB", or "Text" for a message without files. The names are never part of a line that is not the file list. */
+/**
+ * "2 files · 4.1 MB", or "Text" for a message without files, after "Hidden content" when it is hidden (which says nothing of a message: whether there
+ * is one is not known before the acceptance). The names are never part of a line that is not the file list.
+ */
 @Composable
 private fun countAndSize(request: ContactRequest): String {
-    val count = request.preview?.files?.size ?: 0
-    if (count == 0) return stringResource(R.string.kind_text)
+    val count = request.preview?.fileCount ?: 0
+    val hidden = if (RequestLogic.isHidden(request)) stringResource(R.string.hidden_content) else null
+    if (count == 0) return hidden ?: stringResource(R.string.kind_text)
     val total = formatFileSize(LocalContext.current, request.preview?.totalBytes ?: 0L)
-    return pluralStringResource(R.plurals.attachments_summary_files, count, count, total)
+    return listOfNotNull(hidden, pluralStringResource(R.plurals.attachments_summary_files, count, count, total)).joinToString(" · ")
 }
 
 /** "when it came · expires in 7 days": the expiry only while there is time left. */
@@ -301,10 +305,10 @@ private fun ExpandedRequest(
                 Avatar(request.from?.petname.orEmpty().ifEmpty { "?" })
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (files.isEmpty()) {
-                            stringResource(R.string.requests_wants_to_send_message, name)
-                        } else {
-                            pluralStringResource(R.plurals.requests_wants_to_send, files.size, files.size, name)
+                        when {
+                            RequestLogic.isHidden(request) -> stringResource(R.string.requests_wants_to_send_hidden, name)
+                            files.isEmpty() -> stringResource(R.string.requests_wants_to_send_message, name)
+                            else -> pluralStringResource(R.plurals.requests_wants_to_send, files.size, files.size, name)
                         },
                         style = MaterialTheme.typography.titleMedium,
                     )
@@ -321,7 +325,10 @@ private fun ExpandedRequest(
             // The warnings come with the buttons: there is no way to dismiss them, and no button that skips them.
             card.warnings.forEach { WarningCard(it) }
 
+            if (RequestLogic.isHidden(request)) Text(stringResource(R.string.requests_hidden_note), style = MaterialTheme.typography.bodyMedium)
+
             // What came with the files: the title, the link, then the text (Markdown only when the sender said so), as the feed shows them.
+            // Nothing for hidden content: the core gives no message and no name before the acceptance.
             request.preview?.message?.let { OfferMessageView(it) }
 
             if (files.isNotEmpty()) FileList(files.map { it.name to it.size })

@@ -199,7 +199,10 @@ private fun stateLine(offer: OutgoingOffer, context: android.content.Context): S
     return if (detail != null) stringResource(R.string.contact_offer_state_detail, label, detail) else label
 }
 
-/** "For you" (the title), "name.pdf + 2 more files", "3 files · 4.2 MB" (names unknown here), or "Text" for a message this device knows nothing of. */
+/**
+ * "For you" (the title), "name.pdf + 2 more files", "3 files · 4.2 MB" (names unknown here), "Hidden content · 1 file · 2 MB", or "Text" for a
+ * message this device knows nothing of.
+ */
 @Composable
 private fun headingText(offer: OutgoingOffer, heading: OfferHeading): String {
     val context = LocalContext.current
@@ -213,6 +216,16 @@ private fun headingText(offer: OutgoingOffer, heading: OfferHeading): String {
         is OfferHeading.Count -> pluralStringResource(
             R.plurals.attachments_summary_files, heading.files, heading.files, formatFileSize(context, offer.totalBytes),
         )
+        is OfferHeading.Hidden -> {
+            val hidden = stringResource(R.string.hidden_content)
+            if (heading.files == 0) {
+                hidden
+            } else {
+                hidden + " · " + pluralStringResource(
+                    R.plurals.attachments_summary_files, heading.files, heading.files, formatFileSize(context, offer.totalBytes),
+                )
+            }
+        }
         OfferHeading.Message -> stringResource(R.string.kind_text)
     }
 }
@@ -251,6 +264,7 @@ fun SentOfferDetail(offer: OutgoingOffer, recipientName: String?, onClose: () ->
                 )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (offer.hidden) Text(stringResource(R.string.hidden_content), style = MaterialTheme.typography.bodyMedium)
             OfferMessageView(offer.message)
             val files = OfferCards.files(offer)
             if (files.isNotEmpty()) {

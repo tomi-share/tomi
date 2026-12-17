@@ -2,7 +2,6 @@ package eu.shaffe.tomi.share
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
@@ -22,11 +21,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -38,6 +41,8 @@ import eu.shaffe.tomi.TomiApplication
 import eu.shaffe.tomi.R
 import eu.shaffe.tomi.ui.common.FlagSecureEffect
 import eu.shaffe.tomi.ui.contacts.ContactMessages
+import eu.shaffe.tomi.ui.send.ConfirmHiddenSend
+import eu.shaffe.tomi.ui.send.Recipient
 import eu.shaffe.tomi.ui.send.RecipientSectionModel
 import eu.shaffe.tomi.ui.send.SendOptionsSheet
 import eu.shaffe.tomi.ui.send.SentBanner
@@ -47,9 +52,10 @@ import kotlinx.coroutines.launch
 /**
  * Share target for ACTION_SEND / ACTION_SEND_MULTIPLE. A translucent activity on top of the source app:
  * the share is sent immediately with default settings, then a 3 s banner offers Undo and Options.
- * Content that looks like a secret opens a confirmation sheet instead.
+ * Content that looks like a secret opens a confirmation sheet instead. A [FragmentActivity] because the biometric prompt needs one (hidden
+ * content sent to a contact).
  */
-class ShareActivity : ComponentActivity() {
+class ShareActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -124,6 +130,8 @@ private fun ShareContent(viewModel: ShareViewModel, onFinish: () -> Unit, onOpen
     val contacts by viewModel.contactChoices.collectAsStateWithLifecycle()
     val deviceNames by viewModel.deviceNames.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    // The contact hidden content is about to go to: asked on "Send", every time.
+    var confirming by remember { mutableStateOf<Recipient.Contact?>(null) }
 
     val showsSecret = when (val s = state) {
         is ShareUiState.Confirm -> s.secret
@@ -216,7 +224,7 @@ private fun ShareContent(viewModel: ShareViewModel, onFinish: () -> Unit, onOpen
             cancelLabelRes = R.string.action_cancel,
             onSecretChange = viewModel::onSecretChange,
             onExpiryChange = viewModel::onExpiryChange,
-            onConfirm = viewModel::confirm,
+            onConfirm = { viewModel.confirm() },
             onCancel = onFinish,
             confirmEnabled = !busy,
         )
@@ -225,21 +233,32 @@ private fun ShareContent(viewModel: ShareViewModel, onFinish: () -> Unit, onOpen
             preview = previewText(s.parsed, masked = s.secret),
             secret = s.secret,
             hasAttachment = s.parsed.streams.isNotEmpty(),
-            // Flagged as sensitive by the sending app: locked on here as in the confirmation.
-            secretLocked = s.secretLocked,
+            // Flagged as sensitive by the sending app (locked on here as in the confirmation), or a contact gets what looks like a secret.
+            secretLocked = s.switchLocked,
             expiry = s.expiry,
             infoRes = null,
             confirmLabelRes = R.string.action_send,
             cancelLabelRes = R.string.action_cancel_send,
             onSecretChange = viewModel::onSecretChange,
             onExpiryChange = viewModel::onExpiryChange,
-            onConfirm = viewModel::confirm,
+            onConfirm = {
+                val contact = viewModel.contactToConfirm(s)
+                if (contact != null) confirming = contact else viewModel.confirm()
+            },
             onCancel = onFinish,
             confirmEnabled = !busy,
             // The only sheet with a "Recipient" section: the quick path and the confirmation of a hidden item stay on "My devices".
             recipient = viewModel.rulesOf(s)?.let { rules ->
-                RecipientSectionModel(s.recipient, contacts, deviceNames, rules, viewModel::onRecipientChange)
+                RecipientSectionModel(s.recipient, contacts, deviceNames, rules, s.hiddenForContact, viewModel::onRecipientChange)
             },
+        )
+    }
+
+    confirming?.let { contact ->
+        ConfirmHiddenSend(
+            petname = contact.petname,
+            onConfirmed = { viewModel.confirm(confirmedPeer = contact.peer) },
+            onDismiss = { confirming = null },
         )
     }
 }

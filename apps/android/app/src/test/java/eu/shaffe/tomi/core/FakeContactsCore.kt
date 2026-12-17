@@ -187,30 +187,32 @@ class FakeContactsCore(
         enter("sendOffer:$peer")
         sentSecrets += secret
         // As the core: before anything is read.
-        if (secret) throw ContactException(ContactFailure.HiddenNotAllowed)
+        if (secret && !known(peer).canSendHidden) throw ContactException(ContactFailure.HiddenNotSupported)
         sentFiles += files
         sentKeeps += keep
         sentPeers += peer
         sentMessages += message
         sendGate?.await()
-        return post(known(peer), files.map { it.name }, message)
+        return post(known(peer), files.map { it.name }, message, secret)
     }
 
-    override suspend fun sendItem(peer: String, itemId: String): String {
-        enter("sendItem:$peer:$itemId")
-        return post(known(peer), listOf("item"))
+    override suspend fun sendItem(peer: String, itemId: String, hidden: Boolean): String {
+        enter("sendItem:$peer:$itemId" + if (hidden) ":hidden" else "")
+        return post(known(peer), listOf("item"), hidden = hidden)
     }
 
-    private fun post(contact: Contact, names: List<String>, message: OfferMessage = OfferMessage.NONE): String {
+    private fun post(contact: Contact, names: List<String>, message: OfferMessage = OfferMessage.NONE, hidden: Boolean = false): String {
         if (!contact.canSend) throw ContactException(if (contact.state == ContactLinkState.Active) ContactFailure.NoConfirmedRecipient else ContactFailure.Suspended)
+        if (hidden && !contact.canSendHidden) throw ContactException(ContactFailure.HiddenNotSupported)
         val now = clock.instant()
         val id = "offer-${offerCounter.incrementAndGet()}"
-        outgoingState.value = listOf(
-            OutgoingOffer(
-                id, contact.peerSpaceId, OfferState.Pending, now, now, now.plus(Duration.ofDays(7)), names.size, 0L, names,
-                withdrawable = true, dismissable = false, message = message, hasMessage = !message.isEmpty, sizes = names.map { 0L },
-            ),
-        ) + outgoingState.value
+        val offer = OutgoingOffer(
+            id, contact.peerSpaceId, OfferState.Pending, now, now, now.plus(Duration.ofDays(7)), names.size, 0L, names,
+            withdrawable = true, dismissable = false, message = message, hasMessage = !message.isEmpty, sizes = names.map { 0L },
+        )
+        // As the core: of hidden content only the number of files and their size.
+        val shown = if (hidden) offer.copy(names = names.map { "" }, message = OfferMessage.NONE, hasMessage = false, sizes = emptyList(), hidden = true) else offer
+        outgoingState.value = listOf(shown) + outgoingState.value
         replace(contact.copy(lastUsed = now))
         return id
     }
@@ -356,6 +358,7 @@ class FakeContactsCore(
             devices = devices,
             needsVerification = false,
             canSend = state == ContactLinkState.Active && devices.any { it.confirmed && it.capable },
+            canSendHidden = state == ContactLinkState.Active && devices.any { it.confirmed && it.capable },
         )
     }
 }

@@ -20,22 +20,33 @@ class RecipientLogicTest {
 
     private val lea = Recipient.Contact(peer(1), "Léa")
 
+    private fun rules(
+        recipient: Recipient,
+        hasText: Boolean,
+        hasFiles: Boolean,
+        secret: Boolean,
+        receivesHidden: Boolean = true,
+        filesIncomplete: Boolean = false,
+    ) = RecipientLogic.rules(recipient, hasText, hasFiles, secret, receivesHidden, filesIncomplete)
+
     // --- the rules of the form ---
 
     @Test
     fun `my devices is the default and every quick path stays on it`() {
         assertEquals(Recipient.MyDevices, RecipientLogic.QUICK_PATH)
-        val rules = RecipientLogic.rules(Recipient.MyDevices, hasText = true, hasFiles = false, secret = false)
-        assertTrue(rules.canSend)
-        assertEquals(RecipientHint.None, rules.hint)
-        assertTrue(rules.secretSwitchEnabled)
-        assertFalse(rules.expiryIsSuggestion)
+        for (secret in listOf(false, true)) {
+            val rules = rules(Recipient.MyDevices, hasText = true, hasFiles = false, secret = secret)
+            assertTrue(rules.canSend)
+            assertEquals(RecipientHint.None, rules.hint)
+            assertFalse(rules.expiryIsSuggestion)
+            assertFalse("nothing to confirm", RecipientLogic.needsConfirmation(Recipient.MyDevices, secret))
+        }
     }
 
     @Test
     fun `a contact gets a message, files, or both`() {
         for ((hasText, hasFiles) in listOf(false to true, true to false, true to true)) {
-            val rules = RecipientLogic.rules(lea, hasText = hasText, hasFiles = hasFiles, secret = false)
+            val rules = rules(lea, hasText = hasText, hasFiles = hasFiles, secret = false, receivesHidden = false)
             assertTrue("text=$hasText files=$hasFiles", rules.canSend)
             assertEquals(RecipientHint.Approval, rules.hint)
         }
@@ -43,51 +54,66 @@ class RecipientLogicTest {
 
     @Test
     fun `an empty draft goes to nobody`() {
-        val rules = RecipientLogic.rules(lea, hasText = false, hasFiles = false, secret = false)
+        val rules = rules(lea, hasText = false, hasFiles = false, secret = false)
         assertFalse(rules.canSend)
+        assertFalse(rules(lea, hasText = false, hasFiles = false, secret = true).canSend)
         assertEquals("the line still says that the contact accepts first", RecipientHint.Approval, rules.hint)
     }
 
     @Test
-    fun `hidden content, then an incomplete share, are said before the approval`() {
+    fun `hidden content that cannot be read, then an incomplete share, are said before the approval`() {
         // The length of the message is no rule of the form: a contact has the limit of an item (1 MiB in all), which the core checks.
         assertEquals(
-            RecipientHint.HiddenContent,
-            RecipientLogic.rules(lea, hasText = true, hasFiles = true, secret = true, filesIncomplete = true).hint,
+            RecipientHint.HiddenNotSupported,
+            rules(lea, hasText = true, hasFiles = true, secret = true, receivesHidden = false, filesIncomplete = true).hint,
         )
-        val incomplete = RecipientLogic.rules(lea, hasText = true, hasFiles = true, secret = false, filesIncomplete = true)
-        assertFalse(incomplete.canSend)
-        assertEquals(RecipientHint.FilesIncomplete, incomplete.hint)
+        for (secret in listOf(false, true)) {
+            val incomplete = rules(lea, hasText = true, hasFiles = true, secret = secret, filesIncomplete = true)
+            assertFalse(incomplete.canSend)
+            assertEquals(RecipientHint.FilesIncomplete, incomplete.hint)
+        }
     }
 
     @Test
-    fun `hidden content never goes to a contact, whatever else is true`() {
-        val rules = RecipientLogic.rules(lea, hasText = false, hasFiles = true, secret = true)
-        assertFalse(rules.canSend)
-        assertEquals(RecipientHint.HiddenContent, rules.hint)
-        assertFalse("no contact can be chosen while the content is hidden", rules.contactsEnabled)
-        // And on the way to a contact the switch is off, so the content cannot become hidden under a contact.
-        assertFalse(RecipientLogic.rules(lea, hasText = false, hasFiles = true, secret = false).secretSwitchEnabled)
+    fun `hidden content goes only to a contact who can read it, and is always confirmed`() {
+        for ((hasText, hasFiles) in listOf(false to true, true to false, true to true)) {
+            val rules = rules(lea, hasText = hasText, hasFiles = hasFiles, secret = true)
+            assertTrue("text=$hasText files=$hasFiles", rules.canSend)
+            assertEquals(RecipientHint.Approval, rules.hint)
+            assertFalse("never After reading", ExpiryChoice.AfterFirstRead in rules.expiryOptions)
+            val old = rules(lea, hasText = hasText, hasFiles = hasFiles, secret = true, receivesHidden = false)
+            assertFalse(old.canSend)
+            assertEquals(RecipientHint.HiddenNotSupported, old.hint)
+        }
+        assertTrue(RecipientLogic.needsConfirmation(lea, hidden = true))
+        assertFalse(RecipientLogic.needsConfirmation(lea, hidden = false))
     }
 
     @Test
-    fun `while the content is hidden the contacts are disabled and say why`() {
-        val rules = RecipientLogic.rules(Recipient.MyDevices, hasText = true, hasFiles = false, secret = true)
-        assertFalse(rules.contactsEnabled)
-        assertEquals(RecipientHint.HiddenContent, rules.hint)
-        assertTrue("My devices still sends it", rules.canSend)
+    fun `a contact who cannot read hidden content is disabled for it only, and stays chosen`() {
+        val old = contact(1, "Léa").copy(canSendHidden = false)
+        assertEquals(ContactAvailability.Ready, RecipientLogic.availability(old))
+        assertEquals(ContactAvailability.NoHidden, RecipientLogic.availability(old, hidden = true))
+        assertEquals(ContactAvailability.Ready, RecipientLogic.availability(contact(1, "Léa"), hidden = true))
+        assertEquals("the other reasons come first", ContactAvailability.Blocked, RecipientLogic.availability(old.copy(blocked = true), hidden = true))
+        assertFalse(RecipientLogic.receivesHidden(lea, listOf(old)))
+        assertTrue(RecipientLogic.receivesHidden(lea, listOf(contact(1, "Léa"))))
+        assertTrue("not listed yet: looked up again when sending", RecipientLogic.receivesHidden(lea, emptyList()))
+        assertTrue(RecipientLogic.receivesHidden(Recipient.MyDevices, listOf(old)))
+        // Chosen before the content became hidden: never replaced behind the person's back.
+        assertEquals(lea, RecipientLogic.resolve(lea, listOf(old)))
     }
 
     @Test
     fun `the expiry chips of a contact drop After reading and mean a suggestion`() {
-        val rules = RecipientLogic.rules(lea, hasText = false, hasFiles = true, secret = false)
+        val rules = rules(lea, hasText = false, hasFiles = true, secret = false)
         assertEquals(listOf(ExpiryChoice.Never, ExpiryChoice.Hour1, ExpiryChoice.Day1, ExpiryChoice.Day7, ExpiryChoice.Day30), rules.expiryOptions)
         assertFalse(ExpiryChoice.AfterFirstRead in rules.expiryOptions)
         assertTrue(rules.expiryIsSuggestion)
         // For the person's own devices the options are the ones of always.
         assertEquals(
             ExpiryPolicy.optionsFor(secret = true, hasAttachment = false),
-            RecipientLogic.rules(Recipient.MyDevices, hasText = true, hasFiles = false, secret = true).expiryOptions,
+            rules(Recipient.MyDevices, hasText = true, hasFiles = false, secret = true).expiryOptions,
         )
     }
 

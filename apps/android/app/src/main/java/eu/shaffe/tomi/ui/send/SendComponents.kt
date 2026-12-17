@@ -87,7 +87,7 @@ fun expiryChipText(choice: ExpiryChoice): String = stringResource(R.string.expir
  * Bottom sheet used for the secret confirmation and for "Options" after a send: secret switch and expiry chips.
  * [preview] is already masked by the caller when the content is a secret.
  * [recipient] is the "Recipient" section: only the options sheet opened from the "Sent" banner has it, and the confirmation of a hidden item (and
- * so every quick path) has none, which is "My devices".
+ * so every quick path) has none, which is "My devices". Hidden content for a contact is confirmed by the caller after "Send" ([ConfirmHiddenSend]).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -129,19 +129,9 @@ fun SendOptionsSheet(
                 Text(stringResource(infoRes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             }
             if (recipient != null) RecipientSection(recipient)
-            val secretSwitchEnabled = rules?.secretSwitchEnabled ?: true
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.label_secret), style = MaterialTheme.typography.titleMedium)
-                    if (!secretSwitchEnabled) {
-                        Text(
-                            stringResource(R.string.label_secret_contact),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Switch(checked = secret, onCheckedChange = onSecretChange, enabled = !secretLocked && secretSwitchEnabled)
+                Text(stringResource(R.string.label_secret), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Switch(checked = secret, onCheckedChange = onSecretChange, enabled = !secretLocked)
             }
             Text(expiryChipText(expiry), style = MaterialTheme.typography.titleMedium)
             ExpiryChips(

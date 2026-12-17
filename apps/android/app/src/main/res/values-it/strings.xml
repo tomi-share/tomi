@@ -304,6 +304,7 @@
     <string name="biometric_subtitle_secret">Conferma la tua identità. La conferma resta valida per 2 minuti.</string>
     <string name="biometric_title_share">Condividi contenuto nascosto</string>
     <string name="biometric_subtitle_share">Conferma la tua identità prima di inviarlo a un’altra app. La conferma resta valida per 2 minuti.</string>
+    <string name="biometric_title_contact_send">Invia un contenuto nascosto a un contatto</string>
     <string name="biometric_title_copy_secret">Copia contenuto nascosto</string>
     <string name="biometric_subtitle_from_notification">Il contenuto sarà copiato, poi cancellato dagli appunti dopo 30 s.</string>
     <string name="biometric_title_revoke">Revoca dispositivo</string>
@@ -709,7 +710,8 @@
     <string name="contacts_error_offer_limit">Ci sono già troppi invii in attesa per questo contatto. Attendi una risposta o ritirane uno.</string>
     <string name="contacts_error_inbox_full">La casella di ricezione di questo contatto è piena. Riprova più tardi.</string>
     <string name="contacts_error_files_only">Il Tomi di questo contatto per ora può ricevere solo file. Invia i file senza il testo o riprova dopo l’aggiornamento del suo Tomi.</string>
-    <string name="contacts_error_hidden">Un contenuto nascosto non viene mai inviato a un contatto.</string>
+    <string name="contacts_error_hidden">Questo contenuto è nascosto. Attiva “Nascondi il contenuto” per inviarlo a un contatto.</string>
+    <string name="contacts_error_hidden_not_supported">Il Tomi di questo contatto non può ancora ricevere contenuti nascosti. Deve essere aggiornato dall’altra parte.</string>
     <string name="contacts_error_claimed">Questo contatto lo sta accettando in questo momento, quindi non si può ritirare.</string>
     <string name="contacts_error_offer_over">Questo invio è già concluso.</string>
     <string name="contacts_error_not_finished">Questo invio non è ancora concluso. Se l’hai ritirato, riprova tra poco.</string>
@@ -790,6 +792,8 @@
     <string name="requests_title">Richieste</string>
     <string name="requests_intro">Niente viene scaricato su questo dispositivo prima del tuo consenso e i file non vengono mostrati in anteprima. Accettare copia ciò che è stato inviato nel tuo spazio, cifrato di nuovo. Le più recenti per prime.</string>
     <string name="requests_wants_to_send_message">%1$s vuole inviarti un messaggio</string>
+    <string name="requests_wants_to_send_hidden">%1$s vuole inviarti un contenuto nascosto</string>
+    <string name="requests_hidden_note">Lo vedrai dopo aver accettato. Resta nascosto sui tuoi dispositivi.</string>
     <string name="requests_sender_unknown">Mittente sconosciuto</string>
     <string name="requests_keep_title">Conservare solo %1$s</string>
     <string name="requests_keep_help">%1$s lo suggerisce. Per impostazione predefinita, le tue copie non scadono mai.</string>
@@ -834,11 +838,15 @@
     <string name="recipient_my_devices">I miei dispositivi</string>
     <string name="recipient_to_contact">A %1$s, dopo la sua approvazione</string>
     <string name="recipient_hint_approval">%1$s deve accettare prima di ricevere. Puoi ritirare l’invio finché non c’è una risposta.</string>
+    <string name="hidden_send_title">Inviare questo contenuto nascosto a %1$s?</string>
+    <string name="hidden_send_body">%1$s potrà leggerlo, copiarlo e conservarlo, file compresi. Non potrai cancellarlo dai suoi dispositivi.</string>
+    <string name="hidden_content">Contenuto nascosto</string>
     <string name="recipient_hint_hidden">Un contenuto nascosto non può essere inviato a un contatto. Disattiva “Nascondi il contenuto” per sceglierne uno.</string>
     <string name="label_secret_contact">Non possibile con un contatto: il contenuto nascosto resta sui tuoi dispositivi.</string>
     <string name="expiry_hint_contact">%1$s decide se applicare questa scadenza.</string>
     <string name="recipient_contact_blocked">Bloccato su questo dispositivo</string>
     <string name="recipient_contact_not_ready">Non può ancora ricevere</string>
+    <string name="recipient_contact_no_hidden">Non può ancora ricevere contenuti nascosti</string>
     <string name="recipient_picker_title">Invia a</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Cerca tra %1$d contatto</item>

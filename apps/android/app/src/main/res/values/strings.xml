@@ -292,6 +292,7 @@
     <string name="biometric_subtitle_secret">Confirm your identity. The confirmation stays valid for 2 minutes.</string>
     <string name="biometric_title_share">Share hidden content</string>
     <string name="biometric_subtitle_share">Confirm your identity before sending it to another app. The confirmation stays valid for 2 minutes.</string>
+    <string name="biometric_title_contact_send">Send hidden content to a contact</string>
     <string name="biometric_title_copy_secret">Copy hidden content</string>
     <string name="biometric_subtitle_from_notification">The content will be copied, then cleared from the clipboard after 30 s.</string>
     <string name="biometric_title_revoke">Revoke device</string>
@@ -695,7 +696,8 @@
     <string name="contacts_error_offer_limit">Too many transfers are already waiting for this contact. Wait for an answer or withdraw one.</string>
     <string name="contacts_error_inbox_full">This contact’s inbox is full. Try again later.</string>
     <string name="contacts_error_files_only">This contact’s Tomi can only receive files for now. Send the files without the text, or try again once they have updated Tomi.</string>
-    <string name="contacts_error_hidden">Hidden content is never sent to a contact.</string>
+    <string name="contacts_error_hidden">This content is hidden. Turn on “Hide content” to send it to a contact.</string>
+    <string name="contacts_error_hidden_not_supported">This contact’s Tomi can’t receive hidden content yet. They need to update it.</string>
     <string name="contacts_error_claimed">This contact is accepting it right now, so it can’t be withdrawn.</string>
     <string name="contacts_error_offer_over">This transfer is already over.</string>
     <string name="contacts_error_not_finished">This transfer isn’t finished yet. If you withdrew it, try again in a moment.</string>
@@ -776,6 +778,8 @@
     <string name="requests_title">Requests</string>
     <string name="requests_intro">Nothing is downloaded to this device before you agree, and files are not previewed. Accepting copies what was sent into your space, encrypted again. Newest first.</string>
     <string name="requests_wants_to_send_message">%1$s wants to send you a message</string>
+    <string name="requests_wants_to_send_hidden">%1$s wants to send you hidden content</string>
+    <string name="requests_hidden_note">You’ll see it after you accept. It stays hidden on your devices.</string>
     <string name="requests_sender_unknown">Unknown sender</string>
     <string name="requests_keep_title">Keep it for %1$s only</string>
     <string name="requests_keep_help">%1$s suggests it. By default, your copies never expire.</string>
@@ -818,11 +822,15 @@
     <string name="recipient_my_devices">My devices</string>
     <string name="recipient_to_contact">To %1$s, after their approval</string>
     <string name="recipient_hint_approval">%1$s has to accept before receiving. You can withdraw the transfer until they answer.</string>
+    <string name="hidden_send_title">Send this hidden content to %1$s?</string>
+    <string name="hidden_send_body">%1$s will be able to read, copy and keep it, files included. You won’t be able to erase it from their devices.</string>
+    <string name="hidden_content">Hidden content</string>
     <string name="recipient_hint_hidden">Hidden content can’t be sent to a contact. Turn off “Hide content” to choose one.</string>
     <string name="label_secret_contact">Not possible with a contact: hidden content stays on your devices.</string>
     <string name="expiry_hint_contact">%1$s decides whether to apply this expiry.</string>
     <string name="recipient_contact_blocked">Blocked on this device</string>
     <string name="recipient_contact_not_ready">Can’t receive yet</string>
+    <string name="recipient_contact_no_hidden">Can’t receive hidden content yet</string>
     <string name="recipient_picker_title">Send to</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Search %1$d contact</item>

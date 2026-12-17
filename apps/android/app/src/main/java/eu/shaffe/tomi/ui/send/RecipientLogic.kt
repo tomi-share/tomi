@@ -24,7 +24,15 @@ sealed interface Recipient {
 }
 
 /** Whether a contact can be chosen right now, and why not. */
-enum class ContactAvailability { Ready, Blocked, Suspended, NotReady }
+enum class ContactAvailability {
+    Ready,
+    Blocked,
+    Suspended,
+    NotReady,
+
+    /** The content is hidden and the contact's Tomi does not read hidden content yet. */
+    NoHidden,
+}
 
 /** What the line under the "Recipient" section says. */
 enum class RecipientHint {
@@ -33,25 +41,21 @@ enum class RecipientHint {
     /** A contact is chosen: the contact accepts first, and the transfer can be withdrawn until they answer. */
     Approval,
 
-    /** The content is hidden: it never goes to a contact, so none can be chosen. */
-    HiddenContent,
+    /** The content is hidden and the contact chosen has a Tomi that cannot read it: nothing is sent. */
+    HiddenNotSupported,
 
     /** A contact is chosen but only some of the shared files can be sent (too many, or not readable): an offer is all or nothing. */
     FilesIncomplete,
 }
 
 /**
- * What the rest of the send form does for the chosen recipient. A hint for the screen: the core refuses a draft it is told is hidden too
- * (`secret_not_allowed`), so this never is the only guard.
+ * What the rest of the send form does for the chosen recipient. A hint for the screen: the core sends what it is told is hidden as such or not at
+ * all (`hidden_not_supported`), so this never is the only guard.
  */
 data class RecipientRules(
     /** The draft can be sent as it is to this recipient. */
     val canSend: Boolean,
     val hint: RecipientHint,
-    /** The chips of the contacts can be chosen. False while the content is hidden. */
-    val contactsEnabled: Boolean,
-    /** The "Hide content" switch can be turned on. False while a contact is chosen. */
-    val secretSwitchEnabled: Boolean,
     /** The expiry chips, in order. For a contact: no "After reading". */
     val expiryOptions: List<ExpiryChoice>,
     /** The expiry is a suggestion that the contact may or may not apply ("Léa decides whether to apply this expiry"). */
@@ -162,23 +166,39 @@ object RecipientLogic {
 
     private fun byName(contacts: List<Contact>): List<Contact> = ContactListLogic.sortByName(contacts)
 
-    fun availability(contact: Contact): ContactAvailability = when {
+    /** Whether [contact] can be chosen for a content that is [hidden] or not. Without it: whatever the content is. */
+    fun availability(contact: Contact, hidden: Boolean = false): ContactAvailability = when {
         contact.blocked -> ContactAvailability.Blocked
         contact.state == ContactLinkState.Suspended -> ContactAvailability.Suspended
         !contact.canSend -> ContactAvailability.NotReady
+        hidden && !contact.canSendHidden -> ContactAvailability.NoHidden
         else -> ContactAvailability.Ready
     }
 
     /**
+     * Whether the contact chosen as [recipient] can be sent hidden content, as [contacts] says now. True for the person's own devices, and for a
+     * contact that is not in the list (yet): the send looks it up again.
+     */
+    fun receivesHidden(recipient: Recipient, contacts: List<Contact>): Boolean =
+        recipient !is Recipient.Contact || contacts.firstOrNull { it.peerSpaceId == recipient.peer }?.canSendHidden != false
+
+    /**
+     * Whether this send has to be confirmed first, with the name of the contact, then authenticated ([ConfirmHiddenSend]): hidden content to a
+     * contact, every time. The person's own devices never ask.
+     */
+    fun needsConfirmation(recipient: Recipient, hidden: Boolean): Boolean = hidden && recipient is Recipient.Contact
+
+    /**
      * Whether [contact] can be chosen as the recipient right now, by the rules of the picker: the relay offers contacts ([offered], what
-     * [selectable] reads) and the link works ([availability] is [ContactAvailability.Ready]). The draft decides the rest: no contact while the
-     * content is hidden ([RecipientRules.contactsEnabled]). The "Send" button of a contact's sheet is shown only when this is true.
+     * [selectable] reads) and the link works ([availability] is [ContactAvailability.Ready]). The draft decides the rest ([rules]). The "Send"
+     * button of a contact's sheet is shown only when this is true.
      */
     fun canChoose(contact: Contact, offered: Boolean): Boolean = offered && availability(contact) == ContactAvailability.Ready
 
     /**
      * [recipient] as it can still be used: a contact that is gone, blocked, suspended or that cannot receive any more is [Recipient.MyDevices] (the
-     * caller tells the person), the others keep their id with the name this person gives them now.
+     * caller tells the person), the others keep their id with the name this person gives them now, the one whose Tomi cannot read a content that
+     * became hidden included ([RecipientHint.HiddenNotSupported]).
      */
     fun resolve(recipient: Recipient, contacts: List<Contact>): Recipient {
         if (recipient !is Recipient.Contact) return recipient
@@ -188,30 +208,28 @@ object RecipientLogic {
 
     /**
      * What the form does for [recipient] and the draft: [hasText] is a title, a text or a link (anything that is not a file), [hasFiles] an
-     * attachment, [secret] the "Hide content" switch. A contact gets what the person's own devices get (title, text, link, files, any of them), as
-     * long as it is not hidden, not empty and complete, with the same size limit as an item (1 MiB in all, checked by the core).
-     * [contactsBlocked]: the content is hidden whatever the switch says (the sending app flagged it, or it looks like a secret), so no contact can be
-     * chosen. [filesIncomplete]: some of the shared files were left out before the screen saw them.
+     * attachment, [secret] the content is hidden. A contact gets what the person's own devices get (title, text, link, files, any of them), as
+     * long as it is not empty and complete, with the same size limit as an item (1 MiB in all, checked by the core). Hidden content goes hidden,
+     * and only when [receivesHidden] (see the function of the same name). [filesIncomplete]: some of the shared files were left out before the
+     * screen saw them.
      */
     fun rules(
         recipient: Recipient,
         hasText: Boolean,
         hasFiles: Boolean,
         secret: Boolean,
-        contactsBlocked: Boolean = false,
+        receivesHidden: Boolean,
         filesIncomplete: Boolean = false,
     ): RecipientRules = when (recipient) {
         Recipient.MyDevices -> RecipientRules(
             canSend = true,
-            hint = if (secret || contactsBlocked) RecipientHint.HiddenContent else RecipientHint.None,
-            contactsEnabled = !secret && !contactsBlocked,
-            secretSwitchEnabled = true,
+            hint = RecipientHint.None,
             expiryOptions = ExpiryPolicy.optionsFor(secret, hasFiles),
             expiryIsSuggestion = false,
         )
         is Recipient.Contact -> {
             val hint = when {
-                secret || contactsBlocked -> RecipientHint.HiddenContent
+                secret && !receivesHidden -> RecipientHint.HiddenNotSupported
                 filesIncomplete -> RecipientHint.FilesIncomplete
                 else -> RecipientHint.Approval
             }
@@ -219,8 +237,6 @@ object RecipientLogic {
                 // An empty draft has nothing to send, whoever it is for.
                 canSend = hint == RecipientHint.Approval && (hasText || hasFiles),
                 hint = hint,
-                contactsEnabled = !secret && !contactsBlocked,
-                secretSwitchEnabled = false,
                 expiryOptions = ExpiryPolicy.optionsForContact(),
                 expiryIsSuggestion = true,
             )

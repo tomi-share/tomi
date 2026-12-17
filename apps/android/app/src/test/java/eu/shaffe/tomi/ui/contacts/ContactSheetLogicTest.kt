@@ -128,6 +128,10 @@ class ContactSheetLogicTest {
     fun anOfferOfAnotherDeviceIsNamedByWhatIsKnownOfIt() {
         // Names unknown: the count. A message with no title known here: "Text".
         assertEquals(OfferHeading.Count(3), OfferCards.heading(sent(listOf("", "", ""), sizes = emptyList())))
+        // Hidden content says that it is, whatever else the offer holds, and is not "known only in part": no device knows more.
+        val hidden = sent(listOf("", ""), sizes = emptyList()).copy(hidden = true)
+        assertEquals(OfferHeading.Hidden(2), OfferCards.heading(hidden))
+        assertFalse(OfferCards.knownInPart(hidden))
         assertEquals(OfferHeading.Message, OfferCards.heading(offer(OfferState.Pending, names = emptyList()).copy(hasMessage = true)))
     }
 

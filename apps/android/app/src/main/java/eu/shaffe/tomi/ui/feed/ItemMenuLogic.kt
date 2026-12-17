@@ -17,8 +17,8 @@ enum class ItemMenuEntry {
     Share,
 
     /**
-     * "Send to a contact": forwards the item (its title, text, link and files) to another person, who accepts first. Never a hidden one
-     * ([ItemMenuLogic.canSendToContact]).
+     * "Send to a contact": forwards the item (its title, text, link and files) to another person, who accepts first. A hidden one goes hidden,
+     * after a confirmation and an authentication ([ItemMenuLogic.canSendToContact]).
      */
     SendToContact,
 
@@ -77,13 +77,12 @@ object ItemMenuLogic {
     fun canToggleRead(item: TomiItem): Boolean = item.isReadable && item.readPolicy != ReadPolicy.AfterFirstRead
 
     /**
-     * Whether "Send to a contact" is offered: the relay offers contacts ([contactsAvailable]), the item can be read and is not hidden (neither a
-     * secret nor "After reading", which is hidden content too). Text, link, files: any of them goes. The same rule as the core
-     * (`send_item_to_contact`: `secret_not_allowed`), which refuses a hidden item on its own; this only keeps a menu from offering what would fail.
+     * Whether "Send to a contact" is offered: the relay offers contacts ([contactsAvailable]), the item can be read and is not "After reading"
+     * (reading it once erases it: it is never sent on). Text, link, files: any of them goes. A hidden item goes too, hidden. The same rule as the
+     * core (`send_hidden_item_to_contact`: `secret_not_allowed`); this only keeps a menu from offering what would fail.
      */
     fun canSendToContact(item: TomiItem, contactsAvailable: Boolean): Boolean =
         contactsAvailable &&
             item.isReadable &&
-            !item.secret &&
             item.readPolicy == ReadPolicy.Normal
 }

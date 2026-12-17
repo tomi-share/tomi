@@ -91,6 +91,8 @@ class ContactsMappingTest {
         assertTrue(c.devices[0].capable && c.devices[0].confirmed)
         assertFalse(c.devices[1].capable || c.devices[1].confirmed)
         assertTrue(c.canSend)
+        assertFalse("the core did not say so", c.canSendHidden)
+        assertTrue(ffiContact().copy(canSendHidden = true).toDomain().canSendHidden)
         assertFalse(c.needsVerification)
     }
 
@@ -160,6 +162,19 @@ class ContactsMappingTest {
         assertEquals(11L, preview.totalBytes)
         assertEquals(Duration.ofHours(1), preview.keepSuggestion)
         assertEquals("files alone carry no message", OfferMessage.NONE, preview.message)
+        assertFalse(preview.hidden || preview.hasExecutable)
+        assertEquals(2, preview.fileCount)
+    }
+
+    @Test
+    fun aHiddenRequestHasACountAndASizeAndNothingElse() {
+        val ffi = ffiRequest().preview!!.copy(names = emptyList(), sizes = emptyList(), count = 3u, totalBytes = 42uL, hidden = true, hasExecutable = true)
+        val preview = ffiRequest().copy(preview = ffi).toDomain().preview!!
+        assertTrue(preview.hidden && preview.hasExecutable)
+        assertEquals(3, preview.fileCount)
+        assertEquals(42L, preview.totalBytes)
+        assertTrue(preview.files.isEmpty())
+        assertEquals(OfferMessage.NONE, preview.message)
     }
 
     @Test
@@ -227,6 +242,8 @@ class ContactsMappingTest {
         assertEquals(listOf(5L, Long.MAX_VALUE), o.sizes)
         val elsewhere = ffiOutgoingOffer().copy(hasMessage = true).toDomain()
         assertTrue("sent from another device: a message exists but is not known here", elsewhere.hasMessage && elsewhere.message.isEmpty)
+        assertFalse(o.hidden)
+        assertTrue(ffiOutgoingOffer().copy(hidden = true).toDomain().hidden)
     }
 
     @Test

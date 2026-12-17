@@ -44,7 +44,7 @@ sealed interface ShareUiState {
 
     /**
      * Confirmation for content that looks like a secret (instead of the immediate send). It has no recipient: this path only ever goes to the
-     * person's own devices, and a hidden item never goes to a contact.
+     * person's own devices. A contact is chosen in [Options].
      */
     data class Confirm(val parsed: ParsedShare, val secret: Boolean, val secretLocked: Boolean, val expiry: ExpiryChoice) : ShareUiState
 
@@ -54,18 +54,21 @@ sealed interface ShareUiState {
      */
     data class Sent(val submission: Submission, val secretLocked: Boolean = false) : ShareUiState
 
-    /** Files offered to a contact, staged; they are handed to the core after the undo window. */
+    /** What was offered to a contact, staged; it is handed to the core after the undo window. [secret] and [secretLocked]: as in [Options]. */
     data class SentToContact(
         val submission: ContactSubmission,
         val parsed: ParsedShare,
         val expiry: ExpiryChoice,
         val recipient: Recipient.Contact,
+        val secret: Boolean = false,
+        val secretLocked: Boolean = false,
     ) : ShareUiState
 
     /**
      * Options sheet opened from the "Sent" banner. The previous send has been cancelled. The only state with a [recipient]: the quick path above
      * is "My devices", and this sheet is where a contact can be chosen. [secretLocked]: the sending app flagged the content as sensitive; as in the
-     * confirmation the switch stays on, and no contact can be chosen while it is (nor when the content only looks like a secret).
+     * confirmation the switch stays on. So it does while a contact is chosen when the content looks like a secret ([switchLocked]): neither ever
+     * goes to a contact from here without being hidden.
      */
     data class Options(
         val parsed: ParsedShare,
@@ -73,7 +76,13 @@ sealed interface ShareUiState {
         val expiry: ExpiryChoice,
         val recipient: Recipient = Recipient.MyDevices,
         val secretLocked: Boolean = false,
-    ) : ShareUiState
+    ) : ShareUiState {
+        /** The "Hide content" switch cannot be turned off. */
+        val switchLocked: Boolean get() = secretLocked || (recipient is Recipient.Contact && parsed.looksSecret)
+
+        /** A contact would get this content hidden, whatever the switch says now: what the section goes by to say who can receive it. */
+        val hiddenForContact: Boolean get() = secret || secretLocked || parsed.looksSecret
+    }
 
     data object Failed : ShareUiState
 
@@ -153,9 +162,9 @@ class ShareViewModel(
 
     /**
      * What the options sheet does for its recipient and its content (null in the other states). A contact gets the whole share, as the person's
-     * own devices do: the subject, the text, the link and the files. Hidden content, a sensitive flag of the sending app or content that looks
-     * like a secret never goes to a contact, files that were left out before this screen saw them (too many, not readable) make the offer
-     * incomplete (all or nothing). The message has the size limit of an item, as for the person's own devices.
+     * own devices do: the subject, the text, the link and the files. Hidden content, what the sending app flagged as sensitive and what looks like
+     * a secret go to a contact hidden, or not at all. Files that were left out before this screen saw them (too many, not readable) make the
+     * offer incomplete (all or nothing). The message has the size limit of an item, as for the person's own devices.
      */
     fun rulesOf(state: ShareUiState): RecipientRules? = (state as? ShareUiState.Options)?.let { options ->
         val parsed = options.parsed
@@ -163,8 +172,8 @@ class ShareViewModel(
             options.recipient,
             hasText = parsed.title != null || parsed.text != null || parsed.url != null,
             hasFiles = parsed.streams.isNotEmpty(),
-            secret = options.secret,
-            contactsBlocked = options.secretLocked || parsed.looksSecret,
+            secret = if (options.recipient is Recipient.Contact) options.hiddenForContact else options.secret,
+            receivesHidden = RecipientLogic.receivesHidden(options.recipient, contactChoices.value),
             filesIncomplete = parsed.droppedStreams > 0,
         )
     }
@@ -178,8 +187,7 @@ class ShareViewModel(
                 )
             }
             is ShareUiState.Options ->
-                // Off while a contact is chosen: hidden content stays on the person's own devices. Locked on when the sending app flagged it.
-                if (!(value && current.recipient is Recipient.Contact) && !(current.secretLocked && !value)) {
+                if (!current.switchLocked || value) {
                     mutableState.value = current.copy(
                         secret = value,
                         expiry = ExpiryPolicy.onContentChanged(current.expiry, value, current.parsed.streams.isNotEmpty()),
@@ -199,12 +207,12 @@ class ShareViewModel(
         }
     }
 
-    /** The person chose a recipient in the options sheet. A contact cannot be chosen while the content is hidden. */
+    /** The person chose a recipient in the options sheet. For a contact, content that looks like a secret is hidden again if it was not any more. */
     fun onRecipientChange(value: Recipient) {
         val current = mutableState.value as? ShareUiState.Options ?: return
-        if (value is Recipient.Contact && !rulesOf(current)!!.contactsEnabled) return
         mutableState.value = current.copy(
             recipient = value,
+            secret = if (value is Recipient.Contact) current.hiddenForContact else current.secret,
             expiry = if (value is Recipient.Contact) {
                 ExpiryPolicy.onRecipientIsContact(current.expiry)
             } else {
@@ -213,15 +221,26 @@ class ShareViewModel(
         )
     }
 
-    /** "Send" in the confirmation or options sheet. */
-    fun confirm() {
+    /** The contact "Send" has to be confirmed for first, with an authentication ([eu.shaffe.tomi.ui.send.ConfirmHiddenSend]); null when nothing is asked. */
+    fun contactToConfirm(state: ShareUiState): Recipient.Contact? = (state as? ShareUiState.Options)?.let { options ->
+        (options.recipient as? Recipient.Contact)?.takeIf { RecipientLogic.needsConfirmation(it, options.hiddenForContact) }
+    }
+
+    /**
+     * "Send" in the confirmation or options sheet. [confirmedPeer]: the contact the person just confirmed a hidden send to, authentication included.
+     * Hidden content for a contact ([contactToConfirm]) does nothing without it.
+     */
+    fun confirm(confirmedPeer: String? = null) {
         // A second tap while the first is still staging: one send.
         if (busyState.value) return
         when (val current = mutableState.value) {
             is ShareUiState.Confirm -> submit(current.parsed, current.secret, current.expiry, current.secretLocked)
             is ShareUiState.Options -> when (val target = current.recipient) {
                 Recipient.MyDevices -> submit(current.parsed, current.secret, current.expiry, current.secretLocked)
-                is Recipient.Contact -> if (rulesOf(current)!!.canSend) submitToContact(current, target)
+                is Recipient.Contact -> {
+                    val toConfirm = contactToConfirm(current)
+                    if (rulesOf(current)!!.canSend && (toConfirm == null || toConfirm.peer == confirmedPeer)) submitToContact(current, target)
+                }
             }
             else -> Unit
         }
@@ -249,7 +268,13 @@ class ShareViewModel(
                 }
                 is ShareUiState.SentToContact -> {
                     if (!cancelPending(ShareUiState.TooLateContact) { contactOffers.cancel(current.submission) }) return@launch
-                    mutableState.value = ShareUiState.Options(current.parsed, secret = false, expiry = current.expiry, recipient = current.recipient)
+                    mutableState.value = ShareUiState.Options(
+                        current.parsed,
+                        secret = current.secret,
+                        expiry = current.expiry,
+                        recipient = current.recipient,
+                        secretLocked = current.secretLocked,
+                    )
                 }
                 else -> Unit
             }
@@ -293,15 +318,22 @@ class ShareViewModel(
 
     /**
      * To a contact: the contact is looked up again (one removed, blocked or suspended meanwhile is never sent to: the sheet stays open on
-     * "My devices"), then the message and the files are staged for the job that hands them to the core after the undo window.
+     * "My devices"; one who cannot read hidden content any more is not sent any), then the message and the files are staged for the job that hands
+     * them to the core after the undo window.
      */
     private fun submitToContact(options: ShareUiState.Options, target: Recipient.Contact) {
         busyState.value = true
         viewModelScope.launch {
             try {
-                val fresh = RecipientLogic.resolve(target, core.contacts.selectable().first())
+                val contacts = core.contacts.selectable().first()
+                val fresh = RecipientLogic.resolve(target, contacts)
                 if (fresh !is Recipient.Contact) {
                     mutableState.value = options.copy(recipient = Recipient.MyDevices)
+                    return@launch
+                }
+                val secret = options.hiddenForContact
+                if (secret && !RecipientLogic.receivesHidden(fresh, contacts)) {
+                    mutableState.value = ShareUiState.ContactFailed(ContactFailure.HiddenNotSupported)
                     return@launch
                 }
                 val sent = contactOffers.submit(
@@ -309,10 +341,9 @@ class ShareViewModel(
                     options.parsed.streams,
                     RecipientLogic.keepSecs(fresh, options.expiry),
                     message = options.parsed.contactMessage(),
-                    // What [rulesOf] holds for hidden.
-                    secret = options.secret || options.secretLocked || options.parsed.looksSecret,
+                    secret = secret,
                 )
-                mutableState.value = ShareUiState.SentToContact(sent, options.parsed, options.expiry, fresh)
+                mutableState.value = ShareUiState.SentToContact(sent, options.parsed, options.expiry, fresh, secret, options.secretLocked)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ContactException) {

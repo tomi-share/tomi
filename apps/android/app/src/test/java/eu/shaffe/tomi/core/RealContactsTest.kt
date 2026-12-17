@@ -197,7 +197,7 @@ class RealContactsTest {
         c.block(PEER)
         c.unblock(PEER)
         c.sendOffer(PEER, listOf(OfferFile("/p/a", "a")), secret = false)
-        c.sendItem(PEER, "item")
+        c.sendItem(PEER, "item", hidden = false)
         c.withdraw("offer")
         c.dismissOffer("offer")
         c.syncInbox()
@@ -220,12 +220,15 @@ class RealContactsTest {
             recentContactsImpl = { emptyList() }
             acceptOfferImpl = { _, _ -> "item-9" }
             sendItemToContactImpl = { _, _ -> "offer-10" }
+            sendHiddenOfferImpl = { _, d -> drafts += d; "offer-11" }
+            sendHiddenItemToContactImpl = { _, _ -> "offer-12" }
         }
         val c = contacts(native)
         assertEquals("offer-9", c.sendOffer(PEER, listOf(OfferFile("/p/a", "a.pdf"), OfferFile("/p/b", "b.png")), Duration.ofHours(2), secret = false))
-        assertEquals("offer-9", c.sendOffer(PEER, listOf(OfferFile("/p/a", "a.pdf")), secret = true))
+        assertEquals("hidden content has its own call", "offer-11", c.sendOffer(PEER, listOf(OfferFile("/p/a", "a.pdf")), secret = true))
         assertEquals("item-9", c.accept("o", keep = true))
-        assertEquals("offer-10", c.sendItem(PEER, "i"))
+        assertEquals("offer-10", c.sendItem(PEER, "i", hidden = false))
+        assertEquals("offer-12", c.sendItem(PEER, "h", hidden = true))
         c.recent(-4)
 
         val first = drafts[0]
@@ -239,6 +242,8 @@ class RealContactsTest {
         assertTrue("an offer is accepted with thumbnails", native.calls.contains("acceptOfferWithThumbnails:o:true"))
         assertFalse(native.calls.contains("acceptOffer:o:true"))
         assertTrue(native.calls.contains("sendItemToContact:$PEER:i"))
+        assertTrue(native.calls.contains("sendHiddenItemToContact:$PEER:h"))
+        assertFalse("a hidden item never goes by the other call", native.calls.contains("sendItemToContact:$PEER:h"))
         assertTrue("a negative limit is none, not a huge number", native.calls.contains("recentContacts:0"))
     }
 

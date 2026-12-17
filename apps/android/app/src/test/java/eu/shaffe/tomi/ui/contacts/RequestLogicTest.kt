@@ -90,6 +90,16 @@ class RequestLogicTest {
     }
 
     @Test
+    fun aHiddenRequestSaysSoAndStillWarnsOfAProgramWhoseNameIsNotShown() {
+        val hidden = RequestPreview(emptyList(), 10L, null, hidden = true, fileCount = 1)
+        assertTrue(RequestLogic.isHidden(request("h", preview = hidden)))
+        assertFalse(RequestLogic.isHidden(request("r")))
+        assertFalse("an answered request has no preview", RequestLogic.isHidden(request("x", preview = null)))
+        assertEquals(emptyList<RequestWarning>(), RequestLogic.warnings(request("h", preview = hidden)))
+        assertEquals(listOf(RequestWarning.Executable), RequestLogic.warnings(request("h", preview = hidden.copy(hasExecutable = true))))
+    }
+
+    @Test
     fun aProgramInTheFilesWarns() {
         assertEquals(listOf(RequestWarning.Executable), RequestLogic.warnings(request("r", preview = preview("notes.pdf", "invoice.pdf.exe"))))
         assertEquals(emptyList<RequestWarning>(), RequestLogic.warnings(request("r", preview = preview("a.tar.gz", "b.pdf"))))
@@ -204,15 +214,14 @@ class RequestLogicTest {
     }
 
     @Test
-    fun everyAutomaticRefusalReadsTheSameButTheHiddenOne() {
+    fun everyAutomaticRefusalReadsTheSame() {
         // Whatever the stable reason, the person is told one thing: it could not be verified. The reason is not shown.
-        for (reason in listOf("offer_stale", "offer_malformed", "offer_unsupported", "offer_sender_unknown", "offer_decryption_failed", "something_new")) {
+        val reasons = listOf(
+            "offer_stale", "offer_malformed", "offer_unsupported", "offer_sender_unknown", "offer_decryption_failed", "offer_secret_refused", "something_new",
+        )
+        for (reason in reasons) {
             assertEquals(reason, AnsweredLine.RejectedUnverified, RequestLogic.answeredLine(request("r", RequestStatus.Rejected, reason = reason)))
         }
-        assertEquals(
-            AnsweredLine.RejectedHiddenContent,
-            RequestLogic.answeredLine(request("h", RequestStatus.Rejected, reason = "offer_secret_refused")),
-        )
     }
 
     @Test
@@ -226,7 +235,6 @@ class RequestLogicTest {
         val labels = AnsweredLine.entries.map(RequestLogic::answeredLabel)
         assertEquals(labels.size, labels.toSet().size)
         assertEquals(R.string.requests_rejected, RequestLogic.answeredLabel(AnsweredLine.RejectedUnverified))
-        assertEquals(R.string.requests_rejected_hidden, RequestLogic.answeredLabel(AnsweredLine.RejectedHiddenContent))
     }
 
     // --- Messages ----------------------------------------------------------------------------------------------------------

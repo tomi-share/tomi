@@ -316,6 +316,7 @@
     <string name="biometric_subtitle_secret">Potwierdź swoją tożsamość. Potwierdzenie jest ważne przez 2 minuty.</string>
     <string name="biometric_title_share">Udostępnij ukrytą treść</string>
     <string name="biometric_subtitle_share">Potwierdź swoją tożsamość, zanim treść trafi do innej aplikacji. Potwierdzenie jest ważne przez 2 minuty.</string>
+    <string name="biometric_title_contact_send">Wyślij ukrytą treść do kontaktu</string>
     <string name="biometric_title_copy_secret">Kopiuj ukrytą treść</string>
     <string name="biometric_subtitle_from_notification">Treść zostanie skopiowana, a po 30 s wyczyszczona ze schowka.</string>
     <string name="biometric_title_revoke">Unieważnij urządzenie</string>
@@ -726,7 +727,8 @@
     <string name="contacts_error_offer_limit">Zbyt wiele wysyłek już czeka na ten kontakt. Poczekaj na odpowiedź lub wycofaj którąś.</string>
     <string name="contacts_error_inbox_full">Skrzynka odbiorcza tego kontaktu jest pełna. Spróbuj ponownie później.</string>
     <string name="contacts_error_files_only">Tomi tego kontaktu może na razie odbierać tylko pliki. Wyślij pliki bez tekstu albo spróbuj ponownie po aktualizacji Tomi u tego kontaktu.</string>
-    <string name="contacts_error_hidden">Ukryta treść nigdy nie jest wysyłana do kontaktu.</string>
+    <string name="contacts_error_hidden">Ta treść jest ukryta. Włącz „Ukryj treść”, aby wysłać ją do kontaktu.</string>
+    <string name="contacts_error_hidden_not_supported">Tomi tego kontaktu nie może jeszcze odbierać ukrytych treści. Trzeba je zaktualizować po drugiej stronie.</string>
     <string name="contacts_error_claimed">Ten kontakt właśnie to przyjmuje, więc nie można tego wycofać.</string>
     <string name="contacts_error_offer_over">Ta wysyłka jest już zakończona.</string>
     <string name="contacts_error_not_finished">Ta wysyłka nie jest jeszcze zakończona. Jeśli została wycofana, spróbuj ponownie za chwilę.</string>
@@ -807,6 +809,8 @@
     <string name="requests_title">Prośby</string>
     <string name="requests_intro">Nic nie jest pobierane na to urządzenie, zanim się zgodzisz, i nie pokazujemy podglądu plików. Przyjęcie kopiuje to, co wysłano, do twojej przestrzeni, zaszyfrowane ponownie. Najnowsze na górze.</string>
     <string name="requests_wants_to_send_message">%1$s chce ci wysłać wiadomość</string>
+    <string name="requests_wants_to_send_hidden">%1$s chce ci wysłać ukrytą treść</string>
+    <string name="requests_hidden_note">Zobaczysz ją po zaakceptowaniu. Na Twoich urządzeniach pozostanie ukryta.</string>
     <string name="requests_sender_unknown">Nieznany nadawca</string>
     <string name="requests_keep_title">Zachowaj tylko przez %1$s</string>
     <string name="requests_keep_help">%1$s tak sugeruje. Domyślnie twoje kopie nigdy nie wygasają.</string>
@@ -853,11 +857,15 @@
     <string name="recipient_my_devices">Moje urządzenia</string>
     <string name="recipient_to_contact">Do: %1$s, po zatwierdzeniu</string>
     <string name="recipient_hint_approval">%1$s musi najpierw zaakceptować. Możesz wycofać wysyłkę, dopóki nie nadejdzie odpowiedź.</string>
+    <string name="hidden_send_title">Wysłać tę ukrytą treść do: %1$s?</string>
+    <string name="hidden_send_body">%1$s będzie mieć możliwość odczytania, skopiowania i zachowania tej treści, łącznie z plikami. Nie usuniesz jej z urządzeń tej osoby.</string>
+    <string name="hidden_content">Ukryta treść</string>
     <string name="recipient_hint_hidden">Ukrytej treści nie można wysłać do kontaktu. Wyłącz „Ukryj treść”, aby wybrać kontakt.</string>
     <string name="label_secret_contact">Niemożliwe w przypadku kontaktu: ukryta treść zostaje na Twoich urządzeniach.</string>
     <string name="expiry_hint_contact">%1$s decyduje, czy zastosować ten termin wygaśnięcia.</string>
     <string name="recipient_contact_blocked">Zablokowany na tym urządzeniu</string>
     <string name="recipient_contact_not_ready">Nie może jeszcze odbierać</string>
+    <string name="recipient_contact_no_hidden">Nie może jeszcze odbierać ukrytych treści</string>
     <string name="recipient_picker_title">Wyślij do</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Szukaj wśród %1$d kontaktu</item>

@@ -290,7 +290,7 @@ class ShareViewModelRecipientTest {
     // --- a file the sending app flagged ---
 
     @Test
-    fun `a sensitive flag of the sending app stays locked into the options sheet and keeps the contacts off`() = runTest {
+    fun `a sensitive flag of the sending app stays locked into the options sheet, and a contact gets it hidden`() = runTest {
         val h = harness()
         h.share(ShareInput(streams = files("releve.pdf").streams, markedSensitive = true))
         assertTrue((h.vm.state.value as ShareUiState.Confirm).secretLocked)
@@ -305,14 +305,24 @@ class ShareViewModelRecipientTest {
         h.vm.onSecretChange(false)
         assertTrue("the switch stays on", (h.vm.state.value as ShareUiState.Options).secret)
         h.vm.onRecipientChange(lea)
-        assertEquals(Recipient.MyDevices, (h.vm.state.value as ShareUiState.Options).recipient)
-        val rules = h.vm.rulesOf(h.vm.state.value)!!
-        assertFalse(rules.contactsEnabled)
-        assertEquals(RecipientHint.HiddenContent, rules.hint)
+        assertEquals(RecipientHint.Approval, h.vm.rulesOf(h.vm.state.value)!!.hint)
+        assertEquals(lea, h.vm.contactToConfirm(h.vm.state.value))
+
+        h.vm.confirm()
+        h.vm.confirm(confirmedPeer = "another")
+        assertTrue("not confirmed for this contact: nothing", h.offerStaging.dirs.isEmpty())
+        h.vm.confirm(confirmedPeer = PEER_A)
+        assertTrue(h.offerStaging.read("draft-1")!!.secret)
+
+        // Options again: the sheet comes back as it was, hidden and locked.
+        h.vm.openOptions()
+        val back = h.vm.state.value as ShareUiState.Options
+        assertTrue(back.secret && back.secretLocked)
+        assertEquals(lea, back.recipient)
     }
 
     @Test
-    fun `content that only looks like a secret never goes to a contact from the options either`() = runTest {
+    fun `content that only looks like a secret goes to a contact hidden, even if the switch was turned off`() = runTest {
         val h = harness()
         h.share(ShareInput(text = "Tr0ub4dor&3"))
         val confirm = h.vm.state.value as ShareUiState.Confirm
@@ -325,9 +335,29 @@ class ShareViewModelRecipientTest {
         val options = h.vm.state.value as ShareUiState.Options
         assertFalse(options.secret)
         assertTrue(options.parsed.looksSecret)
+        assertFalse("my devices: the person decides", options.switchLocked)
         h.vm.onRecipientChange(lea)
-        assertEquals(Recipient.MyDevices, (h.vm.state.value as ShareUiState.Options).recipient)
-        assertFalse(h.vm.rulesOf(h.vm.state.value)!!.contactsEnabled)
+        h.vm.onSecretChange(false)
+        val forLea = h.vm.state.value as ShareUiState.Options
+        assertTrue("the switch is on again and stays on", forLea.secret && forLea.switchLocked)
+        h.vm.confirm()
+        assertTrue(h.offerStaging.dirs.isEmpty())
+        h.vm.confirm(confirmedPeer = PEER_A)
+        assertTrue(h.offerStaging.read("draft-1")!!.secret)
+    }
+
+    @Test
+    fun `hidden content for a contact whose Tomi cannot read it is not sent, hidden or not`() = runTest {
+        val h = harness()
+        h.contacts.contactsState.value = listOf(fakeContact(PEER_A, "Léa").copy(canSendHidden = false))
+        h.share(files("cni.pdf"))
+        h.options()
+        h.vm.onSecretChange(true)
+        h.vm.onRecipientChange(lea)
+        h.vm.confirm(confirmedPeer = PEER_A)
+        assertEquals(ShareUiState.ContactFailed(ContactFailure.HiddenNotSupported), h.vm.state.value)
+        assertTrue(h.offerStaging.dirs.isEmpty())
+        assertEquals("only the quick send of before", listOf("item-1"), h.sendScheduler.scheduled)
     }
 
     // --- a second tap ---
@@ -379,7 +409,7 @@ class ShareViewModelRecipientTest {
     }
 
     @Test
-    fun `under a contact the switch cannot be turned on and After reading is not offered`() = runTest {
+    fun `under a contact the content can be hidden and After reading is not offered`() = runTest {
         val h = harness()
         h.share(files("devis.pdf"))
         h.options()
@@ -389,19 +419,12 @@ class ShareViewModelRecipientTest {
         h.vm.onExpiryChange(ExpiryChoice.AfterFirstRead)
 
         val options = h.vm.state.value as ShareUiState.Options
-        assertFalse(options.secret)
+        assertTrue(options.secret)
+        assertFalse("the person turned it on and can turn it off", options.switchLocked)
         assertEquals(ExpiryChoice.Never, options.expiry)
         assertEquals(lea, options.recipient)
-    }
-
-    @Test
-    fun `a contact cannot be chosen while the options hide the content`() = runTest {
-        val h = harness()
-        h.share(files("devis.pdf"))
-        h.options()
-        h.vm.onSecretChange(true)
-        h.vm.onRecipientChange(lea)
-        assertEquals(Recipient.MyDevices, (h.vm.state.value as ShareUiState.Options).recipient)
+        h.vm.onSecretChange(false)
+        assertNull("nothing to confirm any more", h.vm.contactToConfirm(h.vm.state.value))
     }
 
     @Test

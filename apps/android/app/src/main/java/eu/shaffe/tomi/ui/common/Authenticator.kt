@@ -49,6 +49,13 @@ class Authenticator(private val activity: FragmentActivity) {
      */
     suspend fun forPairing(): AuthOutcome = authenticate(R.string.biometric_title_pair, R.string.biometric_subtitle_pair, fresh = true)
 
+    /**
+     * Hidden content sent to a contact, who can then read and keep it: same gate as [forRevocation] (fresh, never remembered). A phone with no
+     * screen lock is [AuthOutcome.Unavailable]: nothing is sent.
+     */
+    suspend fun forContactSend(): AuthOutcome =
+        authenticate(R.string.biometric_title_contact_send, R.string.biometric_subtitle_revoke, fresh = true)
+
     /** "Supprimer l'espace" (the only device): same gate as [forRevocation] (fresh, never remembered). */
     suspend fun forSpaceDeletion(): AuthOutcome =
         authenticate(R.string.biometric_title_delete_space, R.string.biometric_subtitle_delete_space, fresh = true)

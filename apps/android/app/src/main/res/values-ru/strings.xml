@@ -316,6 +316,7 @@
     <string name="biometric_subtitle_secret">Подтвердите личность. Подтверждение действует 2 минуты.</string>
     <string name="biometric_title_share">Поделиться скрытым содержимым</string>
     <string name="biometric_subtitle_share">Подтвердите личность, прежде чем передать его другому приложению. Подтверждение действует 2 минуты.</string>
+    <string name="biometric_title_contact_send">Отправить скрытое содержимое контакту</string>
     <string name="biometric_title_copy_secret">Копировать скрытое содержимое</string>
     <string name="biometric_subtitle_from_notification">Содержимое будет скопировано, затем удалено из буфера обмена через 30 с.</string>
     <string name="biometric_title_revoke">Отозвать устройство</string>
@@ -726,7 +727,8 @@
     <string name="contacts_error_offer_limit">Для этого контакта уже ждёт ответа слишком много отправок. Дождитесь ответа или отзовите одну из них.</string>
     <string name="contacts_error_inbox_full">Входящие этого контакта переполнены. Повторите попытку позже.</string>
     <string name="contacts_error_files_only">Tomi этого контакта пока может принимать только файлы. Отправьте файлы без текста или повторите попытку после обновления Tomi у этого контакта.</string>
-    <string name="contacts_error_hidden">Скрытое содержимое никогда не отправляется контакту.</string>
+    <string name="contacts_error_hidden">Это содержимое скрыто. Включите «Скрыть содержимое», чтобы отправить его контакту.</string>
+    <string name="contacts_error_hidden_not_supported">Tomi этого контакта пока не может получать скрытое содержимое. Его нужно обновить на той стороне.</string>
     <string name="contacts_error_claimed">Этот контакт сейчас принимает отправку, поэтому её нельзя отозвать.</string>
     <string name="contacts_error_offer_over">Эта отправка уже завершена.</string>
     <string name="contacts_error_not_finished">Эта отправка ещё не завершена. Если вы её отозвали, повторите попытку через минуту.</string>
@@ -807,6 +809,8 @@
     <string name="requests_title">Запросы</string>
     <string name="requests_intro">Пока вы не согласитесь, на это устройство ничего не загружается, а у файлов нет предпросмотра. Принятие копирует присланное в ваше пространство, зашифровав заново. Сначала новые.</string>
     <string name="requests_wants_to_send_message">%1$s хочет отправить вам сообщение</string>
+    <string name="requests_wants_to_send_hidden">%1$s хочет отправить вам скрытое содержимое</string>
+    <string name="requests_hidden_note">Вы увидите его после того, как примете. На ваших устройствах оно останется скрытым.</string>
     <string name="requests_sender_unknown">Неизвестный отправитель</string>
     <string name="requests_keep_title">Хранить только %1$s</string>
     <string name="requests_keep_help">%1$s предлагает так сделать. По умолчанию ваши копии не истекают.</string>
@@ -853,11 +857,15 @@
     <string name="recipient_my_devices">Мои устройства</string>
     <string name="recipient_to_contact">Кому: %1$s, после одобрения</string>
     <string name="recipient_hint_approval">%1$s сначала должен(на) принять. Отправку можно отозвать, пока нет ответа.</string>
+    <string name="hidden_send_title">Отправить это скрытое содержимое контакту %1$s?</string>
+    <string name="hidden_send_body">%1$s сможет прочитать его, скопировать и сохранить, включая файлы. Стереть его с устройств этого контакта вы не сможете.</string>
+    <string name="hidden_content">Скрытое содержимое</string>
     <string name="recipient_hint_hidden">Скрытое содержимое нельзя отправить контакту. Отключите «Скрыть содержимое», чтобы выбрать контакт.</string>
     <string name="label_secret_contact">С контактом это невозможно: скрытое содержимое остаётся на ваших устройствах.</string>
     <string name="expiry_hint_contact">Применять ли этот срок действия, решает %1$s.</string>
     <string name="recipient_contact_blocked">Заблокирован на этом устройстве</string>
     <string name="recipient_contact_not_ready">Пока не может получать</string>
+    <string name="recipient_contact_no_hidden">Пока не может получать скрытое содержимое</string>
     <string name="recipient_picker_title">Кому отправить</string>
     <plurals name="recipient_picker_search">
         <item quantity="one">Поиск среди %1$d контакта</item>

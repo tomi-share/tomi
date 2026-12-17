@@ -60,9 +60,10 @@ class ProvenanceDisplayTest {
     }
 
     @Test
-    fun aHiddenItemNeverShowsAContactEvenIfOneWasHandedOver() {
+    fun aHiddenItemSaysWhoSentItToo() {
         val hidden = readableItem("h", phone, at, text = RichText("pw"), secret = true, provenance = accepted)
-        assertNull(CardSources.provenance(hidden))
+        assertEquals(accepted, CardSources.provenance(hidden))
+        assertEquals(CardSource.Contact(accepted.petname), CardSources.of(hidden, outgoing = true))
     }
 
     @Test
