@@ -165,7 +165,7 @@ async fn a25_a_revoked_device_loses_its_blobs() {
 }
 
 #[tokio::test]
-async fn a26_a_rotation_cannot_revoke_the_caller_or_an_unknown_key() {
+async fn a26_a_rotation_cannot_revoke_the_caller() {
     let env = Env::new().await;
     let (devs, _) = env.space_of(3).await;
     let a = &devs[0];
@@ -175,14 +175,24 @@ async fn a26_a_rotation_cannot_revoke_the_caller_or_an_unknown_key() {
     let r = env.post_rotation(a, &own).await;
     r.err(422, "validation_failed");
     assert_eq!(r.json()["errors"][0]["field"], "/rotation");
-    // A key nobody knows.
-    let stranger = Dev::new("stranger");
-    let unknown = forge_rotation(&env, a, 2, &[stranger.pk()], &members);
-    env.post_rotation(a, &unknown)
-        .await
-        .err(422, "validation_failed");
     // Nothing happened.
     assert_eq!(env.key_epoch().await, 1);
+}
+
+/// A device the relay lost in a restore (§7.5.1): the members can still remove it, for good.
+#[tokio::test]
+async fn a_rotation_can_revoke_a_device_the_relay_lost() {
+    let env = Env::new().await;
+    let (devs, _) = env.space_of(2).await;
+    let a = &devs[0];
+    let members: Vec<Vec<u8>> = devs.iter().map(Dev::pk).collect();
+    let lost = Dev::new("lost");
+    let statement = forge_rotation(&env, a, 2, &[lost.pk()], &members);
+    let r = env.post_rotation(a, &statement).await.ok(201);
+    assert_eq!(r["revoked_device_ids"], json!([]), "not a member here");
+    // Not kept: it may be the key of a device of another space, and each key the relay stores
+    // belongs to one space (it would refuse to start).
+    assert_eq!(env.sql_count("SELECT count(*) FROM revoked_sign_pks"), 0);
 }
 
 // ===== 11.4 =======================================================================

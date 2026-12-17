@@ -840,15 +840,31 @@ impl TrustStore {
         self.create_rotation_raw(issuer, revoke, issued_at_ms, new_key, &randomness)
     }
 
+    /// A rotation to an epoch this store already passed, with a new key: for the members of a
+    /// relay restored from a backup, which are behind (`api-v1.md` §7.5.1).
+    pub(crate) fn create_past_rotation(
+        &self,
+        issuer: &DeviceKeys,
+        revoke: &[Vec<u8>],
+        issued_at_ms: u64,
+        new_epoch: u32,
+    ) -> Result<RotationBundle> {
+        if new_epoch < 2 || new_epoch > self.key_epoch {
+            return Err(CoreError::input("not a past epoch"));
+        }
+        let mut past = self.clone();
+        past.key_epoch = new_epoch - 1;
+        past.create_rotation(issuer, revoke, issued_at_ms)
+    }
+
     fn rotation_recipients(&self, issuer: &DeviceKeys, revoke: &[Vec<u8>]) -> Result<Vec<Pk>> {
         let issuer_ed = issuer.ed_public();
         self.require_signer(&issuer_ed)?;
         let mut rev = BTreeSet::new();
         for k in revoke {
             let k: Pk = to_array(k, "revoked key")?;
-            if !self.members.contains_key(&k) {
-                return Err(CoreError::input("cannot revoke a non-member"));
-            }
+            // Not always a member: a relay restored from a backup still lists the devices revoked
+            // since, and those that such a device paired (`api-v1.md` §7.5.1).
             if k == issuer_ed {
                 return Err(CoreError::input("issuer cannot revoke itself"));
             }

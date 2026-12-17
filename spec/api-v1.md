@@ -726,7 +726,7 @@ The relay decodes and verifies these declarations with `tomi-core` (functions `f
 | Declaration | Received by | Relay checks |
 |-------------|-----------|--------------------|
 | `DeviceCert` | `POST /v1/space`, `POST /v1/devices` | decoding; `space_id` of the space; signature; at creation: self-signed; at pairing: issuer = `sign_pk` of the caller; subject (`sign_pk`) never seen, member or revoked (otherwise `409 device_exists`) |
-| `KeyRotation` | `POST /v1/rotations` | decoding; `space_id`; `new_epoch` = current epoch + 1 (otherwise `409 epoch_conflict`); issuer = `sign_pk` of the caller; signature; each key in `revoked` is that of a known device (member or already revoked) and differs from the caller's; the set of keys in `recipients` equals exactly the current members minus those in `revoked` (otherwise `409 device_set_mismatch`) |
+| `KeyRotation` | `POST /v1/rotations` | decoding; `space_id`; `new_epoch` = current epoch + 1 (otherwise `409 epoch_conflict`); issuer = `sign_pk` of the caller; signature; no key in `revoked` is the caller's (one that is not the key of a known device is accepted without effect, §4.7); the set of keys in `recipients` equals exactly the current members minus those in `revoked` (otherwise `409 device_set_mismatch`) |
 | `Tombstone` | `POST /v1/tombstones` | decoding; `space_id`; "everywhere" scope (a "local" scope is never sent); signer = `sign_pk` of the caller; signature |
 | `AttachmentTombstone` | `POST /v1/attachment-tombstones` | decoding (exact length, label, `deleted_at ≤ 2^53 − 1`); `space_id`; signer = `sign_pk` of the caller; signature; blob read at `(item_id, slot)` and `blob_id` consistent with what the relay holds (§4.8 bis) |
 | `HistoryTransfer` | `POST /v1/transfers` | decoding (`HistoryTransfer::from_bytes`); `space_id`; `transfer_id` = that of the body; sender = `sign_pk` of the caller; signature (`verify_signature`); recipient = non-revoked member different from the caller; `joined_seq(recipient) ≤ as_of_seq ≤ head_seq`; parts ⊆ `blob_ids` of the body. The relay cannot open `sealed_hk`. |
@@ -1275,9 +1275,12 @@ sealed for its X25519 key (104 bytes). The relay cannot open these seals.
 
 Checks: §3.6. Order: decoding and `space_id` (`422`); `new_epoch` ≠ current + 1 →
 `409 epoch_conflict` (extension `key_epoch` = current); issuer ≠ caller, or invalid signature (`422`);
-`revoked` contains an unknown key or the caller's own key (`422`); set of recipients ≠ current members minus
+`revoked` contains the caller's own key (`422`); set of recipients ≠ current members minus
 `revoked` → `409 device_set_mismatch` (extension `expected_device_ids` = the `device_id` values expected as
 recipients, sorted).
+
+A key of `revoked` that the relay does not know is the key of a device it lost in a restore (§7.5.1): it is accepted and has no
+effect. It is **not stored**: each key the relay keeps belongs to one space (§1.4), and this one may be the key of another.
 
 Exact replay (same bytes) of an already accepted rotation → `200` with the same response.
 
@@ -2554,7 +2557,8 @@ apply(ev):
                      otherwise trust_store.accept_device_cert(DeviceCert::from_bytes(ev.data.device.certificate))
                      (trusted issuer); failure → mark the device "unverified", never seal for it
   "device_updated" : update the name
-  "device_revoked" : via "rotation" → nothing more (already applied by the rotation event);
+  "device_revoked" : via "rotation" → nothing more (already applied by the rotation event; a device that was never
+                     verified is shown as revoked);
                      via "self" or "admin" → mark the device as "revoked by the relay" (no more seal for it),
                      (an unknown device, or any other `via`: ignore - the event is unsigned, nothing it names is stored),
                      if it is me → state REVOKED, otherwise schedule maybe_rotate(delay = uniform(0, 30 s))
@@ -2649,6 +2653,8 @@ full_resync():
                                with `device_set_mismatch` forever. Only if the list is plausible: an empty list, or
                                one that does not contain this device itself, is a relay failure and removes nobody.
                                No key is erased (that needs a verified signed rotation, format-v1.md §8.3 step 6)
+                               The same applies, with `rotation_required` or without, after a restore of the relay
+                               (`s.head_seq` below the cursor), before the rotation of §7.5.1
   cursor = s.head_seq      // never lower than the current cursor, except after `cursor_ahead` (relay restored): the
                            // cursor then follows the head and every superseded epoch is frozen (§7.3)
   display once: "Des éléments plus anciens n'ont pas pu être récupérés" (UI label)
@@ -2657,6 +2663,49 @@ full_resync():
 Local items are not deleted. Items that stayed on the relay during the absence are not recovered through the log
 (same rule as for a new device): that is the price of an absence of more than 45 days or of a backup restore.
 Another member can send them to it through a history transfer (§7.8).
+
+#### 7.5.1 A relay restored from a backup older than the last change of key
+
+Such a relay is at an epoch the members no longer use: it refuses all they send (`stale_key_epoch`), and the devices revoked since
+the backup are members again. The members repair it by themselves, with ordinary rotations; nothing has to be kept for it, and the
+relay only has to accept in `revoked` the key of a device it lost (§4.7).
+
+- **Noticed.** The relay names its epoch when a session opens, in `GET /v1/space`, and in `stale_key_epoch` and `epoch_conflict`.
+  After reading the log, a device whose own epoch is higher reads `GET /v1/space` to be sure. If the relay is not behind, it is asked
+  nothing more. A device that is leaving (§7.9), or that is not in `GET /v1/devices`, does nothing.
+- **Brought up.** For each epoch from the one of the relay, plus one, to the one of the device, the device signs a rotation with a
+  new key, sealed for the devices the relay lists and whose certificates it verified. `revoked` names the listed devices it knows as
+  revoked, those that such a device paired (their certificates lead to it), and the members the relay does not list. `epoch_conflict` with a higher epoch: another member is doing the same, go on from
+  there. Any other refusal: stop, and try again the next time the relay names an older epoch. A cut: go on at the next sync.
+- **Settled.** The members that had applied the lost rotations ignore these new ones (§7.3), so the members do not all hold the key of
+  that epoch yet. The device reads the log again, then makes one more rotation, to its own epoch plus one, **before sending anything**:
+  every member follows that one. Until it succeeds, the need for it is stored (it survives a restart) and tried again at each sync.
+  `epoch_conflict` or `device_set_mismatch`: read the log and try once more. A cut, `429` or `5xx`: nothing is sent until the next
+  sync. A relay that refuses it for another reason, or twice, does not block sending.
+- **Two keys for one epoch.** A member that had not received the lost rotation may make its own, to the same epoch, before the others
+  come back. A device notices it when the log or `GET /v1/keys` serves a `rotation` to its current epoch that seals another key for
+  it than the one it holds (with a valid signature of a member, or of a device it knows as revoked), or when it applies one
+  that seals the key for a device it knows as revoked. It settles the key in the same way.
+- **Removed, but the key not yet changed.** When the log went back and the relay lists a device that this one knows as removed by the
+  administrator, the key is settled too.
+- **Devices lost.** A device that joined after the backup is unknown to the relay, which refuses every rotation sealed for it. When
+  the key has to be settled, when the log went back (`cursor_ahead`), or when the relay answers `device_set_mismatch` to a device that
+  is up to date, a member that is missing from a plausible list (§7.5) is marked "revoked by the relay", reported to the user, and
+  named in `revoked`. It must be paired again. Without this, no rotation would ever be accepted again.
+- **Trust.** This gives the relay nothing: it could already announce a removal (`device_revoked`), and it can neither make a rotation
+  nor read a key. Naming an older epoch only makes a device replace the key.
+
+Limits:
+
+- what was sent between the backup and the incident is lost for the devices that had not received it;
+- what a device still at an old epoch sends to the restored relay before the repair is hidden on the others (an old epoch after the
+  rotation, `format-v1.md` §12), and what is exchanged under two keys of the same epoch cannot be read by the other side;
+- until a member that knows of the removal comes back, a device revoked since the backup is a member again, and receives the key that a
+  member that does not know better may make meanwhile (`infra/backup.md`, "Revocations to redo after a restore");
+- if such a device makes a rotation to an epoch above the one of a member that knows of its removal, before that member comes back,
+  the member cannot follow (it refuses the rotations of a revoked device) and must be paired again;
+- the repair follows the first device that comes back with a higher epoch. With the wrong archive (a very old one), it removes for good
+  the devices paired since that archive, even if the right archive is restored afterwards.
 
 ### 7.6 Rotation after revocation
 
@@ -2685,7 +2734,8 @@ the application having to call `maybe_rotate`:
   `space.rotation_required` is true. A deadline already drawn is not postponed;
   a device that is only **missing** from `GET /v1/devices` (§7.5) never starts a rotation by itself and is never added to
   the devices revoked by the rotation: only an explicit `device_revoked` event of the log is, or, during a full resync,
-  a missing device while the relay says a rotation is owed (§7.5), so that the rotation can complete;
+  a missing device while the relay says a rotation is owed (§7.5) or when the relay was restored or refuses a rotation because of that device (§7.5.1), so that the rotation can
+  complete;
 - `maybe_rotate` is launched when the deadline has passed: at the end of each `sync()` (including those triggered by
   the doorbell) and, while the doorbell is open, at the latest 5 s after the deadline (the doorbell loop wakes up at
   least every 5 s);
@@ -4003,7 +4053,7 @@ clock). "Member" = a device with a valid session, unless stated otherwise.
 - **A22** Given a single member, when it calls `DELETE /v1/me`, then `409 last_device`; given two members, then `200`, `rotation_required: true` and `device_revoked` with `via: "self"`.
 - **A23** Given an accepted rotation, when the same bytes are sent again, then `200` with the same `seq` and no new event.
 - **A24** Given `tomi-relay admin revoke <B>` while the server runs, then B's WebSocket is closed with `4003`, the event carries `via: "admin"`, `revoked_by: null`, and `rotation_required` becomes `true`; a later rotation listing B in `revoked` is accepted.
-- **A26** Given a rotation whose `revoked` contains the caller's own key, or an unknown key, then `422`.
+- **A26** Given a rotation whose `revoked` contains the caller's own key, then `422`; given the key of a device the relay does not know, then `201`, without effect, and that key is not stored.
 - **A25** Given B revoked, when B calls `GET /v1/blobs/{id}` for a blob it could read, then `403 revoked`.
 
 ### 11.4 Versioning

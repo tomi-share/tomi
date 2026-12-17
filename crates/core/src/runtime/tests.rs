@@ -120,6 +120,10 @@ impl World {
     }
 
     fn join(&self, i: usize) {
+        self.join_with(i, self.nodes[i].cert.clone(), 0);
+    }
+
+    fn join_with(&self, i: usize, certificate: Vec<u8>, issuer: usize) {
         let n = &self.nodes[i];
         self.relay.add_device(DeviceRecord {
             device_id: n.id.clone(),
@@ -127,8 +131,8 @@ impl World {
             platform: "android".into(),
             sign_pk: n.public.ed25519.clone(),
             kx_pk: n.public.x25519.clone(),
-            certificate: n.cert.clone(),
-            issuer_device_id: self.nodes[0].id.clone(),
+            certificate,
+            issuer_device_id: self.nodes[issuer].id.clone(),
             joined_seq: 0,
             registered_at_ms: T0,
             last_seen_at_ms: None,
@@ -1691,6 +1695,341 @@ fn cursor_ahead_after_a_relay_restore_resets_the_cursor() {
     assert!(r.full_resync);
     assert_eq!(r.cursor, head - 3);
     assert_eq!(w.e(1).list_items().unwrap().len(), 2);
+}
+
+/// Three members at epoch 3 (one change of key, then the removal of device 2), and a relay that
+/// went back to a backup of epoch 1, where device 2 is a member.
+fn after_a_restore() -> World {
+    let w = World::new(3, 3);
+    for i in 0..3 {
+        w.e(i).sync().unwrap();
+    }
+    let backup = w.relay.backup();
+    assert!(w.e(0).rotate_for_test());
+    w.e(1).sync().unwrap();
+    w.e(0).revoke_device(&w.nodes[2].id).unwrap();
+    w.e(1).sync().unwrap();
+    assert_eq!(epoch(&w), 3);
+    w.relay.restore(backup);
+    assert_eq!(epoch(&w), 1);
+    w
+}
+
+/// Two members and a third that joins after the backup; `rotate`: the key changes after that.
+fn after_a_restore_that_lost_a_device(rotate: bool) -> World {
+    let w = World::new(3, 2);
+    for i in 0..2 {
+        w.e(i).sync().unwrap();
+    }
+    let backup = w.relay.backup();
+    w.join(2);
+    for i in 0..3 {
+        w.e(i).sync().unwrap();
+    }
+    if rotate {
+        assert!(w.e(0).rotate_for_test());
+        w.e(1).sync().unwrap();
+    }
+    w.relay.restore(backup);
+    w
+}
+
+fn somebody_posts(w: &World) {
+    w.relay.with(|s| {
+        s.push(
+            EventData::Unknown {
+                kind: "somebody_posted".into(),
+            },
+            None,
+        )
+    });
+}
+
+fn exchange(w: &World, pairs: &[(usize, usize)]) {
+    for &(from, to) in pairs {
+        let id = send(w, from, text("encore"));
+        w.e(to).sync().unwrap();
+        let got = w.e(to).get_item(&id).unwrap().unwrap();
+        assert_eq!(plain_of(&got), "encore");
+    }
+}
+
+fn is_blocked(w: &World, i: usize) -> bool {
+    let _ = w.e(i).sync();
+    matches!(w.e(i).blocked(), Some(Blocked::Revoked))
+}
+
+#[test]
+fn a_relay_restored_before_a_change_of_key_is_brought_up_to_date() {
+    let w = after_a_restore();
+    let posted = w.relay.count("post_rotation");
+    // Device 1 made none of the lost rotations: it signs two that fill the gap, then the one that
+    // everybody follows.
+    assert!(w.e(1).sync().unwrap().full_resync);
+    assert_eq!(w.relay.count("post_rotation"), posted + 3);
+    assert_eq!(epoch(&w), 4);
+    w.e(0).sync().unwrap();
+    exchange(&w, &[(0, 1), (1, 0)]);
+    // The device removed since the backup is removed again.
+    assert!(is_blocked(&w, 2));
+    // It stops there.
+    for i in [0, 1, 0] {
+        w.e(i).sync().unwrap();
+    }
+    assert_eq!(epoch(&w), 4);
+    assert_eq!(w.relay.count("post_rotation"), posted + 3);
+}
+
+#[test]
+fn a_restored_relay_is_repaired_even_when_its_log_is_ahead_of_the_cursor() {
+    let w = after_a_restore();
+    somebody_posts(&w);
+    // The repair, then the key that everybody follows.
+    for _ in 0..2 {
+        w.relay
+            .fail_next("post_rotation", problem(422, "validation_failed"));
+    }
+    assert!(!w.e(0).sync().unwrap().full_resync);
+    assert_eq!(epoch(&w), 1, "refused");
+
+    let id = w.e(0).enqueue(text("apres")).unwrap();
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 4);
+    w.e(1).sync().unwrap();
+    assert_eq!(plain_of(&w.e(1).get_item(&id).unwrap().unwrap()), "apres");
+    exchange(&w, &[(0, 1), (1, 0)]);
+}
+
+#[test]
+fn a_device_that_joined_after_the_backup_is_removed_and_the_key_changes() {
+    let w = after_a_restore_that_lost_a_device(true);
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 3);
+    let notices = w.e(0).take_relay_revocations().unwrap();
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].device_id, w.nodes[2].id);
+    w.e(1).sync().unwrap();
+    exchange(&w, &[(0, 1), (1, 0)]);
+    for i in 0..2 {
+        let gone = &w.nodes[2].id;
+        let devices = w.e(i).list_devices().unwrap();
+        assert!(devices
+            .iter()
+            .filter(|d| &d.id == gone)
+            .all(|d| d.state == DeviceState::Revoked));
+    }
+}
+
+#[test]
+fn a_repair_that_is_cut_half_way_is_finished_at_the_next_sync() {
+    // Between two of the rotations that fill the gap.
+    let w = after_a_restore();
+    w.relay
+        .fail_next_after("post_rotation", 1, RelayError::Network("cut".into()));
+    assert!(w.e(0).sync().unwrap().offline);
+    assert_eq!(epoch(&w), 2);
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 4);
+    w.e(1).sync().unwrap();
+    exchange(&w, &[(0, 1), (1, 0)]);
+
+    // Before the last one, the only one that every member follows.
+    let w = after_a_restore_that_lost_a_device(true);
+    w.relay
+        .fail_next_after("post_rotation", 1, RelayError::Network("cut".into()));
+    assert!(w.e(0).sync().unwrap().offline);
+    assert_eq!(epoch(&w), 2);
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 3);
+    w.e(1).sync().unwrap();
+    exchange(&w, &[(0, 1), (1, 0)]);
+}
+
+#[test]
+fn nothing_is_sent_before_the_key_is_settled() {
+    let w = after_a_restore_that_lost_a_device(true);
+    w.relay
+        .fail_next_after("post_rotation", 1, problem(503, "unavailable"));
+    let id = w.e(0).enqueue(text("apres")).unwrap();
+    assert!(w.e(0).sync().is_err());
+    assert_eq!(epoch(&w), 2);
+    w.relay
+        .fail_next("post_rotation", problem(503, "unavailable"));
+    assert_eq!(
+        w.e(0).dispatch(&id).unwrap(),
+        DispatchOutcome::RetryLater,
+        "still under a key the others may not hold"
+    );
+    assert_eq!(w.relay.count("post_item"), 0);
+    assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Sent);
+    assert_eq!(epoch(&w), 3);
+    w.e(1).sync().unwrap();
+    assert_eq!(plain_of(&w.e(1).get_item(&id).unwrap().unwrap()), "apres");
+}
+
+#[test]
+fn a_first_send_after_a_restore_waits_for_the_key_too() {
+    // The refusal of the item is what tells the restore; then the last rotation does not pass.
+    for (fault, outcome) in [
+        (RelayError::Network("cut".into()), DispatchOutcome::Sent),
+        (problem(503, "unavailable"), DispatchOutcome::RetryLater),
+    ] {
+        let w = after_a_restore_that_lost_a_device(true);
+        w.relay.fail_next_after("post_rotation", 1, fault);
+        let id = w.e(0).enqueue(text("apres")).unwrap();
+        assert_eq!(w.e(0).dispatch(&id).unwrap(), outcome);
+        assert_eq!(w.e(0).dispatch(&id).unwrap(), DispatchOutcome::Sent);
+        assert_eq!(epoch(&w), 3);
+        w.e(1).sync().unwrap();
+        assert_eq!(plain_of(&w.e(1).get_item(&id).unwrap().unwrap()), "apres");
+    }
+}
+
+#[test]
+fn a_device_paired_by_a_revoked_one_on_a_restored_relay_is_removed_too() {
+    let w = World::new(4, 3);
+    for i in 0..3 {
+        // Device 3 is not known yet.
+        w.e(i)
+            .with_crypto(|c, db, _| {
+                c.trust = TrustStore::new(&w.space_id, &w.nodes[i].public, 1)?;
+                for j in (0..3).filter(|j| *j != i) {
+                    c.trust.add_verified_peer(&w.nodes[j].public)?;
+                }
+                Engine::persist_crypto(c, db)
+            })
+            .unwrap();
+        w.e(i).sync().unwrap();
+    }
+    let backup = w.relay.backup();
+    w.e(0).revoke_device(&w.nodes[2].id).unwrap();
+    w.e(1).sync().unwrap();
+    w.relay.restore(backup);
+    let cert = w.nodes[2]
+        .keys()
+        .sign_device_cert(&w.space_id, &w.nodes[3].public, T0 as u64)
+        .unwrap()
+        .to_bytes()
+        .unwrap();
+    w.join_with(3, cert, 2);
+
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 3);
+    w.e(1).sync().unwrap();
+    exchange(&w, &[(0, 1), (1, 0)]);
+    assert!(is_blocked(&w, 2));
+    assert!(is_blocked(&w, 3));
+    for i in 0..2 {
+        let devices = w.e(i).list_devices().unwrap();
+        assert!(devices
+            .iter()
+            .filter(|d| d.id == w.nodes[3].id)
+            .all(|d| d.state == DeviceState::Revoked));
+    }
+}
+
+#[test]
+fn a_rotation_goes_through_without_a_device_the_relay_lost() {
+    let w = after_a_restore_that_lost_a_device(false);
+    // No change of key was lost, and the log is ahead again: nothing shows the restore.
+    somebody_posts(&w);
+    assert!(!w.e(0).sync().unwrap().full_resync);
+    assert!(w.e(0).take_relay_revocations().unwrap().is_empty());
+    assert_eq!(epoch(&w), 1);
+
+    assert!(w.e(0).rotate_for_test());
+    assert_eq!(epoch(&w), 2);
+    assert_eq!(w.e(0).take_relay_revocations().unwrap().len(), 1);
+    w.e(1).sync().unwrap();
+    exchange(&w, &[(0, 1), (1, 0)]);
+}
+
+#[test]
+fn a_log_that_went_back_without_a_known_device_changes_the_key() {
+    let w = after_a_restore_that_lost_a_device(false);
+    assert!(w.e(0).sync().unwrap().full_resync);
+    assert_eq!(epoch(&w), 2);
+    assert_eq!(w.e(0).take_relay_revocations().unwrap().len(), 1);
+    w.e(1).sync().unwrap();
+    exchange(&w, &[(0, 1), (1, 0)]);
+}
+
+#[test]
+fn two_keys_made_for_the_same_epoch_around_a_restore_are_replaced() {
+    // The other key comes from a member that has not heard of the removal of device 2, or from
+    // device 2 itself.
+    for issuer in [1, 2] {
+        let w = World::new(3, 3);
+        for i in 0..3 {
+            w.e(i).sync().unwrap();
+        }
+        let backup = w.relay.backup();
+        w.e(0).revoke_device(&w.nodes[2].id).unwrap();
+        w.relay.restore(backup);
+        assert!(w.e(issuer).rotate_for_test());
+        w.e(1).sync().unwrap();
+        assert_eq!(epoch(&w), 2);
+
+        w.e(0).sync().unwrap();
+        assert_eq!(epoch(&w), 3, "a third key, at once");
+        w.e(1).sync().unwrap();
+        exchange(&w, &[(0, 1), (1, 0)]);
+        assert!(is_blocked(&w, 2));
+        for i in [0, 1, 0] {
+            w.e(i).sync().unwrap();
+        }
+        assert_eq!(epoch(&w), 3);
+    }
+}
+
+#[test]
+fn a_member_that_changed_the_key_of_a_restored_relay_first_is_caught_up() {
+    let w = World::new(3, 3);
+    for i in 0..3 {
+        w.e(i).sync().unwrap();
+    }
+    let backup = w.relay.backup();
+    assert!(w.e(0).rotate_for_test());
+    w.e(0).revoke_device(&w.nodes[2].id).unwrap();
+    w.relay.restore(backup);
+    // Device 1 saw none of it: its key is sealed for device 2 as well.
+    assert!(w.e(1).rotate_for_test());
+    assert_eq!(epoch(&w), 2);
+
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 4);
+    w.e(1).sync().unwrap();
+    exchange(&w, &[(0, 1), (1, 0)]);
+    assert!(is_blocked(&w, 2));
+}
+
+#[test]
+fn a_device_that_joins_a_restored_relay_follows_the_repair() {
+    let w = World::new(3, 2);
+    for i in 0..2 {
+        // Device 2 is not known yet.
+        w.e(i)
+            .with_crypto(|c, db, _| {
+                c.trust = TrustStore::new(&w.space_id, &w.nodes[i].public, 1)?;
+                c.trust.add_verified_peer(&w.nodes[1 - i].public)?;
+                Engine::persist_crypto(c, db)
+            })
+            .unwrap();
+        w.e(i).sync().unwrap();
+    }
+    let backup = w.relay.backup();
+    assert!(w.e(0).rotate_for_test());
+    w.e(1).sync().unwrap();
+    w.relay.restore(backup);
+    w.join(2);
+    w.e(2).sync().unwrap();
+
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 3);
+    for i in [1, 2] {
+        w.e(i).sync().unwrap();
+    }
+    exchange(&w, &[(0, 2), (2, 1), (1, 0)]);
 }
 
 #[test]

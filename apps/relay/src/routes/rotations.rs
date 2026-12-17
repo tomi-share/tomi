@@ -76,21 +76,15 @@ pub async fn post(State(st): State<AppState>, req: Request) -> ApiResult<Respons
                 .filter(|ms| (0..=wire::TS_MAX_MS).contains(ms))
                 .ok_or_else(|| bad("issued_at out of range"))?;
 
-            // Revoked keys: known devices (members or already revoked), never the caller.
+            // Revoked keys: never the caller. One that is neither a member nor already revoked is a
+            // device this relay lost in a restore (§7.5.1): nothing to do here. It is not stored: a
+            // key the relay keeps belongs to one space only, and this one may be in use in another.
             let current = members(tx)?;
             let member_keys: BTreeSet<Vec<u8>> = current.iter().filter_map(|m| m.sign_pk.clone()).collect();
             let mut revoked_keys: BTreeSet<Vec<u8>> = BTreeSet::new();
             for k in &r.revoked {
-                let was_revoked: i64 = tx.query_row(
-                    "SELECT count(*) FROM revoked_sign_pks WHERE sign_pk = ?1",
-                    params![k],
-                    |row| row.get(0),
-                )?;
                 if *k == dev.sign_pk {
                     return Err(bad("a device cannot revoke itself"));
-                }
-                if !member_keys.contains(k) && was_revoked == 0 {
-                    return Err(bad("revoked contains an unknown key"));
                 }
                 revoked_keys.insert(k.clone());
             }
