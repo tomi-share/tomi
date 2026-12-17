@@ -1,0 +1,611 @@
+{
+  "accepted": [
+    {
+      "apply_keep": false,
+      "blobs": [
+        "000023b764438ed087e51ae3c468700d9fbd48f09d7d01f88fc45168bb4d5b723658dc46ef42313ac05ca2323c0b70f185921a1c0ae6e5dc93aa74df291bd66dc453bec98684d205cd0d7d40fc9147a6a8953c8834083ead8cd7bd8080ce96f25d859efcb95f2067e70557533fcd0e2bf3c921a87c24ab044df469b598e17d65a4f3d5879bd61e36dc039ab316d2fb7425907b65cec9a8063f20f81500e8d5a8d87f1ad6967e53b9c6df0bd3a3e08701922d65385267579cb8bc72f590a033e508f9ee1d2d2dffba1545f82828801189260d1051ec13f736a71b494d1a31a44d1ea2081cf70d73e74953eea58da9d2ec59031fcf8eaa2aeb3d8d0216bd0334f94daa699bf1232ad47845ae0fab0df619"
+      ],
+      "description": "a password: title, text and link",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7bc0da5add9cb933cd46efdf673684a3b7c8f08292575d78c10d20e4e02da55817818377520b4a3e2f361470af202de23a614ebbd74660ec7e82e665445074b8dbd81c7366a3cea62132d87a17ab48d9144ba586aeb28f40ea303c5ece54ba8d72c9bf30ff67027ee4c5a18ad61a9596f62930c66a58c043312e57d10be17fb1e84022c3f7e363243dd20b36bd26b20c0fc978ba7187ff97728ec822596f88deb8ddd0ebaaf2188ae7a2f87b253f702e737b521e44eedc4548540aeb194cf52627fa374883c1101cf2d594d1f2a0332a16cb73577cd76ff3a3aab1820871014ea113418beed06537019d5f9cde8d7d793d7124ac6ccab0a4bc88b9e88577501ec61a4d8fd414e16f9e3bb2c1e21aaa26a3cbe613984c6d39b3fe3b62380edd078550087d52d52022542d570798dcb6c441c8d6b4154d0f2ce1d4529170e18420dbb4fb3c9dff0b4e62fb52d58633dfcfd0ad0b14cab8e39ea81f1cb99bea27860b92fa322afa42390c91aa9da49e5b32d18741e649d9bd4124dc238810cd87d70b7b9e5a2c5457e515e6aec733b7572370373293f40ea089017a8c12a3a0821f58b29eaef219a20554dd4a05e07f205e7fb04ce1b29261dab63b66bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe78021679871214a027399674bafa9876837f",
+      "expect": "ok",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "has_message": true,
+      "id": "message_alone",
+      "item": {
+        "attachments": [],
+        "created_at": 1793750120000,
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "provenance": {
+          "at": 1793750120000,
+          "kind": "contact",
+          "level": "remote",
+          "name": "Alex",
+          "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+          "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10"
+        },
+        "secret": true,
+        "source_device": "d2daf28457ef3d14c9c58d6f488e1844",
+        "text": {
+          "plain": "hunter2 hunter2",
+          "source_format": "plain"
+        },
+        "title": "Bank",
+        "url": "https://bank.example/login"
+      },
+      "manifest": "{\"files\":[],\"keep_secs\":604800,\"hidden_message\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000003\",\"key\":\"UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8=\",\"nonce_prefix\":\"kJGSk5SVlpeYmZqbnJ2en6Chog==\",\"size\":256}}",
+      "n_files": 0,
+      "relay_blob_sizes": [
+        272
+      ]
+    },
+    {
+      "apply_keep": false,
+      "blobs": [
+        "6a34ec10a432cee7a467c587e87f1b1313f535b35f0f97d3e9051eca9b6f541ee66cfc807277ac5b62680190b20a15510b47051713d9dd5c7bdb00c0fe221de8cd2fd2fdc1521e1db58ce867ccafd1f122cdce12a67dfdbc8bc8348f90a7190cb2118f50797fd76662157a6bd0c7fdc6fae68e3b",
+        "88cbfb9a53114b981a7fd1bcdc7f469232a5fd1e7abdc849b6721f21de7812d2ee40e857cd36e536a9aef8013696b12488f7375dc7a5f19d84abddcb845f54938e02"
+      ],
+      "description": "the two sides of a card, no message",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7c7979b0b7123c222b8e8d750baa6c671789c0340a2e3e2083800793f235230c8cfc9ed8d05f3b436f19d8cbbef977dc493e79b179a0022ccdc19021f4784b983bd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8fae59e6992b90c802f73c42a14b195bfc36fc4b6534815e3afac36f6a46f76a0aec17fb0384022c3f63363243dd3db76ac0772f93a9de99b00a068a027195cb44ca82d4bbc0ba7fbeb814e9a42d36bbb578ef59f851ad19d924f5d64fd15792f7c8c70a182ad835e4392a3bf06102281a3f076ead71a121629335a17c7aae0624c06346f61b3c12a3904c037e35fbd284e7a6d8b8e11e4a99c4b63248e6d69ab111440bc437ec87ec2f1406f7a4e32c0831ecfd6d241c5b08b4f6aeb744c1d44fef8f8f113122bdf74f62321572e54049a0fb5c742ca05f7164e0dff62d75193a3e28723d8b7f83f9efc084d40d990f330644dec72881f40ae8df09b8c7a3a0fdf7f12d10f57be613e0f012d29b4fc5941cb3e57740235808fccce56a299a54b931fa5152d9d888c7e77f5c333f09875d510515152f5147502e896dcf67daa44c537003cfa94aa2a958f913077cb0ce3a33975d97cc62862a024029e821d10c8a0b5ec221b740bc78323827f0186d3be94fa7cb3a8d49f052df9c4234b6212fc0ee416ad9071cb1d591dbcf909974d91368c389971a72b04d6a647a7f217473f95071e77772bfa54506c535073f450be77607cbb507430b8a1a4b0a74971464c81ee94716c56b48edfbcc6e76c0559fa6a4d57f6dd7e9b6d6ab3b24edc8529042cc49053f5c058d1785e3d927dce2d3bbfac8586001162bc592c5b017eb7905427a44bc87972adee475bec90f883d13d6462f790a900fece709362e3733d83a84c4ed91b150ce5544c05d62a71d8f1dd3f957cba02209fe7859e05071a149c12b8a8ecd25eaa6baf3fa9fea97210a84b3c740c9cf3db16abd1ddc683f0aeb314e2e2a3e4c1ab32d51193c9c1d1acb69b2f1167b467cce90bea82417bde54c64eb56563a97a4f3ba0af3e87456",
+      "expect": "ok",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "has_message": false,
+      "id": "files_alone",
+      "item": {
+        "attachments": [
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000001",
+            "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+            "mime": "image/jpeg",
+            "name": "identity-card.jpg",
+            "nonce_prefix": "wMHCw8TFxsfIycrLzM3Oz9DR0g==",
+            "size": 100
+          },
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000002",
+            "key": "sLGys7S1tre4ubq7vL2+v8DBwsPExcbHyMnKy8zNzs8=",
+            "mime": "image/jpeg",
+            "name": "back.jpg",
+            "nonce_prefix": "0NHS09TV1tfY2drb3N3e3+Dh4g==",
+            "size": 50
+          }
+        ],
+        "created_at": 1793750120000,
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "provenance": {
+          "at": 1793750120000,
+          "kind": "contact",
+          "level": "remote",
+          "name": "Alex",
+          "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+          "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10"
+        },
+        "secret": true,
+        "source_device": "d2daf28457ef3d14c9c58d6f488e1844"
+      },
+      "manifest": "{\"files\":[],\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000002\",\"key\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=\",\"name\":\"back.jpg\",\"nonce_prefix\":\"cHFyc3R1dnd4eXp7fH1+f4CBgg==\",\"size\":50}],\"keep_secs\":604800}",
+      "n_files": 2,
+      "relay_blob_sizes": [
+        116,
+        66
+      ]
+    },
+    {
+      "apply_keep": true,
+      "blobs": [
+        "6a34ec10a432cee7a467c587e87f1b1313f535b35f0f97d3e9051eca9b6f541ee66cfc807277ac5b62680190b20a15510b47051713d9dd5c7bdb00c0fe221de8cd2fd2fdc1521e1db58ce867ccafd1f122cdce12a67dfdbc8bc8348f90a7190cb2118f50797fd76662157a6bd0c7fdc6fae68e3b",
+        "88cbfb9a53114b981a7fd1bcdc7f469232a5fd1e7abdc849b6721f21de7812d2ee40e857cd36e536a9aef8013696b12488f7375dc7a5f19d84abddcb845f54938e02",
+        "000023b764438ed087e51ae3c468700d9fbd48f09d7d01f88fc45168bb4d5b723658dc46ef42313ac05ca2323c0b70f185921a1c0ae6e5dc93aa74df291bd66dc453bec98684d205cd0d7d40fc9147a6a8953c8834083ead8cd7bd8080ce96f25d859efcb95f2067e70557533fcd0e2bf3c921a87c24ab044df469b598e17d65a4f3d5879bd61e36dc039ab316d2fb7425907b65cec9a8063f20f81500e8d5a8d87f1ad6967e53b9c6df0bd3a3e08701922d65385267579cb8bc72f590a033e508f9ee1d2d2dffba1545f82828801189260d1051ec13f736a71b494d1a31a44d1ea2081cf70d73e74953eea58da9d2ec59031fcf8eaa2aeb3d8d0216bd0334f9619127d0e1403f6a2be6489ca776b048"
+      ],
+      "description": "both, hidden as a whole; the expiry is the recipient's choice",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7cf0d328d6558c59a680e86fd681a488f17dd9fd332ee53b900c125255dfecd86d2b5e0a89fddd89557c832f2802c751957d4fadb7e09415290ecad56900a2788bd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8fae59e6992b90c802f73c42a14b195bfc36fc4b6534815e3afac36f6a46f76a0aec17fb0384022c3f63363243dd3db76ac0772f93a9de99b00a068a027195cb44ca82d4bbc0ba7fbeb814e9a42d36bbb578ef59f851ad19d924f5d64fd15792f7c8c70a182ad835e4392a3bf06102281a3f076ead71a121629335a17c7aae0624c06346f61b3c12a3904c037e35fbd284e7a6d8b8e11e4a99c4b63248e6d69ab111440bc437ec87ec2f1406f7a4e32c0831ecfd6d241c5b08b4f6aeb744c1d44fef8f8f113122bdf74f62321572e54049a0fb5c742ca05f7164e0dff62d75193a3e28723d8b7f83f9efc084d40d990f330644dec72881f40ae8df09b8c7a3a0fdf7f12d10f57be613e0f012d29b4fc5941cb3e57740235808fccce56a299a54b931fa5152d9d888c7e77f5c333f09875d510515152f5147502e896dcf67daa44c537003cfa94aa2a958f913077cb0ce3a33975d97cc62862a024029e821d10c8a0b5ec221b740bc78323827f0186d3be94fa7cb3a8d49f052df9c4234b6212fc0ee10c8b16e78d5b0ff84a2f5ea07b8740de1b3ec3810dc22083b131b034e519b6041d747428f956836f5053712713bd7462af385377326ba2a7b3a44a72454f82ed97434e949238882ee54549513d9f5f1e42d3b8185d28ffc6d548f9014a127947b47570568c37cdfb48349bda5bfca9bfa2014637b13f8b0e99279841766272534cee2f143a6c64f9ca245cf6e78e31579157af55681bd7854407d01bd54b28785fed66df37768e22e0bdd78ad27e1cc61b6dda209fe7859e05071a149c12b8a8ecd25eaa6baf3fa9fea97210a84b3c740c9cf3db16abd1ddc683f0aeb314e2e2a3e4c1ab32d51193c9c1d1acb69b2f1167b467cce90bea82417bd0cffc6e3b0ccbaa6864a6dab08d2db84",
+      "expect": "ok",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "has_message": true,
+      "id": "files_and_message",
+      "item": {
+        "attachments": [
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000001",
+            "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+            "mime": "image/jpeg",
+            "name": "identity-card.jpg",
+            "nonce_prefix": "wMHCw8TFxsfIycrLzM3Oz9DR0g==",
+            "size": 100
+          },
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000002",
+            "key": "sLGys7S1tre4ubq7vL2+v8DBwsPExcbHyMnKy8zNzs8=",
+            "mime": "image/jpeg",
+            "name": "back.jpg",
+            "nonce_prefix": "0NHS09TV1tfY2drb3N3e3+Dh4g==",
+            "size": 50
+          }
+        ],
+        "created_at": 1793750120000,
+        "expires_at": 1794354920000,
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "provenance": {
+          "at": 1793750120000,
+          "kind": "contact",
+          "level": "remote",
+          "name": "Alex",
+          "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+          "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10"
+        },
+        "secret": true,
+        "source_device": "d2daf28457ef3d14c9c58d6f488e1844",
+        "text": {
+          "plain": "hunter2 hunter2",
+          "source_format": "plain"
+        },
+        "title": "Bank",
+        "url": "https://bank.example/login"
+      },
+      "manifest": "{\"files\":[],\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000002\",\"key\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=\",\"name\":\"back.jpg\",\"nonce_prefix\":\"cHFyc3R1dnd4eXp7fH1+f4CBgg==\",\"size\":50}],\"keep_secs\":604800,\"hidden_message\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000003\",\"key\":\"UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8=\",\"nonce_prefix\":\"kJGSk5SVlpeYmZqbnJ2en6Chog==\",\"size\":256}}",
+      "n_files": 2,
+      "relay_blob_sizes": [
+        116,
+        66,
+        272
+      ]
+    },
+    {
+      "apply_keep": false,
+      "blobs": [
+        "000023b764438ed087e51ae3c468700d9fbd48f09d7d01f88fc45168bb4d5b723658dc46ef42313ac05ca2323c0b70f185921a1c0ae6e5dc93aa74df291bd66dc453bec98684d205cd0d7d40fc9147a6a8953c8834083ead8cd7bd8080ce96f25d859efcb95f2067e70557533fcd0e2bf3c921a87c24ab044df469b598e17d65a4f3d5879bd61e36dc039ab316d2fb7425907b65cec9a8063f20f81500e8d5a8d87f1ad6967e53b9c6df0bd3a3e08701922d65385267579cb8bc72f590a033e508f9ee1d2d2dffba1545f82828801189260d1051ec13f736a71b494d1a31a44d1ea2081cf70d73e74953eea58da9d2ec59031fcf8eaa2aeb3d8d0216bd0334f94daa699bf1232ad47845ae0fab0df619"
+      ],
+      "description": "an empty hidden_files is absent",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b76a6bc1b67e38e2fad6858b921cec9e342795efdf89fe16eb4eab278546ebdecc8a650772cf07eb6dc361afdb88f099446c64b75f9dafc22cf5d160235ea90188bd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8f8857a69e2197e734e07b1bf00b135dfc32f44b6535930663ae8a3e3429aa2241af46ac4b9608672d316a6d11b264e379d8796fc8fc978bba187fe47728ec823892f88de882c91ce1fa759aa4684af1c43092038551d06fac35d1f75dc522cad5b7d1337526a84f903b2f0fc21548682b1d5365812a9730169d1ab842039e1822a52315f9462a05a4a2044c397fb0c4c9b3e7e4a0d70576cdffa24a1fa0d2b1a1325d5cd050f595ba34013fe1fbb0441676f1a25429510604b9e4ffb94c8acc46a2d7e24d637dfa552d52022542d570798dcb6c441c8d6b4154d0f2ce1d4529170e18420dbb4fb3c9dff0b4e62fb52d58633dfcfd0ad0b14cab8e39ea81f1cb99bea27860b92fa322afa42390c91aa9da49e5b32d18741e649d9bd4124dc238810cd87d70b7b9e5a2c5457e515e6aec733b7572370373293f40ea089017a8c12a3a0821f58b29eaef219a20554dd4a05e07f205e7fb04ce1b29261dab63b66bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe7802f4e87aa9dc9f0434f0d7d39edff0693d",
+      "expect": "ok",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "has_message": true,
+      "id": "empty_hidden_files_beside_a_message",
+      "item": {
+        "attachments": [],
+        "created_at": 1793750120000,
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "provenance": {
+          "at": 1793750120000,
+          "kind": "contact",
+          "level": "remote",
+          "name": "Alex",
+          "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+          "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10"
+        },
+        "secret": true,
+        "source_device": "d2daf28457ef3d14c9c58d6f488e1844",
+        "text": {
+          "plain": "hunter2 hunter2",
+          "source_format": "plain"
+        },
+        "title": "Bank",
+        "url": "https://bank.example/login"
+      },
+      "manifest": "{\"files\":[],\"hidden_files\":[],\"keep_secs\":604800,\"hidden_message\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000003\",\"key\":\"UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8=\",\"nonce_prefix\":\"kJGSk5SVlpeYmZqbnJ2en6Chog==\",\"size\":256}}",
+      "n_files": 0,
+      "relay_blob_sizes": [
+        272
+      ]
+    },
+    {
+      "apply_keep": false,
+      "blobs": [
+        "6a34ec10a432cee7a467c587e87f1b1313f535b35f0f97d3e9051eca9b6f541ee66cfc807277ac5b62680190b20a15510b47051713d9dd5c7bdb00c0fe221de8cd2fd2fdc1521e1db58ce867ccafd1f122cdce12a67dfdbc8bc8348f90a7190cb2118f50797fd76662157a6bd0c7fdc6fae68e3b",
+        "88cbfb9a53114b981a7fd1bcdc7f469232a5fd1e7abdc849b6721f21de7812d2ee40e857cd36e536a9aef8013696b12488f7375dc7a5f19d84abddcb845f54938e02"
+      ],
+      "description": "a null message is absent",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b771663320bbcca1c450b0d5c56b6b77b25f1fda09c51ccb35cc365623c4f81c8dcdc33e2142fc8c7908e86bf043af5c196c93f7ac52e6df44ca0cf2f17ae7ba88bd81c7366a3cea62132d87a17ab28d8747844c6aaa61b841f95fddf6bd12e091219cc80dfa721df00b1330b724ae173a7bee076ee8d4793846f77702ec17fb0384022c3f7e323243dd20bf6bd26b20c8fc978bba187ff97728ec83378aead6bdd6d316f3831beffd110390984acb50da2ab022f25bf9a251ab62a9f8bcfd2d1059ae40f5180f3da30c427d4a0b0838e43af97a219139b63a6ee61f27872110f1002b5ca5ae4e153539e2cd84f1a6ef90c91476f4e6a80d43ebc1d9dc436f2ec56fc0d78d013608f4f6bf595461fdd326345c527bfca5b4a602c19a01f384aa1d773ab6e51d2f2e5e60b71c16ef9405203eb7492364e0c2fe2d75193a3e28723d967b83f9efdd8cd61f850068530dcccd3ae0817c9bbe0bc8add3a0fcc7804242e86ae561fe9471d69b71cd931ab0c3614c312f2bc9aa964018ae76d45a8e2728e0ff89c3927406350606d44e19595059621e4c1d7ac86af174c3ef404a6f03d9a947858142ff7f253fb1c6377fd03fc5984c88624a154f9a07d80f8353249e34a261f7367636518202572af606ee8c39bb40f013968b487fdb39359bbb599a867479d2a6b3e1f9a0ad4ce923154389971a72b04d6a647a7f217473f95071e77772bfa54506c535073f450be77607cbb507430b8a1a4b0a74971464c81ee94716c56b48edfbcc6e76c0559fa6a4d57f6dd7e9b6d6ab3b24edc8529042cc49053f5c058d1785e3d927dce2d3bbfac8586001162bc592c5b017eb7905427a44bc87972adee475bec90f883d13d6462f790a900fece709362e3733d83a84c4ed91b150ce5544c05d62a71d8f1dd3f957cba02209fe7859e05071a149c12b8a8ecd25eaa6baf3fa9fea97210a84b3c740c9cf3db16abd1ddc683f0aeb314e2e2a3e4c1ab32d51193c9c1d1acb69b2f1167b467cce90bea82417bd7cdd362a365d1fac14cebb9d673259d8",
+      "expect": "ok",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "has_message": false,
+      "id": "null_message_beside_hidden_files",
+      "item": {
+        "attachments": [
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000001",
+            "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+            "mime": "image/jpeg",
+            "name": "identity-card.jpg",
+            "nonce_prefix": "wMHCw8TFxsfIycrLzM3Oz9DR0g==",
+            "size": 100
+          },
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000002",
+            "key": "sLGys7S1tre4ubq7vL2+v8DBwsPExcbHyMnKy8zNzs8=",
+            "mime": "image/jpeg",
+            "name": "back.jpg",
+            "nonce_prefix": "0NHS09TV1tfY2drb3N3e3+Dh4g==",
+            "size": 50
+          }
+        ],
+        "created_at": 1793750120000,
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "provenance": {
+          "at": 1793750120000,
+          "kind": "contact",
+          "level": "remote",
+          "name": "Alex",
+          "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+          "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10"
+        },
+        "secret": true,
+        "source_device": "d2daf28457ef3d14c9c58d6f488e1844"
+      },
+      "manifest": "{\"files\":[],\"message\":null,\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000002\",\"key\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=\",\"name\":\"back.jpg\",\"nonce_prefix\":\"cHFyc3R1dnd4eXp7fH1+f4CBgg==\",\"size\":50}],\"keep_secs\":604800}",
+      "n_files": 2,
+      "relay_blob_sizes": [
+        116,
+        66
+      ]
+    },
+    {
+      "apply_keep": true,
+      "blobs": [
+        "6a34ec10a432cee7a467c587e87f1b1313f535b35f0f97d3e9051eca9b6f541ee66cfc807277ac5b62680190b20a15510b47051713d9dd5c7bdb00c0fe221de8cd2fd2fdc1521e1db58ce867ccafd1f122cdce12a67dfdbc8bc8348f90a7190cb2118f50797fd76662157a6bd0c7fdc6fae68e3b",
+        "88cbfb9a53114b981a7fd1bcdc7f469232a5fd1e7abdc849b6721f21de7812d2ee40e857cd36e536a9aef8013696b12488f7375dc7a5f19d84abddcb845f54938e02",
+        "000024b77f45c99edefd0ceec9727b0387ed45e4975614e5d18d5a64f7031c61620e9516c34b2d3ad04da226361879b2dd92545b02fea68f86aa799f6a06d13b9214f486cab2d619940f3917e7974ef6a09578de331738e5c09d808781d7d5f651c6c9aea5566e62e64043113fc4e75f9fac03925e66ca6a26d64597ed9311479ed1bdf3efa66d0cf32cf8d278b9d5115df11615a2ac876a5047917b229555a8d87f1ad6967e53b9c6df0bd3a3e08701922d65385267579cb8bc72f590a033e508f9ee1d2d2dffba1545f82828801189260d1051ec13f736a71b494d1a31a44d1ea2081cf70d73e74953eea58da9d2ec59031fcf8eaa2aeb3d8d0216bd0334f9e08c30350effc867c5f0548da06c1beb"
+      ],
+      "description": "secret, read_policy and thumbnail inside the message or a file entry are never read: the item is that of files_and_message",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7b78a7ff7a0cc58fb52b7d911fa5e32d8c442fc47cfef7e36ad7fd63b9f99470c9c6c5b916dedfc9800eb1002aa9283174a209fc310c0ef4f71d7702ff722fb87bd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8fae59f7902780f21fb1241ee2455a0ee024b8132074d3006ba38279600de52a5bb142e914965b716e34632d03836aa577c03f6c8cad8581a8690e88063aa19e37c4a4d2baf09848f3f07ac8a4684af1c430921e8551d37dad238aa214ca20d8b0c1ba501027ca29f6677b66a57309285f790965a03aef7a06b311ba512d951a098b2c0bd3273d038a8c0c045729d3d2ebb7c9b1b1f32e20e4d2b15e6af8cec2b60b0e54a12abb8bbe000947aabbb76a417debfd6338130258f6a2fdf14f84940fa283bf163665d8a55f37644c3af74a5bd48c2a2d45bf392d0ebd96a17c1259656c5f7378d97cf1b1bc9789db0d990f2b0a4799df30e1817cd6a242c8e39da4fbe1cb1c42830dc1129f9413a0f92a84ea79d583002c442e54b0a3e4227def08b13ce84d408789d592f5775c7d7c01890a194f506646356a6e70b84ec27ccc88796f786da1ce18a5bb10d87200219af50851a85db0bd68af4c185e79f30f8e56951a5e8062a94ce427326073a30e1e7dbb43e08268bc55fb52c9e10870e3737e88fc06c8ba4f5ac8b6a289fef4f710ed7630b3bef152439b2b5e27381846494edb7c53941e08da877f33f5485a13676082137794c6622078a8207d3a40af2454e43c812e72a10e26b296a91d05a132fa849eae5d0fbb86d489c25f06d7ea30a072fc79350f6c28bd27b5d3f413ecd2e396c2f868502c261bf5a2f58027db493572496690a5fc4fa7c64f9c9c49ce6e46e714792f66f456bbb17954767102bd62b68685c8dc1ea50f139a3303e071fe7ce18123a9cd1a34dc547b8e3f1fc22c9e5bf8ebab4c928480d191d5adc44a3fd7e5ab30ac9650eb1bdf73965a5a64dd7226414d0371389f0f227046f93f20f95c848c6bfb467cce90bea82417bd0e6fb9fae519a5025ebd6a0e637f6417",
+      "expect": "ok",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "has_message": true,
+      "id": "inner_fields_are_ignored",
+      "item": {
+        "attachments": [
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000001",
+            "key": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+            "mime": "image/jpeg",
+            "name": "identity-card.jpg",
+            "nonce_prefix": "wMHCw8TFxsfIycrLzM3Oz9DR0g==",
+            "size": 100
+          },
+          {
+            "blob_id": "c0000000-0000-4000-8000-000000000002",
+            "key": "sLGys7S1tre4ubq7vL2+v8DBwsPExcbHyMnKy8zNzs8=",
+            "mime": "image/jpeg",
+            "name": "back.jpg",
+            "nonce_prefix": "0NHS09TV1tfY2drb3N3e3+Dh4g==",
+            "size": 50
+          }
+        ],
+        "created_at": 1793750120000,
+        "expires_at": 1794354920000,
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "provenance": {
+          "at": 1793750120000,
+          "kind": "contact",
+          "level": "remote",
+          "name": "Alex",
+          "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+          "space_id": "5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10"
+        },
+        "secret": true,
+        "source_device": "d2daf28457ef3d14c9c58d6f488e1844",
+        "text": {
+          "plain": "hunter2 hunter2",
+          "source_format": "plain"
+        },
+        "title": "Bank",
+        "url": "https://bank.example/login"
+      },
+      "manifest": "{\"files\":[],\"hidden_files\":[{\"secret\":false,\"thumbnail\":{\"mime\":\"image/png\",\"data\":\"AAAA\"},\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000002\",\"key\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=\",\"name\":\"back.jpg\",\"nonce_prefix\":\"cHFyc3R1dnd4eXp7fH1+f4CBgg==\",\"size\":50}],\"keep_secs\":604800,\"hidden_message\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000003\",\"key\":\"UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8=\",\"nonce_prefix\":\"kJGSk5SVlpeYmZqbnJ2en6Chog==\",\"size\":256}}",
+      "n_files": 2,
+      "relay_blob_sizes": [
+        116,
+        66,
+        272
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "description": "hidden as a whole: never with a file that is not",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7f193c8e95ef0ff524e239e37dc37f21c766ed3a21bb3b26750c3053bd8cd41d70655973f218933161a56715fc474313acda69cbd014989202149a074610f8388bd81c7366a3cea62132da1af3ab387966b8c4f2db279b404a503c1e4e54ba9c574c2a746a72e48b304115bfc36e14b6529815e3afade6b6a46f6651efe4cae5796083e4610436b3a945ceb118b3862b39fc8c9c66b7fbc0b629dca58cc858d96fba81f9e8e339cdb220df8a46a9a0e974dc123e17adfb01ec5718ce59fe309546ed77aa7252f78ff335f285f790c6fb77bb0073f8231b5712ce64c61bb0822f12d6023aa9551157432c5dad4bfc3b08ac54451d3f5bd5518a095d995084c0ca13ca8d5ef103149b2f1b76a4076f1cb712852044aa6fc88e01d81da4ce2b2b91c773aa5b71d62321572e54054bdfb5c7431b95b7164fdcafe2d7504273e28723d8b7f83f9efc086c40397463d1a1fc6df5b95f70ffabe6bacd39aafd0edf7082ced6a926dfb9561c29c76e78f1fb3e9754f327205caaaac7615ae00bc2ef45f1ed6d48080ff671c303d01c2194b12501b211d4651238f57e065cda743422a1bd7e861ac9642a9726429bac46a62aa75d09d4cff304f125ee904d1568a1450cc70ad53a33f2a3722bd384d97cb24c2ae4ad23a9531acbe7802c76c939b6e9b1a90c761d310bc7a861f",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_blob_mismatch",
+      "id": "hidden_files_beside_files",
+      "manifest": "{\"files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}],\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000002\",\"key\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=\",\"name\":\"back.jpg\",\"nonce_prefix\":\"cHFyc3R1dnd4eXp7fH1+f4CBgg==\",\"size\":50}]}",
+      "relay_blob_sizes": [
+        116,
+        66
+      ]
+    },
+    {
+      "description": "idem",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b72ff442a376eb895876c8698b83dcc7c1120375df7133ba26fd8de5360ecee27417867b9d22e33073e18a8c5754c5c7286e52a12612e4b66e533fd46ba201188cbd81c7366a3cea62132da1af3ab387966b8c4f2db279b404a503c1e4e54ba9c574c2a746a72e48b304115bfc36e14b6529815e3afade6b6a46f6651efe4cae5796083e4610436b3a945ceb118b3862b39fc8c9c66b7fbc0b629dca58cc858d96fba81f9e8e339cdb220df8a46a9a0e974dc123e17adfb01ec5718ce59fe309546ed77aa7252f78ff335f285f790c6fb77bb0073f8231b5712ce64c61bb0822f12d6023aa9551157432c5dad4bfc3b08ac54451d3f5bd5518a095d995084c0ca13ca8d5ef103149b2f1b76a4076f1cb7a244d1258e3a3f1a144c1d44fef8f8f113122bdf74f62321572e54049a0fb5c742ca05f7164e0dff62d75193a3e28723d8b7f83f9efc084d50d990f330644dec72885f70af8db08b8d7a7a7fde7f52e10db77e513cafc11d2a143c49422bfe47776155908ecfae66a39a055b931fa5152d9d68bc1a01a0e233b0c850b194f505c49347a5475b95efc67cd98476079439bc11b8f8117d9483a2ae99d7c2bd0768e8161ec211b132bd61e366bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe7802d41f91931b2d6584395f089cd0c71b93",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_blob_mismatch",
+      "id": "hidden_message_beside_files",
+      "manifest": "{\"files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}],\"hidden_message\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000003\",\"key\":\"UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8=\",\"nonce_prefix\":\"kJGSk5SVlpeYmZqbnJ2en6Chog==\",\"size\":256}}",
+      "relay_blob_sizes": [
+        116,
+        272
+      ]
+    },
+    {
+      "description": "idem, with an ordinary message",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b77687b3ebf616386eb6276c1e6a208109e7cd37ff6e9abe0daec247cb244ca417039d9d317e60c8ebe778b9079c546a862f0050b01b13302f06359ffd1564b38dbd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8fae59e6992b90c802f73c42a14b195bfc36fc4b6534815e3afac36f6a46f76a0aec17fb0384022c3f63363243dd3db76ac0772f93a9de99b00a068a027195cb44ca82d4bbc0ba7fbeb814e9a42d36bbb578ef59f851ad19d924f5d64fd15792f7c8c70a182ad835e4392a3bf06102281a3f076ead71a121629335a17c7aae0624c06346f61b3c12a3904c037e35fbd284e7a6d8b8e11e4a99c4b63248e6d69ab111440bc437ec87ec2f1406f7a4e32c0831ecfd6d241c5b08b4f6aec613c1db46f39eb11f3022bdae0f306e4a208a191daff14e262cbd5b7164e0c2e32d751927232c723d8b628bf9efc099d61f851d68530dcccd3ae0826e87ac528ff8d3f1bbebe43e33ec1ef174f9c847c99e4cd9b811a3824840465c0cc4f69a79179562ef6d9f1101d68b9dd6a728466c7c46ce1d541b11525c035b5a268370b22d8aaa607d5b4ac0d87f869f44c34d0f3cb6ce1435976bd1b86ca17c141b3f8741c502cd535ed431f11fbb60900212c0653017cb24c2ae4ad23a9531acbe7802f73acdc7e5f806afa1b26315551112c1",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "hidden_files_beside_a_message",
+      "manifest": "{\"files\":[],\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}],\"message\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000003\",\"key\":\"UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8=\",\"nonce_prefix\":\"kJGSk5SVlpeYmZqbnJ2en6Chog==\",\"size\":256}}",
+      "relay_blob_sizes": [
+        116,
+        272
+      ]
+    },
+    {
+      "description": "idem",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7722a8546d6c41200bf13b3a48314a6e6cfca001148e187b9d7fae2294e06fb0d1bfebcd1c81f28fdcf1ccdce551fb87f446c6055c7ffa174c9a6658e9c444d89bd81c7366a3cea62132d87a17ab7819050804550e53ea547f45494f6ef00a697289df534fa7a5ab90b4b5bfc36fc4b65299c5e3afade766e46f7771fe417fb1e99022c3f63363243dd3db76bd17921daa7c2c2a8126d9c015e8fe724f49eebb4cba87b87ba3af2d2691f99c642ca6ad82f8817d74dd4f3638b6989b289e3024d2fc73bea752539fb205d5503290766b060f7626d9b1e944b3ff125158e3f01c1190800a4a176437e3da4e9ceb2e3bcc2855b31d8ffa00d07b88bced01c1a4bee63ea96be0a0947aae2fc6c487cfdcb7e251c5b1be6f6e3ab0fd38613addde048652db3e51d622f1d72e54054bdfb5c742cbd5b7164e0c2fd3f690b7c6b616037991af58f8ca585b479e3413c3a6aaa8d6888f77dced60ba8e9a8a6d7d5f82f3ad74ee44edec511e8bd78c4e274c79f0f761b7007f8c4a46028a451f92ee25f1bfdfeb6c9f016283d2e0fb51e6104105949414c5176a960ff7095fc08162a529cf14cc8d513af16283054a05e07f205e7fb04ce1b29261dab63b66bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe78028070d44857a16743b3b1c2dc095b7e37",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "hidden_message_beside_a_message",
+      "manifest": "{\"files\":[],\"hidden_message\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000003\",\"key\":\"UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8=\",\"nonce_prefix\":\"kJGSk5SVlpeYmZqbnJ2en6Chog==\",\"size\":256},\"message\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000003\",\"key\":\"UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8=\",\"nonce_prefix\":\"kJGSk5SVlpeYmZqbnJ2en6Chog==\",\"size\":256}}",
+      "relay_blob_sizes": [
+        272
+      ]
+    },
+    {
+      "description": "wrong type",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7e4adf7728bc9e05cb0b49c2eae8afb906d16af3c8647993f82e753e33ab66a5d1b54ed47587d00323865d76f9756af124fee0f96f0dd296da28b7e8675cff481bd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cbaff74ba6cf3fd0f507fc7c27ea4d0b51ee64fc4b6529815e3ae7de6b6a46ea7302ec17e61684022c2263363243dd3db76bd26b3dc9ee8b99e14d36eb7d3a95f150cf81c489c3bb45b2a513f9fb2a3682c475ee49f419ae27cd27f4c67dd457acebc7d81a572eaa73fe6a697ab72d596716795822b07cb0363b9920aa3537a50427cc2514ff567e53a8a052127e0ce2d8c3bbedf9dd9d554aecd0b33117d0d5a18b055908d476eb87985c1907a3dba66d432ea2b63b634d0843e1e4e9aa0fd3cb5efd6dd078550087d52d52022542d570798dcb6c441c8d6b4154d0f2ce1d4529170e18420dbb4fb3c9dff0b4e62fb52d58633dfcfd0ad0b14cab8e39ea81f1cb99bea27860b92fa322afa42390c91aa9da49e5b32d18741e649d9bd4124dc238810cd87d70b7b9e5a2c5457e515e6aec733b7572370373293f40ea089017a8c12a3a0821f58b29eaef219a20554dd4a05e07f205e7fb04ce1b29261dab63b66bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe7802faf22266882f2eee5de030aebc93d9dc",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "hidden_files_not_an_array",
+      "manifest": "{\"files\":[],\"hidden_files\":{\"0\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}}}",
+      "relay_blob_sizes": [
+        116
+      ]
+    },
+    {
+      "description": "wrong type, even where the ordinary files would do",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b73824c2ef3026f7410269e6bcd665fca58f17ce935cfd73af840e492e4aa022d9be45699e7e9cdfefa9ed939d4b1685c7b6509b9d69a754d9d08a07adeaa8ec8bbd81c7366a3cea62132da1af3ab387966b8c4f2db279b404a503c1e4e54ba9c574c2a746a72e48b304115bfc36e14b6529815e3afade6b6a46f6651efe4cae5796083e4610436b3a945ceb118b3862b39fc8c9c66b7fbc0b629dca58cc858d96fba81f9e8e339cdb220df8a46a9a0e974dc123e17adfb01ec5718ce59fe309546ed77aa7252f78ff335f285f790c6fb77bb0073f8231b5712ce64c61bb0822f12d6023aa9551157432c5dad4bfc3b08ac54451d3f5bd5518a095d995084c0ca13ca8d5ef103149b2f1b76a4076f1cb712852044aa6fca7e94a86cba380edd078550087d52d52022542d570798dcb6c441c8d6b4154d0f2ce1d4529170e18420dbb4fb3c9dff0b4e62fb52d58633dfcfd0ad0b14cab8e39ea81f1cb99bea27860b92fa322afa42390c91aa9da49e5b32d18741e649d9bd4124dc238810cd87d70b7b9e5a2c5457e515e6aec733b7572370373293f40ea089017a8c12a3a0821f58b29eaef219a20554dd4a05e07f205e7fb04ce1b29261dab63b66bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe7802b2eb84227291c64a3e44bd5ec62f007f",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "ok",
+      "id": "hidden_files_not_an_array_beside_files",
+      "manifest": "{\"files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}],\"hidden_files\":true}",
+      "relay_blob_sizes": [
+        116
+      ]
+    },
+    {
+      "description": "wrong type",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7c6c80c50399d734db6d7528f64fdecf2fb14862314ecf2c932d75493101fdead7888ba455a8b9792a77515705742fa4513190be10332c2de0c74ab6f452d8281bd81c7366a3cea62132d87a17ab7819050804550e53ea547f45494f6ef59ec802a86f219a13c050329296bcc06cc7b5519b16e0acaee5b5a76c74732dc27cb2eb4321c0f53060273ed0d875be25b0df8cca7bb8a284fc94718dcb215a6c8bdd8aff12cd1ca58aa94587ac1f400a233b561e34d8017ba9224e718e880f197602017fa19c6574b569543380a735b6200d918d5584ff054d318fc9a68f2999fa7f9cf70d9fc99fb0260",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "hidden_message_not_an_object",
+      "manifest": "{\"files\":[],\"hidden_message\":\"hunter2\"}",
+      "relay_blob_sizes": [
+        272
+      ]
+    },
+    {
+      "description": "the size is a multiple of 256",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7d6698a47350c0d729813efa99c913bd55a2cdec16e627e472212ad20b863309ebeb2abb1de97f8213ba2bcd3da595894b8600b1996b2005bcf1b78eca6e5c286bd81c7366a3cea62132d87a17ab7819050804550e53ea547f45494f6ef00a697289df534fa7a5ab90b4b5bfc36fc4b65299c5e3afade766e46f7771fe417fb1e99022c3f63363243dd3db76bd17921daa7c2c2a8126d9c015e8fe724f49eebb4cba87b87ba3af2d2691f99c642ca6ad82f8817d74dd4f3638b6989b289e3024d2fc73bea752539fb205d5503290766b060f7626d9b1e944b3ff125158e3f01c1190800a4a176437e3da4e9ceb2e3bcc2855b31d8ffa00d07b88bced11c4be9830699e5df6d6c659099de0e24139f9417413e613984c6d39b3fe3b62380edd078550087d52d52022542d570798dcb6c441c8d6b4154d0f2ce1d4529170e18420dbb4fb3c9dff0b4e62fb52d58633dfcfd0ad0b14cab8e39ea81f1cb99bea27860b92fa322afa42390c91aa9da49e5b32d18741e649d9bd4124dc238810cd87d70b7b9e5a2c5457e515e6aec733b7572370373293f40ea089017a8c12a3a0821f58b29eaef219a20554dd4a05e07f205e7fb04ce1b29261dab63b66bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe7802721c53c00193655d93b9240d4c262c7a",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "hidden_message_size_not_padded",
+      "manifest": "{\"files\":[],\"hidden_message\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000003\",\"key\":\"UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8=\",\"nonce_prefix\":\"kJGSk5SVlpeYmZqbnJ2en6Chog==\",\"size\":257}}",
+      "relay_blob_sizes": [
+        272
+      ]
+    },
+    {
+      "description": "a repeated blob id",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7adf8d701fd82e1e3614cdf22c7d966641f63889aec4f71d3066f540cdf22724c82cd3d92147681b10b7576ba62e5ed15ce63dfdb9478aab310272a3551762d8fbd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8fae59e6992b90c802f73c42a14b195bfc36fc4b6534815e3afac36f6a46f76a0aec17fb0384022c3f63363243dd3db76ac0772f93a9de99b00a068a027195cb44ca82d4bbc0ba7fbeb814e9a42d36bbb578ef59f851ad19d924f5d64fd15792f7c8c70a182ad835e4392a3bf06102281a3f076ead71a121629335a17c7aae0624c06346f61b3c12a3904c037e35fbd284e7a6d8b8e11e4a99c4b63248e6d69ab111440bc437ec87ec2f1406f7a4e32c0831ecfd6d241c5b08b4f6aec613c1de4ae489b5160a6de2a65e33654060ef0b5befa7032643e40f636ef290fe2d7519273e286f3d8b7f83e4ebc084d6028d1d685310cccd3ae0817c9bbe09dab1c0e9b59cc91d199b158177e9e270c5f848ff8c2581ea7a4e047c3cdbaab14a7f8050d86196162ae0e38bc382290f306c129811564d4f152f5147502e896dcf67daa44c537003cfa942a0a872f115061bb8d03b5e9f5f96996a84294c482be80bd90c8a0b5ec221b740bc78323820f5534d6a4b24c2ae4ad23a9531acbe7802f809ac8cbbb7bf33490ab00de8c8e645",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "hidden_message_with_the_id_of_a_file",
+      "manifest": "{\"files\":[],\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}],\"hidden_message\":{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"UFFSU1RVVldYWVpbXF1eX2BhYmNkZWZnaGlqa2xtbm8=\",\"nonce_prefix\":\"kJGSk5SVlpeYmZqbnJ2en6Chog==\",\"size\":256}}",
+      "relay_blob_sizes": [
+        116,
+        272
+      ]
+    },
+    {
+      "description": "null is absent: nothing is left",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b76bb42a65f247cafcbe519d437b36f019298d72b807a404a5eb468bc470e4f4a5ba909f202f9f1ebea23a5134e48ca85a08f92be759c9343e149f3ed91944f38dbd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cbbaa017e8d9669afe0ff77b16dc444c18bf67ab1e7723df1b66a693db5a76c74732dc27cb2eb4321c0f53060273ed0d875be25b0df8cca7bb8a284fc94718dcb215a6c8bdd8aff12cd1ca58aa94587ac1f400a233b561e34d8017ba9224e718e880f197602017fa19c6574b569543380a735b6200d918d5584ff054d3189a544813adcd4bdafc67b327991cf154",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "hidden_fields_null",
+      "manifest": "{\"files\":[],\"hidden_files\":null,\"hidden_message\":null}",
+      "relay_blob_sizes": []
+    },
+    {
+      "description": "an empty hidden_files is absent: nothing is left",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b79a3dc9255239bd5b94f92e2336ca505897c7b3b569a0a8d78a838ae0e14e23fceed8cdade377d2dc0d5e0513199bf663d9e86a1ac7c090430da357d5d9cbc985bd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8f880604f544f2976b931e788329296bcc06cc7b5519b16e0acaee5b5a76c74732dc27cb2eb4321c0f53060273ed0d875be25b0df8cca7bb8a284fc94718dcb215a6c8bdd8aff12cd1ca58aa94587ac1f400a233b561e34d8017ba9224e718e880f197602017fa19c6574b569543380a735b6200d918d5584ff054d3181d015af0a4bc384fddea0722ae5bd0f6",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "hidden_files_empty_alone",
+      "manifest": "{\"files\":[],\"hidden_files\":[]}",
+      "relay_blob_sizes": []
+    },
+    {
+      "description": "null is absent: an ordinary offer, not hidden",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7e58f772e19ca6a23895107bd733971a938e8623324789b737ffc4d4ed3ca295fc2e47da9d6b08024c2c518da18ff9eeb1e7aa52404f2a6eaa771059ab1f3e584bd81c7366a3cea62132da1af3ab387966b8c4f2db279b404a503c1e4e54ba9c574c2a746a72e48b304115bfc36e14b6529815e3afade6b6a46f6651efe4cae5796083e4610436b3a945ceb118b3862b39fc8c9c66b7fbc0b629dca58cc858d96fba81f9e8e339cdb220df8a46a9a0e974dc123e17adfb01ec5718ce59fe309546ed77aa7252f78ff335f285f790c6fb77bb0073f8231b5712ce64c61bb0822f12d6023aa9551157432c5dad4bfc3b08ac54451d3f5bd5518a095d995084c0ca13ca8d5ef103149b2f1b76a4076f1cb712852044aa6fcbdee538f9a01e884b41c306ed8b84821714425b05243e3be0028610d6b4154d0f2ce1d4529170e18420dbb4fb3c9dff0b4e62fb52d58633dfcfd0ad0b14cab8e39ea81f1cb99bea27860b92fa322afa42390c91aa9da49e5b32d18741e649d9bd4124dc238810cd87d70b7b9e5a2c5457e515e6aec733b7572370373293f40ea089017a8c12a3a0821f58b29eaef219a20554dd4a05e07f205e7fb04ce1b29261dab63b66bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe780289e7df41753acbe8e1735c971fc8e7a7",
+      "expect": "ok",
+      "expect_without_the_hidden_names": "ok",
+      "id": "hidden_fields_null_beside_files",
+      "manifest": "{\"files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}],\"hidden_files\":null,\"hidden_message\":null}",
+      "relay_blob_sizes": [
+        116
+      ]
+    },
+    {
+      "description": "files stays required",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b708704b57860eb294c5e6732f400b7a4a63392f7f47fe08177099609d647d9c89a087e4b34ea97c0530e09980374bf48be56d86d0c6d5d36261a348606f6b0284bd81c936623dfc2e7610b3e13daccace6f9e096de434b46bfc57d3eef719b4c574c2a75ba33348b3191946f836fc4b7821815e3ae7de6b6a46f77702ec17fb1e8510302d38637b51d72fce18a73244819dcbf1e34b20821477aefe5696bdf1a2ee8961bb8768e4c001498eb06b947ccf16da1dea2f87b008c57689ed94b55a027e9e7ca8232222ec6e5b6b013f4c6aa97ff7746d9e3bbd7b319b063187290de05668539f887a184261c0c6fcb0e0ee9ef00761c9d1eb1d47b1fb8385060b54a12abb96b6170947aaa8ee3e594ee21417413e613984c6d39b3fe3b62380edd078550087d52d52022542d570798dcb6c441c8d6b4154d0f2ce1d4529170e18420dbb4fb3c9dff0b4e62fb52d58633dfcfd0ad0b14cab8e39ea81f1cb99bea27860b92fa322afa42390c91aa9da49e5b32d18741e649d9bd4124dc238810cd87d70b7b9e5a2c5457e515e6aec733b7572370373293f40ea089017a8c12a3a0821f58b29eaef219a20554dd4a05e07f205e7fb04ce1b29261dab63b66bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe7802cae5c4604cbffb59c333a1696310844b",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "files_missing",
+      "manifest": "{\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}]}",
+      "relay_blob_sizes": [
+        116
+      ]
+    },
+    {
+      "description": "the limit of files",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b73e4c3af34a6206f0b65b1d71aba5a544f0011fc46fc68e39e23e6ad46e4e7eca94e878849e3164fe07ed138a88b3a32956cca8161685482f0239629a1229dc8abd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8fae59e6992b90c802f73c42a14b195bfc36fc4b6534815e3afac36f6a46f76a0aec17fb0384022c3f63363243dd3cb76bc0772f93a9de99b00a068a027195cb44ca82d4bbc0ba7fbeb814e9a42d36bbb578ef59f851ad19d924f5d64fd15792f7c8c70a182ad835e4392a3bf061022815794e22b777bb3b2aaf24a17d32ad0e61d86d3ddf323b28f49d502b7637fdcbf1adf6e3b896027198d4a20b42bf84d9ca434500f963bbdfee5d5c18bce2fc6c487cfdcb7e251c5b1be6f6e3ab0fd38613addde048652db3e51d622f1d72e54054bdfb5c742cbd5b7164e1c2ff3f690b7c6b6160379906f08cb6b9cdb743ff443b0c76af92789cf27cdec243abf9bca1d48eec2c398a60e74999eb59e7f04ac3e274c79f0f76157301bfa1f6746fee1aef63b61e15e8c997c7a32c06736448b5347d1c2b05511f7352248569c767daa36d0b7d43c6c95189881ca702796fa7c92462d03fd6cb34b33752047fc70cd434de525ed421a619f62d203222f0480027fb14ef9a7ae20ab8099c8e482fb62527c0ee0cdae9372d81e7b3f7edfbfc0dfb294a8acad2733bc91c062e131c4e3f2096223da44707f3df047e885f4a0f0b5fbe45488fde310c71fd231b604caa3648ea70882a73e7516a8bd9e04c18af3bfcc3fba50d08b180cef491197daa8e3bc9709e255f52386aec40f591bb60ed97b188b8b03b073c2b09e9b0b6d96d8e5b3f734a74c1abec08bc881adc9666ec1f29f4241f493aa03fdcd724061e0703f50eb4f4ddbc8960fe6569f06d52972dbf2de3c966fb930025dc133c99724b8300826ee3c7b47486ecd39095d4b9f85346c783b20cb38e45fc00f02d923c6639a475251865443b23e34769241eb03f74aa04d7d32c59205ee2b2d0c74a74d8157b95e1fede26e0d209b6d4aa42ffccb4803ed9036f4ea27cc41a9db15159d5cc7e0bd09fbb1cbd617b9a91365eac7896fa19a3181256adef94f72a620fdaa438e8c0de9f88a43b763068e9147028e1c44b2c2e97fe8a72dfe92a8eefa8ff59eaf777e5c1a150dfd3281c22e1e304b55dbc6cc1171802f35c7d38395c1de90204bb7f78cf5d1af704c99a0d67d58f44d20cf856ac914a6a21fcdc27de758bf443e1df47b14dbc0edf18dc7c1a67fff394f78a6a143cc47ef8a53d9ee1ecc0d9ccd5c7742f4c3b6668f0196071d133b52e386bab4aff05f0c6a3196ceb032d3fca2bc50a85f030e83750a03d773c9ffa7dbdad9c84b32576de061ccb45d7f4a8c60588a699a5e9f2600ff29b078865c8bcb637ea5aaf230150beb2ce121b64a44d289986069719be35d01ee8028ed799c4f0821be818e75fe19ddbd92cb5a55d91e24d96c90b7a4ad4f5cce60a3daf260e91b9b9505a3107649fcb0e42c7ffb8ecd84d87193f8f33c5152ffe6c74c4b95c412455e5b3e07616bb7cca04424b1eed11fef480db9b4919bab0cd8e898b830430ab067a862b060ae692f595a66a55648111a211f0a51a9219dee1f04e431ac871b695c24ee49ba4e0f0fcf5db89b4366f9929e55e3f79c13326cd95294b699660fdfb13338683cafba10209b738a9aeeffda247974fd7f968f15136b516e2c9958f0b7e0434884082295ca557b8421278a80d4bc62120bb7d43b9b30200678fbd21e4b02130b2e3d6716c6dc3dae15a8bb1cc13a78352638f2e268383e3d15027b6ee91f57183a765765e95e01036c2270bbeeab2dce0351e8a36451c8382357d1c6d10f07070e9ba3d399d798356a9b781ab5e5be86b70d5210e64826c7423de8b875a6e719ba4f59f636edc1a95ec747f4035a112075de00be34fc65d7bb6a0a4822fdd547d99476409b5ec871b827470e1fc537d9d68045bbffa1e22f238d393b59acf456167123c3934370cf63040e1460ecd03829e588e30bd5daef90d262041705a0c5ddb92fb50807f56a6a64a40906987b88f6d567e20639c0760f933bc9b4495a101a4ada7b01154f7302037457f1027b407504474339ab60bf131f31bb352fa1690cede661c8d5403535573a1a4d0df1e5dd6f3dfa27cc6254de925ece0c2f1ad9c36d75a2414727786fea41e3a10b82aaee15cbf33a99441a9b436d778cdf1ef0e42bd834e18ba85dc48d5263e93d57ee333569d97ce62fab0a47f60f82a5248e099f55fb7b8a76f92ab75bf4be86c727d4a27bef69a746a17a231cb37ae6620ba68bb0a05c188e56adc1f584b810d2ac599cd5075c03962189d82fe72031c642a2f6ebd06231ff99b76cabeed9d425fb877fb4904b104a6bab3ffa20db94373ee74800902a115496561b5ce403e629cced6eea3a6116ee444097b09489de2cac707d5492b4f39d839cc81f78d49fd99a5da65b6cc32e0f981249d399c5ff8775e5252c3ab40814c9e5364bbd4cb25a9f1b38b4c891065beb2e9ee9c2f793528f6c42cfb22298b0c8fa98acc01f712efd627f6dfc579a11f759fc73fbb38c8108e27d27c69ec5669fe2eac0464e0a6ee3d1dc4303fffbeed0ca527c30b1d9019733bae13e70bafdd40ce90e12d8971c3e9a451b2417d38a4ced2318a31a83e88b2eece0aa74a1eb59d882724abb54e96c48462edbfc77c59c135a9d84f4edbf4e3f4be4bf8a2bdd9c4b4b423b57457398cd60f2ae829c067e2835e0677ee7c40ba40f750ab8d6361ea964d2c847872b59e6b6e579c13297bbb65d65e3d5a240a7c52c5fb5176921f11a20729050f7b0f2987f014e9bfcdcb552128a86904249cfa819cb81c8a59c0cf5efbf979b448dbd587d6232b8ce955cbb41d89c5951ba2cab9ca78d173c8ad8c0d4b5e716a44a6dc9022b4b98129153111e0111adf41e9abe9f9672e033d6177f43155eea94a817fab338cb66fa63ce1321685144da92993e67d846474c4f044c5c889f6cad8fc975bb3aa044c7125eb465aafdb89f8f67ffa241970e24d2fc843df0a89f1f22825a2f6c1bfae7341cb8f87d0104624307cd19009924a18c5ef14fc5c38fe0b5b430a3030bab9602c5eeab5e66eb5180c69c918a9f0cf4b340d2174b1320b3c182d132c782c85cad2eccee030368698e5954e71f5d3eb6b7a639d6f947001cc84daf9870d5f382f2875f1017fbe2896fc0c16ae1804550621d779565a6c85691c39a7319c852215f6574b82fe76525d50aeaf02c562fece2a53e8356ad62b24823ea7fb7bf0c60e5136e6ab33fb237a3494e131005616bc1d8441336f81e14f17edb27abc15328da8fe1fe62613e7e1f1629be0cc7024d395ab12891547aeca5bed4263632ea3b4a518d9ca5be1ffc6255dfa0af289dbe2c5222414a3451a17992afa39b1ed476f332b6f25e658e08a4d214587c3b99fbf4be5557df0594ad568625b126132e9e46753701cc98f9b7800dd399abf5c649877e459b552fd4c3c3cb77501e9eec4be9048829bdb085d594a8e57fc5fc324423820950796c91525b0f8151c2241ac6b85fccd64f2409c50bf509b61309679f9e64611b6b2bc6867b040925656cb8c54273c7a11462f063524725104d02ecb2bb77170725952d07c2228a638f51085a6c0877983af77e848477cc9a0fd27e7e339cf0ed3f5b3fa3919d569cbd8f8f52ecd9363c60de6900a98bea3012d645a3ac876b28cc3f6fef920d70371b717f5666876f7870332edb4df75f51c220da7473703d7a9b0758c188d22b68c99f6024fa9b20564c3afe7ee65e97eccc4018ae7a898af7fd8f1fd7410daafe550aacc52cdbc4afab7facf272e9b10625d212e517b61240c51f361c6ec6c3faac3f5645347e57ac4eb1d0acbbfdfb84adc62007a1d4c05b29040dd86371f0ea56b4ab5d044139b2b7cd2dc61fbf58a533264df3ce06755f425722fdccfb97077f823b3f27e80130d0002cd43a1753d04fca67950e679845c6d22cb13bc8d4260f020349c6543fc2679c2273c660895f340f1c5bfb0ac335caf980aa778f6dc1a3e945eb695cf6af37dceab44acdf17b6a89d7861f23272579a9465bf72a4a3778379680d753bc73f63605510447abfa64fb338b18c6a5ee9febcb9788091ddd953e882b6db3b89d526d092cf210b7951434b439aca74ec280debb54c16b432e2d2c4eca8ed199da89fe886f30c55e6e9be8395dfc7ff4596aedfb2cafc0edd4f1904095d3575eb77ccf758cebef8507f85ac8d7b78c5f35bc3ad505e0bb6b1c51ca24075c3a4a03b6478388a9dc0637fa54e06b9e5cb334f798c4342fffd377b5859af575f633fbb81afacc0bacc263a97c6345098338135e44e53e3d1081e4b18512b1cbe91159b5c44864fe07a1c7d92177788a9142d45722f8b3e9b3ed033cfaeacdf486e36d7ddbe66589fa22d0c660df4218a2922e1905384b030d3798d4703c019aa1b4eec4a1cc3a26735f46374c5c1901e428b9f59d29ee811be7c5cc57fcd0758ae938d651c9a32645f3cf1ab21a2471f8a7cbdef1529a499e69c3177d6093bbfa666cc2674ff05a45d3e0ca4c42b3bb6cff727952bf0f3112a9c5e15f50d2495465d831c711f30117ba9856cbe6bcee73b7172437e4a0a5fb13ea51c8a84fff1f61e69bf98c9ebf2c31db3afc6c643f9004fa865a0b49cc288c1b9550b75bd65a99e644d9fdb985ab79f17fa467e9cd91db95a42d7982d60807358bb5de42ee58daf09c12c9b1eb62ba61fd3120184c4a19c47aa76905558d89737e6b08b8192edba62dfd9cc7762b465f2eddaa772fcd01770fabc3fdcae6bda3b583763c64f6618ec1bc2444a2be6d282c06512fabed26b2742be689495097d011b5caa49dadb95e812c3ee54eecff1de81dc9007ae2fd4e60e149c2a302f255ebf423fcc1fa85c09c5a31b463ba461c16dc88f7cd77c0fae7b17d7b523a9d60a540dbeac97911d5bad24b532d62bb650031379204e27d6c02da3bcda754c750d3b5cd9e0092e04ce3e3c8c74392d51813fa81d6d672cfb5095d973b322a0db08c549bcd78976d2dbae3c01afd3c53666cf8cb79cfb4eb2eadbc115b9924f63d9b1f55704049f2f46346f04edb1d822a18cbc8d951538988ad12690c7342af5d2431fc1a0e3d14677de3199323a86d953295c7ee1eca35b2b4f30ec55de2c88cdb6efd9494f94b5c1c516784cc249bd76b83db224cce2664f674ead04c5403f5aafa9fb5ea216076c817930ef8145038b76b61b11994788240a380e14f84cf5cb420a32975d36c53aae20f42c81cf702cfc1221d30ffd6d68a344bb945570b3bf66cce837c20617b9ca09303cb701de976332eaeae60548335aee3158a74c030bd99a396ebf4716856fb84aa158563e58f8279d5ef16125a67a6dd3a7932867028513d9eeb54230faf75274c0e8f8350883bd883616ae0830134acb32e9b75a8698e8c51e2dc86850ec65ebc2be91e78fde84b4e967976a938538d4c9f917181c2a82cd8d3cba23d851f86b1833c1f2cec4eaa00bf65ace773d3c3a9fcc4e80e2480373b802843fcea1dcc3466fdb10e69eef4f872cbf42a2dd1f2d2efbc51fda9ac89d0f991573548bb1a7194914c3042ec512c6e9c3c26f109eb67f07b1d6b0852c76eb742c522463d4930a99c670848db454dbbe36bc71136f79c4c57d510943f0cb9e7eec74e862faed1b92c1a303bce87961f5d7fad6e359b2adea3096850cb43b23f33666894852c0d56988e178fe4c57667c7b5b88465fdee4488833203b2ff0f90bd1214d62c65e995a64ab070d7cd769de32632a8d71c531af6816d52e482aee9c6b011af57fecb01424ae9829a24a06a6ce5524660b90e9deae434d04403264ec9eb3631eed3a5fd044aa6f78a7e88b0179cf35888cbde05dea95958ddd7a1b86b2b88d6c4d4374bff274f6cdd1aa2ee18b40a5bcdca06d5d300be7c9d35dbc7ccc2e5ba674d12e332649b6fbbd3115443855c0f402ee49110391694727c546abca3a271444e1b3344edf481def575e73883c9a365ee9200d656d81907250a6e326ea199f163b01fd7b8c70e17317e4ded5f58c86f1b578fff57d943157c1c32b2f5c080790aef30ebf995bcfd3a25076c04c1ccda21993269cfff1870fbfc59c6e0321f2ea032c1532255a8e9c7fafdbccadbf461056198bbea894239cd096721898e810991bb927aca6bd32abcac1d95d9a8a6dc05bcc9d86b9b28bcc1db457fa51516481963a3fe986b84f8c1716f49820bba7fdbe284e17367aa1b609f1f597aa556702238069e478800630a1f0c7b6a75206cc8ff54f1a4430983aa89ab34565991f4bcbcd957b7b0c76a40c6d0400386b5ef8f30e99ef2bd17223bf12bd6304ff225f25dd6b848fc5a14fee79d0a33482b8897c3b1aea9aaae302e9cb83d57b8017cefe77cef8281afd01d09011639baa743ae6c3d63bf9df66ca3727a60029b99beb5e053e29f966426b849e8f9d49252d6d5abdfd9340a8a621d3434f3c60bbe9ea3ea1dcf8b51f5893c6a59600545c49217768e733398427a0a43ff3d8a104f26985aff62a1328fc7a98cd8f5389569e685a7850fde4fe620b668e3a12d9f52ffda01a445e06136178adbd93b2f7352e990e0d7b8bdb22767d95a22e95f9359932bc27a0fe0e6c02a072fbf268291d2be517c06d6c37da188fb6e0009e68e806d54572c4af0b1258d0f954a82e071e30d7a3369715ff8360fee3beca07df9becc3eeb3cc9229b2bddb4d4d8a7fd06afac92b9d785590200c6c270b4fc9d35ff6b4d4363b72fbaaa05cd963aa8e06fab6a8a90f575d03a38e3c482078e8db92959e4fcfd2e2d1b3187d5f849a487c5f72bae98a28289b460c0b65817442095b7f2cc50ee3b6bf7d9b3681199efc18016296ba12c7463dca3467748925a37d0374a1d3235ccdeace47b3517c15930f2f082864605a99ecec83edce262c19bdab2bd5a9e1be7b9ae1cbb94cbb551db6f597e7acc6bd42c31e64d2e09efc0678eebec68a6b9566bd95ab4505cd7cdd9ce9d1b7d4786a03c6d47690f9b5d70848cce8ddfdbdcf24393e8acb64a96842777b1c0bb49c955de07eb5f4dddd86ed4497b96424d5f47400161df14ccf04b52564f8f706b2a099f5a18eb4bd6ffd7296f64f647958c0fa1d8cac8cc32e9862a06ccaf55377efd23128b8c6bb7cde944cda6255034768b1c6a1c9efba25d7b70edb71c5e0ed3dc2a40bfdf0c0880800a9d3cda740fdc96fd51bdc033ed8993aa3a61e8867093c3c41d408d7132d95f7c6473bdc579670aa4d875653256f37dffb5d5d5e30392611f263e1d31ef9dcec67c4a30aa8e96e1b5330ff2251db96e78c96b0b6f2da014da6e932474df54c19bf4c0eef07df046d022b82d7c6081d7bbcde9b1feacd60063d21f2cdf85770e85cf217d7c3e793673e16b14fe5443e5ff2c1aff5e381e059dc5de5a583c7c32e0c1bb3cc4409b11fd0847afab2f67a3a5e625b1ca889f32fd377508f95b2a1abb3f1360f4327dfdaa7c916369a3fdf16989a8135470a60071d6873250d8a344a9dda9ee247c30df8e33729cf4c455df6c30bd9786d668e0462878f6b6a6c1d9eef7091b516c75d011a1c9f218a953c6dde2a3f111236e91107a47db7e48ca7405bfe21821bf0c9c4cfe8521ea085e115b7208b258c9d309a597f450492d94e687d3ec762a4c3bb853aa39d1aefc8dae99e1c838298b9deb00ec72c9f09f33f388882e2f30be12f2f6173beb8c20fe36a1615bc95e47f3be7ae7ca88b3c28a4372542adae85e0276a4e8cf102bb54bad7c7e08de29def51151391af7cbbe63fd0c14b95b7b791d9fa47128010ab46444d5e1d07eb26be357798aabd96e1bd615265fef396df465f59212f216e80fbdcbbe5e04fdaa3e75e2ec77db93a56fbfc2fed65cd0fb1ee4f5527b690862f3c2b77937af13760108cba81749d4578af5db2b516f563cb27b790171f848117e8e3d29afc29c602a717b2633f90a80e2e91ba9a46b8ff74cef3a2c93cb1d195580b320142c8abac16e6c58c836d724fa157b5e5e445298622f112e30b6f25389c329ad5bdb4a850858704bfc3e1cdb0d01b99e93a68b3c6d6cace86f9a12778bec5b7b9d0e01c2f86e0004fc8b48a6dec5a2be9f88a3f1976f691a3d54aaa6192aed15fadd4b37d4f619eea85decb469aefee54d2a13cd35dede19c641e21d950850e9f9ba15867ae7eccbd2bab481a8c638764b5bcffbf92e69cea10d950d7ae6422fac15e7e249498774a05ca0f8d09e32d",
+      "expect": "offer_malformed",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "more_than_32_hidden_files",
+      "manifest": "{\"files\":[],\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000100\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000101\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000102\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000103\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000104\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000105\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000106\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000107\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000108\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000109\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000010a\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000010b\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000010c\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000010d\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000010e\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000010f\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000110\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000111\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000112\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000113\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000114\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000115\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000116\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000117\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000118\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000119\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000011a\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000011b\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000011c\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000011d\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000011e\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-00000000011f\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000120\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"f\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}]}",
+      "relay_blob_sizes": [
+        116
+      ]
+    },
+    {
+      "description": "secret is refused as in any offer",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b7dcb555ceef36595c7bfa5f15cb5ec294ab2c3d324d7dc2f5978fbeb8833663f0534fb7b0f91f55bcb9d821c299a62b81c91b7465d420f3b847229cff77943b89bd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8fae59e6992b90c802f73c42a14b195bfc36fc4b6534815e3afac36f6a46f76a0aec17fb0384022c3f63363243dd3db76ac0772f93a9de99b00a068a027195cb44ca82d4bbc0ba7fbeb814e9a42d36bbb578ef59f851ad19d924f5d64fd15792f7c8c70a182ad835e4392a3bf06102281a3f076ead71a121629335a17c7aae0624c06346f61b3c12a3904c037e35fbd284e7a6d8b8e11e4a99c4b63248e6d69ab111440bc437ec87ec2f1406f7a4e32c0831ecfd6d241c5b08b4f6aec613c1c546e39fb50c773af3a758377fa542d570798dcb6c441c8d6b4154d0f2ce1d4529170e18420dbb4fb3c9dff0b4e62fb52d58633dfcfd0ad0b14cab8e39ea81f1cb99bea27860b92fa322afa42390c91aa9da49e5b32d18741e649d9bd4124dc238810cd87d70b7b9e5a2c5457e515e6aec733b7572370373293f40ea089017a8c12a3a0821f58b29eaef219a20554dd4a05e07f205e7fb04ce1b29261dab63b66bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe780262ce137b5556f9824db067cf8f17a0d3",
+      "expect": "offer_secret_refused",
+      "expect_without_the_hidden_names": "offer_secret_refused",
+      "id": "secret_true_beside_hidden_files",
+      "manifest": "{\"files\":[],\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}],\"secret\":true}",
+      "relay_blob_sizes": [
+        116
+      ]
+    },
+    {
+      "description": "two hidden files, one signed blob",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b73ab725349fc61615689ba7bb845fa67251240bcfa054618a111143b58e57778683d69cc52a5fc596604850add741aa0e24a716bdd569987c927587c064e79b85bd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8fae59e6992b90c802f73c42a14b195bfc36fc4b6534815e3afac36f6a46f76a0aec17fb0384022c3f63363243dd3db76ac0772f93a9de99b00a068a027195cb44ca82d4bbc0ba7fbeb814e9a42d36bbb578ef59f851ad19d924f5d64fd15792f7c8c70a182ad835e4392a3bf06102281a3f076ead71a121629335a17c7aae0624c06346f61b3c12a3904c037e35fbd284e7a6d8b8e11e4a99c4b63248e6d69ab111440bc437ec87ec2f1406f7a4e32c0831ecfd6d241c5b08b4f6aeb744c1d44fef8f8f113122bdf74f62321572e54049a0fb5c742ca05f7164e0dff62d75193a3e28723d8b7f83f9efc084d40d990f330644dec72881f40ae8df09b8c7a3a0fdf7f12d10f57be613e0f012d29b4fc5941cb3e57740235808fccce56a299a54b931fa5152d9d888c7e77f5c333f09875d510515152f5147502e896dcf67daa44c537003cfa94aa2a958f913077cb0ce3a33975d97cc62862a024029e821d10c8a0b5ec221b740bc78323827f0186d6a4b24c2ae4ad23a9531acbe7802cfdfb62b12f298099a5acc2e184f3497",
+      "expect": "offer_blob_mismatch",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "hidden_file_missing_from_the_blobs",
+      "manifest": "{\"files\":[],\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100},{\"blob_id\":\"b0000000-0000-4000-8000-000000000002\",\"key\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=\",\"name\":\"back.jpg\",\"nonce_prefix\":\"cHFyc3R1dnd4eXp7fH1+f4CBgg==\",\"size\":50}]}",
+      "relay_blob_sizes": [
+        116
+      ]
+    },
+    {
+      "description": "one hidden file, two signed blobs",
+      "envelope": "544f465200000001e00000000000400080000000000000a15e1f0c2a7b3d4e8f9a610c2d4e6f8a109c4b7a102d3e4f5a8b6c7d8e9f0a1b2c022543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559db795bc45da876a734d4dd92a67e4dbcefab44bb99e8d15afb52aeae80c296a0ce0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7c23a142c0929e2a4f825156cdbd39a4959e3fdae3227395849b41b17ab52915fb452435143b4f3606544b85154feb6d3dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8d3baf56cb00bfcbb41a459bd640f05a77ed6110809bf5f21be1a08e51dff7409d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7ec8d062ddb4a38a2e92d57775b7bc65e17071974d01a1b871310285c22d2fb19214654be735362d42cf1750fabb22271f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff00010203040506079ef6a920bb9c77fb45bc7f5830d142b70a13d745a99a3d8b3ed5423c6fd1dfd78e9543d6dad951b792f57c66e122e713dea05831304857a8d3698772a13659b6d0aaef52dad2e3b9578dd9e58d6c53ca1705f5b3221ae252b68da128090b62e74bf675e90d2ea48abd81c7366a3cea62132d87a17ab7819050804550ee32ba51e611cb8fae59e6992b90c802f73c42a14b195bfc36fc4b6534815e3afac36f6a46f76a0aec17fb0384022c3f63363243dd3db76ac0772f93a9de99b00a068a027195cb44ca82d4bbc0ba7fbeb814e9a42d36bbb578ef59f851ad19d924f5d64fd15792f7c8c70a182ad835e4392a3bf06102281a3f076ead71a121629335a17c7aae0624c06346f61b3c12a3904c037e35fbd284e7a6d8b8e11e4a99c4b63248e6d69ab111440bc437ec87ec2f1406f7a4e32c0831ecfd6d241c5b08b4f6aec64263b62380edd078550087d52d52022542d570798dcb6c441c8d6b4154d0f2ce1d4529170e18420dbb4fb3c9dff0b4e62fb52d58633dfcfd0ad0b14cab8e39ea81f1cb99bea27860b92fa322afa42390c91aa9da49e5b32d18741e649d9bd4124dc238810cd87d70b7b9e5a2c5457e515e6aec733b7572370373293f40ea089017a8c12a3a0821f58b29eaef219a20554dd4a05e07f205e7fb04ce1b29261dab63b66bb7367cee03c429c61d100212c0653017cb24c2ae4ad23a9531acbe7802f3be9a42291b76e87922b3d49905ea1c",
+      "expect": "offer_blob_mismatch",
+      "expect_without_the_hidden_names": "offer_malformed",
+      "id": "blob_the_manifest_does_not_name",
+      "manifest": "{\"files\":[],\"hidden_files\":[{\"blob_id\":\"b0000000-0000-4000-8000-000000000001\",\"key\":\"ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8=\",\"name\":\"identity-card.jpg\",\"nonce_prefix\":\"YGFiY2RlZmdoaWprbG1ub3Bxcg==\",\"size\":100}]}",
+      "relay_blob_sizes": [
+        116,
+        66
+      ]
+    }
+  ],
+  "device_set": {
+    "flags": {
+      "B": 7,
+      "L2": 7,
+      "L3": 3
+    },
+    "sealed_to": [
+      "2543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559d",
+      "dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8"
+    ],
+    "wire": "746f6d692f636f6e746163742f76312f7369672f6465766963652d736574009c4b7a102d3e4f5a8b6c7d8e9f0a1b2c0000000000000001000001a1a3d4e180dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff800000003174553b456dddfc6908ecab1c101fe6ab21e2baa0617795b7d43a63482993fd5605a725d2a4adfeeb1a29e17edd621c1b7593ee8cdbc44ac6c4ab6e2f805d23c032543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559d493e82fc74464a59268817623d2053c5eb8e2cc4a988b4fee179ec6b010d531d07dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff834e42d4af5ef94a07a3a84201b889d4cd1a743cb27b11b6a10438a8feb8e584707f43ba4b62baeff0b9b712af5c5a105abe26d4172b4dce6a5666c6aac69c5f9f8721df261534e61f151841d0c32e6122810825e6ae1308f12ccf1e7fb50a5900b"
+  },
+  "inputs": {
+    "ck": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+    "created_at_ms": 1793750005000,
+    "ephemeral_secrets": [
+      "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c",
+      "5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d"
+    ],
+    "files": [
+      {
+        "blob_id": "b0000000-0000-4000-8000-000000000001",
+        "content": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60616263",
+        "fk": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+        "name": "identity-card.jpg",
+        "nonce_prefix": "606162636465666768696a6b6c6d6e6f707172",
+        "size": 100
+      },
+      {
+        "blob_id": "b0000000-0000-4000-8000-000000000002",
+        "content": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1",
+        "fk": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "name": "back.jpg",
+        "nonce_prefix": "707172737475767778797a7b7c7d7e7f808182",
+        "size": 50
+      }
+    ],
+    "keep_secs": 604800,
+    "message": {
+      "blob_id": "b0000000-0000-4000-8000-000000000003",
+      "fk": "505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f",
+      "json": "{\"text\":{\"plain\":\"hunter2 hunter2\",\"source_format\":\"plain\"},\"title\":\"Bank\",\"url\":\"https://bank.example/login\"}",
+      "nonce_prefix": "909192939495969798999a9b9c9d9e9fa0a1a2",
+      "size": 256
+    },
+    "offer_id": "e0000000-0000-4000-8000-0000000000a1",
+    "payload_nonce": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff0001020304050607",
+    "recipients": [
+      {
+        "device_id": "d2daf28457ef3d14c9c58d6f488e1844",
+        "ed_pk": "dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8",
+        "ed_seed": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+        "name": "B",
+        "x_pk": "34e42d4af5ef94a07a3a84201b889d4cd1a743cb27b11b6a10438a8feb8e5847",
+        "x_secret": "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f"
+      },
+      {
+        "device_id": "2b349bb345249f9116efbf670dfd9346",
+        "ed_pk": "2543b92ff1095511476adc8369db6ddc933665a11978dda1404ee1066ca9559d",
+        "ed_seed": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+        "name": "L2",
+        "x_pk": "493e82fc74464a59268817623d2053c5eb8e2cc4a988b4fee179ec6b010d531d",
+        "x_secret": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      }
+    ],
+    "sealing_nonces": [
+      "d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7",
+      "e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7"
+    ],
+    "signer": {
+      "device_id": "6896f283182ae9776ed478f4a300426d",
+      "ed_pk": "13d9908a70925992ed546007d27f50da68ba7217ef62ac3cca784529ff10471c",
+      "ed_seed": "e0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff",
+      "name": "C",
+      "x_pk": "392d174a38b3b1beafaf1fe824870841c5fa531bc6eafdb6402c124664488c1c",
+      "x_secret": "505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f"
+    }
+  },
+  "link": {
+    "accepted_senders": [
+      "4fd099ccd47d7893dfe9ec24414ecb0d9b5420232aad30d91c465be33cbe65c4",
+      "13d9908a70925992ed546007d27f50da68ba7217ef62ac3cca784529ff10471c",
+      "3f7708d5f5cc2bc633b59d2b3a2ed92e7479220c6f08ade208bebcd8580ab93b"
+    ],
+    "recipient_anchor": "dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8",
+    "recipient_space": "9c4b7a102d3e4f5a8b6c7d8e9f0a1b2c",
+    "sender_anchor": "4fd099ccd47d7893dfe9ec24414ecb0d9b5420232aad30d91c465be33cbe65c4",
+    "sender_space": "5e1f0c2a7b3d4e8f9a610c2d4e6f8a10"
+  },
+  "local": {
+    "device_id": "d2daf28457ef3d14c9c58d6f488e1844",
+    "import_time_ms": 1793750120000,
+    "level": "remote",
+    "new_blob_ids": [
+      "c0000000-0000-4000-8000-000000000001",
+      "c0000000-0000-4000-8000-000000000002"
+    ],
+    "new_item_id": "d0000000-0000-4000-8000-000000000001",
+    "new_keys": [
+      "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "b0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecf"
+    ],
+    "new_nonce_prefixes": [
+      "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2",
+      "d0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2"
+    ],
+    "petname": "Alex"
+  },
+  "note": "Generated by `cargo run -p tomi-core --example gen_contacts_vectors -- spec/vectors/contacts-v1`; never edit by hand. Becomes FROZEN when the hidden offer is merged.",
+  "now_ms": 1793750060000,
+  "recipient_device": {
+    "device_id": "d2daf28457ef3d14c9c58d6f488e1844",
+    "ed_pk": "dde3bccec7f3a66a1115f45d720f4dc135c3ae7c4e22dca38fdb1efd6a495ff8",
+    "ed_seed": "c0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedf",
+    "name": "B",
+    "x_pk": "34e42d4af5ef94a07a3a84201b889d4cd1a743cb27b11b6a10438a8feb8e5847",
+    "x_secret": "303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f"
+  },
+  "spec": "contacts-v1.md §6.6, §7.6"
+}

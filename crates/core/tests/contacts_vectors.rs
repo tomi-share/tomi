@@ -31,6 +31,7 @@ use pairing_reference::{arr, Device};
 const KNOWN_FILES: &[&str] = &[
     "device-set.json",
     "exchange.json",
+    "hidden-offer.json",
     "names.json",
     "offer.json",
     "projection.json",
@@ -92,6 +93,10 @@ fn files_are_what_the_reference_builds() {
     assert_eq!(load("exchange.json"), contacts_cases::exchange_json());
     assert_eq!(load("offer.json"), contacts_cases::offer_json());
     assert_eq!(load("projection.json"), contacts_cases::projection_json());
+    assert_eq!(
+        load("hidden-offer.json"),
+        contacts_cases::hidden_offer_json()
+    );
     assert_eq!(load("names.json"), contacts_cases::names_json());
     assert_eq!(load("statements.json"), contacts_cases::statements_json());
 }
@@ -299,6 +304,57 @@ fn offer_cases_replay_from_the_file() {
             Err(e) => e.to_string(),
         };
         assert_eq!(got, s(&case["expect"]), "{}", s(&case["id"]));
+    }
+}
+
+#[test]
+fn hidden_offer_cases_replay_from_the_file() {
+    let v = load("hidden-offer.json");
+    let l = &v["link"];
+    let link = c::LinkView {
+        sender_space: arr(&hx(&l["sender_space"])),
+        recipient_space: arr(&hx(&l["recipient_space"])),
+        sender_anchor: arr(&hx(&l["sender_anchor"])),
+        recipient_anchor: arr(&hx(&l["recipient_anchor"])),
+        accepted_senders: l["accepted_senders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|k| arr(&hx(k)))
+            .collect(),
+    };
+    let who = device(s(&v["recipient_device"]["name"]));
+    let at = v["now_ms"].as_u64().unwrap();
+    let (accepted, cases) = (
+        v["accepted"].as_array().unwrap(),
+        v["cases"].as_array().unwrap(),
+    );
+    assert_eq!((accepted.len(), cases.len()), (6, 17));
+    for case in accepted.iter().chain(cases) {
+        let env = hx(&case["envelope"]);
+        let sizes: Vec<u64> = case["relay_blob_sizes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_u64().unwrap())
+            .collect();
+        let new = c::open_offer_hidden(&env, &sizes, &link, &who, at, &[]);
+        let old = c::open_offer(&env, &sizes, &link, &who, at, &[]);
+        let id = s(&case["id"]);
+        assert_eq!(
+            new.as_ref().map_or_else(|e| *e, |_| "ok"),
+            s(&case["expect"]),
+            "{id}"
+        );
+        assert_eq!(
+            old.as_ref().map_or_else(|e| *e, |_| "ok"),
+            s(&case["expect_without_the_hidden_names"]),
+            "{id}"
+        );
+        // What an older app still opens is what is not hidden.
+        if old.is_ok() {
+            assert!(new.map_or(true, |(_, shape)| !shape.hidden), "{id}");
+        }
     }
 }
 

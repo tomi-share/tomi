@@ -52,6 +52,8 @@ pub struct ContactDeviceView {
     /// name. Four groups of four hexadecimal digits.
     pub fingerprint: String,
     pub contact_capable: bool,
+    /// Reads a hidden offer (`contacts-v1.md` §7.6).
+    pub receives_hidden: bool,
     /// Always `true`: every device a link accepts is trusted (`contacts-v1.md` §3.4).
     pub confirmed: bool,
 }
@@ -95,6 +97,11 @@ impl ContactView {
                 .iter()
                 .any(|d| d.confirmed && d.contact_capable)
     }
+
+    /// Whether a hidden offer can be sent too (`contacts-v1.md` §7.6): one of the devices reads it.
+    pub fn can_send_hidden(&self) -> bool {
+        self.can_send() && self.devices.iter().any(|d| d.receives_hidden)
+    }
 }
 
 fn fingerprint(ed25519: &[u8; 32]) -> String {
@@ -128,6 +135,7 @@ pub(crate) fn view_of(
                 ed25519: e.ed25519,
                 fingerprint: fingerprint(&e.ed25519),
                 contact_capable: e.contact_capable(),
+                receives_hidden: e.receives_hidden(),
                 confirmed: e.confirmed,
             })
             .collect(),

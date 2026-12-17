@@ -4,6 +4,7 @@
 //! |------|-------------|
 //! | send files chosen by the user | [`Engine::send_offer`] |
 //! | forward the files of an item of the feed | [`Engine::send_item_to_contact`] |
+//! | send hidden content, which arrives hidden | [`Engine::send_hidden_offer`], [`Engine::send_hidden_item_to_contact`] |
 //! | what was sent, one offer or all | [`Engine::outgoing_offer`], [`Engine::list_outgoing_offers`] |
 //! | take an offer back | [`Engine::withdraw_offer`] |
 //! | clear a finished offer from this device's list | [`Engine::dismiss_outgoing_offer`] |
@@ -12,13 +13,17 @@
 //!
 //! ## What the core refuses, on every path
 //!
-//! * **A hidden item** (`secret`, or the read policy "after reading", which only hidden items have)
-//!   is never sent to a contact: not as a draft with `secret = true`, not by forwarding an item of the
-//!   feed, whatever its title (a hidden item without a title included)
-//!   ([`ContactError::SecretNotAllowed`]). For an item of the feed the check is on the item the engine
-//!   holds, never on what the caller says; a draft is not an item yet, so there the engine relies on
-//!   the caller to say it is hidden. It runs before anything else, so it holds on a relay without
-//!   contacts too. The offer format has no way to say `secret` (§7.1).
+//! * **A hidden item by an ordinary send** (`secret`, or the read policy "after reading"): not as a
+//!   draft with `secret = true`, not by forwarding an item of the feed, whatever its title (a hidden
+//!   item without a title included) ([`ContactError::SecretNotAllowed`]). For an item of the feed the
+//!   check is on the item the engine holds, never on what the caller says; a draft is not an item yet,
+//!   so there the engine relies on the caller to say it is hidden. It runs before anything else, so it
+//!   holds on a relay without contacts too.
+//! * **Hidden content goes by the hidden sends only** (§7.6), entry points of their own that take
+//!   nothing else (`invalid_input`), so that no ordinary call can carry it by mistake. It is sealed to the
+//!   devices that read a hidden offer (`FLAG_HIDDEN_OFFER`); none is `hidden_not_supported`, and nothing
+//!   is ever sent unhidden instead. "After reading" is refused there too. The confirmation and the
+//!   authentication before such a send are the app's: the core cannot check them.
 //! * **A message** (a title, a text, a link) goes with the files, or alone (§6.6), but only to the
 //!   devices of the contact that read it (`FLAG_OFFER_MESSAGE`), and through a relay that serves its
 //!   blob before any claim (`contact_messages`). A contact none of whose devices does, or such a
@@ -116,8 +121,8 @@ const MAX_RESYNCS: u32 = 3;
 /// What the user chose to send to a contact: files, a message (title, text, link), and the
 /// suggestion of how long to keep them.
 ///
-/// `secret` exists so that the **core**, and not only the screen, refuses a hidden draft
-/// ([`ContactError::SecretNotAllowed`]): an offer has no way to carry it. Only the caller knows it.
+/// `secret` exists so that the **core**, and not only the screen, keeps a hidden draft out of an ordinary
+/// send ([`ContactError::SecretNotAllowed`]). Only the caller knows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfferDraft {
     /// 0 to 32 files (the apps send at most 20); none only with a message. Only `path` and
@@ -128,7 +133,8 @@ pub struct OfferDraft {
     /// The suggestion to keep the files, in seconds (1 to 2 592 000). **Only a suggestion** the
     /// recipient may accept: it never expires, erases or changes the recipient's copy (§7.5).
     pub keep_secs: Option<u64>,
-    /// The content is hidden: refused.
+    /// The content is hidden: refused by [`Engine::send_offer`], required by
+    /// [`Engine::send_hidden_offer`].
     pub secret: bool,
 }
 
@@ -136,6 +142,9 @@ pub struct OfferDraft {
 #[derive(Clone, PartialEq, Eq)]
 pub struct OutgoingOfferView {
     pub offer_id: String,
+    /// A hidden offer (`contacts-v1.md` §7.6), known on the device that sent it: no title, text, link
+    /// or size of a file, and empty `names` (their number is right).
+    pub hidden: bool,
     /// The contact's space (the identifier every contact call names a contact by).
     pub peer_space_id: String,
     pub state: OfferState,
@@ -176,6 +185,7 @@ impl std::fmt::Debug for OutgoingOfferView {
             .field("offer_id", &self.offer_id)
             .field("state", &self.state)
             .field("n_files", &self.n_files)
+            .field("hidden", &self.hidden)
             .finish_non_exhaustive()
     }
 }
@@ -195,6 +205,7 @@ fn view_of(row: &OutgoingOfferRow) -> OutgoingOfferView {
     let (text, markdown) = row.message.shown_text();
     OutgoingOfferView {
         offer_id: format_uuid(&row.offer_id),
+        hidden: row.hidden,
         peer_space_id: peer_string(&row.peer_space),
         state: row.state,
         created_at_ms: row.created_at_ms,
@@ -202,14 +213,19 @@ fn view_of(row: &OutgoingOfferRow) -> OutgoingOfferView {
         expires_at_ms: row.expires_at_ms,
         n_files: u32::try_from(row.names.len()).unwrap_or(u32::MAX),
         total_bytes: row.total_bytes,
-        names: row.names.clone(),
+        // While it is uploaded the row still has the names of a hidden offer: a screen never does.
+        names: if row.hidden {
+            vec![String::new(); row.names.len()]
+        } else {
+            row.names.clone()
+        },
         title: row.message.title.clone(),
         // An offer with no file is a message, even where only its title, or nothing of it, is known.
-        has_message: !row.message.is_empty() || row.names.is_empty(),
+        has_message: !row.message.is_empty() || row.message_blob.is_some() || row.names.is_empty(),
         text,
         markdown,
         url: row.message.url.clone(),
-        sizes: if row.blobs.len() == row.names.len() {
+        sizes: if !row.hidden && row.blobs.len() == row.names.len() {
             row.blobs.iter().map(|b| b.size).collect()
         } else {
             Vec::new()
@@ -307,10 +323,12 @@ pub(crate) fn write_offer_state(
         state,
         n_files: u16::try_from(o.names.len()).unwrap_or(1),
         total_bytes: o.total_bytes,
-        // A message alone has no file name: its title stands in for it (§5.2).
+        // A message alone has no file name: its title stands in for it (§5.2). A hidden offer has
+        // neither: the record does not even say that it is hidden (§7.6).
         first_name: o
             .names
             .first()
+            .filter(|_| !o.hidden)
             .cloned()
             .or_else(|| o.message.title.clone())
             .unwrap_or_default(),
@@ -327,9 +345,29 @@ pub(crate) fn write_offer_state(
     }
 }
 
-/// An offer that only a build reading messages can open: it carries a message, or no file.
-fn needs_message_reader(n_files: usize, message: &OfferMessage) -> bool {
-    n_files == 0 || !message.is_empty()
+/// What the devices an offer is sealed to must read (`contacts-v1.md` §6.3).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Needs {
+    /// Files alone: any contact-capable device.
+    Files,
+    /// A message, or no file: `FLAG_OFFER_MESSAGE`, else `offer_files_only`.
+    Message,
+    /// A hidden offer: `FLAG_HIDDEN_OFFER`, else `hidden_not_supported`.
+    Hidden,
+}
+
+impl Needs {
+    fn of(n_files: usize, has_message: bool, hidden: bool) -> Self {
+        match (hidden, n_files == 0 || has_message) {
+            (true, _) => Needs::Hidden,
+            (false, true) => Needs::Message,
+            (false, false) => Needs::Files,
+        }
+    }
+
+    fn of_row(row: &OutgoingOfferRow) -> Self {
+        Self::of(row.names.len(), !row.message.is_empty(), row.hidden)
+    }
 }
 
 /// The message of a draft as it is sent: each part trimmed, an empty one dropped, and so is a title
@@ -370,9 +408,9 @@ struct Target {
     recipients: Vec<OfferRecipient>,
 }
 
-/// `message`: the offer carries a message or no file, so only the devices that read a message may
-/// receive it (`FLAG_OFFER_MESSAGE`); none of them is `offer_files_only`.
-fn target_of(db: &Db<'_>, a: &Active, peer: &[u8; 16], message: bool) -> Result<Target> {
+/// Only the devices that read the offer may receive it ([`Needs`]); none of them is `offer_files_only`, or
+/// `hidden_not_supported` for a hidden one.
+fn target_of(db: &Db<'_>, a: &Active, peer: &[u8; 16], needs: Needs) -> Result<Target> {
     let link = db
         .contact_link(&a.lsk, peer)?
         .ok_or(contact(ContactError::NotAccepted))?;
@@ -398,11 +436,18 @@ fn target_of(db: &Db<'_>, a: &Active, peer: &[u8; 16], message: bool) -> Result<
     }
     let recipients: Vec<OfferRecipient> = set
         .recipients()
-        .filter(|e| !message || e.receives_messages())
+        .filter(|e| match needs {
+            Needs::Files => true,
+            Needs::Message => e.receives_messages(),
+            Needs::Hidden => e.receives_hidden(),
+        })
         .map(OfferRecipient::from)
         .collect();
     if recipients.is_empty() {
-        return Err(contact(ContactError::OfferFilesOnly));
+        return Err(contact(match needs {
+            Needs::Hidden => ContactError::HiddenNotSupported,
+            _ => ContactError::OfferFilesOnly,
+        }));
     }
     if recipients.len() > MAX_RECIPIENT_DEVICES {
         return Err(contact(ContactError::TooManyRecipientDevices));
@@ -468,10 +513,31 @@ impl Engine {
     /// above 100 MiB, or names that do not fit the 12 KiB manifest), `offer_limit`, `inbox_full`.
     /// An error leaves nothing behind.
     pub fn send_offer(&self, peer: &str, draft: OfferDraft) -> Result<String> {
-        // Before anything else, and without the relay: a hidden draft never leaves.
+        // Before anything else, and without the relay: a hidden draft never leaves this way.
         if draft.secret {
             return Err(contact(ContactError::SecretNotAllowed));
         }
+        self.send_draft(peer, draft)
+    }
+
+    /// Sends a **hidden** draft to a contact (`contacts-v1.md` §7.6): its title, text, link and files
+    /// arrive hidden. Same rules and errors as [`send_offer`](Self::send_offer), and
+    /// `hidden_not_supported` when none of the contact's devices reads a hidden offer (nothing left this
+    /// device, and nothing is sent unhidden instead). A draft that does not say `secret` is
+    /// `invalid_input`: ordinary content goes by the ordinary send. A path into the `files/` tree of the
+    /// store stays refused: an item goes by its id.
+    ///
+    /// The caller has shown a confirmation that names the contact, then authenticated the person.
+    pub fn send_hidden_offer(&self, peer: &str, draft: OfferDraft) -> Result<String> {
+        if !draft.secret {
+            return Err(CoreError::input("this draft is not hidden"));
+        }
+        self.send_draft(peer, draft)
+    }
+
+    /// The common part of the two sends of a draft. Hidden or not is what the draft says: the caller
+    /// checked that it is what its entry point takes.
+    fn send_draft(&self, peer: &str, draft: OfferDraft) -> Result<String> {
         let peer = peer_bytes(peer)?;
         // The decrypted copies of attachments (`files/cache/`, the hidden items' among them) live under
         // the store's own tree: whatever a caller says, a path into it is never sent.
@@ -488,7 +554,7 @@ impl Engine {
                 source: Source::Path(f.path.clone()),
             });
         }
-        self.send_wanted(&a, &peer, wanted, message, draft.keep_secs)
+        self.send_wanted(&a, &peer, wanted, message, draft.keep_secs, draft.secret)
     }
 
     /// Forwards an item of the feed to a contact: its title, its text, its link and its files (same
@@ -505,16 +571,33 @@ impl Engine {
     /// no plaintext copy is made. A file that is still on the relay is downloaded first, as
     /// [`attachment_path`](Self::attachment_path) would.
     pub fn send_item_to_contact(&self, peer: &str, item_id: &str) -> Result<String> {
+        self.forward_item(peer, item_id, false)
+    }
+
+    /// Forwards a **hidden** item of the feed to a contact, where it arrives hidden
+    /// (`contacts-v1.md` §7.6): the rules of [`send_item_to_contact`](Self::send_item_to_contact) and of
+    /// [`send_hidden_offer`](Self::send_hidden_offer). An item that is not hidden is `invalid_input`, and
+    /// an "after reading" one is `secret_not_allowed`: read on the item the engine holds.
+    pub fn send_hidden_item_to_contact(&self, peer: &str, item_id: &str) -> Result<String> {
+        self.forward_item(peer, item_id, true)
+    }
+
+    fn forward_item(&self, peer: &str, item_id: &str, hidden: bool) -> Result<String> {
         let a = self.active()?;
         let peer = peer_bytes(peer)?;
         let row = self
             .store
             .read(|db| db.item(item_id))?
             .ok_or_else(|| CoreError::input("no such item"))?;
-        // The row first (it is the flag the feed shows), then the sealed item: both must be clean.
-        if row.secret || row.read_policy == "after_first_read" {
-            return Err(contact(ContactError::SecretNotAllowed));
-        }
+        // The row first (it is the flag the feed shows), then the sealed item: both must be what this
+        // send takes.
+        let takes = |secret: bool, after_reading: bool| match (secret, after_reading) {
+            (_, true) => Err(contact(ContactError::SecretNotAllowed)),
+            (true, false) if !hidden => Err(contact(ContactError::SecretNotAllowed)),
+            (false, false) if hidden => Err(CoreError::input("this item is not hidden")),
+            _ => Ok(()),
+        };
+        takes(row.secret, row.read_policy == "after_first_read")?;
         if row.status != ItemStatus::Readable {
             return Err(CoreError::input("this item cannot be read"));
         }
@@ -523,9 +606,10 @@ impl Engine {
             .as_ref()
             .ok_or_else(|| CoreError::input("this item cannot be read"))?;
         let item = a.lsk.open_item(sealed, item_id)?;
-        if item.secret || item.read_policy == crate::item::ReadPolicy::AfterFirstRead {
-            return Err(contact(ContactError::SecretNotAllowed));
-        }
+        takes(
+            item.secret,
+            item.read_policy == crate::item::ReadPolicy::AfterFirstRead,
+        )?;
         // The title, the text and the link go with the files, as the item has them: its plain text
         // and its Markdown, never its HTML. A text shown as HTML is shown as Markdown when there is
         // some, else as plain text.
@@ -551,7 +635,7 @@ impl Engine {
         }
         let a = self.require_contacts()?;
         // Cheap refusals before any download.
-        let needs = !message.is_empty() || slots.is_empty();
+        let needs = Needs::of(slots.len(), !message.is_empty(), hidden);
         self.store
             .read(|db| target_of(db, &a, &peer, needs))
             .map(|_| ())?;
@@ -573,10 +657,10 @@ impl Engine {
                 },
             });
         }
-        self.send_wanted(&a, &peer, wanted, message, None)
+        self.send_wanted(&a, &peer, wanted, message, None, hidden)
     }
 
-    /// The common part of both entries: checks, staging, the row, the first attempt.
+    /// The common part of every entry: checks, staging, the row, the first attempt.
     fn send_wanted(
         &self,
         a: &Arc<Active>,
@@ -584,6 +668,7 @@ impl Engine {
         wanted: Vec<Wanted>,
         message: OfferMessage,
         keep_secs: Option<u64>,
+        hidden: bool,
     ) -> Result<String> {
         if wanted.is_empty() && message.is_empty() {
             return Err(CoreError::input("an offer carries files or a message"));
@@ -615,7 +700,7 @@ impl Engine {
                 return Err(CoreError::input("keep_secs must be 1 to 2 592 000"));
             }
         }
-        let needs = needs_message_reader(wanted.len(), &message);
+        let needs = Needs::of(wanted.len(), !message.is_empty(), hidden);
         let target = self.store.read(|db| target_of(db, a, peer, needs))?;
         let limits = self.limits();
         check_limits(
@@ -658,6 +743,7 @@ impl Engine {
                     None => None,
                 },
                 keep_secs,
+                hidden,
             },
             &target.recipients,
             &a.keys,
@@ -729,7 +815,13 @@ impl Engine {
             message_blob,
             names: wanted.iter().map(|w| w.name.clone()).collect(),
             total_bytes: total,
-            message,
+            // Nothing of a hidden message is kept, not even sealed: its blob is staged (§7.6).
+            message: if hidden {
+                OfferMessage::default()
+            } else {
+                message
+            },
+            hidden,
             dismissed: false,
             has_staging: true,
             has_staging_payload: true,
@@ -942,10 +1034,9 @@ impl Engine {
             return Ok(Step::Gone);
         }
         // The link may have changed since the offer was made (removed, suspended).
-        let needs = needs_message_reader(row.names.len(), &row.message);
         if let Err(e) = self
             .store
-            .read(|db| target_of(db, a, &row.peer_space, needs))
+            .read(|db| target_of(db, a, &row.peer_space, Needs::of_row(&row)))
         {
             return match e {
                 CoreError::Contact(c) => Ok(Step::Refused(contact(c))),
@@ -1027,10 +1118,9 @@ impl Engine {
         row: &OutgoingOfferRow,
         staging: &mut OutgoingStaging,
     ) -> Result<Vec<u8>> {
-        let needs = needs_message_reader(row.names.len(), &row.message);
         let target = self
             .store
-            .read(|db| target_of(db, a, &row.peer_space, needs))?;
+            .read(|db| target_of(db, a, &row.peer_space, Needs::of_row(row)))?;
         if staging.files.len() != row.blobs.len()
             || row.names.len() != row.blobs.len()
             || staging.message.is_some() != row.message_blob.is_some()
@@ -1067,6 +1157,7 @@ impl Engine {
                 files,
                 message,
                 keep_secs: staging.keep_secs,
+                hidden: row.hidden,
             },
             &target.recipients,
             &a.keys,

@@ -346,7 +346,12 @@ fn an_item_of_the_feed_is_forwarded_chunk_by_chunk_and_arrives_intact() {
 // What the core refuses
 // ---------------------------------------------------------------------------------------------
 
-fn hidden_item(e: &Arc<Engine>, dir: &Path, title: Option<&str>, policy: ReadPolicy) -> String {
+pub(super) fn hidden_item(
+    e: &Arc<Engine>,
+    dir: &Path,
+    title: Option<&str>,
+    policy: ReadPolicy,
+) -> String {
     e.enqueue(OutgoingDraft {
         id: None,
         title: title.map(str::to_owned),
@@ -360,7 +365,7 @@ fn hidden_item(e: &Arc<Engine>, dir: &Path, title: Option<&str>, policy: ReadPol
     .unwrap()
 }
 
-fn no_relay_trace(a: &Person) {
+pub(super) fn no_relay_trace(a: &Person) {
     for method in [
         "contact_blob_status",
         "contact_create_blob",

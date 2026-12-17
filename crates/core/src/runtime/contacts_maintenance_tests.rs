@@ -12,6 +12,7 @@ const DAY: u64 = 86_400_000;
 
 fn put_request(w: &World, offer: u8, expires_at_ms: u64) {
     let preview = OfferPreview {
+        hidden: false,
         message: Default::default(),
         names: vec!["maintenance-quokka.pdf".into()],
         sizes: vec![10],
@@ -45,6 +46,7 @@ fn put_request(w: &World, offer: u8, expires_at_ms: u64) {
 fn put_sent(w: &World, offer: u8, state: OfferState) {
     let key = LocalKey::generate().unwrap();
     let row = OutgoingOfferRow {
+        hidden: false,
         message: Default::default(),
         message_blob: None,
         offer_id: [offer; 16],
@@ -172,6 +174,7 @@ fn a_cleared_offer_is_forgotten_by_maintenance_30_days_after_it_was_cleared() {
     let key = LocalKey::generate().unwrap();
     let t0 = T0 as u64;
     let row = |offer: u8| OutgoingOfferRow {
+        hidden: false,
         message: Default::default(),
         message_blob: None,
         offer_id: [offer; 16],

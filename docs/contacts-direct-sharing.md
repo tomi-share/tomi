@@ -252,7 +252,7 @@ Closed:
 
 Proposed defaults, **to confirm**:
 
-1. No secrets sent to contacts in the first version.
+1. No secrets sent to contacts in the first version. **Reopened on 2026-12-16, see §14.13** (hidden content allowed by a send of its own, files included).
 2. The sender keeps a metadata-only record (name, size, status), not the file bytes.
 3. One shared contact identity across a person's devices (simpler), not a key per device.
 4. One recipient per send.
@@ -382,6 +382,7 @@ be removed.
 
 - The core, not only the UI, **refuses to send a hidden item to a contact on every path** (share sheet, tile,
   shortcut, "Envoyer vers", forwarding an existing hidden item).
+  *(Since 2026-12-17 this is the rule of the ordinary sends; a hidden send of its own exists, §14.13.)*
 - On the recipient side, an offer carrying `secret: true` is rejected, not imported.
 - Pending offer metadata (names) is stored sealed under the local key, never in clear in SQLite.
 
@@ -605,6 +606,9 @@ the social graph, the timing and the sizes, which `api-v1.md` §1.2 now lists.
     then the relay offers contacts (`contacts_unavailable`); then the metadata of each file (`invalid_input` when unreadable); then the
     contact and the limits (`not_accepted`, `offer_too_large`, `offer_limit`, `inbox_full`...).
 
+  - `send_hidden_item_to_contact`, `send_hidden_offer` (§14.13): an item or a draft that is not hidden is `invalid_input`, "after reading"
+    `secret_not_allowed`, then as above; a contact with no device that reads a hidden offer is `hidden_not_supported`, before any upload.
+
   So on a relay without the feature, `send_item_to_contact` can answer `offer_files_only` or `secret_not_allowed`, and `send_offer`
   `secret_not_allowed`, before `contacts_unavailable`. The apps hide the feature when `contacts_available()` is false, so it is never
   reached from a screen; the demo core answers `contacts_unavailable` first.
@@ -815,3 +819,60 @@ On Android, Apple (iOS and macOS) and Windows:
 
 A contact that cannot receive files (all of its devices run an older app) keeps the per-contact reason of the recipient picker; the page itself says
 nothing about devices.
+
+### 14.13 Hidden content to a contact (approved 2026-12-17)
+
+**Status: the owner asked for the spec on 2026-12-16 and, on 2026-12-17, that it cover files too, then approved its text
+(`spec/contacts-v1.md` §7.6).** The core has it, with its vectors; the three apps follow in the same release. The refusals of §13.7 stay in
+force for the ordinary sends.
+
+**The use case.** Sending a password or the photo of an identity card to a relative. A first draft allowed the password and not the card, which
+would have left as an ordinary file: visible in the feed of both, with its name and its thumbnail.
+
+**Why reopen it.** The exclusion was a proposed default ("to confirm", §4 point 7 and §10), taken when an offer carried only files. Since 2026-12-09 an
+offer carries text, and the apps tell the person to turn "Hide content" off to choose a contact: the password then arrives as ordinary
+text, shown in the feed, searchable and previewed in notifications. Golden rule 3 asks for an authentication before a secret is
+shared, not for a ban.
+
+**What is decided.**
+
+1. Hidden title, text, link and **files**, together or not; an offer is hidden as a whole or not at all. "After reading" items stay refused.
+2. It **arrives hidden** and stays so on all the recipient's devices. Before acceptance, the request says "Hidden content" and, for files,
+   their number, their total size and the warning about a program; never a name, a type or an image.
+3. The sender confirms (the contact is named) and authenticates, each time.
+4. A contact whose app is too old is refused, with no unhidden fallback. The manifest fields have names of their own, so an older app
+   refuses the offer rather than showing it (§6.6 of the spec).
+5. The ordinary sends keep refusing hidden content. The hidden send has its own entry points, so the guards of §13.7 are kept, not relaxed.
+6. The sender's record keeps no title, text, link or file name.
+7. No thumbnail is made of a hidden image, on either side, as for the person's own hidden items.
+8. A clear copy of a hidden file that an app can recognise (opened, or copied and pasted back) goes by the hidden send, never by the ordinary one.
+9. A **file** pasted from a source that marks it sensitive turns "Hide content" on and locks it, as text does. Windows looks at the mark for
+   text only today.
+
+**What it does not do.** A photo stays in the gallery of the sender; a contact who opens the file in another app or saves it has an
+ordinary copy; a file that is not marked hidden leaves as an ordinary one, and no app guesses that it is an identity card. On Windows a pasted
+file waits unencrypted in the folder of pasted files until it is sent, as it does for a hidden item of one's own space.
+
+**Alternatives set aside.** Sending the content unhidden after a confirmation (it arrives in clear); `secret: true` in the manifest (refused
+by the frozen vectors); a flag beside `message` or on each file (an older app would ignore it and show the secret); hiding only some parts of an
+offer (two rules on one card, and the visible part tells about the other); a new `offer_format` (heavier, for the same protection).
+
+**Settled by the owner on 2026-12-17.**
+
+1. **Suggested expiry.** "Never" stays preselected, as for every item (`AGENTS.md`, product decisions); the recipient decides anyway.
+2. **No screen lock on the sender's device.** A hidden send is refused there: there is nothing to authenticate with.
+3. **Number and total size of the files before acceptance.** Shown, because accepting means a download of up to 100 MiB that
+   counts in the recipient's quota. A hidden item of one's own space shows the number only.
+4. **No title or note is visible before acceptance.** The recipient sees who sends, "Hidden content" and the point above. A visible note the
+   sender would write on purpose can be added later without changing the format.
+
+**Work.** Core: manifest, bit 2, the two entry points and their bindings, sealing, preview, projection without thumbnails, sent record
+without names, vectors. Apps (the three, in
+the same release): confirmation and authentication, recipient rules, request card, sent card and detail, the hints that say "turn off Hide
+content", strings in 15 languages. Relay: no change expected. Documents in the same commits: `AGENTS.md` rule 3 ("never a hidden item" about
+`offer-staging/`), `docs/threat-model.md`, `docs/FEATURES.md`.
+
+**Tests required**, besides the vectors (§11 of the spec): each ordinary send still refuses hidden content; no bit 2 means a refusal before any
+request to the relay; nothing readable of the message, of a file or of its name in SQLite, in `outbox/`, in the staging, in the sent record, in the
+preview, in logs or in `Debug`, an interrupted upload included; a build without the fields refuses the offer; the maker of thumbnails is never
+called; the accepted item is hidden, not searchable and has a generic notification.

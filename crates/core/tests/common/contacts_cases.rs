@@ -1234,6 +1234,376 @@ pub fn projection_json() -> Value {
 }
 
 // ===========================================================================
+// hidden-offer.json (§6.6, §7.6)
+// ===========================================================================
+
+/// The card and its back: small files, so that their blobs are in the file of vectors.
+fn hidden_files() -> Vec<c::FileIn> {
+    let mut f = files();
+    f[0].name = "identity-card.jpg".into();
+    f[1].name = "back.jpg".into();
+    f[1].content = seq(0x80, 50);
+    f
+}
+
+/// The message, as the last blob of the offer: the padded JSON.
+fn hidden_message(json: &str) -> c::FileIn {
+    c::FileIn {
+        blob_id: "b0000000-0000-4000-8000-000000000003".into(),
+        name: String::new(),
+        content: c::pad(json.as_bytes()),
+        fk: arr(&seq(0x50, 32)),
+        prefix: arr(&seq(0x90, 19)),
+    }
+}
+
+const HIDDEN_MESSAGE: &str = r#"{"text":{"plain":"hunter2 hunter2","source_format":"plain"},"title":"Bank","url":"https://bank.example/login"}"#;
+
+/// An offer of `files` and `message` whose signed manifest is `manifest`.
+fn hidden_offer(files: &[c::FileIn], message: Option<&c::FileIn>, manifest: String) -> c::OfferOut {
+    let mut i = offer_in();
+    i.files = files.iter().chain(message).cloned().collect();
+    i.manifest_override = Some(manifest);
+    c::build_offer(&i)
+}
+
+pub fn hidden_offer_json() -> Value {
+    let link = link_view();
+    let [l1, l2, l3] = c::lea();
+    let at = now();
+    let keep = offer_in().keep_secs;
+    let files = hidden_files();
+    let message = hidden_message(HIDDEN_MESSAGE);
+    let device_id = l1.device_id();
+    let new_keys = vec![arr(&seq(0xa0, 32)), arr(&seq(0xb0, 32))];
+    let new_prefixes = vec![arr(&seq(0xc0, 19)), arr(&seq(0xd0, 19))];
+    let new_blob_ids = [
+        "c0000000-0000-4000-8000-000000000001",
+        "c0000000-0000-4000-8000-000000000002",
+    ];
+    let local = |apply_keep: bool| c::Local {
+        new_item_id: "d0000000-0000-4000-8000-000000000001",
+        device_id: &device_id,
+        now_ms: T0 + 120_000,
+        new_blob_ids: new_blob_ids.to_vec(),
+        new_keys: new_keys.clone(),
+        new_prefixes: new_prefixes.clone(),
+        petname: "Alex",
+        level: "remote",
+        space_id: ALEX_SPACE,
+        offer_id: OFFER_ID,
+        apply_keep,
+    };
+
+    // Offers that open: the item each one makes, and what an app older than these names answers.
+    let noisy_text = HIDDEN_MESSAGE.replacen(
+        '{',
+        r#"{"secret":false,"read_policy":"after_first_read","#,
+        1,
+    );
+    let noisy_message = hidden_message(&noisy_text);
+    let noisy_manifest = {
+        let m = c::hidden_manifest_json(&files, Some(&noisy_message), keep);
+        m.replacen(
+            "\"hidden_files\":[{",
+            "\"hidden_files\":[{\"secret\":false,\"thumbnail\":{\"mime\":\"image/png\",\"data\":\"AAAA\"},",
+            1,
+        )
+    };
+    let nominal = |f: &[c::FileIn], m: Option<&c::FileIn>| c::hidden_manifest_json(f, m, keep);
+    let mut accepted = Vec::new();
+    for (id, why, f, m, manifest, apply_keep) in [
+        ("message_alone", "a password: title, text and link", &files[..0], Some(&message), nominal(&[], Some(&message)), false),
+        ("files_alone", "the two sides of a card, no message", &files[..], None, nominal(&files, None), false),
+        ("files_and_message", "both, hidden as a whole; the expiry is the recipient's choice", &files[..], Some(&message), nominal(&files, Some(&message)), true),
+        ("empty_hidden_files_beside_a_message", "an empty hidden_files is absent", &files[..0], Some(&message),
+         nominal(&[], Some(&message)).replacen("\"files\":[]", "\"files\":[],\"hidden_files\":[]", 1), false),
+        ("null_message_beside_hidden_files", "a null message is absent", &files[..], None,
+         nominal(&files, None).replacen("\"files\":[]", "\"files\":[],\"message\":null", 1), false),
+        ("inner_fields_are_ignored", "secret, read_policy and thumbnail inside the message or a file entry are never read: the item is that of files_and_message",
+         &files[..], Some(&noisy_message), noisy_manifest, true),
+    ] {
+        let built = hidden_offer(f, m, manifest);
+        let (env, sizes) = (&built.envelope, &built.blob_sizes);
+        let (opened, shape) = c::open_offer_hidden(env, sizes, &link, &l1, at, &[]).expect(id);
+        assert!(shape.hidden, "{id}");
+        assert_eq!(shape.has_message, m.is_some(), "{id}");
+        expect_eq(
+            &open_with(env, sizes, &link, &l1, at, &[]),
+            "offer_malformed",
+            id,
+        );
+        // The message comes from its blob: index `n_files`, key and prefix of the manifest.
+        let text = m.map(|_| {
+            let e = opened.manifest.files.last().unwrap();
+            c::stream_open(
+                &e.fk,
+                &e.prefix,
+                &c::chunk_aad(OFFER_ID, f.len() as u32),
+                built.blobs.last().unwrap(),
+            )
+            .unwrap()
+        });
+        let item = c::project_hidden(&opened, shape, text.as_deref(), &local(apply_keep)).unwrap();
+        assert_eq!(item["secret"], true, "{id}");
+        assert_eq!(item.get("title").is_some(), m.is_some(), "{id}");
+        assert_eq!(item["attachments"].as_array().unwrap().len(), f.len(), "{id}");
+        assert!(item["attachments"].as_array().unwrap().iter().all(|a| a.get("thumbnail").is_none()));
+        assert!(item.get("read_policy").is_none(), "{id}");
+        accepted.push(json!({
+            "id": id, "description": why, "manifest": built.manifest, "envelope": h(env),
+            "relay_blob_sizes": sizes, "blobs": built.blobs.iter().map(|b| h(b)).collect::<Vec<_>>(),
+            "n_files": f.len(), "has_message": m.is_some(), "apply_keep": apply_keep,
+            "expect": "ok", "expect_without_the_hidden_names": "offer_malformed", "item": item,
+        }));
+    }
+    assert_eq!(accepted[2]["item"], accepted[5]["item"]);
+
+    // Manifests a reader refuses, or that are not hidden offers.
+    let entry = |f: &c::FileIn| {
+        let v: Value =
+            serde_json::from_str(&c::manifest_json(std::slice::from_ref(f), None)).unwrap();
+        v["files"][0].clone()
+    };
+    let (e0, e1) = (entry(&files[0]), entry(&files[1]));
+    let msg = c::message_ref(&message);
+    let one = &files[..1];
+    let many: Vec<Value> = (0..33u8)
+        .map(|n| {
+            let mut e = e0.clone();
+            e["blob_id"] = json!(format!("b0000000-0000-4000-8000-0000000001{n:02x}"));
+            e["name"] = json!("f");
+            e
+        })
+        .collect();
+    let mut short = msg.clone();
+    short["size"] = json!(257);
+    let mut same_id = msg.clone();
+    same_id["blob_id"] = e0["blob_id"].clone();
+    let none: &[c::FileIn] = &[];
+    let mut cases = Vec::new();
+    for (id, why, f, m, manifest, want, want_old) in [
+        (
+            "hidden_files_beside_files",
+            "hidden as a whole: never with a file that is not",
+            &files[..],
+            None,
+            json!({"files": [e0], "hidden_files": [e1]}),
+            "offer_malformed",
+            "offer_blob_mismatch",
+        ),
+        (
+            "hidden_message_beside_files",
+            "idem",
+            one,
+            Some(&message),
+            json!({"files": [e0], "hidden_message": msg}),
+            "offer_malformed",
+            "offer_blob_mismatch",
+        ),
+        (
+            "hidden_files_beside_a_message",
+            "idem, with an ordinary message",
+            one,
+            Some(&message),
+            json!({"files": [], "hidden_files": [e0], "message": msg}),
+            "offer_malformed",
+            "offer_malformed",
+        ),
+        (
+            "hidden_message_beside_a_message",
+            "idem",
+            none,
+            Some(&message),
+            json!({"files": [], "hidden_message": msg, "message": msg}),
+            "offer_malformed",
+            "offer_malformed",
+        ),
+        (
+            "hidden_files_not_an_array",
+            "wrong type",
+            one,
+            None,
+            json!({"files": [], "hidden_files": {"0": e0}}),
+            "offer_malformed",
+            "offer_malformed",
+        ),
+        (
+            "hidden_files_not_an_array_beside_files",
+            "wrong type, even where the ordinary files would do",
+            one,
+            None,
+            json!({"files": [e0], "hidden_files": true}),
+            "offer_malformed",
+            "ok",
+        ),
+        (
+            "hidden_message_not_an_object",
+            "wrong type",
+            none,
+            Some(&message),
+            json!({"files": [], "hidden_message": "hunter2"}),
+            "offer_malformed",
+            "offer_malformed",
+        ),
+        (
+            "hidden_message_size_not_padded",
+            "the size is a multiple of 256",
+            none,
+            Some(&message),
+            json!({"files": [], "hidden_message": short}),
+            "offer_malformed",
+            "offer_malformed",
+        ),
+        (
+            "hidden_message_with_the_id_of_a_file",
+            "a repeated blob id",
+            one,
+            Some(&message),
+            json!({"files": [], "hidden_files": [e0], "hidden_message": same_id}),
+            "offer_malformed",
+            "offer_malformed",
+        ),
+        (
+            "hidden_fields_null",
+            "null is absent: nothing is left",
+            none,
+            None,
+            json!({"files": [], "hidden_files": null, "hidden_message": null}),
+            "offer_malformed",
+            "offer_malformed",
+        ),
+        (
+            "hidden_files_empty_alone",
+            "an empty hidden_files is absent: nothing is left",
+            none,
+            None,
+            json!({"files": [], "hidden_files": []}),
+            "offer_malformed",
+            "offer_malformed",
+        ),
+        (
+            "hidden_fields_null_beside_files",
+            "null is absent: an ordinary offer, not hidden",
+            one,
+            None,
+            json!({"files": [e0], "hidden_files": null, "hidden_message": null}),
+            "ok",
+            "ok",
+        ),
+        (
+            "files_missing",
+            "files stays required",
+            one,
+            None,
+            json!({"hidden_files": [e0]}),
+            "offer_malformed",
+            "offer_malformed",
+        ),
+        (
+            "more_than_32_hidden_files",
+            "the limit of files",
+            one,
+            None,
+            json!({"files": [], "hidden_files": many}),
+            "offer_malformed",
+            "offer_malformed",
+        ),
+        (
+            "secret_true_beside_hidden_files",
+            "secret is refused as in any offer",
+            one,
+            None,
+            json!({"files": [], "hidden_files": [e0], "secret": true}),
+            "offer_secret_refused",
+            "offer_secret_refused",
+        ),
+        (
+            "hidden_file_missing_from_the_blobs",
+            "two hidden files, one signed blob",
+            one,
+            None,
+            json!({"files": [], "hidden_files": [e0, e1]}),
+            "offer_blob_mismatch",
+            "offer_malformed",
+        ),
+        (
+            "blob_the_manifest_does_not_name",
+            "one hidden file, two signed blobs",
+            &files[..],
+            None,
+            json!({"files": [], "hidden_files": [e0]}),
+            "offer_blob_mismatch",
+            "offer_malformed",
+        ),
+    ] {
+        let built = hidden_offer(f, m, manifest.to_string());
+        let (env, sizes) = (&built.envelope, &built.blob_sizes);
+        let got = match c::open_offer_hidden(env, sizes, &link, &l1, at, &[]) {
+            Ok((_, shape)) => {
+                assert!(!shape.hidden, "{id}");
+                "ok"
+            }
+            Err(e) => e,
+        };
+        expect_eq(got, want, id);
+        expect_eq(&open_with(env, sizes, &link, &l1, at, &[]), want_old, id);
+        cases.push(json!({
+            "id": id, "description": why, "manifest": built.manifest, "envelope": h(env),
+            "relay_blob_sizes": sizes, "expect": want, "expect_without_the_hidden_names": want_old,
+        }));
+    }
+
+    // Who a hidden offer is sealed to: the entries with bits 0, 1 and 2.
+    let set = c::device_set(
+        &l1,
+        LEA_SPACE,
+        1,
+        T0,
+        &[c::entry(&l1, 7), c::entry(&l2, 7), c::entry(&l3, 3)],
+    );
+    let parsed = c::parse_device_set(&set).unwrap();
+    let readers: Vec<String> = parsed
+        .entries
+        .iter()
+        .filter(|e| e.flags & 7 == 7)
+        .map(|e| h(&e.ed))
+        .collect();
+    assert_eq!(readers.len(), 2);
+    assert!(readers.contains(&h(&l1.ed_pk)) && readers.contains(&h(&l2.ed_pk)));
+
+    let input = offer_in();
+    json!({
+        "note": "Generated by `cargo run -p tomi-core --example gen_contacts_vectors -- spec/vectors/contacts-v1`; never edit by hand. Becomes FROZEN when the hidden offer is merged.",
+        "spec": "contacts-v1.md §6.6, §7.6",
+        "recipient_device": dev(&l1), "link": link_json(&link), "now_ms": at,
+        "inputs": {
+            "signer": dev(&input.sender), "recipients": [dev(&l1), dev(&l2)],
+            "offer_id": OFFER_ID, "created_at_ms": input.created_at, "keep_secs": keep,
+            "ck": h(&input.ck), "ephemeral_secrets": input.eph.iter().map(|x| h(x)).collect::<Vec<_>>(),
+            "sealing_nonces": input.nonces.iter().map(|x| h(x)).collect::<Vec<_>>(), "payload_nonce": h(&input.payload_nonce),
+            "files": files.iter().map(|f| json!({
+                "blob_id": f.blob_id, "name": f.name, "size": f.content.len(), "fk": h(&f.fk), "nonce_prefix": h(&f.prefix),
+                "content": h(&f.content),
+            })).collect::<Vec<_>>(),
+            "message": {
+                "blob_id": message.blob_id, "size": message.content.len(), "fk": h(&message.fk), "nonce_prefix": h(&message.prefix),
+                "json": HIDDEN_MESSAGE,
+            },
+        },
+        "local": {
+            "new_item_id": "d0000000-0000-4000-8000-000000000001", "device_id": device_id, "import_time_ms": T0 + 120_000,
+            "new_blob_ids": new_blob_ids,
+            "new_keys": new_keys.iter().map(|k| h(k)).collect::<Vec<_>>(), "new_nonce_prefixes": new_prefixes.iter().map(|k| h(k)).collect::<Vec<_>>(),
+            "petname": "Alex", "level": "remote",
+        },
+        "accepted": accepted,
+        "cases": cases,
+        "device_set": { "wire": h(&set), "flags": {"B": 7, "L2": 7, "L3": 3}, "sealed_to": readers },
+    })
+}
+
+// ===========================================================================
 // names.json (§7.1)
 // ===========================================================================
 

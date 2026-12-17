@@ -18,7 +18,8 @@
 //!
 //! Dropped, never read as authority and never written: `secret`, `read_policy`, `expires_at`,
 //! `source_device`, `audience`, `thumbnail`, `html`, `mime` and every unknown field. The readers of the manifest and of the message (`read_manifest`, `decode_message`) do not even keep them, so this function
-//! could not copy one if it tried: the item is not secret and has the default read policy.
+//! could not copy one if it tried: the item has the default read policy, and it is hidden (`"secret": true`,
+//! without any thumbnail) only when the manifest is that of a hidden offer (§7.6).
 //!
 //! The result goes through the ordinary parser ([`Item`]), which keeps the payload bytes in
 //! `raw_payload`: `provenance` is an additive field that format-1 readers preserve
@@ -137,7 +138,12 @@ pub fn project(opened: &OpenedOffer, local: &LocalImport) -> Result<Item> {
             "key": B64.encode(*imported.key),
             "nonce_prefix": B64.encode(imported.nonce_prefix),
         }));
-        if let (Some(t), Some(last)) = (&imported.thumbnail, attachments.last_mut()) {
+        // A hidden item never carries a thumbnail (§7.6).
+        let thumbnail = imported
+            .thumbnail
+            .as_ref()
+            .filter(|_| !opened.manifest.hidden);
+        if let (Some(t), Some(last)) = (thumbnail, attachments.last_mut()) {
             last["thumbnail"] = json!({ "mime": t.mime, "data": B64.encode(&t.data) });
         }
     }
@@ -155,6 +161,11 @@ pub fn project(opened: &OpenedOffer, local: &LocalImport) -> Result<Item> {
             "at": local.now_ms,
         },
     });
+    // The one property of the item that depends on the sender, and it only protects more (§7.6). It comes
+    // from the names the signed manifest used, never from a `secret` field.
+    if opened.manifest.hidden {
+        item["secret"] = json!(true);
+    }
     let m = &local.message;
     if let Some(t) = &m.title {
         item["title"] = json!(t);

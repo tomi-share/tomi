@@ -55,11 +55,11 @@ fn send(a: &Person, b: &Person, files: &[(&str, &[u8])], keep_secs: Option<u64>)
         .unwrap()
 }
 
-fn read(b: &Person, dev: usize) -> InboxReport {
+pub(super) fn read(b: &Person, dev: usize) -> InboxReport {
     b.e(dev).sync_inbox().unwrap()
 }
 
-fn view(b: &Person, dev: usize, offer: &str) -> RequestView {
+pub(super) fn view(b: &Person, dev: usize, offer: &str) -> RequestView {
     b.e(dev).request(offer).unwrap()
 }
 
@@ -74,7 +74,7 @@ fn ledger_of(b: &Person, dev: usize, a: &Person) -> Vec<(String, OutcomeKind)> {
 }
 
 /// The payload of an item as this device sealed it, as JSON.
-fn payload_of(e: &Arc<Engine>, item_id: &str) -> serde_json::Value {
+pub(super) fn payload_of(e: &Arc<Engine>, item_id: &str) -> serde_json::Value {
     let a = e.active().unwrap();
     let row = e.store.read(|db| db.item(item_id)).unwrap().unwrap();
     let item = a
@@ -85,7 +85,7 @@ fn payload_of(e: &Arc<Engine>, item_id: &str) -> serde_json::Value {
 }
 
 /// Files of `files/` that no item of the store owns: what a crash or a failure must never leave.
-fn orphans(e: &Arc<Engine>) -> Vec<String> {
+pub(super) fn orphans(e: &Arc<Engine>) -> Vec<String> {
     let items: BTreeSet<String> = e
         .store
         .read(|db| db.items())
@@ -110,12 +110,12 @@ fn orphans(e: &Arc<Engine>) -> Vec<String> {
     left
 }
 
-fn plain_of(e: &Arc<Engine>, item: &str, idx: u32) -> Vec<u8> {
+pub(super) fn plain_of(e: &Arc<Engine>, item: &str, idx: u32) -> Vec<u8> {
     std::fs::read(e.attachment_path(item, idx).unwrap().unwrap()).unwrap()
 }
 
 /// Whether `needle` is in the database or its write-ahead log.
-fn on_disk(b: &Person, dev: usize, needle: &[u8]) -> bool {
+pub(super) fn on_disk(b: &Person, dev: usize, needle: &[u8]) -> bool {
     ["tomi.db", "tomi.db-wal"].iter().any(|f| {
         std::fs::read(b.nodes[dev]._dir.path().join(f))
             .is_ok_and(|bytes| bytes.windows(needle.len()).any(|w| w == needle))
@@ -247,6 +247,7 @@ fn deposit(a: &Person, b: &Person, c: Craft<'_>) -> String {
     let signer = c.signer.unwrap_or_else(|| a.nodes[0].keys());
     let built = build_offer_with(
         &OfferInput {
+            hidden: false,
             message,
             offer_id,
             sender_space: alex_space(a),
@@ -1796,7 +1797,7 @@ fn the_view_of_an_item_never_prints_the_name_of_its_contact() {
 // A message with the files, or alone (`contacts-v1.md` §6.6)
 // ---------------------------------------------------------------------------------------------
 
-fn message(
+pub(super) fn message(
     title: &str,
     text: &str,
     markdown: bool,

@@ -21,6 +21,7 @@ use crate::{new_space_id, DeviceKeys, DevicePublic, SpaceKey, TrustStore};
 
 #[cfg(feature = "ffi")]
 mod ffi;
+mod hidden;
 mod inbox;
 mod offers;
 
@@ -834,6 +835,7 @@ fn a_contact_can_be_renamed_marked_and_used() {
 /// An offer this device is sending to `peer`, as the store of step 7 will hold it.
 fn offer_row(peer: &str, id: u8, state: OfferState, at: u64) -> OutgoingOfferRow {
     OutgoingOfferRow {
+        hidden: false,
         message: Default::default(),
         message_blob: None,
         offer_id: [id; 16],
@@ -868,6 +870,7 @@ fn removing_a_contact_withdraws_the_pending_offers_and_closes_its_requests() {
             db.put_outgoing_offer(&lsk, &offer_row(&b.space_id, 2, OfferState::Uploading, 200))?;
             db.put_outgoing_offer(&lsk, &offer_row(&b.space_id, 3, OfferState::Accepted, 300))?;
             let preview = crate::contacts::OfferPreview {
+                hidden: false,
                 message: Default::default(),
                 names: vec!["x.txt".into()],
                 sizes: vec![1],
@@ -1310,6 +1313,7 @@ fn an_outcome_of_another_device_fills_the_ledger_and_closes_the_request() {
     let lsk = e.active().unwrap().lsk.clone();
     let peer = crate::crypto::parse_uuid(&b.space_id, "peer").unwrap();
     let preview = crate::contacts::OfferPreview {
+        hidden: false,
         message: Default::default(),
         names: vec!["x.txt".into()],
         sizes: vec![1],

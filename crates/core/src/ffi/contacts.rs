@@ -31,10 +31,12 @@
 //!
 //! ## What the apps cannot do
 //!
-//! * **Send a hidden item.** The core refuses a hidden item of the space (`secret_not_allowed`,
-//!   `send_item_to_contact`) whatever the app says, and a new draft the app says is hidden
-//!   ([`FfiOfferDraft::secret`]). A draft is not an item yet: if the app does not say it, the core
-//!   cannot know.
+//! * **Send a hidden item by an ordinary send.** The core refuses a hidden item of the space
+//!   (`secret_not_allowed`, `send_item_to_contact`) whatever the app says, and a new draft the app says is
+//!   hidden ([`FfiOfferDraft::secret`]). A draft is not an item yet: if the app does not say it, the core
+//!   cannot know. Hidden content goes by `send_hidden_offer` and `send_hidden_item_to_contact`
+//!   (`contacts-v1.md` §7.6), after a confirmation that names the contact and an authentication: the core
+//!   cannot check these two.
 //! * **Read a contact's key, or a code that is not shown.** In a remote exchange `code()` is read
 //!   aloud and `link()` / `qr()` are `None`.
 //! * **Use contacts on the demo core**: every call answers `contacts_unavailable`, with no data.
@@ -189,6 +191,9 @@ pub struct FfiContact {
     pub needs_verification: bool,
     /// Files can be sent right now: active, with a confirmed contact-capable device.
     pub can_send: bool,
+    /// Hidden content can be sent too (`send_hidden_offer`): one of their devices reads it. Additive.
+    #[uniffi(default = false)]
+    pub can_send_hidden: bool,
 }
 
 // A name is content (golden rule 3), and the safety code is not for a log.
@@ -287,12 +292,12 @@ impl std::fmt::Debug for FfiOfferFile {
 }
 
 /// What the user chose to send to a contact. One that is said to be hidden (`secret`) is refused by
-/// the core.
+/// `send_offer`; `send_hidden_offer` takes nothing else.
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiOfferDraft {
     /// 0 to 32 files (the apps send at most 20); none only with a title, a text or a link.
     pub files: Vec<FfiOfferFile>,
-    /// The content is hidden ("Hide content", a copy marked as sensitive...): the core refuses the
+    /// The content is hidden ("Hide content", a copy marked as sensitive...): `send_offer` refuses the
     /// draft with `secret_not_allowed`. A new draft is not an item yet, so only the app can tell:
     /// there is **no default**, every caller has to say it.
     pub secret: bool,
@@ -356,6 +361,11 @@ impl std::fmt::Debug for FfiThumbnail {
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiOutgoingOffer {
     pub offer_id: String,
+    /// Hidden content (known on the device that sent it): show "Hidden content", the contact, the state
+    /// and, for files, `n_files` and `total_bytes`. There is no title, text, link or size of a file, and
+    /// `names` are empty. Additive.
+    #[uniffi(default = false)]
+    pub hidden: bool,
     /// The contact's space.
     pub peer_space_id: String,
     pub state: OfferStateKind,
@@ -432,6 +442,15 @@ impl std::fmt::Debug for FfiRequestContact {
 /// What the user is shown before consenting.
 #[derive(Clone, PartialEq, Eq, uniffi::Record)]
 pub struct FfiRequestPreview {
+    /// Hidden content (`contacts-v1.md` §7.6): show "Hidden content" and, for files, `count` and
+    /// `total_bytes`. `names` and `sizes` are empty and there is no title, text or link: nothing of it
+    /// can be shown before the person accepts. Additive.
+    #[uniffi(default = false)]
+    pub hidden: bool,
+    /// One of the files is a program by its name: the warning to show for a hidden request, whose names
+    /// the app does not have. Additive.
+    #[uniffi(default = false)]
+    pub has_executable: bool,
     /// The sanitised title, if any. Additive.
     #[uniffi(default = None)]
     pub title: Option<String>,
@@ -455,6 +474,7 @@ pub struct FfiRequestPreview {
 impl std::fmt::Debug for FfiRequestPreview {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("FfiRequestPreview")
+            .field("hidden", &self.hidden)
             .field("count", &self.count)
             .field("total_bytes", &self.total_bytes)
             .finish_non_exhaustive()
@@ -610,6 +630,7 @@ fn to_contact_device(d: ContactDeviceView) -> FfiContactDevice {
 
 pub(super) fn to_contact(v: ContactView) -> FfiContact {
     let can_send = v.can_send();
+    let can_send_hidden = v.can_send_hidden();
     FfiContact {
         peer_space_id: v.peer_space_id,
         petname: v.petname,
@@ -624,6 +645,7 @@ pub(super) fn to_contact(v: ContactView) -> FfiContact {
         devices: v.devices.into_iter().map(to_contact_device).collect(),
         needs_verification: v.needs_verification,
         can_send,
+        can_send_hidden,
     }
 }
 
@@ -647,8 +669,8 @@ fn from_confirm(c: FfiContactConfirm) -> ContactConfirm {
     }
 }
 
-/// The draft the engine takes. `secret` goes as the app said it: the engine refuses a hidden draft
-/// ([`ContactError::SecretNotAllowed`]).
+/// The draft the engine takes. `secret` goes as the app said it: the engine refuses a hidden draft by an
+/// ordinary send ([`ContactError::SecretNotAllowed`]).
 fn from_offer_draft(d: FfiOfferDraft) -> OfferDraft {
     OfferDraft {
         files: d
@@ -671,6 +693,7 @@ fn from_offer_draft(d: FfiOfferDraft) -> OfferDraft {
 fn to_outgoing_offer(o: OutgoingOfferView) -> FfiOutgoingOffer {
     FfiOutgoingOffer {
         offer_id: o.offer_id,
+        hidden: o.hidden,
         peer_space_id: o.peer_space_id,
         state: to_offer_state(o.state),
         created_at_ms: ms(o.created_at_ms),
@@ -702,6 +725,8 @@ fn to_request_contact(c: RequestContact) -> FfiRequestContact {
 fn to_request_preview(p: RequestPreview) -> FfiRequestPreview {
     let (text, markdown) = p.message.shown_text();
     FfiRequestPreview {
+        hidden: p.hidden,
+        has_executable: p.has_executable,
         title: p.message.title,
         text,
         markdown,
@@ -1074,6 +1099,29 @@ impl RustTomiCore {
             .send_item_to_contact(&peer, &item_id)?)
     }
 
+    /// Sends a **hidden** draft (`secret` set) to a contact, where it arrives hidden: title, text, link and
+    /// files (`contacts-v1.md` §7.6). Same rules and errors as [`send_offer`](Self::send_offer), plus
+    /// `hidden_not_supported`: none of the contact's devices reads hidden content yet
+    /// ([`FfiContact::can_send_hidden`]). **Never send it unhidden instead, nor offer to.** A draft that is
+    /// not hidden is `InvalidInput`.
+    ///
+    /// Call it only after a confirmation that names the contact, then a fresh local authentication, each
+    /// time. A device with no screen lock does not send hidden content.
+    pub fn send_hidden_offer(&self, peer: String, draft: FfiOfferDraft) -> FfiResult<String> {
+        Ok(self
+            .contacts_engine()?
+            .send_hidden_offer(&peer, from_offer_draft(draft))?)
+    }
+
+    /// Forwards a **hidden** item of the feed to a contact, where it arrives hidden: what
+    /// [`send_hidden_offer`](Self::send_hidden_offer) says holds. An item that is not hidden is
+    /// `InvalidInput`; an "after reading" one is `secret_not_allowed`.
+    pub fn send_hidden_item_to_contact(&self, peer: String, item_id: String) -> FfiResult<String> {
+        Ok(self
+            .contacts_engine()?
+            .send_hidden_item_to_contact(&peer, &item_id)?)
+    }
+
     /// Takes an offer back while the recipient has not accepted it (`offer_claimed` when they are
     /// accepting it now, `offer_closed` when it already ended, `offer_not_found`).
     pub fn withdraw_offer(&self, offer_id: String) -> FfiResult<()> {
@@ -1145,7 +1193,8 @@ impl RustTomiCore {
     /// thumbnail that `thumbnailer` makes, on this device, from the decrypted bytes: as for the
     /// files this person sends (the sender's thumbnail never travels). PNG or JPEG, at most 120 KiB
     /// each and 384 KiB for the item; anything else is left out, and so is the thumbnail of a
-    /// maker that fails. Same errors as `accept_offer`.
+    /// maker that fails. A hidden offer has no thumbnail: `thumbnailer` is not called. Same errors as
+    /// `accept_offer`.
     pub fn accept_offer_with_thumbnails(
         &self,
         offer_id: String,
@@ -1215,12 +1264,14 @@ mod tests {
                     ed25519: [7; 32],
                     fingerprint: "AAAA BBBB CCCC DDDD".into(),
                     contact_capable: true,
+                    receives_hidden: true,
                     confirmed: true,
                 },
                 ContactDeviceView {
                     ed25519: [8; 32],
                     fingerprint: "1111 2222 3333 4444".into(),
                     contact_capable: false,
+                    receives_hidden: false,
                     confirmed: false,
                 },
             ],
@@ -1249,6 +1300,11 @@ mod tests {
         assert!(!c.devices[1].confirmed && !c.devices[1].contact_capable);
         assert_eq!(c.can_send, can_send);
         assert!(c.can_send, "an active link with a confirmed capable device");
+        assert!(c.can_send_hidden, "one of its devices reads a hidden offer");
+        let mut old = contact_view();
+        old.devices[0].receives_hidden = false;
+        let old = to_contact(old);
+        assert!(old.can_send && !old.can_send_hidden);
     }
 
     #[test]
@@ -1320,6 +1376,8 @@ mod tests {
             reason: Some("offer_stale".into()),
             item_id: Some("item".into()),
             preview: Some(RequestPreview {
+                hidden: false,
+                has_executable: true,
                 message: Default::default(),
                 names: vec!["a.pdf".into(), "b.png".into()],
                 sizes: vec![5, 6],
@@ -1344,6 +1402,7 @@ mod tests {
             (vec![5, 6], 2, 11)
         );
         assert_eq!(p.keep_secs, Some(3600));
+        assert!(!p.hidden && p.has_executable);
 
         let unattributed = to_request(RequestView {
             offer_id: "o2".into(),
@@ -1359,6 +1418,7 @@ mod tests {
         assert!(unattributed.contact.is_none() && unattributed.preview.is_none());
 
         let o = to_outgoing_offer(OutgoingOfferView {
+            hidden: true,
             title: Some("Pour toi".into()),
             has_message: true,
             text: Some("à demain".into()),
@@ -1377,6 +1437,7 @@ mod tests {
             withdrawable: true,
             dismissable: false,
         });
+        assert!(o.hidden);
         assert_eq!(o.state, OfferStateKind::Pending);
         assert_eq!((o.created_at_ms, o.at_ms, o.expires_at_ms), (1, 2, 3));
         assert_eq!((o.n_files, o.total_bytes), (2, 99));
@@ -1492,6 +1553,8 @@ mod tests {
             reason: None,
             item_id: None,
             preview: Some(FfiRequestPreview {
+                hidden: false,
+                has_executable: false,
                 title: None,
                 text: None,
                 markdown: false,
@@ -1504,6 +1567,7 @@ mod tests {
             }),
         };
         let offer = FfiOutgoingOffer {
+            hidden: false,
             title: Some("SECRET-TITLE".into()),
             has_message: true,
             text: Some("SECRET-TEXT".into()),
@@ -1604,6 +1668,7 @@ mod tests {
             E::TooManyRecipientDevices,
             E::NoConfirmedRecipient,
             E::SecretNotAllowed,
+            E::HiddenNotSupported,
             E::SelfLink,
             E::DeviceSetTooLarge,
             E::ContactSuspended,
@@ -1645,6 +1710,7 @@ mod tests {
                 | E::TooManyRecipientDevices
                 | E::NoConfirmedRecipient
                 | E::SecretNotAllowed
+                | E::HiddenNotSupported
                 | E::SelfLink
                 | E::DeviceSetTooLarge
                 | E::ContactSuspended
@@ -1719,6 +1785,7 @@ mod tests {
         for (e, code) in [
             (ContactError::ContactsUnavailable, "contacts_unavailable"),
             (ContactError::SecretNotAllowed, "secret_not_allowed"),
+            (ContactError::HiddenNotSupported, "hidden_not_supported"),
             (ContactError::NotAccepted, "not_accepted"),
             (ContactError::FullCodeRequired, "full_code_required"),
             (ContactError::ExchangeBusy, "exchange_busy"),

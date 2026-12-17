@@ -24,15 +24,19 @@ pub const FLAG_CONTACT_CAPABLE: u8 = 1;
 /// link, with files or without any (`contacts-v1.md` §3.2, bit 1). A reader that does not know it
 /// ignores it.
 pub const FLAG_OFFER_MESSAGE: u8 = 2;
+/// The entry flag of a device that can also receive a hidden offer, its message and its files
+/// (`contacts-v1.md` §3.2, bit 2; §7.6). It counts only with the two others.
+pub const FLAG_HIDDEN_OFFER: u8 = 4;
 /// The flags a statement may carry; the other bits are written as `0`.
-pub const FLAGS_KNOWN: u8 = FLAG_CONTACT_CAPABLE | FLAG_OFFER_MESSAGE;
+pub const FLAGS_KNOWN: u8 = FLAG_CONTACT_CAPABLE | FLAG_OFFER_MESSAGE | FLAG_HIDDEN_OFFER;
 
 /// One device of a [`DeviceSet`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceSetEntry {
     pub ed25519: [u8; 32],
     pub x25519: [u8; 32],
-    /// Bit 0: contact-capable. Bit 1: receives messages. Other bits are ignored by a reader.
+    /// Bit 0: contact-capable. Bit 1: receives messages. Bit 2: receives hidden offers. Other bits are
+    /// ignored by a reader.
     pub flags: u8,
 }
 
@@ -204,7 +208,7 @@ pub fn device_set_tbs(
 pub struct AcceptedEntry {
     pub ed25519: [u8; 32],
     pub x25519: [u8; 32],
-    /// Bit 0: contact-capable. Bit 1: receives messages.
+    /// Bit 0: contact-capable. Bit 1: receives messages. Bit 2: receives hidden offers.
     pub flags: u8,
     /// Always `true`: every device a link accepts is trusted (`contacts-v1.md` §3.4). How a
     /// contact manages their own devices is theirs; continuity of signatures from the pinned anchor
@@ -227,6 +231,11 @@ impl AcceptedEntry {
     /// without files.
     pub fn receives_messages(&self) -> bool {
         self.can_receive_offers() && self.flags & FLAG_OFFER_MESSAGE != 0
+    }
+
+    /// Whether a hidden offer may be sealed to this device (§7.6): an older build would refuse it.
+    pub fn receives_hidden(&self) -> bool {
+        self.receives_messages() && self.flags & FLAG_HIDDEN_OFFER != 0
     }
 }
 

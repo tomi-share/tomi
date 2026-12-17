@@ -60,9 +60,9 @@ use std::sync::atomic::Ordering;
 use zeroize::Zeroizing;
 
 use crate::contacts::{
-    decode_message, encode_message, item_overhead_max, open_offer_listed, ContactError, Ledger,
-    LinkState, LinkTrust, OfferLink, OfferMessage, OfferPreview, OpenedOffer, OutcomeKind,
-    VerificationLevel, OFFER_ENVELOPE_MAX, OFFER_TTL_SECS,
+    decode_message, encode_message, is_executable_name, item_overhead_max, open_offer_listed,
+    ContactError, Ledger, LinkState, LinkTrust, OfferLink, OfferMessage, OfferPreview, OpenedOffer,
+    OutcomeKind, VerificationLevel, OFFER_ENVELOPE_MAX, OFFER_TTL_SECS,
 };
 use crate::crypto::{format_uuid, parse_uuid};
 use crate::error::{CoreError, Result};
@@ -145,6 +145,11 @@ pub struct RequestContact {
 /// a name.
 #[derive(Clone, PartialEq, Eq)]
 pub struct RequestPreview {
+    /// A hidden offer (`contacts-v1.md` §7.6): `message`, `names` and `sizes` are **empty**; only
+    /// `count`, `total_bytes`, `keep_secs` and `has_executable` say something.
+    pub hidden: bool,
+    /// One of the files is a program by its name ([`is_executable_name`]).
+    pub has_executable: bool,
     /// The sanitised title, text and link (`contacts-v1.md` §7.1). The text is shown as text,
     /// never rendered from HTML.
     pub message: OfferMessage,
@@ -159,6 +164,7 @@ pub struct RequestPreview {
 impl std::fmt::Debug for RequestPreview {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RequestPreview")
+            .field("hidden", &self.hidden)
             .field("count", &self.count)
             .field("total_bytes", &self.total_bytes)
             .finish_non_exhaustive()
@@ -167,7 +173,23 @@ impl std::fmt::Debug for RequestPreview {
 
 impl From<OfferPreview> for RequestPreview {
     fn from(p: OfferPreview) -> Self {
+        let has_executable = p.names.iter().any(|n| is_executable_name(n));
+        // Nothing of a hidden offer reaches a screen before it is accepted: it stops here.
+        if p.hidden {
+            return Self {
+                hidden: true,
+                has_executable,
+                message: OfferMessage::default(),
+                names: Vec::new(),
+                sizes: Vec::new(),
+                count: p.count,
+                total_bytes: p.total_bytes,
+                keep_secs: p.keep_secs,
+            };
+        }
         Self {
+            hidden: false,
+            has_executable,
             message: p.message,
             names: p.names,
             sizes: p.sizes,

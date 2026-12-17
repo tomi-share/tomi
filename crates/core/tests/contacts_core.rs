@@ -26,7 +26,7 @@ use tomi_core::contacts::{
     AcceptedSet, DeviceSet, DeviceSetEntry, IgnoredReason, LinkDevice, LinkRecord, LinkState,
     LinkStatement, LinkTrust, OfferOutcome, OfferState, OutcomeKind, OutcomeRecord, OutgoingOffer,
     OutgoingOfferRecord, SetOutcome, SuspendedReason, VerificationLevel, DEVICE_SET_MAX_ENTRIES,
-    FLAG_CONTACT_CAPABLE, FLAG_OFFER_MESSAGE, MAX_OFFER_BYTES, MAX_OFFER_FILES,
+    FLAG_CONTACT_CAPABLE, FLAG_HIDDEN_OFFER, FLAG_OFFER_MESSAGE, MAX_OFFER_BYTES, MAX_OFFER_FILES,
     PRESENTED_NAME_MAX_BYTES, SAFETY_CODE_DIGITS, STATEMENT_WIRE_MAX,
 };
 use tomi_core::{ContactError, CoreError, DeviceKeys, TrustStore};
@@ -216,7 +216,7 @@ fn core_refuses_to_sign_an_invalid_device_set() {
         });
     }
     assert!(DeviceSet::sign(&k, &sp, 1, T0, &many).is_err());
-    // Flag bits other than the known ones (0: contacts, 1: messages) are written as 0.
+    // Flag bits other than the known ones (0: contacts, 1: messages, 2: hidden offers) are written as 0.
     let loud = DeviceSetEntry {
         flags: 0xff,
         ..entry(&a1)
@@ -224,7 +224,7 @@ fn core_refuses_to_sign_an_invalid_device_set() {
     let set = DeviceSet::sign(&k, &sp, 1, T0, &[loud]).unwrap();
     assert_eq!(
         set.entries[0].flags,
-        FLAG_CONTACT_CAPABLE | FLAG_OFFER_MESSAGE
+        FLAG_CONTACT_CAPABLE | FLAG_OFFER_MESSAGE | FLAG_HIDDEN_OFFER
     );
 }
 

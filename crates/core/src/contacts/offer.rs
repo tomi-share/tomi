@@ -217,6 +217,10 @@ pub struct OfferInput {
     pub message: Option<MessageBlob>,
     /// The sender's suggestion to keep the files (1 to 2 592 000 seconds).
     pub keep_secs: Option<u64>,
+    /// A hidden offer (§7.6): the files and the message are written as `hidden_files` and
+    /// `hidden_message`. The caller gives only recipients that read it
+    /// ([`AcceptedEntry::receives_hidden`]).
+    pub hidden: bool,
 }
 
 /// A device of the recipient an offer is sealed to. Taken from the sender's **accepted, confirmed,
@@ -334,8 +338,8 @@ pub struct OfferKat {
 /// [`ContactError::TooManyRecipientDevices`] (more than 20), [`ContactError::OfferTooLarge`] (the
 /// manifest does not fit 12 288 bytes padded, or the envelope 16 384), `invalid_input` for a
 /// duplicate recipient, an unusable X25519 key or a manifest outside the limits of §6.6 (the same
-/// the reader enforces). The caller refuses a hidden item before it gets here
-/// ([`ContactError::SecretNotAllowed`]): an offer has no way to say `secret`.
+/// the reader enforces). Hidden content goes with [`OfferInput::hidden`] only: an ordinary send refuses it
+/// before it gets here ([`ContactError::SecretNotAllowed`]).
 pub fn build_offer(
     input: &OfferInput,
     recipients: &[OfferRecipient],
@@ -397,7 +401,12 @@ fn build(
         Some(text) => Zeroizing::new(text.to_owned()),
         None => {
             check_manifest_input(&input.files, input.message.as_ref(), input.keep_secs)?;
-            write_manifest(&input.files, input.message.as_ref(), input.keep_secs)?
+            write_manifest(
+                &input.files,
+                input.message.as_ref(),
+                input.keep_secs,
+                input.hidden,
+            )?
         }
     };
 
@@ -572,6 +581,7 @@ impl std::fmt::Debug for OpenedOffer {
         f.debug_struct("OpenedOffer")
             .field("files", &self.manifest.files.len())
             .field("message", &self.manifest.message.is_some())
+            .field("hidden", &self.manifest.hidden)
             .field("sender_confirmed", &self.sender_confirmed)
             .finish_non_exhaustive()
     }
@@ -581,6 +591,9 @@ impl std::fmt::Debug for OpenedOffer {
 /// `keep_secs`, the sanitised message. No file byte, no declared type, no thumbnail, no HTML.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OfferPreview {
+    /// A hidden offer (§7.6). The rest is what the core keeps (sealed) until the answer: a screen is
+    /// told only how many files there are, their total size and whether one is a program.
+    pub hidden: bool,
     /// The title, text and link, sanitised ([`decode_message`](super::decode_message)): read from
     /// the blob of the message by the caller, which downloads it.
     pub message: OfferMessage,
@@ -598,6 +611,7 @@ impl OpenedOffer {
     /// for an offer that has none).
     pub fn preview(&self, message: OfferMessage) -> OfferPreview {
         OfferPreview {
+            hidden: self.manifest.hidden,
             message,
             names: self
                 .manifest

@@ -21,7 +21,8 @@
 //!    plaintext is only ever in memory, one chunk at a time. The lease is renewed when it runs short.
 //! 3. **The item** is built **only from the allowlist** ([`project`](crate::contacts::project): the
 //!    sanitised names, a type from the fixed table, the provenance, an expiry only if the user chose
-//!    "keep"; `secret`, `read_policy`, `expires_at`, `source_device`, a declared type... are never read),
+//!    "keep"; `secret` only if the offer is a hidden one (§7.6), and then without any thumbnail; a `secret`
+//!    field, `read_policy`, `expires_at`, `source_device`, a declared type... are never read),
 //!    stored as a queued item and sent by the **ordinary outbox** (a `stale_key_epoch` is the outbox's
 //!    own catch-up and re-seal). The call waits until the relay has it.
 //! 4. **Commit** (`POST …/commit` with the item id: the receipt). Only then is the request `accepted`,
@@ -580,6 +581,8 @@ impl Engine {
         thumbnails: Option<ThumbnailMaker<'_>>,
     ) -> Result<()> {
         let offer_s = format_uuid(&req.offer_id);
+        // A hidden item has no thumbnail: no decrypted image is handed to the app (§7.6).
+        let thumbnails = thumbnails.filter(|_| !opened.manifest.hidden);
         // The message is the one read when the offer arrived (§6.6): its blob is never imported as a
         // file. A request without its preview (it should not happen) reads it again from the relay.
         let message = match self
