@@ -749,6 +749,25 @@ pub struct FfiTransfer {
     pub files_done: u64,
     pub finished: bool,
     pub error: Option<String>,
+    /// Waiting for a network that is not metered: offer "Continue on mobile data"
+    /// (`allow_transfer_on_metered`). The default keeps the constructors of the apps that
+    /// predate it working.
+    #[uniffi(default = false)]
+    pub paused_metered: bool,
+}
+
+/// What [`check_pairing_code_input`] says about a typed pairing code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum FfiPairingCodeCheck {
+    /// Well formed: joining can be tried (it says nothing about whether the code is the right one).
+    Valid,
+    Empty,
+    /// Still being typed: a part is missing, or the last word is only started.
+    Incomplete,
+    InvalidChannel,
+    UnknownFirstWord,
+    UnknownSecondWord,
+    InvalidFormat,
 }
 
 /// Static configuration given at start.
@@ -2211,8 +2230,38 @@ impl RustTomiCore {
                 files_done: t.files_done,
                 finished: t.finished,
                 error: t.error,
+                paused_metered: t.paused_metered,
             })
             .collect())
+    }
+
+    // --- metered network (history transfers only) --------------------------------------
+
+    /// Tells the core whether the current network is metered. Not stored: call it at start and
+    /// at every network change, with a `sync` after it goes back to `false`. No network call.
+    pub fn set_network_metered(&self, metered: bool) {
+        self.engine().set_network_metered(metered);
+    }
+
+    pub fn is_network_metered(&self) -> bool {
+        self.engine().is_network_metered()
+    }
+
+    /// The setting of this device: history transfers wait while the network is metered. `false`
+    /// until the app sets it.
+    pub fn defer_transfers_on_metered(&self) -> FfiResult<bool> {
+        Ok(self.engine().defer_transfers_on_metered()?)
+    }
+
+    pub fn set_defer_transfers_on_metered(&self, defer: bool) -> FfiResult<()> {
+        Ok(self.engine().set_defer_transfers_on_metered(defer)?)
+    }
+
+    /// "Continue on mobile data": lets this transfer run until it ends, and advances it now
+    /// (or at the next sync if another transfer step is already running). **Blocks** on the
+    /// network. Without effect on an unknown or finished transfer.
+    pub fn allow_transfer_on_metered(&self, transfer_id: String) -> FfiResult<()> {
+        Ok(self.engine().allow_transfer_on_metered(&transfer_id)?)
     }
 
     /// Lets a waiting incoming transfer run (only when `auto_import` is off).
@@ -2625,6 +2674,32 @@ impl FfiJoinSession {
 #[uniffi::export]
 pub fn is_valid_device_name(name: String) -> bool {
     crate::pairing::is_valid_device_name(name.trim())
+}
+
+/// What is wrong with a typed pairing code, to say it before `join_space`: the same reading as
+/// the core's. Pure: no network, nothing stored or logged; a pairing link counts as `Valid`.
+#[uniffi::export]
+pub fn check_pairing_code_input(text: String) -> FfiPairingCodeCheck {
+    use crate::pairing::PairingCodeCheck as C;
+    let text = Zeroizing::new(text);
+    match crate::pairing::check_pairing_code_input(&text) {
+        C::Valid => FfiPairingCodeCheck::Valid,
+        C::Empty => FfiPairingCodeCheck::Empty,
+        C::Incomplete => FfiPairingCodeCheck::Incomplete,
+        C::InvalidChannel => FfiPairingCodeCheck::InvalidChannel,
+        C::UnknownFirstWord => FfiPairingCodeCheck::UnknownFirstWord,
+        C::UnknownSecondWord => FfiPairingCodeCheck::UnknownSecondWord,
+        C::InvalidFormat => FfiPairingCodeCheck::InvalidFormat,
+    }
+}
+
+/// Up to `limit` (at most 10) words of the pairing list that start with `prefix`, the word being
+/// typed. Empty under 2 letters. Pure.
+#[uniffi::export]
+pub fn suggest_pairing_words(prefix: String, limit: u32) -> Vec<String> {
+    let prefix = Zeroizing::new(prefix);
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    crate::pairing::suggest_pairing_words(&prefix, limit)
 }
 
 /// What a pairing link contains (`parse_pair_link`). **Secret**: the code. The generated

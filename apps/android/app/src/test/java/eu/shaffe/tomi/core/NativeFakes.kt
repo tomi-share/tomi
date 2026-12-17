@@ -306,6 +306,16 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun transfers(): List<FfiTransfer> = unexpected()
 
+    override fun setNetworkMetered(metered: Boolean) = unexpected()
+
+    override fun isNetworkMetered(): Boolean = unexpected()
+
+    override fun deferTransfersOnMetered(): Boolean = unexpected()
+
+    override fun setDeferTransfersOnMetered(defer: Boolean) = unexpected()
+
+    override fun allowTransferOnMetered(transferId: String) = unexpected()
+
     override fun unpin(id: String) = unexpected()
 
     // The demo space of the core, entered from the pairing screen.

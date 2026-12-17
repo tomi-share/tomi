@@ -32,6 +32,7 @@ use crate::history::{
 use crate::item::Attachment;
 use crate::runtime::actions::{local_attachment, read_full};
 use crate::runtime::engine::{fill_readable, is_final_state, is_transfer_id, Engine};
+use crate::runtime::metered::{forget_allowance, held_on_metered, is_bulk_phase, paused_error};
 use crate::runtime::outbox::{answer_proves_nothing, StepErr};
 use crate::runtime::padding::{open_stream, pad_copy};
 use crate::runtime::store::{
@@ -61,6 +62,9 @@ pub struct TransferView {
     pub outcome: Option<String>,
     pub error: Option<String>,
     pub finished: bool,
+    /// Waiting for a network that is not metered (`runtime::metered`): offer "Continue on
+    /// mobile data" ([`Engine::allow_transfer_on_metered`]).
+    pub paused_metered: bool,
 }
 
 const TEMP_INDEX_ATTACHMENT: u32 = u32::MAX;
@@ -91,29 +95,34 @@ pub(crate) fn new_export_row(
 impl Engine {
     /// Tasks, oldest first.
     pub fn transfers(&self) -> Result<Vec<TransferView>> {
+        let metered = self.is_network_metered();
         self.store.read(|db| {
             let devices = db.devices()?;
-            Ok(db
-                .transfers()?
+            db.transfers()?
                 .into_iter()
-                .map(|t| TransferView {
-                    peer_name: devices
-                        .iter()
-                        .find(|d| d.device_id == t.peer_device_id)
-                        .map_or_else(|| "Appareil".into(), |d| d.name.clone()),
-                    finished: is_final_state(&t.state),
-                    transfer_id: t.transfer_id,
-                    role: t.role,
-                    peer_device_id: t.peer_device_id,
-                    state: t.state,
-                    items_total: t.items_total,
-                    items_done: t.items_done,
-                    files_total: t.files_total,
-                    files_done: t.files_done,
-                    outcome: t.outcome,
-                    error: t.error,
+                .map(|t| {
+                    Ok(TransferView {
+                        peer_name: devices
+                            .iter()
+                            .find(|d| d.device_id == t.peer_device_id)
+                            .map_or_else(|| "Appareil".into(), |d| d.name.clone()),
+                        finished: is_final_state(&t.state),
+                        paused_metered: metered
+                            && is_bulk_phase(&t.role, &t.state)
+                            && held_on_metered(db, &t.transfer_id)?,
+                        transfer_id: t.transfer_id,
+                        role: t.role,
+                        peer_device_id: t.peer_device_id,
+                        state: t.state,
+                        items_total: t.items_total,
+                        items_done: t.items_done,
+                        files_total: t.files_total,
+                        files_done: t.files_done,
+                        outcome: t.outcome,
+                        error: t.error,
+                    })
                 })
-                .collect())
+                .collect()
         })
     }
 
@@ -196,6 +205,7 @@ impl Engine {
         t.temp_key_sealed = None;
         self.store.tx(|db| {
             db.delete_blob_uploads("transfer", &t.transfer_id)?;
+            forget_allowance(db, &t.transfer_id)?;
             db.put_transfer(&t)
         })?;
         // Never a directory named by anything but a transfer id (a row stored by an older build
@@ -227,7 +237,8 @@ impl Engine {
     }
 
     /// Advances every unfinished task as far as possible. A task that cannot go further
-    /// now (offline, relay limit) is left as is and retried at the next call.
+    /// now (offline, relay limit, metered network: `runtime::metered`) is left as is and
+    /// retried at the next call.
     pub fn step_transfers(&self) -> Result<()> {
         let Some(_g) = self.try_serial(&self.transfer_lock) else {
             return Ok(());
@@ -288,6 +299,9 @@ impl Engine {
 
     fn step_export(&self, mut t: TransferRow) -> Result<()> {
         loop {
+            if is_bulk_phase(&t.role, &t.state) && self.transfer_deferred(&t.transfer_id) {
+                return Ok(());
+            }
             match t.state.as_str() {
                 "building" => {
                     self.export_build(&mut t)?;
@@ -297,8 +311,9 @@ impl Engine {
                     let uploads = self
                         .store
                         .read(|db| db.blob_uploads("transfer", &t.transfer_id))?;
+                    let go = || !self.transfer_deferred(&t.transfer_id);
                     for b in &uploads {
-                        match self.upload_blob(b) {
+                        match self.upload_blob_while(b, &go) {
                             Ok(()) => {}
                             Err(StepErr::Relay(RelayError::Api(p)))
                                 if p.status < 500
@@ -458,7 +473,8 @@ impl Engine {
                 // (the new device must not get it as "unavailable" for good). A network
                 // failure fails this step, which is retried; only a file gone everywhere
                 // is exported as unavailable.
-                let src = self.local_encrypted_copy(row, &item, idx)?;
+                let go = || !self.transfer_deferred(&tid);
+                let src = self.local_encrypted_copy(row, &item, idx, &go)?;
                 files.push(match src {
                     None => None,
                     Some((file, src)) => {
@@ -629,6 +645,9 @@ impl Engine {
                     t.history_key_sealed = Some(sealed);
                     self.store.tx(|db| db.put_transfer(&t))?;
                 }
+                // `files` is held inside `import_files`, so that a transfer without any file
+                // left to fetch ends.
+                "downloading" if self.transfer_deferred(&t.transfer_id) => return Ok(()),
                 "downloading" => {
                     let m = self.manifest_of(&t)?;
                     let info = match self.authed(|| self.transport.get_transfer(&t.transfer_id)) {
@@ -651,7 +670,8 @@ impl Engine {
                         let path = self
                             .store
                             .file_path(&format!("import/{}/part-{i}", t.transfer_id));
-                        self.step_transfer_relay(self.fetch_blob(&b.blob_id, b.size, &path))?;
+                        let go = || !self.transfer_deferred(&t.transfer_id);
+                        self.step_transfer_relay(self.fetch_blob(&b.blob_id, b.size, &path, &go))?;
                     }
                     t.state = "importing".into();
                     self.store.tx(|db| db.put_transfer(&t))?;
@@ -919,7 +939,25 @@ impl Engine {
             Ok(out)
         })?;
         t.files_total = t.files_done + u64::try_from(pending.len()).unwrap_or(0);
+        let tid = t.transfer_id.clone();
+        if !pending.is_empty() {
+            // Persist the total before downloading so a pause mid-file still shows it on screen.
+            // Written on the row as it is now: the relay may have closed the transfer meanwhile.
+            self.store.tx(
+                |db| match db.transfer(&tid)?.filter(|r| !is_final_state(&r.state)) {
+                    Some(mut r) if r.files_total != t.files_total => {
+                        r.files_total = t.files_total;
+                        db.put_transfer(&r)
+                    }
+                    _ => Ok(()),
+                },
+            )?;
+        }
+        let go = || !self.transfer_deferred(&tid);
         for (row, file) in pending {
+            if !go() {
+                return Err(paused_error().into());
+            }
             let Some(sealed) = &row.sealed else { continue };
             let item = a.lsk.open_item(sealed, &row.item_id)?;
             let Some(base) = item.attachments.get(file.idx as usize) else {
@@ -933,7 +971,7 @@ impl Engine {
                 ..base.clone()
             };
             // Kept encrypted under FK' (sealed in `item_files`), decrypted on demand.
-            let result = self.download_encrypted(&row.item_id, file.idx, &att);
+            let result = self.download_encrypted(&row.item_id, file.idx, &att, &go);
             let new_state = match result {
                 Ok(rel) => FileRow {
                     state: FileState::Done,

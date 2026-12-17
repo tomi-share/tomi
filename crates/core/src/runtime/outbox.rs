@@ -419,6 +419,16 @@ impl Engine {
 
     /// Uploads a staged blob, resuming from the relay's `upload_offset` (`api-v1.md` §4.9).
     pub(crate) fn upload_blob(&self, b: &BlobUpload) -> std::result::Result<(), StepErr> {
+        self.upload_blob_while(b, &|| true)
+    }
+
+    /// [`upload_blob`](Self::upload_blob) that asks `go` before each part and stops, resumable,
+    /// when it answers no (a history transfer on a network that became metered).
+    pub(crate) fn upload_blob_while(
+        &self,
+        b: &BlobUpload,
+        go: &dyn Fn() -> bool,
+    ) -> std::result::Result<(), StepErr> {
         let mut st = self.authed(|| self.transport.create_blob(&b.blob_id, b.size))?;
         if st.complete {
             return Ok(());
@@ -430,6 +440,9 @@ impl Engine {
         let mut buf = vec![0u8; cap];
         let mut resyncs = 0;
         while st.upload_offset < b.size {
+            if !go() {
+                return Err(crate::runtime::metered::paused_error().into());
+            }
             let len = usize::try_from(part_max.min(b.size - st.upload_offset))
                 .map_err(|_| CoreError::input("part too large"))?;
             let chunk = &mut buf[..len];

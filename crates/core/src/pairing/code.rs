@@ -156,7 +156,7 @@ impl PairingCode {
         let invalid = || CoreError::input("invalid pairing code");
         // `None` here: the input held a letter or digit we do not fold exactly (a ligature, an
         // exotic script...). Refuse locally rather than risk reading a different valid word.
-        let tokens = fold_tokens(input).ok_or_else(invalid)?;
+        let tokens = Zeroizing::new(fold_tokens(input).ok_or_else(invalid)?);
         let [channel, first, second] = tokens.as_slice() else {
             return Err(invalid());
         };
@@ -270,7 +270,7 @@ pub(crate) fn check_relay_authority(s: &str) -> Result<()> {
 
 /// A word token (letters `a`-`z` only): the word itself, or the unique word it prefixes (§4.4
 /// rule 4).
-fn word_rank(token: &str) -> Option<u16> {
+pub(super) fn word_rank(token: &str) -> Option<u16> {
     if token.is_empty() || !token.bytes().all(|b| b.is_ascii_lowercase()) {
         return None;
     }
@@ -302,8 +302,10 @@ fn word_rank(token: &str) -> Option<u16> {
 /// prefix of `echelle`). Refusing is a local rejection: no `claim`, no essay consumed (§4.4
 /// rule 5). This covers ligatures, the Kelvin sign, Latin Extended-B and additional, circled or
 /// mathematical letters, Roman numerals, superscripts, and letters of other scripts.
-fn fold_tokens(input: &str) -> Option<Vec<String>> {
-    let mut folded = String::with_capacity(input.len());
+pub(super) fn fold_tokens(input: &str) -> Option<Vec<String>> {
+    // The text holds the secret words: wiped, and large enough never to be moved (no character
+    // folds to more than twice its own length).
+    let mut folded = Zeroizing::new(String::with_capacity(input.len() * 2));
     for c in input.chars() {
         if !fold_into(c, &mut folded) {
             return None;

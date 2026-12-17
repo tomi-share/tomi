@@ -31,6 +31,7 @@ pub mod engine;
 #[cfg(feature = "http")]
 pub mod http;
 mod leave;
+mod metered;
 #[cfg(any(test, feature = "demo"))]
 pub(crate) mod mock;
 // The shared state of several `mock` relays: one relay, several spaces (contacts, §4.15).
