@@ -669,6 +669,9 @@ pub struct AppInfo {
     /// The pipe of the `tomi` command-line tool is open now (`cli_server.rs`). False while the
     /// setting is off, and when it is on but the pipe could not be opened.
     pub cli_listening: bool,
+    /// A new terminal finds the `tomi` of this installation (`cli_path.rs`). False while the setting
+    /// is off, and when the PATH could not be changed or this build does not come with the tool.
+    pub cli_on_path: bool,
 }
 
 #[tauri::command]
@@ -703,12 +706,14 @@ pub async fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppResult<A
         cli_listening: app
             .try_state::<CliServer>()
             .is_some_and(|s| s.is_listening()),
+        cli_on_path: crate::cli_path::is_on_path(),
         settings,
     })
 }
 
 /// Turns the `tomi` command-line channel on or off (`cli_server.rs`). On opens the pipe, off closes
-/// it and drops the connections in flight. Nothing else changes: the setting is the only switch.
+/// it and drops the connections in flight. The PATH of the user follows (`cli_path.rs`), so that a
+/// new terminal finds the command while this is on, and only then. The setting is the only switch.
 #[tauri::command]
 pub async fn set_cli_enabled(
     app: AppHandle,
@@ -722,6 +727,7 @@ pub async fn set_cli_enabled(
     } else {
         server.stop();
     }
+    actions::blocking(move || crate::sync_cli_path(&app)).await?;
     Ok(settings)
 }
 

@@ -14,7 +14,7 @@ application versions.
 | Android, development | `android-dev-<run>` | one immutable pre-release per run, release-signed APKs `tomi-android-release.apk` (`foss`) and `tomi-android-play-release.apk` (`play`) (only when the release key is configured, see "Android release signing") | manual run of `build-apps.yml` | **in place** |
 | Windows, development | `windows-dev-<run>` | one immutable pre-release per run, `tomi-windows-setup.exe` (unsigned) with `.sha256` and a build provenance attestation | manual run of `build-apps.yml` | **in place** |
 | Android and Windows, stable or beta | `vX.Y.Z`, `vX.Y.Z-beta.N` | non-prerelease, **the repository's "Latest"**: two APKs (`foss` and `play`) signed with the release key and NSIS installer (not code-signed yet), each with `.sha256` and attestation, one set of notes | push of the tag (`release-apps.yml`) | **in place**, not run yet ("Cutting a stable release"); needs the repository variable `ALLOW_UNSIGNED_WINDOWS_RELEASE` until the installer is signed |
-| CLI | `cli-vX.Y.Z` | binaries | push of the tag | planned |
+| CLI (`tomi`, Windows) | none | none of its own: `tomi.exe` is in the Windows installer, built in the same run and with the version of the app | with the Windows app | **in place** |
 | iOS | none | distributed through TestFlight / App Store | | not applicable |
 
 The `*-dev-<run>` releases are development builds, one per run of the workflow (`<run>` is the run number, with `-rN` appended
@@ -29,9 +29,10 @@ as it is (or deleted) and never written to again.
 
 1. The tag must match the version stored in the component's own files. The relay workflow enforces this against the
    Cargo workspace version; `release-apps.yml` does the same for Android (`versionName` in Gradle, and `versionCode` must grow)
-   **and** Windows (`tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`) at once, with
+   **and** Windows (`tauri.conf.json`, `package.json`, `src-tauri/Cargo.toml` and `crates/cli/Cargo.toml`) at once, with
    `.github/scripts/check-release-version.sh`: both must equal the tag. A pushed tag is never reused: fix forward with a new version.
-2. The Cargo workspace version covers the Rust crates (relay, core, CLI). Android and Windows share the app version `X.Y.Z`
+2. The Cargo workspace version covers the Rust crates (relay, core), except `crates/cli`: the `tomi` command ships in the Windows
+   installer and carries the version of the app. Android and Windows share the app version `X.Y.Z`
    (version 0.1.0 was published as `android-v0.1.0` and `windows-v0.1.0`; the grouped releases start at the next version). The Apple
    app's `MARKETING_VERSION` (`apps/apple/Config/Base.xcconfig`) is not checked: keep it at the same number by hand.
 3. Release notes are scoped by path, because `crates/core` is shared:
@@ -59,8 +60,9 @@ to verify exist only for public repositories.
 1. Choose the version `X.Y.Z`. It is the same for both apps. A pushed tag builds and publishes both; to ship only one app, see "A partial release" below.
    - Android: set `versionName = "X.Y.Z"` **and raise `versionCode`** in `apps/android/app/build.gradle.kts`. Android refuses an
      update whose `versionCode` did not grow, so this is a one-way door: never lower it, never reuse it.
-   - Windows: set the same `version` in `apps/windows/src-tauri/tauri.conf.json`, `apps/windows/package.json` and
-     `apps/windows/src-tauri/Cargo.toml`.
+   - Windows: set the same `version` in `apps/windows/src-tauri/tauri.conf.json`, `apps/windows/package.json`,
+     `apps/windows/src-tauri/Cargo.toml` and `crates/cli/Cargo.toml`, then refresh the two `Cargo.lock` (`cargo update -p tomi-cli`
+     at the root, `cargo update -p tomi-windows` in `apps/windows/src-tauri`): the builds use `--locked`.
    - Apple: set `MARKETING_VERSION` to the same number in `apps/apple/Config/Base.xcconfig` (and raise `CURRENT_PROJECT_VERSION`).
      Nothing checks it, since the release does not carry the Apple apps.
 2. Add the user-visible changes to `CHANGELOG.md`, commit, and get it onto `main` (rebase, never a merge commit).
@@ -199,15 +201,15 @@ The tag must be exactly `vX.Y.Z`, or `vX.Y.Z` followed by `-alpha.N`, `-beta.N` 
 and of the file names (`update-manifests.sh` and the `carry()` / `since()` patterns accept the same three). Versions are compared
 as semver: the scripts write the hyphen of a suffix as `~`, which `sort -V` places before the end of the string, so
 `1.2.3-beta.1` comes before `1.2.3`. For each app **being built** the version files must equal the tag: Android `versionName`
-(and `versionCode` strictly greater than the previous release's), Windows `tauri.conf.json`, `package.json` and
-`src-tauri/Cargo.toml`. The version must also be greater than the app's previous version. The previous release of an app is the
+(and `versionCode` strictly greater than the previous release's), Windows `tauri.conf.json`, `package.json`,
+`src-tauri/Cargo.toml` and `crates/cli/Cargo.toml`. The version must also be greater than the app's previous version. The previous release of an app is the
 highest earlier `vX.Y.Z` tag or, for the first grouped release, the highest `android-vX.Y.Z` / `windows-vX.Y.Z` tag; its values are
 read from that tag's tree (`git show <tag>:<file>`). An app left out is not checked, which is what lets a partial release leave
 the other app's files at their old version. The script prints `version=` and `previous_tag=` for the workflow.
 
 `release-notes.sh <vX.Y.Z>` reads `RELEASE_SHA` (the range ends at the commit, not at the tag, which may not exist yet),
 `BUILT`, the `*_CARRIED` and `*_SINCE` variables, `ANDROID_CERT_SHA256`, `ASSET_APK`/`ASSET_APK_PLAY`/`ASSET_EXE` and `WINDOWS_SIGNED`; the change
-list is scoped by path (`apps/android` and/or `apps/windows`, always `crates/core` and `spec`).
+list is scoped by path (`apps/android` and/or `apps/windows` with `crates/cli`, always `crates/core` and `spec`).
 
 **Where the change list starts.** For each app the release builds, at the release that last *built* that app
 (`ANDROID_SINCE` / `WINDOWS_SINCE`), not at the previous release. After a partial release the two differ: `v1.2.1` built Windows
@@ -570,7 +572,7 @@ password), how the trust works in an open-source repository, the offline backup 
       (Actions > Release apps > Run workflow) is its first test.
 - [ ] Remove the now useless `android-v*` and `windows-v*` tag rules of the `release` environment (the `v*` rule is in place).
 - [ ] Dead tags `android-dev`, `windows-dev` (and `relay-latest`) remain from the rolling scheme: harmless, deletable, never reusable.
-- [ ] `cli-v*` workflow and binaries, if the CLI is to be distributed.
+- [x] The `tomi` command is distributed with the Windows installer, not by a release of its own.
 - [ ] Minimum compatible versions in the notes (rule 4): the notes state the protocol and relay API version and the relay version at
       release time; a stricter "minimum relay version" needs a decision on what counts as incompatible.
 - [ ] Decide the first public versions (Android and Windows are at 0.1.0; the crates are at the workspace version in `Cargo.toml`).

@@ -201,6 +201,10 @@
       </label>
       {#if info.settings.cliEnabled && !info.cliListening}
         <span class="error small" role="alert">{msg.cli.notListening}</span>
+      {:else if info.settings.cliEnabled && !info.cliOnPath}
+        <span class="error small" role="alert">{msg.cli.notOnPath}</span>
+      {:else if info.settings.cliEnabled}
+        <span class="muted small">{msg.cli.newTerminal}</span>
       {/if}
     </div>
 

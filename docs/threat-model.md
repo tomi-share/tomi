@@ -296,6 +296,10 @@ without a click. It is a new local interface, so it is small, closed by default 
 
 - **Opt-in.** Off until the person turns on Settings > Command line (`cli_enabled`). While it is off there is no pipe at
   all. Turning it off, or quitting, closes the pipe and drops the connections in flight.
+- **On the PATH only while it is on.** The installer always copies `tomi.exe` (in `bin` under the folder of the app), but it
+  can do nothing while the option is off. Turning the option on adds that folder at the end of the user's own PATH (never the
+  machine's), turning it off or uninstalling removes it. Only that folder is added, not the one of the app, and it goes last: it cannot take the
+  place of another program. Like the rest of the installation, it can be written by any program running as you.
 - **Only the current Windows user.** The pipe is created with an explicit, non-inherited access list that admits the SID
   of the current user and nobody else (not Everyone, not Authenticated Users), with remote clients rejected (it is not
   reachable over SMB), and as the *first* instance of its name: if the name is already taken, the app does not listen

@@ -339,6 +339,8 @@ export const es: Dictionary = {
     allow: "Permitir el comando tomi en este PC",
     help: "Permite que la herramienta de línea de comandos tomi, ejecutada desde tu cuenta en este PC, envíe texto y archivos a tu espacio. Solo puede enviar: no se puede leer nada a través de ella. Mientras esté activada, cualquier programa que se ejecute con tu cuenta en este PC puede usarla. Desactivada por defecto.",
     notListening: "Tomi no pudo abrir el canal de la línea de comandos. Desactiva y vuelve a activar la opción, o reinicia Tomi.",
+    newTerminal: "Abre un terminal nuevo y escribe tomi help.",
+    notOnPath: "Tomi no pudo añadir el comando tomi a tu PATH. Desactiva y vuelve a activar la opción, o reinicia Tomi.",
   },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "teléfono" becoming "equipo".

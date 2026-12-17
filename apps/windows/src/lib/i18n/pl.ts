@@ -339,6 +339,8 @@ export const pl: Dictionary = {
     allow: "Zezwalaj na polecenie tomi na tym komputerze",
     help: "Pozwala narzędziu wiersza poleceń tomi, uruchomionemu z Twojego konta na tym komputerze, wysyłać tekst i pliki do Twojej przestrzeni. Może tylko wysyłać: nic nie da się przez nie odczytać. Dopóki opcja jest włączona, korzystać z niej może każdy program uruchomiony na Twoim koncie na tym komputerze. Domyślnie wyłączone.",
     notListening: "Tomi nie mógł otworzyć kanału wiersza poleceń. Wyłącz i ponownie włącz opcję albo uruchom Tomi ponownie.",
+    newTerminal: "Otwórz nowy terminal i wpisz tomi help.",
+    notOnPath: "Tomi nie mógł dodać polecenia tomi do Twojej zmiennej PATH. Wyłącz i ponownie włącz opcję albo uruchom Tomi ponownie.",
   },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".

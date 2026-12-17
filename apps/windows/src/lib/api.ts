@@ -216,6 +216,8 @@ export interface AppInfo {
   rotationStalled: boolean;
   /** The pipe of the `tomi` command-line tool is open now (false while the setting is off, or if it could not be opened). */
   cliListening: boolean;
+  /** A new terminal finds the `tomi` command (false while the setting is off, or if the PATH could not be changed). */
+  cliOnPath: boolean;
 }
 /** A device the relay removed on its own authority (an administrator, or its own departure). */
 export interface RelayRevocation {

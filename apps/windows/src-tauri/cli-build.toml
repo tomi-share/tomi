@@ -1,0 +1,5 @@
+# Cargo settings of the `tomi.exe` that goes into the installer (`beforeBundleCommand` in tauri.conf.json).
+# The C runtime is linked in, as Tauri does for the app: the command must work on a PC without the Visual C++
+# redistributable.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

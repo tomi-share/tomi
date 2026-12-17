@@ -78,7 +78,7 @@ in the [code signing policy](docs/CODE_SIGNING_POLICY.md). Whatever its signatur
 | **Core** (`crates/core`) | Complete. The only implementation of the cryptography, the item format and sync, shared by every client through Rust or UniFFI. |
 | **Relay** (`apps/relay`) | Implemented, with multi-space support. |
 | **Android, Windows, iOS** | Built on the real core. Remaining differences between platforms are tracked in [`docs/FEATURES.md`](docs/FEATURES.md). |
-| **CLI** (`crates/cli`) | Early stage. |
+| **CLI** (`crates/cli`) | Windows only, ships with the Windows app (off by default). |
 | **Mobile push** | Android: wake-up through UnifiedPush (and Firebase Cloud Messaging in the `play` flavor), see [`docs/push-android.md`](docs/push-android.md). iPhone (APNs): written, not in service yet ([`docs/push-apns.md`](docs/push-apns.md)). Everywhere, clients are notified over WebSocket while the app is running. |
 
 ## Build from source
@@ -107,7 +107,7 @@ tomi/
     apple/          # SwiftUI (iOS)
   crates/
     core/           # Rust: crypto, item format, sync, local storage (+ UniFFI bindings)
-    cli/            # Rust: the `tomi` command-line client (early stage)
+    cli/            # Rust: the `tomi` command, shipped with the Windows app
   spec/             # Protocol and format specifications + frozen test vectors
   design/           # Visual identity (design tokens and assets)
   infra/            # Deployment (systemd, Caddy, install and update scripts)

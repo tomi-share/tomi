@@ -12,8 +12,8 @@
 #
 # Android:  `versionName` in apps/android/app/build.gradle.kts equals the tag version, and `versionCode` is strictly greater
 #           than the one of the previous release (Android refuses to update an app whose versionCode did not grow).
-# Windows:  `version` in apps/windows/src-tauri/tauri.conf.json, apps/windows/package.json and apps/windows/src-tauri/Cargo.toml
-#           all equal the tag version.
+# Windows:  `version` in apps/windows/src-tauri/tauri.conf.json, apps/windows/package.json, apps/windows/src-tauri/Cargo.toml
+#           and crates/cli/Cargo.toml (the `tomi` command that the installer ships) all equal the tag version.
 # A partial release (second argument) checks only the listed apps; the others are carried over from the previous release.
 # Both:     the version is strictly greater than the one of the previous release of that app (a published tag is never reused,
 #           and nothing goes backwards). The previous release is the highest earlier `vX.Y.Z` tag or, before the grouped
@@ -46,6 +46,7 @@ gradle_file=apps/android/app/build.gradle.kts
 tauri_file=apps/windows/src-tauri/tauri.conf.json
 package_file=apps/windows/package.json
 cargo_file=apps/windows/src-tauri/Cargo.toml
+cli_file=crates/cli/Cargo.toml
 
 # `versionName = "x"` / `versionCode = n` of a Gradle file read from the working tree ($2 empty) or from a git ref ($2).
 gradle_value() { # <key> [<ref>]
@@ -55,8 +56,8 @@ gradle_value() { # <key> [<ref>]
 }
 
 # Package version of a Cargo.toml (first `version =` of the [package] table).
-cargo_package_version() {
-  awk '/^\[package\]/{p=1; next} /^\[/{p=0} p && /^version[[:space:]]*=/{gsub(/.*=[[:space:]]*"|".*/, ""); print; exit}' "$cargo_file"
+cargo_package_version() { # <file>
+  awk '/^\[package\]/{p=1; next} /^\[/{p=0} p && /^version[[:space:]]*=/{gsub(/.*=[[:space:]]*"|".*/, ""); print; exit}' "$1"
 }
 
 # The most recent earlier release of an app ("" when this is the first one): the highest `vX.Y.Z` tag or `<app>-vX.Y.Z` tag
@@ -96,10 +97,12 @@ if want windows; then
   windows_previous="$(previous_tag_of windows)"
   tauri="$(jq -r .version "$tauri_file")"
   package="$(jq -r .version "$package_file")"
-  cargo="$(cargo_package_version)"
+  cargo="$(cargo_package_version "$cargo_file")"
+  cli="$(cargo_package_version "$cli_file")"
   [ "$tauri" = "$version" ] || fail "$tauri_file has version \"$tauri\" but the tag says $version."
   [ "$package" = "$version" ] || fail "$package_file has version \"$package\" but the tag says $version."
   [ "$cargo" = "$version" ] || fail "$cargo_file has version \"$cargo\" but the tag says $version."
+  [ "$cli" = "$version" ] || fail "$cli_file has version \"$cli\" but the tag says $version."
   if [ -n "$windows_previous" ]; then
     prev_version="$(git show "$windows_previous:$tauri_file" | jq -r .version)"
     greater "$version" "$prev_version" || fail "version $version is not greater than $prev_version of $windows_previous (Windows)."

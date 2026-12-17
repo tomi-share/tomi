@@ -346,7 +346,8 @@ jobs:
         id: version
         shell: bash
         run: echo "version=$(node -p "require('./apps/windows/src-tauri/tauri.conf.json').version")" >> "$GITHUB_OUTPUT"
-      # `beforeBuildCommand` (npm run build) builds the front end; Tauri downloads NSIS.
+      # `beforeBuildCommand` (npm run build) builds the front end, `beforeBundleCommand` the `tomi.exe` that the installer
+      # ships (crates/cli); Tauri downloads NSIS.
       - name: tauri build
         working-directory: apps/windows
         shell: bash

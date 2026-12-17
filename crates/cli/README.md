@@ -18,7 +18,14 @@ when the app cannot send.
 
 ## Turning it on
 
-It is **off by default**. In Tomi, turn on *Settings > Command line*. While it is on, the app listens on a Windows named
+The tool comes with the Windows app (`%LOCALAPPDATA%\Tomi\bin\tomi.exe`), same version, updated with it.
+
+It is **off by default**. In Tomi, turn on *Settings > Command line*, then open a **new** terminal: `tomi` is there. Turning the
+option on adds that folder to the PATH of your Windows user; turning it off, or uninstalling Tomi, takes it away. If another
+`tomi` comes earlier on the PATH (one built with `cargo install`, in `~\.cargo\bin`), that one keeps answering: remove it with
+`cargo uninstall tomi-cli` to use the one of the app (`where.exe tomi` lists them).
+
+While it is on, the app listens on a Windows named
 pipe that only your user can open; turning it off (or quitting Tomi) closes the pipe. When the tool cannot reach the app it
 says so and where to turn the option on.
 
@@ -39,8 +46,8 @@ says so and where to turn the option on.
 cargo build -p tomi-cli --release        # target\release\tomi.exe
 ```
 
-The installer does not ship it yet, and no `cli-v*` release exists: putting `tomi.exe` in the installer or in a release is a
-follow-up ([`docs/RELEASES.md`](../../docs/RELEASES.md)).
+Only to work on it. `npm run tauri build` (in `apps/windows`) builds it by itself for the installer (`beforeBundleCommand`). Its
+version is the one of the Windows app, not of the Rust workspace ([`docs/RELEASES.md`](../../docs/RELEASES.md)).
 
 ## How it works
 

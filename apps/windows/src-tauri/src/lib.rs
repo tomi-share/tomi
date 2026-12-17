@@ -2,6 +2,7 @@ mod account_auth;
 mod actions;
 mod add_contact;
 mod cli_api;
+mod cli_path;
 mod cli_server;
 mod clip_clears;
 mod clipboard;
@@ -75,6 +76,24 @@ type SetupResult = Result<(), Box<dyn std::error::Error>>;
 /// Acquires a mutex, recovering from poison (a panic elsewhere must not cascade).
 pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// A task asked on the command line instead of starting the app: today, only the one of the
+/// uninstaller (`cli_path.rs`). `None` when the app should start, else whether the task succeeded.
+pub fn maintenance() -> Option<bool> {
+    let asked = std::env::args_os().nth(1)? == cli_path::REMOVE_ARG;
+    asked.then(cli_path::remove_for_uninstall)
+}
+
+/// Brings the PATH in line with the "Command line" setting (`cli_path.rs`). Blocking. A failure
+/// leaves the PATH as it was; the settings then say that the command is not available.
+pub(crate) fn sync_cli_path(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    if let Err(e) = cli_path::sync(|| state.settings().cli_enabled) {
+        eprintln!("tomi: the PATH was not changed ({:?})", e.kind());
+    }
 }
 
 pub fn run() {
@@ -448,6 +467,12 @@ fn setup(app: &mut tauri::App) -> SetupResult {
         tauri::async_runtime::spawn(async move {
             h.state::<cli_server::CliServer>().start(&h).await;
         });
+    }
+    // The PATH follows the setting at every start: an update from a version that did not ship
+    // `tomi`, or a new install over an old one, makes the command available by itself.
+    {
+        let h = handle.clone();
+        std::thread::spawn(move || sync_cli_path(&h));
     }
 
     // The Windows Hello window of hidden content does not survive a lock, a disconnect or a sleep,

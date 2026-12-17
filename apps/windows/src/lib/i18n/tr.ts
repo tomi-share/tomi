@@ -337,6 +337,8 @@ export const tr: Dictionary = {
     allow: "Bu bilgisayarda tomi komutuna izin ver",
     help: "Bu bilgisayarda hesabından çalıştırılan tomi komut satırı aracının alanına metin ve dosya göndermesine izin verir. Yalnızca gönderebilir: onun aracılığıyla hiçbir şey okunamaz. Açık olduğu sürece, bu bilgisayarda senin adına çalışan her program onu kullanabilir. Varsayılan olarak kapalıdır.",
     notListening: "Tomi komut satırı kanalını açamadı. Seçeneği kapatıp yeniden aç veya Tomi'yi yeniden başlat.",
+    newTerminal: "Yeni bir terminal aç, ardından tomi help yaz.",
+    notOnPath: "Tomi, tomi komutunu PATH değişkenine ekleyemedi. Seçeneği kapatıp yeniden aç veya Tomi'yi yeniden başlat.",
   },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".

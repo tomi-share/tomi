@@ -338,6 +338,8 @@ export const id: Dictionary = {
     allow: "Izinkan perintah tomi di PC ini",
     help: "Mengizinkan alat baris perintah tomi, yang dijalankan dari akunmu di PC ini, mengirim teks dan berkas ke ruangmu. Alat ini hanya bisa mengirim: tidak ada yang bisa dibaca lewatnya. Selama aktif, program apa pun yang berjalan atas namamu di PC ini dapat memakainya. Nonaktif secara bawaan.",
     notListening: "Tomi tidak dapat membuka saluran baris perintah. Matikan lalu nyalakan lagi opsinya, atau mulai ulang Tomi.",
+    newTerminal: "Buka terminal baru, lalu ketik tomi help.",
+    notOnPath: "Tomi tidak dapat menambahkan perintah tomi ke PATH-mu. Matikan lalu nyalakan lagi opsinya, atau mulai ulang Tomi.",
   },
   // Leaving the space, deleting it, erasing without the server's proof. Same wording as Android
   // (strings.xml), "phone" becoming "PC".
