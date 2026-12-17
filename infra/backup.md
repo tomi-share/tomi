@@ -436,3 +436,8 @@ already received them keep them). The `seq` values are never reused (`seq = max(
 relay time in ms)`): a device whose cursor is further ahead than the restored database receives
 `409 cursor_ahead` and performs a full catch-up (spec/api-v1.md §7.5), without skipping any event. This
 applies space by space: restoring one space has no effect on the cursors of the others.
+
+**Known limit: the space key.** The devices replace the space key about once a month, and after each removal of a device
+(`spec/api-v1.md` §7.6). If the archive is older than the last replacement, the relay goes back to a key number the devices no
+longer use: it refuses what they send (`stale_key_epoch`) and nothing repairs it by itself today. The space must then be reset
+(`tomi-admin reset`) and the devices paired again. So restore the most recent archive, and keep the backups daily.

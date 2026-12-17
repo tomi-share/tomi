@@ -5589,16 +5589,33 @@ fn leaving_while_a_sync_runs_on_another_thread() {
 
 // Rotations made at once (§7.6)
 
+/// Runs `f` while the `n`th next read of the log is being answered. A rotation reads it twice before
+/// it posts: in the synchronisation it begins with, then once more just before the post.
+fn during_nth_read(w: &World, n: u32, f: impl FnOnce() + Send + 'static) {
+    if n == 1 {
+        w.relay.during_next("events", f);
+    } else {
+        let relay = w.relay.clone();
+        w.relay
+            .during_next("events", move || relay.during_next("events", f));
+    }
+}
+
 #[test]
 fn two_rotations_made_at_once_post_only_one_by_the_loser() {
+    // Seen in the second read: nothing is posted. Too late for it: one try, refused.
+    two_rotations_at_once(1, 1);
+    two_rotations_at_once(2, 2);
+}
+
+fn two_rotations_at_once(read: u32, posts: usize) {
     let w = after_a_departure();
     w.e(0).sync().unwrap();
     w.e(1).sync().unwrap();
     assert_eq!(epoch(&w), 1);
-    // Member 1 starts to rotate; member 0 gets in first: the synchronisation a rotation begins
-    // with is answered before member 0's rotation exists, so member 1 posts a stale epoch.
+    // Member 1 starts to rotate; member 0 gets in first, after the answer to that read.
     let e0 = w.nodes[0].engine.clone();
-    w.relay.during_next("events", move || {
+    during_nth_read(&w, read, move || {
         assert!(e0.maybe_rotate().unwrap());
     });
 
@@ -5606,11 +5623,7 @@ fn two_rotations_made_at_once_post_only_one_by_the_loser() {
 
     assert!(!posted, "member 0 had done it: nothing to post again");
     assert_eq!(epoch(&w), 2, "no second rotation after the conflict");
-    assert_eq!(
-        w.relay.count("post_rotation"),
-        2,
-        "the winner's, and the loser's single refused try"
-    );
+    assert_eq!(w.relay.count("post_rotation"), posts);
     assert_eq!(rotation_flags(w.e(1)), (false, None));
     // Member 1 follows the key of the winner.
     let id = send(&w, 1, text("apres la course"));
@@ -5623,20 +5636,24 @@ fn two_rotations_made_at_once_post_only_one_by_the_loser() {
 
 #[test]
 fn two_members_revoking_the_same_device_make_one_rotation() {
+    two_revocations_at_once(1, 1);
+    two_revocations_at_once(2, 2);
+}
+
+fn two_revocations_at_once(read: u32, posts: usize) {
     let w = World::new(3, 3);
     for i in 0..3 {
         w.e(i).sync().unwrap();
     }
     let target = w.nodes[2].id.clone();
     let (e0, t0) = (w.nodes[0].engine.clone(), target.clone());
-    w.relay
-        .during_next("events", move || e0.revoke_device(&t0).unwrap());
+    during_nth_read(&w, read, move || e0.revoke_device(&t0).unwrap());
 
     // Done by the other one meanwhile: not an error, not a second rotation.
     w.e(1).revoke_device(&target).unwrap();
 
     assert_eq!(epoch(&w), 2);
-    assert_eq!(w.relay.count("post_rotation"), 2);
+    assert_eq!(w.relay.count("post_rotation"), posts);
     // An unknown device is still an error when nobody did anything.
     assert!(matches!(
         w.e(1).revoke_device("inconnu").unwrap_err(),
@@ -5708,6 +5725,281 @@ fn a_device_set_mismatch_waits_an_hour_and_then_tries_again() {
     w.e(0).sync().unwrap();
     assert_eq!(epoch(&w), 2);
     assert!(!w.e(0).rotation_stalled(), "cleared by the rotation");
+}
+
+// --- Periodic rotation (§7.6.1) -----------------------------------------------------
+
+const MONTH: i64 = crate::keyring::SPACE_KEY_MAX_AGE_MS;
+const ONE_DAY: i64 = 86_400_000;
+
+/// Two members that have held the key of epoch 1 since `T0`.
+fn two_members_with_a_fresh_key() -> World {
+    let w = World::new(2, 2);
+    for i in 0..2 {
+        w.e(i).sync().unwrap();
+    }
+    w
+}
+
+#[test]
+fn an_old_space_key_is_replaced_once_and_nothing_is_lost() {
+    let w = two_members_with_a_fresh_key();
+    w.clock.advance(MONTH - 1);
+    for i in 0..2 {
+        w.e(i).sync().unwrap();
+    }
+    assert_eq!(epoch(&w), 1, "not before its age");
+    // Sealed under the old key and not received yet when the key changes.
+    let before = send(&w, 0, text("avant"));
+
+    w.clock.advance(ONE_DAY + 1);
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 2);
+    w.e(1).sync().unwrap();
+    assert_eq!(w.relay.count("post_rotation"), 1, "one member is enough");
+    assert!(!w.e(0).rotation_stalled());
+    for i in 0..2 {
+        assert!(w
+            .e(i)
+            .list_devices()
+            .unwrap()
+            .iter()
+            .all(|d| d.state == DeviceState::Verified));
+    }
+    let after = send(&w, 1, text("apres"));
+    w.e(0).sync().unwrap();
+    for (i, id, want) in [(1, &before, "avant"), (0, &after, "apres")] {
+        assert_eq!(plain_of(&w.e(i).get_item(id).unwrap().unwrap()), want);
+    }
+
+    // The age starts over with the new key, then runs out again.
+    w.clock.advance(MONTH - ONE_DAY);
+    for i in 0..2 {
+        w.e(i).sync().unwrap();
+    }
+    assert_eq!(epoch(&w), 2);
+    for _ in 0..3 {
+        w.clock.advance(ONE_DAY);
+        for i in 0..2 {
+            w.e(i).sync().unwrap();
+        }
+    }
+    assert_eq!(epoch(&w), 3);
+    assert_eq!(w.relay.count("post_rotation"), 2);
+}
+
+#[test]
+fn the_age_of_the_key_survives_a_restart() {
+    let w = two_members_with_a_fresh_key();
+    w.clock.advance(MONTH + ONE_DAY + 1);
+    let again = w.nodes[0].reopen(&w.relay, w.clock.clone());
+    again.sync().unwrap();
+    assert_eq!(epoch(&w), 2);
+}
+
+#[test]
+fn a_member_that_lost_the_race_does_not_rotate_a_second_time() {
+    let w = two_members_with_a_fresh_key();
+    w.clock.advance(MONTH + ONE_DAY + 1);
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 2);
+    // Device 1 still believes epoch 1 is current and decides to replace it: the sync that comes
+    // first applies the rotation of device 0, so nothing is posted.
+    w.e(1).run_due_rotation();
+    assert_eq!(w.relay.count("post_rotation"), 1);
+    assert_eq!(epoch(&w), 2);
+}
+
+#[test]
+fn a_periodic_rotation_that_fails_is_tried_again_and_never_shown() {
+    let w = two_members_with_a_fresh_key();
+    w.clock.advance(MONTH + ONE_DAY + 1);
+    // Refused twice in one go: the second try of the same call too.
+    w.relay
+        .fail_next("post_rotation", problem(409, "device_set_mismatch"));
+    w.relay
+        .fail_next("post_rotation", problem(409, "device_set_mismatch"));
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 1);
+    assert!(!w.e(0).rotation_stalled(), "nobody was removed: no alert");
+    assert_eq!(w.relay.count("post_rotation"), 2);
+    // Not at every sync, not after an hour, not in a new process either.
+    w.clock.advance(ONE_DAY - 1);
+    let again = w.nodes[0].reopen(&w.relay, w.clock.clone());
+    again.sync().unwrap();
+    assert_eq!(w.relay.count("post_rotation"), 2);
+    w.clock.advance(2 * 3_600_000);
+    again.sync().unwrap();
+    assert_eq!(epoch(&w), 2);
+}
+
+/// Three items of device 1 that device 0 has not received, sealed under a key old enough to change,
+/// while another thread of device 0 is in a sync that lasts (an upload): `sync` reads nothing.
+fn rotates_without_hiding_what_was_not_read_yet(rotate: impl FnOnce(&World)) {
+    let w = World::new(3, 3);
+    for i in 0..3 {
+        w.e(i).sync().unwrap();
+    }
+    w.clock.advance(MONTH + ONE_DAY + 1);
+    // Device 1 only sends: the age check of its own key is for later.
+    w.e(1).flags.lock().unwrap().key_age_check_at_ms = w.clock_now() + 3_600_000;
+    let ids: Vec<_> = (0..3)
+        .map(|i| send(&w, 1, text(&format!("absent {i}"))))
+        .collect();
+    assert_eq!(epoch(&w), 1);
+    {
+        let _uploading = w.e(0).sync_lock.lock().unwrap();
+        rotate(&w);
+        assert_eq!(epoch(&w), 2, "does not wait for the upload");
+    }
+    w.e(0).sync().unwrap();
+    for (i, id) in ids.iter().enumerate() {
+        let got = w.e(0).get_item(id).unwrap().unwrap();
+        assert_eq!(plain_of(&got), format!("absent {i}"));
+    }
+}
+
+#[test]
+fn a_rotation_during_a_long_sync_hides_nothing() {
+    rotates_without_hiding_what_was_not_read_yet(|w| {
+        assert!(w.e(0).sync().unwrap().already_running);
+    });
+    rotates_without_hiding_what_was_not_read_yet(|w| {
+        w.e(0).revoke_device(&w.nodes[2].id).unwrap();
+    });
+}
+
+#[test]
+fn a_rotation_waits_for_the_thread_that_reads_the_log() {
+    let w = two_members_with_a_fresh_key();
+    w.clock.advance(MONTH + ONE_DAY + 1);
+    let reading = w.e(0).log_lock.lock().unwrap();
+    let e0 = w.nodes[0].engine.clone();
+    let rotating = std::thread::spawn(move || e0.run_due_rotation());
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert_eq!(epoch(&w), 1);
+    drop(reading);
+    rotating.join().unwrap();
+    assert_eq!(epoch(&w), 2);
+}
+
+#[test]
+fn a_periodic_rotation_is_not_taken_for_the_removal_of_an_unverified_device() {
+    let w = World::new(3, 3);
+    for i in 0..3 {
+        w.e(i).sync().unwrap();
+    }
+    forget_member(&w, 0, 2);
+    // Member 1 replaces the key while member 0 tries to remove the device it does not know.
+    let e1 = w.nodes[1].engine.clone();
+    during_nth_read(&w, 1, move || {
+        assert!(e1.rotate_for_test());
+    });
+    assert!(w.e(0).revoke_device(&w.nodes[2].id).is_err());
+    assert_eq!(epoch(&w), 2);
+}
+
+/// Device `i` does not know device `gone` (it was away when that one joined).
+fn forget_member(w: &World, i: usize, gone: usize) {
+    w.e(i)
+        .with_crypto(|c, db, _| {
+            let mut trust = TrustStore::new(&w.space_id, &w.nodes[i].public, 1)?;
+            for (j, n) in w.nodes.iter().enumerate() {
+                if j != i && j != gone {
+                    trust.add_verified_peer(&n.public)?;
+                }
+            }
+            c.trust = trust;
+            Engine::persist_crypto(c, db)
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_full_resync_follows_a_rotation_signed_by_a_device_whose_sponsor_left() {
+    // While device 0 is away: 2 pairs 3, 1 removes 2, then 3 replaces the key.
+    let w = World::new(4, 4);
+    for i in 0..4 {
+        w.e(i).sync().unwrap();
+    }
+    forget_member(&w, 0, 3);
+    let sponsor = DeviceKeys::from_secrets(&w.nodes[2].seed, &w.nodes[2].x).unwrap();
+    let cert = sponsor
+        .sign_device_cert(&w.space_id, &w.nodes[3].public, T0 as u64)
+        .unwrap()
+        .to_bytes()
+        .unwrap();
+    w.relay.set_certificate(&w.nodes[3].id, cert);
+    w.e(1).revoke_device(&w.nodes[2].id).unwrap();
+    w.e(3).sync().unwrap();
+    assert!(w.e(3).rotate_for_test());
+    assert_eq!(epoch(&w), 3);
+
+    w.e(0).full_resync().unwrap();
+
+    let id = send(&w, 0, text("de retour"));
+    w.e(3).sync().unwrap();
+    assert_eq!(
+        plain_of(&w.e(3).get_item(&id).unwrap().unwrap()),
+        "de retour"
+    );
+}
+
+#[test]
+fn a_full_resync_follows_a_rotation_signed_by_a_device_that_joined_meanwhile() {
+    let w = World::new(3, 3);
+    for i in 0..3 {
+        w.e(i).sync().unwrap();
+    }
+    forget_member(&w, 0, 2);
+    w.clock.advance(MONTH + ONE_DAY + 1);
+    w.e(2).sync().unwrap();
+    assert_eq!(epoch(&w), 2);
+
+    w.e(0).full_resync().unwrap();
+
+    let id = send(&w, 0, text("de retour"));
+    w.e(2).sync().unwrap();
+    assert_eq!(
+        plain_of(&w.e(2).get_item(&id).unwrap().unwrap()),
+        "de retour"
+    );
+}
+
+#[test]
+fn the_key_of_an_item_state_kept_raw_is_not_discarded() {
+    let w = two_members_with_a_fresh_key();
+    w.e(0)
+        .store
+        .tx(|db| db.put_pending_state("5e1f0c2a-7b3d-4e8f-9a61-0c2d4e6f8a10", 1, 7, b"raw"))
+        .unwrap();
+    let epochs = w.e(0).store.read(|db| db.raw_envelope_epochs()).unwrap();
+    assert_eq!(epochs, vec![7]);
+}
+
+#[test]
+fn a_clock_set_back_does_not_stop_the_periodic_rotation() {
+    let w = World::new(2, 2);
+    // First looks at the key with a clock a year ahead.
+    w.clock.advance(365 * ONE_DAY);
+    w.e(0).sync().unwrap();
+    w.clock.advance(-365 * ONE_DAY);
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 1);
+    w.clock.advance(MONTH + ONE_DAY + 1);
+    w.e(0).sync().unwrap();
+    assert_eq!(epoch(&w), 2);
+}
+
+#[test]
+fn no_periodic_rotation_while_this_device_is_leaving_or_blocked() {
+    let w = two_members_with_a_fresh_key();
+    w.clock.advance(MONTH + ONE_DAY + 1);
+    write_marker(w.e(0), b"requested", Some(T0));
+    w.e(0).run_due_rotation();
+    mark_blocked(w.e(1), Blocked::Revoked);
+    w.e(1).run_due_rotation();
+    assert_eq!(w.relay.count("post_rotation"), 0);
 }
 
 #[test]

@@ -746,6 +746,15 @@ impl MockRelay {
         self.with(|s| s.events.clone())
     }
 
+    /// Replaces the certificate the relay serves for a device (another device vouched for it).
+    pub fn set_certificate(&self, device_id: &str, certificate: Vec<u8>) {
+        self.with(|s| {
+            if let Some(d) = s.devices.get_mut(device_id) {
+                d.record.certificate = certificate;
+            }
+        });
+    }
+
     pub fn expire_sessions(&self) {
         self.with(|s| s.sessions.clear());
     }

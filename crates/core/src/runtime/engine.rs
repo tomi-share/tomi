@@ -240,6 +240,9 @@ pub(crate) struct Flags {
     pub rotation_due_at_ms: Option<i64>,
     /// Failed automatic rotations in a row (back-off).
     pub rotation_failures: u32,
+    /// Engine clock time from which the age of the space key is looked at again (the periodic
+    /// rotation, `api-v1.md` §7.6.1). 0 = at the first opportunity of the process.
+    pub key_age_check_at_ms: i64,
 }
 
 /// What a [`Engine::sync`] did.
@@ -295,6 +298,10 @@ pub struct Engine {
     pub(crate) inner: Mutex<Inner>,
     pub(crate) flags: Mutex<Flags>,
     pub(crate) sync_lock: Mutex<()>,
+    /// Held while the log is read and applied, and by a rotation from its last look at the log
+    /// until its key is applied, so that no thread rotates from a cursor that is behind. Never
+    /// held across an upload or a download: waiting for it is short.
+    pub(crate) log_lock: Mutex<()>,
     sync_dirty: AtomicBool,
     pub(crate) dispatch_lock: Mutex<()>,
     pub(crate) transfer_lock: Mutex<()>,
@@ -337,7 +344,7 @@ pub struct Engine {
     pub(crate) incoming_crash: Mutex<Option<crate::runtime::contacts::AcceptStep>>,
     /// Serialises the departure attempts and the erasure without proof (`runtime::leave`).
     /// Global lock order: `departure_lock`, `sync_lock`, `dispatch_lock`, `transfer_lock`,
-    /// `contacts_lock`, `inner`, the store.
+    /// `log_lock`, `contacts_lock`, `inner`, the store.
     pub(crate) departure_lock: Mutex<()>,
     /// A rotation runs (automatic, or a revocation by the user).
     pub(crate) rotating: AtomicBool,
@@ -463,6 +470,11 @@ const SESSION_RENEW_MARGIN_MS: i64 = 300_000;
 /// `meta` key: present while an automatic rotation after a revocation keeps failing with
 /// `device_set_mismatch` (the relay lists a member this device's trust store does not know).
 pub(crate) const ROTATION_STALLED_KEY: &str = "rotation_stalled";
+/// `<epoch>:<ms>`: since when (engine clock) this device has held the current space key, for the
+/// periodic rotation (`api-v1.md` §7.6.1). Not a secret.
+pub(crate) const SPACE_KEY_SINCE_KEY: &str = "space_key_since";
+/// Not before when (ms, engine clock) a periodic rotation that failed is tried again.
+pub(crate) const SPACE_KEY_RETRY_KEY: &str = "space_key_retry_at";
 
 /// `meta` key of the capabilities announced by the relay (JSON list of strings).
 pub(crate) const FEATURES_KEY: &str = "relay_features";
@@ -514,6 +526,7 @@ impl Engine {
             }),
             flags: Mutex::new(Flags::default()),
             sync_lock: Mutex::new(()),
+            log_lock: Mutex::new(()),
             sync_dirty: AtomicBool::new(false),
             dispatch_lock: Mutex::new(()),
             transfer_lock: Mutex::new(()),
@@ -1299,7 +1312,7 @@ impl Engine {
         r
     }
 
-    fn sync_serial(&self) -> Result<SyncReport> {
+    pub(crate) fn sync_serial(&self) -> Result<SyncReport> {
         self.active()?;
         let Some(_guard) = self.try_serial(&self.sync_lock) else {
             self.sync_dirty.store(true, Ordering::SeqCst);
@@ -1355,6 +1368,24 @@ impl Engine {
     fn sync_once(&self, report: &mut SyncReport) -> Result<bool> {
         self.ensure_session()?;
         self.retry_update_required_if_updated()?;
+        let caught_up = {
+            let _log = self.serial(&self.log_lock);
+            self.pull_log(report)?
+        };
+        let sent_before = self.pending_count();
+        if self.drain_outbox()? {
+            report.offline = true;
+        }
+        report.outbox_sent += sent_before.saturating_sub(self.pending_count());
+        self.maintenance()?;
+        self.step_transfers_quiet();
+        self.refresh_devices_if_due();
+        Ok(caught_up)
+    }
+
+    /// Reads the relay log up to its head and applies it. `Ok(true)`: it was read to its end.
+    /// The caller holds `log_lock`.
+    pub(crate) fn pull_log(&self, report: &mut SyncReport) -> Result<bool> {
         // One full resync per pass: a relay that refuses the cursor again right after it must
         // not keep this loop (and the sync lock) forever.
         let mut resynced = false;
@@ -1478,14 +1509,6 @@ impl Engine {
                 break;
             }
         }
-        let sent_before = self.pending_count();
-        if self.drain_outbox()? {
-            report.offline = true;
-        }
-        report.outbox_sent += sent_before.saturating_sub(self.pending_count());
-        self.maintenance()?;
-        self.step_transfers_quiet();
-        self.refresh_devices_if_due();
         Ok(caught_up)
     }
 
@@ -2487,8 +2510,19 @@ impl Engine {
                 if r.key_epoch <= c.trust.key_epoch() {
                     continue;
                 }
-                let applied = KeyRotation::from_bytes(&r.rotation)
-                    .and_then(|rot| c.trust.apply_rotation(&rot, &a.keys));
+                let applied = KeyRotation::from_bytes(&r.rotation).and_then(|rot| {
+                    // The devices that joined while this one was away: the log would have shown
+                    // their certificates before this rotation. They are needed now: the issuer, or
+                    // this rotation and all the later ones would be refused for good; and those it
+                    // seals for, since the device that vouched for them may be one it revokes.
+                    rot.verify_signature()?;
+                    if accept_cert_chain(&mut c.trust, &devices, &rot.issuer_ed25519) {
+                        for to in &rot.recipients {
+                            accept_cert_chain(&mut c.trust, &devices, &to.ed25519);
+                        }
+                    }
+                    c.trust.apply_rotation(&rot, &a.keys)
+                });
                 match applied {
                     Ok(outcome) => {
                         if outcome.self_revoked {
@@ -2909,6 +2943,36 @@ fn outcome_revoked(trust: &TrustStore, db: &Db<'_>) -> Result<Vec<String>> {
         }
     }
     Ok(out)
+}
+
+/// Accepts the certificate of the device `sign_pk` out of the list of the relay, and first those of
+/// the devices that vouch for it, up to a member this device already trusts. Only these: every
+/// certificate is verified as usual. Returns whether the device is now a member.
+fn accept_cert_chain(
+    trust: &mut crate::TrustStore,
+    devices: &[crate::runtime::transport::DeviceRecord],
+    sign_pk: &[u8],
+) -> bool {
+    let mut chain: Vec<DeviceCert> = Vec::new();
+    let mut wanted = sign_pk.to_vec();
+    while !trust.is_member(&wanted) {
+        let cert = devices
+            .iter()
+            .find(|d| d.sign_pk == wanted)
+            .and_then(|d| DeviceCert::from_bytes(&d.certificate).ok());
+        // A chain longer than the list is a loop.
+        let Some(cert) = cert.filter(|c| {
+            !c.is_self_signed() && c.subject.ed25519 == wanted && chain.len() < devices.len()
+        }) else {
+            return false;
+        };
+        wanted.clone_from(&cert.issuer_ed25519);
+        chain.push(cert);
+    }
+    chain
+        .iter()
+        .rev()
+        .all(|cert| trust.accept_device_cert(cert).is_ok())
 }
 
 /// Fills the readable fields of `row` from an opened item and re-seals it under `LSK`.

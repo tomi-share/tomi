@@ -12,6 +12,9 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 ### Added
 - Android, iOS, macOS: the name of the device can be changed before it joins a space, as it already could when creating one and on
   Windows. The app used to send the name of the phone without asking.
+- Apps (core): the space key is now replaced about every 30 days, not only when a device leaves or is removed, so one stolen key opens
+  about a month of items instead of all of them. Automatic and silent, done by one device; the count starts when the app is updated.
+  `spec/api-v1.md` §7.6.1.
 
 ### Changed
 - All apps: wherever a device is named (create, join, rename), the screen says that the administrator of the relay sees the name too.

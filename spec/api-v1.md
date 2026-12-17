@@ -2631,7 +2631,11 @@ full_resync():
   s = GET /v1/space
   k = GET /v1/keys           → apply_rotation for each rotation of epoch > trust_store.key_epoch, in order,
                                then space_keys.add_rotation_key(key, rotation.seq, now), then retry the
-                               KeyPending pending_states before the next rotation (§7.3)
+                               KeyPending pending_states before the next rotation (§7.3). Before each rotation
+                               (its signature verified), accept from GET /v1/devices the certificates of its issuer
+                               and of its recipients that joined during the absence, and those that vouch for them
+                               (each verified as usual). Limit: a rotation signed by a device that joined AND left
+                               during the absence cannot be verified; the device must be paired again
   d = GET /v1/devices        → accept_device_cert for each unknown certificate (refused if it does not chain
                                to a trusted member); a device absent from the relay's list is NOT marked
                                "revoked by the relay" (only the relay's word: it would make the honest devices sign a
@@ -2702,6 +2706,34 @@ the client refuses and shows an alert instead of sealing for an unverified key.
 Items sent before the rotation and still in transit remain readable with the old key. The device keeps that key
 `max_ttl_secs + 1 d` (31 days) after applying the rotation, then erases it (unless a raw item depends on it): items
 already opened are re-sealed under `lsk` and no longer depend on it.
+
+#### 7.6.1 Periodic rotation
+
+A device also replaces a space key that has become **old**, with nobody to revoke (§4.7 permits it at any time). This
+bounds what one stolen space key opens: the items of about one month, not of the whole life of the space. A device also keeps the
+previous key for `max_ttl_secs + 1 d`, so everything it holds at a given time covers about two months. It is not forward
+secrecy per message (`format-v1.md` §12), and it does nothing against a member that is compromised and still a member: it
+receives the new key like the others.
+
+- **Age.** Each device counts it alone, from the moment it first looks at a new epoch (persisted, its own clock): the
+  relay has no say in it. A date in the future (clock set back) starts over from now. On a device updated from a version
+  without this rule, the count starts at the update.
+- **Due** when the age reaches 30 days plus a fixed delay of 0 to 24 h specific to the device (derived from its
+  `device_id`), so that the members do not all rotate at once.
+- **When it is looked at**: at the end of `sync()` and from the doorbell loop, at most once an hour, under the conditions of
+  the automatic rotation above (not during a departure, nor when revoked, not found or blocked). A rotation that is owed
+  after a revocation goes first.
+- **Before posting**, the device synchronizes, then reads the log once more up to its head, and no other thread reads it until
+  the new key is applied: what the log holds above the cursor at the time of the post is hidden on this device. Every
+  rotation does this, a removal by the user included. If the epoch changed meanwhile, another member did it and nothing is
+  posted.
+  `epoch_conflict` and `device_set_mismatch`: synchronize and try once more, under the same check.
+- **Failure**: tried again an hour later, a day later after a persistent `device_set_mismatch` (persisted). A pairing in progress
+  when a member rotates ends with `epoch_conflict` and is started again (`pairing-v1.md` §8.2). It never sets
+  `rotation_stalled`: no device was removed, so no one who should not have the key holds it.
+- The rest is the ordinary rotation: an item in transit stays readable with the old key, kept `max_ttl_secs + 1 d`. The
+  known limit of the device that posts applies too (`docs/threat-model.md`): an item another device sealed under the old key
+  during the round trip of that very post is hidden on the device that rotated.
 
 ### 7.7 Offline sending: the outgoing queue (outbox)
 

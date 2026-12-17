@@ -1658,11 +1658,13 @@ impl Db<'_> {
         )
     }
 
-    /// Epochs of the raw envelopes still held (needed by `discard_expired`).
+    /// Epochs of the raw envelopes still held, items and item states (needed by
+    /// `discard_expired`).
     pub fn raw_envelope_epochs(&self) -> Result<Vec<u32>> {
         let mut st = self.conn.prepare(
             "SELECT DISTINCT key_epoch FROM items
-             WHERE raw_envelope IS NOT NULL AND state IN ('key_pending','update_required')",
+             WHERE raw_envelope IS NOT NULL AND state IN ('key_pending','update_required')
+             UNION SELECT key_epoch FROM pending_states",
         )?;
         let rows = st.query_map([], |r| r.get::<_, u32>(0))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
