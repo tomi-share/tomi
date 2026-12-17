@@ -91,11 +91,13 @@ impl Db<'_> {
     }
 
     /// Starts the week of every notice that has not started, and starts it again for one dated
-    /// after `start` on the device clock: that clock was ahead and has been corrected.
+    /// after `start` on the device clock: that clock was ahead and has been corrected. The relay
+    /// start never goes back, so starting again only delays.
     pub(crate) fn start_cleanup_notices(&self, start: CleanupStart) -> Result<()> {
         self.conn
             .prepare_cached(
-                "UPDATE cleanup_notices SET started_device_ms = ?1, started_relay_ms = ?2
+                "UPDATE cleanup_notices SET started_device_ms = ?1,
+                     started_relay_ms = MAX(COALESCE(started_relay_ms, ?2), ?2)
                  WHERE started_relay_ms IS NULL OR started_device_ms > ?1",
             )?
             .execute(params![start.device_ms, start.relay_ms])?;

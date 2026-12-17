@@ -398,7 +398,7 @@ impl Engine {
             };
             // Something reached the relay since the log was read, maybe a pin: the next sync
             // reads it first.
-            if space.head_seq <= db.cursor()? && !deletion_must_wait(c, db)? {
+            if space.head_seq == db.cursor()? && !deletion_must_wait(c, db)? {
                 let mut count = 0;
                 for item in listed
                     .iter()

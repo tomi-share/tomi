@@ -696,3 +696,19 @@ fn the_setting_and_the_notices_survive_a_restart() {
     let e = w.nodes[1].reopen(&w.relay, w.clock.clone());
     assert_eq!(listed(&e), before);
 }
+
+#[test]
+fn clocks_that_both_go_back_for_a_while_do_not_shorten_the_week() {
+    let w = World::new(2, 2);
+    let id = shared(&w, "x");
+    days(&w, 60);
+    set(&w, 1, CleanupPeriod::TwoWeeks);
+    notice(&w, 1);
+    days(&w, 1);
+    // Device and relay both thirty days behind for one sync, then right again.
+    days(&w, -30);
+    sync(&w, 1);
+    days(&w, 30);
+    sync(&w, 1);
+    assert!(has(&w, 1, &id), "not before seven days");
+}
