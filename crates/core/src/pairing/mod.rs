@@ -35,6 +35,7 @@ mod cpace;
 mod entropy;
 mod frame;
 mod info;
+mod input;
 mod inviter;
 mod joiner;
 mod session;
@@ -50,6 +51,7 @@ pub(crate) use code::check_relay_authority;
 pub use code::{LinkPurpose, PairingCode, CODE_WORDS};
 pub use frame::{FrameKind, MAX_FRAME_LEN, PAIR_VERSION};
 pub use info::{HistoryAnnouncement, HistoryOffer, InviterInfo, PeerInfo, Sas};
+pub use input::{check_pairing_code_input, suggest_pairing_words, PairingCodeCheck};
 pub use inviter::{
     Inviter, InviterEvent, InviterOutcome, InviterParams, InviterPhase, InviterStep,
 };

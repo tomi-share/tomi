@@ -2699,6 +2699,7 @@ mod tests {
                 outcome: None,
                 error: None,
                 finished: false,
+                paused_metered: false,
             })
         };
         assert_eq!(t("import", "received").phase, TransferPhase::Offered);

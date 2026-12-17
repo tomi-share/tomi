@@ -1854,7 +1854,7 @@ impl Engine {
                 }
             }
         }
-        match self.fetch_remote_file(&a, &row, &file, &att, &base_blob)? {
+        match self.fetch_remote_file(&a, &row, &file, &att, &base_blob, &|| true)? {
             Some(rel) => {
                 let path = self.decrypt_to_cache(item_id, index, &att, &self.store.file_path(&rel));
                 self.notify();
@@ -1875,11 +1875,12 @@ impl Engine {
         file: &FileRow,
         att: &Attachment,
         base_blob: &str,
+        go: &dyn Fn() -> bool,
     ) -> Result<Option<String>> {
         let item_id = row.item_id.as_str();
         let index = file.idx;
         self.ensure_session()?;
-        match self.download_encrypted(item_id, index, att) {
+        match self.download_encrypted(item_id, index, att, go) {
             Ok(rel) => {
                 // Erased while downloading: nothing is written into the emptied store.
                 // Removed while downloading: neither is the file, and its row stays gone.
@@ -1945,12 +1946,14 @@ impl Engine {
     /// The local encrypted copy of a file of an item, for the export of the history: the copy
     /// on this device, or — when the file was never opened here and is still on the relay — the
     /// one downloaded now, so that the new device does not get it as "unavailable". `None` when
-    /// the file is not available anywhere. Never decrypts into the cache.
+    /// the file is not available anywhere. Never decrypts into the cache. The download asks `go`
+    /// before each range and stops when it answers no.
     pub(crate) fn local_encrypted_copy(
         &self,
         row: &ItemRow,
         item: &Item,
         idx: u32,
+        go: &dyn Fn() -> bool,
     ) -> Result<Option<(FileRow, PathBuf)>> {
         let Some(file) = self.store.read(|db| db.file(&row.item_id, idx))? else {
             return Ok(None);
@@ -1971,7 +1974,7 @@ impl Engine {
         };
         let a = self.active()?;
         let att = local_attachment(base, &file);
-        let Some(rel) = self.fetch_remote_file(&a, row, &file, &att, &base.blob_id)? else {
+        let Some(rel) = self.fetch_remote_file(&a, row, &file, &att, &base.blob_id, go)? else {
             return Ok(None);
         };
         let done = FileRow {
@@ -2060,12 +2063,14 @@ impl Engine {
     }
 
     /// Downloads `total` bytes of a blob into `staging`, resuming from what the file already
-    /// holds (`Range`, `api-v1.md` §4.9).
+    /// holds (`Range`, `api-v1.md` §4.9). Asks `go` before each range and stops, resumable, when
+    /// it answers no (a history transfer on a network that became metered).
     pub(crate) fn fetch_blob(
         &self,
         blob_id: &str,
         total: u64,
         staging: &Path,
+        go: &dyn Fn() -> bool,
     ) -> std::result::Result<(), StepErr> {
         if let Some(dir) = staging.parent() {
             std::fs::create_dir_all(dir)?;
@@ -2082,6 +2087,9 @@ impl Engine {
                 .append(true)
                 .open(staging)?;
             while have < total {
+                if !go() {
+                    return Err(crate::runtime::metered::paused_error().into());
+                }
                 let len = part.min(total - have);
                 let data = self.authed(|| self.transport.get_blob_range(blob_id, have, len))?;
                 if data.is_empty() {
@@ -2104,12 +2112,14 @@ impl Engine {
 
     /// Downloads the blob of `att` (resumable, `Range`), authenticates it whole, and keeps it
     /// *encrypted* as the item's copy at rest. Returns its path relative to the files
-    /// directory. Used for relay items and for imported transfers.
+    /// directory. Used for relay items and for imported transfers. Stops when `go` answers no
+    /// ([`fetch_blob`](Self::fetch_blob)).
     pub(crate) fn download_encrypted(
         &self,
         item_id: &str,
         index: u32,
         att: &Attachment,
+        go: &dyn Fn() -> bool,
     ) -> std::result::Result<String, StepErr> {
         // Padding included, so that the requests do not show where the file ends (spec §6.7).
         let total = att.blob_len();
@@ -2127,7 +2137,7 @@ impl Engine {
         {
             return Ok(rel);
         }
-        self.fetch_blob(&att.blob_id, total, &staging)?;
+        self.fetch_blob(&att.blob_id, total, &staging, go)?;
         if let Err(e) = decrypt_file(&staging, None, item_id, index, att) {
             // Tampered or truncated: do not keep the bytes.
             let _ = std::fs::remove_file(&staging);

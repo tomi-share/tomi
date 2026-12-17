@@ -367,6 +367,8 @@ pub struct Engine {
     /// of the doorbell and by an `inbox` message, cleared by the contacts runtime once it has read
     /// the inbox ([`Engine::clear_inbox_may_have_changed`]).
     inbox_stale: AtomicBool,
+    /// The app says the network is metered (`runtime::metered`). In memory only.
+    pub(crate) network_metered: AtomicBool,
     /// The relay gate (`runtime::relay`): the pairings and creations holding the relay. While
     /// there is one, the relay does not change. Every decision about the relay (start of a
     /// session, `set_relay`, the end of a session, the settling) is taken **with this lock held**,
@@ -559,6 +561,7 @@ impl Engine {
             max_ttl_secs: AtomicU64::new(crate::DEFAULT_MAX_TTL_SECS),
             inbox_wake_seq: AtomicU64::new(0),
             inbox_stale: AtomicBool::new(false),
+            network_metered: AtomicBool::new(false),
             relay_gate: Mutex::new(RelayState::default()),
             relay_default,
             downloading: (Mutex::new(HashSet::new()), Condvar::new()),
@@ -2254,6 +2257,7 @@ impl Engine {
                         db.put_transfer(&t)?;
                         // The relay dropped the blobs: free the staging area after commit.
                         db.delete_blob_uploads("transfer", transfer_id)?;
+                        crate::runtime::metered::forget_allowance(db, transfer_id)?;
                         effects.erased_dirs.push(format!("export/{transfer_id}"));
                     } else if t.role == "import" && !is_final_state(&t.state) {
                         t.state = "failed".into();
@@ -2264,6 +2268,7 @@ impl Engine {
                         t.history_key_sealed = None;
                         t.temp_key_sealed = None;
                         db.put_transfer(&t)?;
+                        crate::runtime::metered::forget_allowance(db, transfer_id)?;
                         effects.erased_dirs.push(format!("import/{transfer_id}"));
                     }
                 }

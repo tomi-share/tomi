@@ -3098,6 +3098,176 @@ fn tampered_transfer_manifest_is_rejected_by_the_recipient() {
 }
 
 // ---------------------------------------------------------------------------
+// History transfer on a metered network
+// ---------------------------------------------------------------------------
+
+fn hold_on_metered(e: &Engine) {
+    e.set_defer_transfers_on_metered(true).unwrap();
+    e.set_network_metered(true);
+}
+
+fn only_transfer(e: &Engine) -> TransferView {
+    let mut all = e.transfers().unwrap();
+    assert_eq!(all.len(), 1, "{all:?}");
+    all.remove(0)
+}
+
+fn allowances(e: &Engine, tid: &str) -> bool {
+    e.store
+        .read(|db| db.meta_get(&format!("metered_allowed:{tid}")))
+        .unwrap()
+        .is_some()
+}
+
+#[test]
+fn metered_network_changes_nothing_until_the_setting_is_on() {
+    let (w, _ids, _) = world_with_history();
+    assert!(!w.e(0).defer_transfers_on_metered().unwrap());
+    assert!(!w.e(0).is_network_metered());
+    w.e(0).set_network_metered(true);
+    w.e(1).set_network_metered(true);
+    w.e(0).start_export(&w.nodes[1].id).unwrap();
+    w.e(1).sync().unwrap();
+    let t = only_transfer(w.e(1));
+    assert_eq!(t.state, "done");
+    assert!(!t.paused_metered);
+}
+
+#[test]
+fn metered_export_waits_without_holding_back_the_sync() {
+    let (w, _ids, _) = world_with_history();
+    hold_on_metered(w.e(0));
+    let tid = w.e(0).start_export(&w.nodes[1].id).unwrap();
+    let t = only_transfer(w.e(0));
+    assert_eq!(t.state, "building");
+    assert!(t.paused_metered && !t.finished && t.error.is_none());
+
+    // Items still go both ways, and pins with them.
+    let blobs = w.relay.count("create_blob");
+    let out = send(&w, 0, text("pendant la pause"));
+    w.e(1).sync().unwrap();
+    let back = send(&w, 1, text("retour"));
+    w.e(1).pin(&out).unwrap();
+    w.e(1).sync().unwrap();
+    w.e(0).sync().unwrap();
+    assert!(w.e(0).get_item(&back).unwrap().is_some());
+    assert!(w.e(0).get_item(&out).unwrap().unwrap().pinned);
+    assert_eq!(w.relay.count("create_blob"), blobs);
+    assert_eq!(w.relay.count("post_transfer"), 0);
+    assert!(only_transfer(w.e(0)).paused_metered);
+
+    w.e(0).set_network_metered(false);
+    assert!(!only_transfer(w.e(0)).paused_metered);
+    w.e(0).sync().unwrap();
+    assert_eq!(only_transfer(w.e(0)).state, "posted");
+    w.e(1).sync().unwrap();
+    assert_eq!(only_transfer(w.e(1)).state, "done");
+    assert_eq!(only_transfer(w.e(1)).transfer_id, tid);
+}
+
+#[test]
+fn metered_import_waits_until_the_user_lets_it_through() {
+    let (w, ids, file) = world_with_history();
+    w.e(0).start_export(&w.nodes[1].id).unwrap();
+    hold_on_metered(w.e(1));
+    let fresh = send(&w, 0, text("nouveau"));
+    w.e(1).sync().unwrap();
+    let t = only_transfer(w.e(1));
+    assert_eq!(t.state, "downloading");
+    assert!(t.paused_metered);
+    assert_eq!(w.relay.count("get_blob_range"), 0);
+    // The new item arrived, the history did not.
+    assert!(w.e(1).get_item(&fresh).unwrap().is_some());
+    assert!(w.e(1).get_item(&ids[0]).unwrap().is_none());
+
+    // Without effect on another id.
+    w.e(1)
+        .allow_transfer_on_metered("00000000000000000000000000000000")
+        .unwrap();
+    assert!(only_transfer(w.e(1)).paused_metered);
+
+    w.e(1).allow_transfer_on_metered(&t.transfer_id).unwrap();
+    let done = only_transfer(w.e(1));
+    assert_eq!(done.state, "done", "{done:?}");
+    assert!(!done.paused_metered);
+    let p = w.e(1).attachment_path(&ids[2], 0).unwrap().unwrap();
+    assert_eq!(std::fs::read(p).unwrap(), file);
+    // The permission ends with the transfer, and is not given to a finished one.
+    assert!(!allowances(w.e(1), &done.transfer_id));
+    w.e(1).allow_transfer_on_metered(&done.transfer_id).unwrap();
+    assert!(!allowances(w.e(1), &done.transfer_id));
+}
+
+#[test]
+fn metered_setting_and_permission_survive_a_restart() {
+    let (w, _ids, _) = world_with_history();
+    hold_on_metered(w.e(0));
+    let tid = w.e(0).start_export(&w.nodes[1].id).unwrap();
+    // Allowed, but the network drops: the permission stays for later.
+    w.relay.set_offline(true);
+    w.e(0).allow_transfer_on_metered(&tid).unwrap();
+    assert!(allowances(w.e(0), &tid));
+    w.relay.set_offline(false);
+
+    let again = w.nodes[0].reopen(&w.relay, w.clock.clone());
+    assert!(again.defer_transfers_on_metered().unwrap());
+    assert!(!again.is_network_metered(), "not stored");
+    again.set_network_metered(true);
+    assert!(!only_transfer(&again).paused_metered);
+    again.sync().unwrap();
+    assert_eq!(only_transfer(&again).state, "posted");
+
+    again.set_defer_transfers_on_metered(false).unwrap();
+    assert!(!again.defer_transfers_on_metered().unwrap());
+}
+
+#[test]
+fn network_becoming_metered_stops_an_upload_between_two_parts() {
+    let (w, _ids, _) = world_with_history();
+    w.relay.with(|s| s.limits.max_upload_part_bytes = 4096);
+    let a = w.nodes[0].reopen(&w.relay, w.clock.clone());
+    let a = Arc::new(a);
+    a.set_defer_transfers_on_metered(true).unwrap();
+    let switch = a.clone();
+    w.relay
+        .during_next("put_blob_part", move || switch.set_network_metered(true));
+    let parts = w.relay.count("put_blob_part");
+    a.start_export(&w.nodes[1].id).unwrap();
+    assert_eq!(w.relay.count("put_blob_part"), parts + 1);
+    let t = only_transfer(&a);
+    assert_eq!(t.state, "uploading");
+    assert!(t.paused_metered);
+
+    a.set_network_metered(false);
+    a.sync().unwrap();
+    assert_eq!(only_transfer(&a).state, "posted");
+}
+
+#[test]
+fn network_becoming_metered_holds_back_the_files_of_an_import() {
+    let (w, ids, file) = world_with_history();
+    w.e(0).start_export(&w.nodes[1].id).unwrap();
+    let b = w.nodes[1].engine.clone();
+    b.set_defer_transfers_on_metered(true).unwrap();
+    // The index (one range) is downloaded, then the network changes before the file.
+    let switch = b.clone();
+    w.relay
+        .during_next("get_blob_range", move || switch.set_network_metered(true));
+    b.sync().unwrap();
+    let t = only_transfer(&b);
+    assert_eq!(t.state, "files");
+    assert!(t.paused_metered);
+    assert_eq!((t.items_done, t.files_done, t.files_total), (3, 0, 1));
+    assert_eq!(w.relay.count("get_blob_range"), 1);
+
+    b.set_network_metered(false);
+    b.sync().unwrap();
+    assert_eq!(only_transfer(&b).state, "done");
+    let p = b.attachment_path(&ids[2], 0).unwrap().unwrap();
+    assert_eq!(std::fs::read(p).unwrap(), file);
+}
+
+// ---------------------------------------------------------------------------
 // Data at rest, bounded sync, listeners (review of the runtime)
 // ---------------------------------------------------------------------------
 

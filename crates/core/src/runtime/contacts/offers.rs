@@ -644,7 +644,8 @@ impl Engine {
             let idx = u32::try_from(slot).map_err(|_| CoreError::input("too many attachments"))?;
             let base = &item.attachments[slot];
             let (file, enc) = self
-                .local_encrypted_copy(&row, &item, idx)?
+                // Not a history transfer: a metered network never holds it back.
+                .local_encrypted_copy(&row, &item, idx, &|| true)?
                 .ok_or_else(|| CoreError::input("a file of this item is not available"))?;
             wanted.push(Wanted {
                 name: sanitize_name(&base.name),

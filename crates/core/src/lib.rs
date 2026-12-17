@@ -25,7 +25,9 @@
 //!   [`HistoryPartDecryptor`], [`HistoryIndexWriter`], [`HistoryIndexReader`];
 //! * relay authentication: [`DeviceKeys::sign_relay_auth`], [`verify_relay_auth`];
 //! * pairing a new device (code, QR, CPace session, batch), pure part without network:
-//!   [`pairing`] (`spec/pairing-v1.md`).
+//!   [`pairing`] (`spec/pairing-v1.md`);
+//! * a text form with check characters for secrets typed by hand (not used by `v1`):
+//!   [`checksum`].
 //!
 //! Cargo features (all on by default; the relay should use `default-features = false`):
 //! * `runtime`: SQLite store, sync engine, outbox, history transfer orchestration
@@ -39,6 +41,7 @@
 
 mod archive;
 mod attachment_tombstone;
+pub mod checksum;
 pub mod contacts;
 mod crypto;
 mod device;
