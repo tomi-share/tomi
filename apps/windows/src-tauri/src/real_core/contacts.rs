@@ -1786,9 +1786,9 @@ mod tests {
             forward(plain.clone(), true).await,
             ContactFailure::Unexpected
         );
-        // By its own call, it gets as far as what this relay carries (no message here).
-        assert_eq!(forward(hidden, true).await, ContactFailure::FilesOnly);
-        assert_eq!(forward(plain, false).await, ContactFailure::FilesOnly);
+        // By its own call, it gets as far as the contact, who does not exist.
+        assert_eq!(forward(hidden, true).await, ContactFailure::NotAccepted);
+        assert_eq!(forward(plain, false).await, ContactFailure::NotAccepted);
     }
 
     #[tokio::test]
