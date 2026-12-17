@@ -73,11 +73,12 @@ impl From<std::io::Error> for CoreError {
 }
 
 /// Current schema version (`PRAGMA user_version`).
-pub const SCHEMA_VERSION: i64 = 8;
+pub const SCHEMA_VERSION: i64 = 9;
 
 /// Ordered schema migrations, indexed by starting `user_version`.
-const MIGRATIONS: [&str; 8] = [
+const MIGRATIONS: [&str; 9] = [
     SCHEMA_V1, MIGRATE_V2, MIGRATE_V3, MIGRATE_V4, MIGRATE_V5, MIGRATE_V6, MIGRATE_V7, MIGRATE_V8,
+    MIGRATE_V9,
 ];
 
 /// v1 -> v2: count of `stale_key_epoch` answers per operation (bounded resync).
@@ -107,20 +108,14 @@ CREATE TABLE reads (
 ) WITHOUT ROWID;
 ";
 
-/// v6 -> v7: the automatic cleanup (format-v1 §8.8.6). Additive: no existing table or column
-/// changes. `cleanup_notices`: the items whose notice the app has shown, with the date their week
-/// started (NULL until a successful sync dates it). `cleanup_holds`: the items present when a
-/// part of the log was skipped. The triggers make a notice start over whatever wrote the change
-/// (this device, another one, a history transfer): any new pin or archive decision about the item
-/// forgets it, and so does the deletion of the item.
+/// v6 -> v7: the items announced as "about to be deleted" by the automatic cleanup (format-v1
+/// §8.8.6). Additive: no existing table or column changes. The triggers make an announcement
+/// start over whatever wrote the change (this device, another one, a history transfer): any new
+/// pin or archive decision about the item forgets it, and so does the deletion of the item.
 const MIGRATE_V7: &str = "
 CREATE TABLE cleanup_notices (
   item_id TEXT PRIMARY KEY,
-  started_device_ms INTEGER,
-  started_relay_ms INTEGER
-) WITHOUT ROWID;
-CREATE TABLE cleanup_holds (
-  item_id TEXT PRIMARY KEY
+  announced_at_ms INTEGER NOT NULL
 ) WITHOUT ROWID;
 CREATE TRIGGER cleanup_notice_pin_new AFTER INSERT ON pins
 BEGIN DELETE FROM cleanup_notices WHERE item_id = NEW.item_id; END;
@@ -133,15 +128,35 @@ CREATE TRIGGER cleanup_notice_archive_changed AFTER UPDATE ON archives
 WHEN OLD.archived <> NEW.archived OR OLD.at_ms <> NEW.at_ms
 BEGIN DELETE FROM cleanup_notices WHERE item_id = NEW.item_id; END;
 CREATE TRIGGER cleanup_notice_item_gone AFTER DELETE ON items
-BEGIN
-  DELETE FROM cleanup_notices WHERE item_id = OLD.item_id;
-  DELETE FROM cleanup_holds WHERE item_id = OLD.item_id;
-END;
+BEGIN DELETE FROM cleanup_notices WHERE item_id = OLD.item_id; END;
 ";
 
 /// v7 -> v8: the length of the transferred blob of an imported file, padding included
 /// (format-v1 §6.7, §8.7.3). NULL: no padding, or the length is in the payload.
 const MIGRATE_V8: &str = "ALTER TABLE item_files ADD COLUMN blob_size INTEGER;";
+
+/// v8 -> v9: a notice is now what the app **showed**, dated by a later sync (NULL until then), so
+/// the v7 announcements are dropped: they are not proof that anything was on screen.
+/// `cleanup_holds`: the items present when a part of the log was skipped, with the head of the log
+/// then. The pin and archive triggers of v7 stay; the one on `items` also ends the hold.
+const MIGRATE_V9: &str = "
+DROP TRIGGER cleanup_notice_item_gone;
+DROP TABLE cleanup_notices;
+CREATE TABLE cleanup_notices (
+  item_id TEXT PRIMARY KEY,
+  started_device_ms INTEGER,
+  started_relay_ms INTEGER
+) WITHOUT ROWID;
+CREATE TABLE cleanup_holds (
+  item_id TEXT PRIMARY KEY,
+  head_seq INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TRIGGER cleanup_notice_item_gone AFTER DELETE ON items
+BEGIN
+  DELETE FROM cleanup_notices WHERE item_id = OLD.item_id;
+  DELETE FROM cleanup_holds WHERE item_id = OLD.item_id;
+END;
+";
 
 /// v3 -> v4: the registry of removed attachments (format-v1 §8.10), independent of the items
 /// like `tombstones` and `pins`, and a new `outbox.kind` (`attachment_tombstone`). The `CHECK`
@@ -3297,6 +3312,69 @@ mod tests {
         drop(s);
         let s = Store::open(&db, &dir.path().join("f"), &[1u8; 32]).unwrap();
         assert_eq!(s.read(|d| d.pending_ops()).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn a_version_8_database_gets_the_new_cleanup_tables_and_drops_its_announcements() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("v8.db");
+        let id = "00000000-0000-4000-8000-0000000000d1";
+        {
+            let c = Connection::open(&db).unwrap();
+            c.execute_batch(&format!(
+                "BEGIN;{SCHEMA_V1}{MIGRATE_V2}{MIGRATE_V3}{MIGRATE_V4}{MIGRATE_V5}{MIGRATE_V6}\
+                 {MIGRATE_V7}{MIGRATE_V8}PRAGMA user_version = 8;COMMIT;"
+            ))
+            .unwrap();
+            c.execute(
+                "INSERT INTO items (item_id, seq, origin, sender_device_id, created_at_ms,
+                   received_at_ms, key_epoch, state, is_read, blobs_json)
+                 VALUES (?1, 1, 'received', 'd', 1, 1, 1, 'readable', 1, '[]')",
+                [id],
+            )
+            .unwrap();
+            c.execute(
+                "INSERT INTO cleanup_notices (item_id, announced_at_ms) VALUES (?1, 5)",
+                [id],
+            )
+            .unwrap();
+        }
+        let s = Store::open(&db, &dir.path().join("f"), &[1u8; 32]).unwrap();
+        let count = |table: &str| -> i64 {
+            s.read(|d| {
+                Ok(d.conn
+                    .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))?)
+            })
+            .unwrap()
+        };
+        assert!(s.read(|d| d.item(id)).unwrap().is_some(), "the item stays");
+        assert_eq!(count("cleanup_notices"), 0);
+        // The new columns and table are there, and the triggers of v7 still find the notices.
+        s.tx(|d| {
+            d.put_cleanup_notice(id)?;
+            d.start_cleanup_notices(CleanupStart {
+                device_ms: 2,
+                relay_ms: 3,
+            })?;
+            d.put_archive(
+                id,
+                ArchiveState {
+                    archived: false,
+                    at_ms: 4,
+                },
+            )
+        })
+        .unwrap();
+        assert_eq!(count("cleanup_notices"), 0);
+        s.tx(|d| {
+            d.put_cleanup_notice(id)?;
+            d.hold_all_from_cleanup(9)
+        })
+        .unwrap();
+        assert_eq!(count("cleanup_holds"), 1);
+        s.tx(|d| d.put_cleanup_notice(id)).unwrap();
+        s.exec_for_test(&format!("DELETE FROM items WHERE item_id = '{id}'"));
+        assert_eq!(count("cleanup_notices") + count("cleanup_holds"), 0);
     }
 
     #[test]

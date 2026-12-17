@@ -2865,8 +2865,8 @@ impl Engine {
             db.set_cursor(space.head_seq)?;
             // What was decided in the part of the log that is skipped (a pin, maybe) is not
             // known: the items present now are held out of the cleanup until a history
-            // transfer brings their states (§8.8.6).
-            db.hold_all_from_cleanup()?;
+            // transfer at least as recent as this head brings their states (§8.8.6).
+            db.hold_all_from_cleanup(space.head_seq)?;
             // Also persists the ring (frozen supersessions included).
             Self::persist_crypto(c, db)
         })?;

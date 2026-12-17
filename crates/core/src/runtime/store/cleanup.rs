@@ -90,12 +90,13 @@ impl Db<'_> {
         Ok(())
     }
 
-    /// Starts the week of every notice that has not started.
+    /// Starts the week of every notice that has not started, and starts it again for one dated
+    /// after `start` on the device clock: that clock was ahead and has been corrected.
     pub(crate) fn start_cleanup_notices(&self, start: CleanupStart) -> Result<()> {
         self.conn
             .prepare_cached(
                 "UPDATE cleanup_notices SET started_device_ms = ?1, started_relay_ms = ?2
-                 WHERE started_relay_ms IS NULL",
+                 WHERE started_relay_ms IS NULL OR started_device_ms > ?1",
             )?
             .execute(params![start.device_ms, start.relay_ms])?;
         Ok(())
@@ -116,21 +117,28 @@ impl Db<'_> {
         Ok(())
     }
 
-    /// Exempts every item present now: a part of the log is about to be skipped.
-    pub(crate) fn hold_all_from_cleanup(&self) -> Result<()> {
+    /// Exempts every item present now: the log is about to be skipped up to `head_seq`.
+    pub(crate) fn hold_all_from_cleanup(&self, head_seq: u64) -> Result<()> {
+        // Out of range: a hold no history can end.
+        let head_seq = i64::try_from(head_seq).unwrap_or(i64::MAX);
+        // `WHERE true`: SQLite needs it to read `ON CONFLICT` after a `SELECT`.
         self.conn
             .prepare_cached(
-                "INSERT OR IGNORE INTO cleanup_holds (item_id) SELECT item_id FROM items",
+                "INSERT INTO cleanup_holds (item_id, head_seq)
+                 SELECT item_id, ?1 FROM items WHERE true
+                 ON CONFLICT (item_id) DO UPDATE SET head_seq = MAX(head_seq, excluded.head_seq)",
             )?
-            .execute([])?;
+            .execute([head_seq])?;
         self.clear_cleanup_notices()
     }
 
-    /// A history transfer brought the states of this item: the hold ends.
-    pub(crate) fn release_cleanup_hold(&self, item_id: &str) -> Result<()> {
+    /// A history transfer brought the states of this item as of `as_of_seq`: the hold ends, if
+    /// they cover the part of the log that was skipped.
+    pub(crate) fn release_cleanup_hold(&self, item_id: &str, as_of_seq: u64) -> Result<()> {
+        let as_of_seq = i64::try_from(as_of_seq).unwrap_or(0);
         self.conn
-            .prepare_cached("DELETE FROM cleanup_holds WHERE item_id = ?1")?
-            .execute([item_id])?;
+            .prepare_cached("DELETE FROM cleanup_holds WHERE item_id = ?1 AND head_seq <= ?2")?
+            .execute(params![item_id, as_of_seq])?;
         Ok(())
     }
 

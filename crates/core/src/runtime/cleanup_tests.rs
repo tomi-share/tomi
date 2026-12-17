@@ -351,6 +351,77 @@ fn nothing_is_deleted_offline_and_a_pin_made_elsewhere_is_applied_first() {
 }
 
 #[test]
+fn a_pin_that_reaches_the_relay_after_the_log_was_read_is_applied_first() {
+    let w = World::new(2, 2);
+    let kept = shared(&w, "epingle au dernier moment");
+    let gone = shared(&w, "pas epingle");
+    set(&w, 1, CleanupPeriod::TwoWeeks);
+    days(&w, 10);
+    notice(&w, 1);
+    days(&w, 10);
+    let (other, id) = (w.nodes[0].engine.clone(), kept.clone());
+    // Run once the page of the log is served: before the relay state is read.
+    w.relay.during_next("events", move || {
+        other.pin(&id).unwrap();
+        assert!(!other.sync().unwrap().offline);
+    });
+    sync(&w, 1);
+    assert!(has(&w, 1, &kept) && has(&w, 1, &gone), "the log moved");
+    sync(&w, 1);
+    assert!(has(&w, 1, &kept));
+    assert!(!has(&w, 1, &gone));
+}
+
+#[test]
+fn a_history_exported_by_a_device_behind_does_not_end_a_hold() {
+    let w = World::new(3, 3);
+    let pinned = shared(&w, "epingle pendant l'absence");
+    let plain = shared(&w, "pas epingle");
+    // Device 0 has read the log this far, and will not go further for a while.
+    sync(&w, 0);
+    sync(&w, 2);
+    set(&w, 1, CleanupPeriod::TwoWeeks);
+    days(&w, 30);
+    // Device 2 pins, device 1 skips that part of the log, device 0 has not read it yet.
+    w.e(2).pin(&pinned).unwrap();
+    sync(&w, 2);
+    w.relay
+        .fail_next("events", RelayError::api(410, "cursor_expired"));
+    assert!(w.e(1).sync().unwrap().full_resync);
+    // Its sync cannot go past the page it is on: the history is taken behind the resync.
+    w.relay.with(|s| s.stall_events = true);
+    w.e(0).start_export(&w.nodes[1].id).unwrap();
+    w.relay.with(|s| s.stall_events = false);
+    sync(&w, 1);
+    assert_eq!(w.e(1).transfers().unwrap()[0].state, "done");
+    assert!(pending(&w, 1).is_empty(), "still held");
+    // A history at least as recent as the resync ends the hold, with the pin.
+    w.e(0).start_export(&w.nodes[1].id).unwrap();
+    sync(&w, 1);
+    assert_eq!(pending(&w, 1), [(plain, None)]);
+    assert!(w.e(1).get_item(&pinned).unwrap().unwrap().pinned);
+}
+
+#[test]
+fn a_history_is_not_exported_while_a_sync_runs() {
+    let w = World::new(2, 2);
+    let (e, to) = (w.nodes[0].engine.clone(), w.nodes[1].id.clone());
+    let tried = Arc::new(AtomicBool::new(false));
+    let ran = tried.clone();
+    w.relay.during_next("events", move || {
+        assert!(matches!(
+            e.start_export(&to),
+            Err(crate::CoreError::InvalidInput { .. })
+        ));
+        ran.store(true, Ordering::SeqCst);
+    });
+    sync(&w, 0);
+    assert!(tried.load(Ordering::SeqCst));
+    assert!(w.e(0).transfers().unwrap().is_empty());
+    w.e(0).start_export(&w.nodes[1].id).unwrap();
+}
+
+#[test]
 fn a_cleanup_that_fails_does_not_fail_the_sync() {
     let w = World::new(2, 2);
     let id = shared(&w, "x");
@@ -432,6 +503,32 @@ fn a_device_clock_set_forward_deletes_nothing() {
     let e = w.nodes[1].reopen(&w.relay, ahead);
     assert!(!e.sync().unwrap().offline);
     assert!(e.get_item(&id).unwrap().is_some());
+}
+
+#[test]
+fn a_week_dated_with_a_clock_ahead_starts_again_once_it_is_corrected() {
+    let w = World::new(2, 2);
+    let id = shared(&w, "x");
+    set(&w, 1, CleanupPeriod::TwoWeeks);
+    days(&w, 10);
+    let clock = TestClock::new(T0 + 375 * DAY);
+    let e = w.nodes[1].reopen(&w.relay, clock.clone());
+    show(&e);
+    assert!(!e.sync().unwrap().offline);
+    // Corrected, and a new session: the week starts again, it does not wait for a year.
+    clock.advance(-365 * DAY);
+    let e = w.nodes[1].reopen(&w.relay, clock.clone());
+    assert!(!e.sync().unwrap().offline);
+    let due = T0 + 10 * DAY + CLEANUP_NOTICE_MS;
+    assert_eq!(listed(&e), [(id.clone(), Some(due))]);
+    days(&w, 6);
+    clock.advance(6 * DAY);
+    assert!(!e.sync().unwrap().offline);
+    assert!(e.get_item(&id).unwrap().is_some(), "not before seven days");
+    days(&w, 1);
+    clock.advance(DAY);
+    assert!(!e.sync().unwrap().offline);
+    assert!(e.get_item(&id).unwrap().is_none());
 }
 
 #[test]

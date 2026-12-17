@@ -242,7 +242,7 @@ fn a_database_from_any_older_version_reaches_the_current_schema() {
 fn a_fresh_database_has_the_contact_tables() {
     let (_d, s) = store();
     assert_eq!(version(&s), SCHEMA_VERSION);
-    assert_eq!(SCHEMA_VERSION, 8);
+    assert_eq!(SCHEMA_VERSION, 9);
     assert!(has_contact_tables(&s));
 }
 

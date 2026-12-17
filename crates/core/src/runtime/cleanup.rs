@@ -4,9 +4,9 @@
 //!
 //! An item is never deleted before the app has **shown** its notice
 //! ([`Engine::mark_cleanup_shown`]) and [`CLEANUP_NOTICE_MS`] have passed since a successful
-//! sync dated it, and only at the end of such a sync, so that what another device decided (a
-//! pin) is applied first. Which items are exempt is decided in one place,
-//! `Db::cleanup_candidates`. It deletes user data: in doubt, the item is kept.
+//! sync dated it, and only at the end of such a sync with nothing left to read in the log, so
+//! that what another device decided (a pin) is applied first. Which items are exempt is decided
+//! in one place, `Db::cleanup_candidates`. It deletes user data: in doubt, the item is kept.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -359,8 +359,9 @@ impl Engine {
         self.clock.now_ms().min(self.server_now_ms())
     }
 
-    /// Starts the week of the shown notices and deletes what is due. **Only** called at the end
-    /// of a sync that read the whole log and reached the relay.
+    /// Starts the week of the shown notices and deletes what is due, unless the log grew
+    /// meanwhile. **Only** called at the end of a sync that read the whole log and reached the
+    /// relay.
     pub(crate) fn run_cleanup(&self) -> Result<()> {
         if self.cleanup_period()? == CleanupPeriod::Never || self.blocked().is_some() {
             return Ok(());
@@ -377,7 +378,8 @@ impl Engine {
         }
         // Asked now: the offset kept since the session opened is wrong as soon as someone
         // changes the device clock.
-        let relay_now = self.authed(|| self.transport.space())?.server_time_ms;
+        let space = self.authed(|| self.transport.space())?;
+        let relay_now = space.server_time_ms;
         let _serial = self.serial(&self.dispatch_lock);
         let device_now = self.clock.now_ms();
         // One transaction: a pin made meanwhile is either seen here or comes after.
@@ -394,7 +396,9 @@ impl Engine {
             let Some(age) = period.age_ms() else {
                 return Ok((deleted, files, staged));
             };
-            if !deletion_must_wait(c, db)? {
+            // Something reached the relay since the log was read, maybe a pin: the next sync
+            // reads it first.
+            if space.head_seq <= db.cursor()? && !deletion_must_wait(c, db)? {
                 let mut count = 0;
                 for item in listed
                     .iter()

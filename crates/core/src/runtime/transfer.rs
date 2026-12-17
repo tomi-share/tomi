@@ -164,7 +164,8 @@ impl Engine {
     }
 
     /// Sends the whole feed (secrets and files included) to `to_device_id`, a verified
-    /// member. Synchronises first (`cursor >= joined_seq` of the recipient). Returns the
+    /// member. Synchronises first (`cursor >= joined_seq` of the recipient), and is refused
+    /// while another synchronisation runs: this device may not have caught up. Returns the
     /// transfer id; progress and completion are visible through [`transfers`](Self::transfers).
     pub fn start_export(&self, to_device_id: &str) -> Result<String> {
         let active = self.active()?;
@@ -182,6 +183,11 @@ impl Engine {
             return Err(CoreError::Network {
                 reason: "offline".into(),
             });
+        }
+        if report.already_running {
+            return Err(CoreError::input(
+                "a synchronisation is running, try again when it is done",
+            ));
         }
         let now = self.clock.now_ms();
         let tid = new_uuid()?;
@@ -1176,6 +1182,7 @@ impl Engine {
             return Ok(());
         }
         let tid = t.transfer_id.clone();
+        let as_of_seq = t.as_of_seq;
         let done = self.with_crypto(|c, db, a| {
             let mut done = 0u64;
             for e in entries {
@@ -1220,8 +1227,9 @@ impl Engine {
                             }
                         }
                         // The sender said what it knows of the pin and the archive: an item held out of
-                        // the cleanup since a full resync is no longer (spec §8.8.6).
-                        db.release_cleanup_hold(&id)?;
+                        // the cleanup since a full resync is no longer, unless the sender was behind
+                        // that resync (spec §8.8.6).
+                        db.release_cleanup_hold(&id, as_of_seq)?;
                         // And the read state (spec §8.11.4), when the sender knew a decision.
                         let exists = db.item_exists(&id)?;
                         let mut resolved_read = None;
