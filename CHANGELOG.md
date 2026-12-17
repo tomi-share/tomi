@@ -34,17 +34,22 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
   Random bytes follow the encrypted file (about 1 % more data on average, 4 KiB at least), also in a history transfer. Apps already
   installed open these files. Files sent to a contact keep their exact size. `spec/format-v1.md` §6.7.
 
-### Removed
-- Relay: `POST /v1/items/{item_id}/read`, which recorded in clear which device read which item. Since 0.2.0 the apps share the read
-  state encrypted. **An app older than 0.2.0 keeps working, but what it reads is no longer reported to the relay.**
-  `spec/api-v1.md` §4.8.
-
 ### Fixed
 - Contacts (core, Android, iOS, macOS, Windows): the call that sends a new draft to a contact now says whether its content is hidden, and
   the core refuses it when it is. Until now only the apps refused it. An item of the space was already refused by the core.
   `spec/contacts-v1.md` §7.1.
 - Windows: the copy made by "Open" on a hidden file, and a hidden file or image copied from Tomi then pasted in the composer, can no
   longer be sent to a contact. A copy saved in another folder is an ordinary file and is not recognised.
+
+## [relay 0.7.0] - 2026-12-17
+
+Relay (`relay-v0.7.0`). It also takes part in the repair of a relay restored from an older backup, listed under 0.3.0 above: pairing again
+a device paired since that backup needs this version.
+
+### Removed
+- Relay: `POST /v1/items/{item_id}/read`, which recorded in clear which device read which item. Since 0.2.0 the apps share the read
+  state encrypted. **An app older than 0.2.0 keeps working, but what it reads is no longer reported to the relay.**
+  `spec/api-v1.md` §4.8.
 
 ## [0.2.2] - 2026-12-16
 
