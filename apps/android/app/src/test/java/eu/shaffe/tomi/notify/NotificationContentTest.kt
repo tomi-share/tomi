@@ -12,7 +12,6 @@ import eu.shaffe.tomi.core.readableItem
 import eu.shaffe.tomi.notify.NotificationButton.Copy
 import eu.shaffe.tomi.notify.NotificationButton.Save
 import eu.shaffe.tomi.notify.NotificationButton.Share
-import eu.shaffe.tomi.notify.NotificationButton.View
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -72,7 +71,7 @@ class NotificationContentTest {
         assertEquals(TapAction.OpenCard, TapAction.forItem(text(readPolicy = ReadPolicy.AfterFirstRead)))
         assertEquals(TapAction.OpenCard, TapAction.forItem(link(readPolicy = ReadPolicy.AfterFirstRead)))
         // The others keep their obvious action.
-        assertEquals(TapAction.CopyText, TapAction.forItem(text()))
+        assertEquals(TapAction.OpenCard, TapAction.forItem(text()))
         assertEquals(TapAction.OpenLink, TapAction.forItem(link()))
         assertEquals(TapAction.AuthenticateAndCopy, TapAction.forItem(hidden()))
     }
@@ -92,8 +91,9 @@ class NotificationContentTest {
     }
 
     @Test
-    fun aShortTextIsCopiedByTheTapButStillOffersCopyViewAndShare() {
-        assertEquals(listOf(Copy, View, Share), NotificationContent.buttonsFor(text("bonjour")))
+    fun aShortTextIsNotCopiedByTheTapSoItOffersCopyAndShare() {
+        assertEquals(TapAction.OpenCard, TapAction.forItem(text("bonjour")))
+        assertEquals(listOf(Copy, Share), NotificationContent.buttonsFor(text("bonjour")))
     }
 
     @Test

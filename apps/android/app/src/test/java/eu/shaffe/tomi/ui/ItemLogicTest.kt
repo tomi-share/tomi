@@ -62,7 +62,7 @@ class ItemLogicTest {
     @Test
     fun notificationTapDoesTheObviousAction() {
         assertEquals(TapAction.OpenLink, TapAction.forItem(item(url = "https://a.example")))
-        assertEquals(TapAction.CopyText, TapAction.forItem(item(text = RichText("court"))))
+        assertEquals(TapAction.OpenCard, TapAction.forItem(item(text = RichText("court"))))
         assertEquals(TapAction.OpenCard, TapAction.forItem(item(text = RichText("x".repeat(200)))))
         assertEquals(TapAction.OpenCard, TapAction.forItem(item(text = RichText("deux\nlignes"))))
         assertEquals(TapAction.OpenCard, TapAction.forItem(item(text = RichText("a", html = "<b>a</b>"))))

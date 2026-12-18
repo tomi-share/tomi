@@ -94,10 +94,9 @@ class NotificationActionActivity : FragmentActivity() {
                 ACTION_SAVE -> save(item)
                 else -> share(item)
             }
-            ACTION_VIEW_CARD -> openCard(item.id)
             else -> when (TapAction.forItem(item)) {
                 TapAction.OpenLink -> openLink(item)
-                TapAction.CopyText, TapAction.AuthenticateAndCopy -> copy(item)
+                TapAction.AuthenticateAndCopy -> copy(item)
                 TapAction.OpenCard, TapAction.PreviewImage -> openCard(item.id)
                 TapAction.OpenFile -> openFile(item)
             }
@@ -253,7 +252,6 @@ class NotificationActionActivity : FragmentActivity() {
         const val EXTRA_ITEM_ID = "eu.shaffe.tomi.extra.ITEM_ID"
         const val ACTION_TAP = "eu.shaffe.tomi.action.TAP"
         const val ACTION_COPY = "eu.shaffe.tomi.action.COPY"
-        const val ACTION_VIEW_CARD = "eu.shaffe.tomi.action.VIEW_CARD"
         const val ACTION_SAVE = "eu.shaffe.tomi.action.SAVE"
         const val ACTION_SHARE = "eu.shaffe.tomi.action.SHARE"
         private const val MAX_ID_LENGTH = 64

@@ -258,7 +258,6 @@ class IncomingNotifications(
 
     private fun labelAndAction(button: NotificationButton): Pair<Int, String> = when (button) {
         NotificationButton.Copy -> R.string.notif_action_copy to NotificationActionActivity.ACTION_COPY
-        NotificationButton.View -> R.string.notif_action_view to NotificationActionActivity.ACTION_VIEW_CARD
         NotificationButton.Save -> R.string.action_save to NotificationActionActivity.ACTION_SAVE
         NotificationButton.Share -> R.string.action_share to NotificationActionActivity.ACTION_SHARE
     }
