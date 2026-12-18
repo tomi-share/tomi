@@ -75,21 +75,25 @@ internal object NotificationContent {
     }
 
     /**
-     * What the buttons under the notification of [item] are, in order: none for a concealed item; otherwise "Copy" or "View" (a short text
-     * is copied by a tap, so it offers "View") and "Share", or "Save" and "Share" for files and images. "Save" is never offered for a
-     * hidden item ([FileDownloads.canDownload]), and "Share" only when there is something to share.
+     * What the buttons under the notification of [item] are, in order: none for a concealed item; otherwise "Copy" and "Share", or "Save"
+     * and "Share" for files and images. A short text is also copied by a tap, which nothing on the notification says: it keeps an explicit
+     * "Copy" and adds "View" (the card) between it and "Share". "Save" is never offered for a hidden item ([FileDownloads.canDownload]),
+     * and "Share" only when there is something to share.
      */
     fun buttonsFor(item: TomiItem): List<NotificationButton> {
         if (isConcealed(item)) return emptyList()
         val share = NotificationButton.Share.takeIf { ItemSharing.canShare(item) || FileSharing.canShare(item) }
-        val first = when (item.kind()) {
-            ItemKind.Link -> NotificationButton.Copy
-            ItemKind.Image, ItemKind.File -> NotificationButton.Save.takeIf { FileDownloads.canDownload(item) }
+        return when (item.kind()) {
+            ItemKind.Link -> listOfNotNull(NotificationButton.Copy, share)
+            ItemKind.Image, ItemKind.File -> listOfNotNull(NotificationButton.Save.takeIf { FileDownloads.canDownload(item) }, share)
             ItemKind.RichText, ItemKind.Text ->
-                if (TapAction.forItem(item) == TapAction.CopyText) NotificationButton.View else NotificationButton.Copy
-            ItemKind.Secret, ItemKind.Unreadable -> null
+                if (TapAction.forItem(item) == TapAction.CopyText) {
+                    listOfNotNull(NotificationButton.Copy, NotificationButton.View, share)
+                } else {
+                    listOfNotNull(NotificationButton.Copy, share)
+                }
+            ItemKind.Secret, ItemKind.Unreadable -> emptyList()
         }
-        return listOfNotNull(first, share)
     }
 
     /**

@@ -92,8 +92,8 @@ class NotificationContentTest {
     }
 
     @Test
-    fun aShortTextIsCopiedByTheTapSoItOffersViewAndShare() {
-        assertEquals(listOf(View, Share), NotificationContent.buttonsFor(text("bonjour")))
+    fun aShortTextIsCopiedByTheTapButStillOffersCopyViewAndShare() {
+        assertEquals(listOf(Copy, View, Share), NotificationContent.buttonsFor(text("bonjour")))
     }
 
     @Test
