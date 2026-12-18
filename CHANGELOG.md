@@ -9,9 +9,24 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-18
+
+Android and Windows apps (`v0.3.2`). The core changes below need no update of the relay.
+
 ### Added
 - Windows: `tomi send --title "…"` gives a title to what the command sends (one line, 300 characters at most). On a hidden item
   the title is hidden like the rest. An app that does not know the option refuses the send and asks for an update.
+- Apps (core): a free-space guard. Below 100 MiB of free disk, attachment downloads, decrypted copies and history transfers wait
+  and resume once there is room again; sync, revocation, key rotation and removals are never held back. Partial downloads and
+  leftover export or import folders are cleaned up at start and in the periodic maintenance.
+
+### Changed
+- Android: a tap on the notification of a text opens it instead of copying it, which was not obvious. Every text (short, long or
+  rich) offers the buttons Copy and Share, and the "View" button, which only duplicated the tap, is gone.
+
+### Security
+- Apps (core): the diagnostics no longer keep anything that identifies an item (an item that was too old stored its id); rows
+  written by earlier versions are rewritten at the next start.
 
 ## [0.3.1] - 2026-12-17
 
