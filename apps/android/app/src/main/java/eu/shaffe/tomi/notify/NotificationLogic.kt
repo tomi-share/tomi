@@ -11,10 +11,7 @@ enum class TapAction {
     /** Link: open in the browser. */
     OpenLink,
 
-    /** Short plain text: copy it. */
-    CopyText,
-
-    /** Long or rich text: open the card. */
+    /** Text (never copied by a tap: that is the "Copy" button's job): open the card. */
     OpenCard,
 
     /** Image: open the preview (card with the large thumbnail). */
@@ -28,8 +25,6 @@ enum class TapAction {
     ;
 
     companion object {
-        const val SHORT_TEXT_MAX_CHARS = 140
-
         fun forItem(item: TomiItem): TapAction {
             // An "after first read" item that is not hidden: a copy, an open or a share would consume it (delete it everywhere) without
             // the user having seen it. The card is where it is read, and reading it there is what consumes it.
@@ -45,11 +40,7 @@ enum class TapAction {
             // A code file is read in Tomi's own code screen (colours, search), not handed to another app: open the card.
             ItemKind.File -> if (item.attachments.any(CodeFiles::isCodeFile)) OpenCard else OpenFile
             ItemKind.Link -> OpenLink
-            ItemKind.RichText, ItemKind.Unreadable -> OpenCard
-            ItemKind.Text -> {
-                val plain = item.text?.plain.orEmpty()
-                if (plain.length <= SHORT_TEXT_MAX_CHARS && '\n' !in plain) CopyText else OpenCard
-            }
+            ItemKind.Text, ItemKind.RichText, ItemKind.Unreadable -> OpenCard
         }
     }
 }

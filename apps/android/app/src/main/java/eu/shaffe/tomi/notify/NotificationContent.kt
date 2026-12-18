@@ -10,7 +10,7 @@ import eu.shaffe.tomi.share.ItemSharing
 import java.net.IDN
 
 /** A button under a notification of a received item. At most three are ever shown (Android's limit). */
-enum class NotificationButton { Copy, View, Save, Share }
+enum class NotificationButton { Copy, Save, Share }
 
 /**
  * What a notification of a received item may show, decided here without Android types so that it can be tested. The Android side
@@ -76,24 +76,18 @@ internal object NotificationContent {
 
     /**
      * What the buttons under the notification of [item] are, in order: none for a concealed item; otherwise "Copy" and "Share", or "Save"
-     * and "Share" for files and images. A short text is also copied by a tap, which nothing on the notification says: it keeps an explicit
-     * "Copy" and adds "View" (the card) between it and "Share". "Save" is never offered for a hidden item ([FileDownloads.canDownload]),
-     * and "Share" only when there is something to share.
+     * and "Share" for files and images. The tap never copies a text (it opens the card), so "Copy" is always a button, never a side effect.
+     * "Save" is never offered for a hidden item ([FileDownloads.canDownload]), and "Share" only when there is something to share.
      */
     fun buttonsFor(item: TomiItem): List<NotificationButton> {
         if (isConcealed(item)) return emptyList()
         val share = NotificationButton.Share.takeIf { ItemSharing.canShare(item) || FileSharing.canShare(item) }
-        return when (item.kind()) {
-            ItemKind.Link -> listOfNotNull(NotificationButton.Copy, share)
-            ItemKind.Image, ItemKind.File -> listOfNotNull(NotificationButton.Save.takeIf { FileDownloads.canDownload(item) }, share)
-            ItemKind.RichText, ItemKind.Text ->
-                if (TapAction.forItem(item) == TapAction.CopyText) {
-                    listOfNotNull(NotificationButton.Copy, NotificationButton.View, share)
-                } else {
-                    listOfNotNull(NotificationButton.Copy, share)
-                }
-            ItemKind.Secret, ItemKind.Unreadable -> emptyList()
+        val first = when (item.kind()) {
+            ItemKind.Link, ItemKind.RichText, ItemKind.Text -> NotificationButton.Copy
+            ItemKind.Image, ItemKind.File -> NotificationButton.Save.takeIf { FileDownloads.canDownload(item) }
+            ItemKind.Secret, ItemKind.Unreadable -> null
         }
+        return listOfNotNull(first, share)
     }
 
     /**
