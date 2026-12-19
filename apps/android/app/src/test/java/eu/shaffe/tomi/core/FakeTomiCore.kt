@@ -401,6 +401,41 @@ class FakeTomiCore(
     /** Demo: nothing is ever interrupted. */
     override suspend fun resumePairing(): ResumeOutcome = ResumeOutcome.NothingPending
 
+    // --- Metered network: what the app told the core, and the transfers the test says wait ---------------------------------------
+
+    /** Every value [setNetworkMetered] was given, in order. */
+    val meteredReports = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+
+    private val deferOnMetered = MutableStateFlow(false)
+
+    /** Thrown by [setDeferTransfersOnMetered] while set (the core refusing to keep the setting). */
+    @Volatile
+    var deferFailure: Exception? = null
+
+    /** The transfers that wait for an unmetered network, as the core lists them; [allowTransferOnMetered] takes one out. */
+    val waitingTransfers = MutableStateFlow<List<String>>(emptyList())
+
+    /** The transfers [allowTransferOnMetered] was called for. */
+    val allowedTransfers = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    override fun setNetworkMetered(metered: Boolean) {
+        meteredReports += metered
+    }
+
+    override suspend fun deferTransfersOnMetered(): Boolean = deferOnMetered.value
+
+    override suspend fun setDeferTransfersOnMetered(defer: Boolean) {
+        deferFailure?.let { throw it }
+        deferOnMetered.value = defer
+    }
+
+    override val transfersWaitingForUnmetered: Flow<List<String>> get() = waitingTransfers
+
+    override suspend fun allowTransferOnMetered(transferId: String) {
+        allowedTransfers += transferId
+        waitingTransfers.update { it - transferId }
+    }
+
     /** The rule of the real core: blanks at either end are trimmed first, then 1 to 64 characters and no control character. */
     override fun isValidDeviceName(name: String): Boolean {
         val trimmed = name.trim()

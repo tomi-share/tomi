@@ -53,6 +53,8 @@ private struct Snapshot: Sendable {
     var departure: Departure?
     /// `rotation_stalled()`; false when not paired or in the demo.
     var rotationStalled = false
+    /// Ids of the history transfers waiting for a network that is not metered (`FfiTransfer.pausedMetered`).
+    var transfersWaitingForUnmetered: [String] = []
     /// What `take_relay_revocations()` handed over in this read (each entry comes out once).
     var relayRevocations: [RelayRevocation] = []
     /// The contacts, the requests and the sent offers (nothing to show when the device is in no space, in the demo, or the relay has
@@ -115,6 +117,8 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     /// them if the process is ended before the feed comes back. On iOS it follows `enterForeground` / `enterBackground`; on the Mac,
     /// whose doorbell never stops, only `setNoticesWanted` changes it.
     private var showsNotices = false
+    /// What the app last told the core about the connection (`setNetworkMetered`): a sync follows only the change to "not metered".
+    private var networkMetered = false
     private var doorbellRunning = false
     /// The current doorbell is being stopped by the app (not closed by the core).
     private var doorbellStopRequested = false
@@ -179,6 +183,9 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
         if let items = snapshot.items, items != state.items { state.items = items }
         state.departure = snapshot.departure
         if snapshot.rotationStalled != state.rotationStalled { state.rotationStalled = snapshot.rotationStalled }
+        if snapshot.transfersWaitingForUnmetered != state.transfersWaitingForUnmetered {
+            state.transfersWaitingForUnmetered = snapshot.transfersWaitingForUnmetered
+        }
         contactsAdapter.apply(snapshot.contacts)
         state.addRelayRevocations(snapshot.relayRevocations)
         state.loaded = true
@@ -207,12 +214,18 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
         // taken only while the app is on screen (`takeNotices`).
         if !snapshot.isDemo {
             snapshot.rotationStalled = core.rotationStalled()
+            snapshot.transfersWaitingForUnmetered = Self.waitingForUnmetered(core)
             snapshot.contacts = RustContacts.read(core)
         }
         if !snapshot.isDemo, takeNotices {
             snapshot.relayRevocations = ((try? core.takeRelayRevocations()) ?? []).map(CoreMapping.relayRevocation)
         }
         return snapshot
+    }
+
+    /// The ids of the transfers that wait for an unmetered network. A failed read shows none: the next change reads again.
+    private nonisolated static func waitingForUnmetered(_ core: RustTomiCore) -> [String] {
+        ((try? core.transfers()) ?? []).filter(\.pausedMetered).map(\.transferId)
     }
 
     // MARK: Calls
@@ -295,6 +308,34 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     public func deleteEverywhere(id: String) async throws {
         try await call(on: local) { try $0.deleteEverywhere(id: id) }
         flushOutbox()
+    }
+
+    // MARK: Metered network
+
+    /// In memory in the core, never stored: told at start and on every change. Going back to a network that is not metered wakes
+    /// the transfers that waited, through a sync (the same as Android `RealTomiCore.setNetworkMetered` and Windows `lib.rs`).
+    public func setNetworkMetered(_ metered: Bool) {
+        let before = networkMetered
+        networkMetered = metered
+        let core = self.core
+        let wake = before && !metered && state.isPaired && !isDemo
+        Task { [weak self] in
+            try? await self?.local.run { core.setNetworkMetered(metered: metered) }
+            if wake { self?.flushOutbox() }
+        }
+    }
+
+    public func deferTransfersOnMetered() async -> Bool {
+        (try? await call(on: local) { try $0.deferTransfersOnMetered() }) ?? false
+    }
+
+    public func setDeferTransfersOnMetered(_ deferred: Bool) async throws {
+        try await call(on: local) { try $0.setDeferTransfersOnMetered(defer: deferred) }
+    }
+
+    /// Waits on the network (it downloads or uploads), so it goes through the `network` queue.
+    public func allowTransferOnMetered(id: String) async throws {
+        try await call(on: network) { try $0.allowTransferOnMetered(transferId: id) }
     }
 
     public func registerPush(provider: String, token: String) async throws {
@@ -695,7 +736,12 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     }
 
     public func leaveDemo() async {
-        _ = try? await call(on: pairing) { $0.leaveDemo() }
+        let metered = networkMetered
+        _ = try? await call(on: pairing) { (core: RustTomiCore) -> Void in
+            _ = core.leaveDemo()
+            // What was told during the demo went to the demo's engine: the real one hears the current answer again.
+            core.setNetworkMetered(metered: metered)
+        }
         await refresh()
     }
 

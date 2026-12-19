@@ -880,4 +880,9 @@
     <string name="update_optin_text">Tomi kan ongeveer eens per dag naar een nieuwe versie zoeken. Daarvoor wordt GitHub benaderd, dat je IP-adres ziet en niets over jou of je space. Zonder jouw bevestiging wordt er niets geïnstalleerd.</string>
     <string name="update_optin_action">Aanzetten</string>
     <string name="update_optin_dismiss">Niet nu</string>
+    <string name="metered_title">Netwerken met datalimiet</string>
+    <string name="metered_defer_switch">Wachten op een netwerk zonder datalimiet</string>
+    <string name="metered_defer_desc">Op mobiele data of een andere verbinding met datalimiet wacht het overzetten van de geschiedenis naar een nieuw apparaat, in plaats van het databundel te gebruiken. Het gaat vanzelf verder op een netwerk zonder datalimiet.</string>
+    <string name="metered_waiting">Het overzetten van de geschiedenis wacht op een netwerk zonder datalimiet.</string>
+    <string name="metered_continue">Doorgaan met deze verbinding</string>
 </resources>

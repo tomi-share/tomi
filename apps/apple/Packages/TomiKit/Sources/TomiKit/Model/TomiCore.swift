@@ -20,6 +20,9 @@ public final class CoreState {
     public var localDevice: Device?
     /// Devices of the space, this one included, revoked ones left out.
     public var devices: [Device] = []
+    /// Ids of the history transfers waiting for a network that is not metered (core `paused_metered`): the feed offers to
+    /// continue them on this connection. Empty when none waits, not in a space, and in the demo.
+    public var transfersWaitingForUnmetered: [String] = []
     /// Items sent and received, newest first, queued outgoing items included. An expired item
     /// disappears; an unreadable one stays (`ItemContent.unreadable`).
     public var items: [TomiItem] = []
@@ -210,10 +213,23 @@ public protocol TomiCore: AnyObject {
     /// clears such a notice when it gives it, so it is read only while someone can see it. On iOS this follows
     /// `enterForeground` / `enterBackground`; the Mac, whose doorbell never stops, tells it when its popover or window opens and closes.
     func setNoticesWanted(_ wanted: Bool)
+
+    /// The connection is metered (expensive or constrained) or not: the core makes a history transfer wait on a metered one
+    /// when the setting says so. Not stored by the core; the app tells it at start and on every change. Never blocks.
+    func setNetworkMetered(_ metered: Bool)
+    /// The setting of this device: history transfers wait on a metered connection. False when it cannot be read.
+    func deferTransfersOnMetered() async -> Bool
+    func setDeferTransfersOnMetered(_ deferred: Bool) async throws
+    /// "Continue on this connection": lets the transfer run on the metered connection now. Throws `TomiCoreError`.
+    func allowTransferOnMetered(id: String) async throws
 }
 
 public extension TomiCore {
     func setNoticesWanted(_ wanted: Bool) {}
+    func setNetworkMetered(_ metered: Bool) {}
+    func deferTransfersOnMetered() async -> Bool { false }
+    func setDeferTransfersOnMetered(_ deferred: Bool) async throws {}
+    func allowTransferOnMetered(id: String) async throws {}
     var canEnterDemo: Bool { false }
     var canLeaveDemo: Bool { false }
     func enterDemo() async throws { throw TomiCoreError(.invalidInput, reason: "demo entry not supported") }

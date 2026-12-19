@@ -900,4 +900,9 @@
     <string name="update_optin_text">Tomi può cercare una nuova versione circa una volta al giorno. Questo contatta GitHub, che vede il tuo indirizzo IP e nulla su di te o sul tuo spazio. Niente viene installato senza la tua conferma.</string>
     <string name="update_optin_action">Attiva</string>
     <string name="update_optin_dismiss">Non ora</string>
+    <string name="metered_title">Reti a consumo</string>
+    <string name="metered_defer_switch">Attendi una rete non a consumo</string>
+    <string name="metered_defer_desc">Con i dati mobili o un’altra connessione a consumo, il trasferimento della cronologia a un nuovo dispositivo resta in attesa invece di usare il piano dati. Riprende da solo su una rete non a consumo.</string>
+    <string name="metered_waiting">Il trasferimento della cronologia attende una rete non a consumo.</string>
+    <string name="metered_continue">Continua con questa connessione</string>
 </resources>

@@ -560,6 +560,31 @@ pub trait TomiCore: Send + Sync {
 
     async fn cancel_transfer(&self, transfer_id: &str) -> Result<(), CoreError>;
 
+    // ---- metered network (history transfers only) ----
+    //
+    // Default bodies: only the real core holds back a transfer on a metered network; the stand-in
+    // core and the test doubles have nothing to hold back.
+
+    /// Tells the core whether the connection in use is metered (`network_cost.rs`). Not stored: the
+    /// core assumes "no" at every start, so this is called at start and at every change.
+    fn set_network_metered(&self, _metered: bool) {}
+
+    /// The setting of this PC: history transfers wait while the connection is metered. Off by
+    /// default. Works without a space.
+    async fn defer_transfers_on_metered(&self) -> Result<bool, CoreError> {
+        Ok(false)
+    }
+
+    async fn set_defer_transfers_on_metered(&self, _defer: bool) -> Result<(), CoreError> {
+        Ok(())
+    }
+
+    /// "Continue on this connection": lets this transfer run on a metered connection until it
+    /// ends, and advances it now. Blocks on the network (off the async threads).
+    async fn allow_transfer_on_metered(&self, _transfer_id: &str) -> Result<(), CoreError> {
+        Ok(())
+    }
+
     // ---- pairing (`spec/pairing-v1.md`) ----
 
     /// What this PC can do about pairing: invite a device (paired), create the space or join

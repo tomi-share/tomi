@@ -308,6 +308,9 @@ export const ko: Dictionary = {
     reset: "기본값",
     about: "Tomi {version}",
     quit: "Tomi 종료",
+    meteredTitle: "종량제 네트워크",
+    meteredDefer: "종량제가 아닌 네트워크를 기다리기",
+    meteredHelp: "모바일 데이터나 다른 종량제 연결에서는 새 기기로 기록을 옮기는 일이 데이터 요금제를 쓰지 않고 기다려요. 종량제가 아닌 네트워크에서는 저절로 이어져요.",
   },
   update: {
     title: "업데이트",
@@ -762,6 +765,8 @@ export const ko: Dictionary = {
       cancelled: "취소됨",
       declined: "거절됨",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "기록 전송이 종량제가 아닌 네트워크를 기다리고 있어요.",
+    continueMetered: "이 연결로 계속하기",
   },
   onboarding: {
     title: "Tomi에 오신 것을 환영해요",

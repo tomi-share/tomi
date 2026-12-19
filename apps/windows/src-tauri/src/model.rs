@@ -355,6 +355,10 @@ pub struct Transfer {
     pub files_done: u64,
     /// Machine code of the failure, when there was one.
     pub error: Option<String>,
+    /// Running, but waiting for a connection that is not metered: the window offers "Continue on
+    /// this connection" (`TomiCore::allow_transfer_on_metered`). Never set for a finished transfer.
+    #[serde(default)]
+    pub paused_metered: bool,
 }
 
 pub fn now_ms() -> i64 {

@@ -310,6 +310,9 @@ export const es: Dictionary = {
     reset: "Predeterminada",
     about: "Tomi {version}",
     quit: "Salir de Tomi",
+    meteredTitle: "Redes de uso medido",
+    meteredDefer: "Esperar una red sin uso medido",
+    meteredHelp: "Con datos móviles u otra conexión de uso medido, el traspaso del historial a un dispositivo nuevo espera en lugar de gastar el plan de datos. Continúa solo en una red sin uso medido.",
   },
   update: {
     title: "Actualizaciones",
@@ -797,6 +800,8 @@ export const es: Dictionary = {
       cancelled: "Cancelado",
       declined: "Rechazado",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "El traspaso del historial espera una red sin uso medido.",
+    continueMetered: "Continuar con esta conexión",
   },
   onboarding: {
     title: "Te damos la bienvenida a Tomi",

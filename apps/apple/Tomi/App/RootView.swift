@@ -17,6 +17,8 @@ enum Route: Hashable {
     /// The requests of the contacts (what they offered to send): from the banner of the feed, the contacts row and the notification.
     case requests
     case onboarding
+    /// "Metered networks": the setting of the history transfer on a metered connection.
+    case metered
     /// The code file reader.
     case code(ViewerRequest)
 }
@@ -186,6 +188,7 @@ private struct ReadyRoot: View {
                 pendingRequests: core.isDemo ? 0 : RequestLogic.bannerCount(available: core.contacts.state.available, requests: core.contacts.state.requests),
                 onOpenRequests: { path.append(.requests) },
                 onShareHelp: { path.append(.onboarding) },
+                onMeteredSettings: { path.append(.metered) },
                 leave: container.leave,
                 gate: container.gate,
                 send: container.send,
@@ -309,6 +312,8 @@ private struct ReadyRoot: View {
                 // With what was opened from it (its details): nothing of a hidden file stays a "back" away.
                 if let index = path.lastIndex(of: .code(request)) { path.removeSubrange(index...) }
             }, onDetails: { path.append(.item($0)) })
+        case .metered:
+            MeteredSettingsScreen(core: core)
         case .onboarding:
             OnboardingScreen(fromHelp: true) {
                 container.prefs.onboardingDone = true

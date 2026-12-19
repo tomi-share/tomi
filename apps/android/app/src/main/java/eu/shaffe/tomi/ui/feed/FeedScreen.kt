@@ -167,6 +167,8 @@ fun FeedScreen(
     onOpenCodeFile: (itemId: String, slot: Int) -> Unit,
     /** The Notifications screen (wake-up by push). Not offered in the demo, which has no relay to be woken by. */
     onPushSettings: () -> Unit = {},
+    /** The Metered networks screen (do the history transfers wait for an unmetered network). Not offered in the demo, which has no transfer. */
+    onMeteredSettings: () -> Unit = {},
     /** The self-update (null where there is none) and its Updates screen. Not offered in the demo. */
     updates: UpdateController? = null,
     onUpdateSettings: () -> Unit = {},
@@ -190,6 +192,8 @@ fun FeedScreen(
     val pushPanelOffered by pushHintViewModel.panelOffered.collectAsStateWithLifecycle()
     val updateOptInViewModel = containerViewModel { UpdateOptInViewModel(it.updates, it.prefs) }
     val updateOptIn by updateOptInViewModel.visible.collectAsStateWithLifecycle()
+    val meteredViewModel = containerViewModel { MeteredTransferViewModel(it.core) }
+    val waitingForUnmetered by meteredViewModel.waiting.collectAsStateWithLifecycle()
     val requestsBannerViewModel = containerViewModel { RequestsBannerViewModel(it.core.contacts) }
     val pendingRequests by requestsBannerViewModel.pending.collectAsStateWithLifecycle()
     val sentOffers by viewModel.sentOffers.collectAsStateWithLifecycle()
@@ -265,6 +269,7 @@ fun FeedScreen(
                         onClearFilter = { viewModel.setFilter(FeedFilter.All) },
                         onShareHelp = onShareHelp,
                         onPushSettings = onPushSettings.takeIf { !inDemo && pushPanelOffered },
+                        onMeteredSettings = onMeteredSettings.takeIf { !inDemo },
                         onUpdateSettings = onUpdateSettings.takeIf { updates != null && !inDemo },
                         onLeave = leaveViewModel::open.takeIf { canOfferLeave },
                         modifier = modifier,
@@ -275,6 +280,8 @@ fun FeedScreen(
                     if (rotationStalled) RotationStalledBanner()
                     // A contact offered files and waits for an answer: before the suggestions, with the others that need the person.
                     if (pendingRequests > 0 && contactsAvailable && !inDemo) RequestsBanner(count = pendingRequests, onOpen = onOpenRequests)
+                    // A history transfer waits for a network that is not metered: not failed, and the person can let it go on now.
+                    if (waitingForUnmetered.isNotEmpty() && !inDemo) MeteredTransferBanner(onContinue = meteredViewModel::continueOnThisConnection)
                     if (pushHint && !inDemo) PushHintBanner(onSetUp = onPushSettings, onDismiss = pushHintViewModel::dismiss)
                     if (updateOptIn && !inDemo) {
                         UpdateOptInBanner(onTurnOn = updateOptInViewModel::turnOn, onNotNow = updateOptInViewModel::notNow)
@@ -682,6 +689,8 @@ private fun FeedHeader(
     onShareHelp: () -> Unit,
     /** Null in the demo. */
     onPushSettings: (() -> Unit)?,
+    /** Null in the demo. */
+    onMeteredSettings: (() -> Unit)?,
     /** Null in the demo and in a build without self-update. */
     onUpdateSettings: (() -> Unit)?,
     /** Null while a departure is pending or running: the banner of the feed handles it. */
@@ -737,6 +746,15 @@ private fun FeedHeader(
                         onClick = {
                             menuOpen = false
                             onPushSettings()
+                        },
+                    )
+                }
+                if (onMeteredSettings != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.metered_title)) },
+                        onClick = {
+                            menuOpen = false
+                            onMeteredSettings()
                         },
                     )
                 }

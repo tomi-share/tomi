@@ -861,4 +861,9 @@
     <string name="update_optin_text">Tomi dapat mencari versi baru sekitar sekali sehari. Ini menghubungi GitHub, yang melihat alamat IP Anda dan tidak ada apa pun tentang Anda atau ruang Anda. Tidak ada yang dipasang tanpa konfirmasi Anda.</string>
     <string name="update_optin_action">Aktifkan</string>
     <string name="update_optin_dismiss">Nanti saja</string>
+    <string name="metered_title">Jaringan berkuota</string>
+    <string name="metered_defer_switch">Tunggu jaringan tanpa kuota</string>
+    <string name="metered_defer_desc">Pada data seluler atau koneksi berkuota lainnya, pemindahan riwayat ke perangkat baru menunggu, tidak memakai paket data. Pemindahan berlanjut sendiri di jaringan tanpa kuota.</string>
+    <string name="metered_waiting">Pemindahan riwayat sedang menunggu jaringan tanpa kuota.</string>
+    <string name="metered_continue">Lanjutkan dengan koneksi ini</string>
 </resources>

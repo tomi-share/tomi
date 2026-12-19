@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 
 /**
  * Boundary between the Android UI and the Tomi core.
@@ -257,6 +258,34 @@ interface TomiCore {
 
     /** Brings an archived item back to its place in "Recent". Same semantics as [archive] (idempotent, unknown id ignored). */
     suspend fun unarchive(id: String)
+
+    // --- Metered network (history transfers only) -----------------------------------------------------------------------------------
+    //
+    // On mobile data or another metered connection a history transfer can wait for a network that is not metered. The core cannot know the
+    // network: the app tells it ([setNetworkMetered]); the person chooses once, for this device, whether transfers wait. Everything else
+    // (items, states, contacts, the files a person opens) is not concerned. The defaults are those of a core without transfers (the demo,
+    // the tests' fake).
+
+    /**
+     * Tells the core whether the network in use is metered (mobile data, a hotspot, a connection the person marked as metered). Not stored:
+     * the core assumes "no" at every start, so this is called at start-up and at every change. Never blocks on the network; going back to
+     * not metered also syncs, so that the transfers that waited move on now.
+     */
+    fun setNetworkMetered(metered: Boolean) {}
+
+    /** The setting of this device: history transfers wait while the network is metered. Off by default. */
+    suspend fun deferTransfersOnMetered(): Boolean = false
+
+    suspend fun setDeferTransfersOnMetered(defer: Boolean) {}
+
+    /**
+     * The history transfers that wait for a network that is not metered (their ids, never shown), re-read on every change the core announces.
+     * Almost always empty. The feed offers "Continue on this connection" while it is not.
+     */
+    val transfersWaitingForUnmetered: Flow<List<String>> get() = flowOf(emptyList())
+
+    /** "Continue on this connection": lets this transfer run on the metered network until it ends. Blocks on the network. */
+    suspend fun allowTransferOnMetered(transferId: String) {}
 
     // --- Pairing (spec/pairing-v1.md) ---------------------------------------------------------------------------------------
 

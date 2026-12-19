@@ -309,6 +309,9 @@ export const ja: Dictionary = {
     reset: "既定に戻す",
     about: "Tomi {version}",
     quit: "Tomiを終了",
+    meteredTitle: "従量制課金ネットワーク",
+    meteredDefer: "従量制でないネットワークを待つ",
+    meteredHelp: "モバイルデータなどの従量制接続では、新しいデバイスへの履歴の転送はデータ量を使わずに待機します。従量制でないネットワークに接続すると、自動的に再開します。",
   },
   update: {
     title: "アップデート",
@@ -763,6 +766,8 @@ export const ja: Dictionary = {
       cancelled: "キャンセル済み",
       declined: "拒否済み",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "履歴の転送は、従量制でないネットワークを待っています。",
+    continueMetered: "この接続で続ける",
   },
   onboarding: {
     title: "Tomiへようこそ",

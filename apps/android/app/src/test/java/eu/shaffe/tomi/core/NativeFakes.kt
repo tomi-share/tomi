@@ -326,17 +326,37 @@ internal open class NativeFake : RustTomiCoreInterface {
     override fun takeRelayRevocations(): List<FfiRelayRevocation> =
         synchronized(pendingRelayRevocations) { pendingRelayRevocations.toList().also { pendingRelayRevocations.clear() } }
 
-    override fun transfers(): List<FfiTransfer> = unexpected()
+    /** The history transfers the core lists. */
+    @Volatile
+    var transfersNow: List<FfiTransfer> = emptyList()
 
-    override fun setNetworkMetered(metered: Boolean) = unexpected()
+    /** What the core was last told about the network, and its setting for the transfers. */
+    @Volatile
+    var networkMeteredNow = false
 
-    override fun isNetworkMetered(): Boolean = unexpected()
+    @Volatile
+    var deferOnMeteredNow = false
 
-    override fun deferTransfersOnMetered(): Boolean = unexpected()
+    /** The transfers `allowTransferOnMetered` was called for. */
+    val allowedOnMetered = CopyOnWriteArrayList<String>()
 
-    override fun setDeferTransfersOnMetered(defer: Boolean) = unexpected()
+    override fun transfers(): List<FfiTransfer> = transfersNow
 
-    override fun allowTransferOnMetered(transferId: String) = unexpected()
+    override fun setNetworkMetered(metered: Boolean) {
+        networkMeteredNow = metered
+    }
+
+    override fun isNetworkMetered(): Boolean = networkMeteredNow
+
+    override fun deferTransfersOnMetered(): Boolean = deferOnMeteredNow
+
+    override fun setDeferTransfersOnMetered(defer: Boolean) {
+        deferOnMeteredNow = defer
+    }
+
+    override fun allowTransferOnMetered(transferId: String) {
+        allowedOnMetered += transferId
+    }
 
     override fun unpin(id: String) = unexpected()
 

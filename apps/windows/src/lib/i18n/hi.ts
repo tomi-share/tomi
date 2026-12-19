@@ -308,6 +308,9 @@ export const hi: Dictionary = {
     reset: "डिफ़ॉल्ट",
     about: "Tomi {version}",
     quit: "Tomi से बाहर निकलें",
+    meteredTitle: "मीटर्ड नेटवर्क",
+    meteredDefer: "बिना मीटर वाले नेटवर्क का इंतज़ार करें",
+    meteredHelp: "मोबाइल डेटा या किसी और मीटर्ड कनेक्शन पर, नए डिवाइस को इतिहास भेजना डेटा प्लान खर्च करने के बजाय रुका रहता है। बिना मीटर वाले नेटवर्क पर वह अपने-आप फिर शुरू हो जाता है।",
   },
   update: {
     title: "अपडेट",
@@ -783,6 +786,8 @@ export const hi: Dictionary = {
       cancelled: "रद्द किया गया",
       declined: "मना किया गया",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "इतिहास का ट्रांसफ़र बिना मीटर वाले नेटवर्क का इंतज़ार कर रहा है।",
+    continueMetered: "इसी कनेक्शन पर जारी रखें",
   },
   onboarding: {
     title: "Tomi में आपका स्वागत है",

@@ -883,4 +883,9 @@
     <string name="update_optin_text">Tomi peut chercher une nouvelle version environ une fois par jour. Cela contacte GitHub, qui voit ton adresse IP et rien sur toi ni sur ton espace. Rien n’est installé sans ta confirmation.</string>
     <string name="update_optin_action">Activer</string>
     <string name="update_optin_dismiss">Pas maintenant</string>
+    <string name="metered_title">Réseaux limités</string>
+    <string name="metered_defer_switch">Attendre un réseau non limité</string>
+    <string name="metered_defer_desc">Sur les données mobiles ou une autre connexion limitée, le transfert de l’historique vers un nouvel appareil attend au lieu d’entamer le forfait. Il reprend tout seul sur un réseau non limité.</string>
+    <string name="metered_waiting">Le transfert de l’historique attend un réseau non limité.</string>
+    <string name="metered_continue">Continuer sur cette connexion</string>
 </resources>

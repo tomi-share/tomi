@@ -997,6 +997,32 @@ pub async fn cancel_transfer(state: State<'_, AppState>, transfer_id: String) ->
     Ok(state.core.cancel_transfer(&transfer_id).await?)
 }
 
+// ---------------------------------------------------------------- metered connection
+
+/// The setting of this PC: history transfers wait while the connection is metered (the cost is
+/// read by `network_cost.rs`). Off by default.
+#[tauri::command]
+pub async fn defer_transfers_on_metered(state: State<'_, AppState>) -> AppResult<bool> {
+    Ok(state.core.defer_transfers_on_metered().await?)
+}
+
+#[tauri::command]
+pub async fn set_defer_transfers_on_metered(
+    state: State<'_, AppState>,
+    defer: bool,
+) -> AppResult<()> {
+    Ok(state.core.set_defer_transfers_on_metered(defer).await?)
+}
+
+/// "Continue on this connection": the transfer runs on the metered connection until it ends.
+#[tauri::command]
+pub async fn allow_transfer_on_metered(
+    state: State<'_, AppState>,
+    transfer_id: String,
+) -> AppResult<()> {
+    Ok(state.core.allow_transfer_on_metered(&transfer_id).await?)
+}
+
 // ---------------------------------------------------------------- pairing
 
 // The pairing runs in the core (`spec/pairing-v1.md`); these commands start it, read the

@@ -541,7 +541,8 @@ impl RealCore {
     }
 
     /// [`call`](Self::call) for the departure calls that must also run on a device that is NOT
-    /// paired (`continue_departure` only removes a leftover marker there; "Annuler"; the reads).
+    /// paired (`continue_departure` only removes a leftover marker there; "Annuler"; the reads),
+    /// and for the settings of this PC, which need no space.
     /// Built on `engine_or_err`, never on `paired_engine`. Every error goes through
     /// `map_failure` (`LeaveFlow::confirm_erase` counts on `Rejected` for "the verdict is too old,
     /// nothing was erased", and on `Storage` for "failed, try again").
@@ -1203,6 +1204,7 @@ fn to_transfer(t: runtime::TransferView) -> Transfer {
         files_total: t.files_total,
         files_done: t.files_done,
         error: t.error,
+        paused_metered: t.paused_metered && !t.finished,
     }
 }
 
@@ -1713,6 +1715,30 @@ impl TomiCore for RealCore {
     async fn cancel_transfer(&self, transfer_id: &str) -> Result<(), CoreError> {
         let id = transfer_id.to_string();
         self.call(move |e| e.cancel_transfer(&id)).await
+    }
+
+    fn set_network_metered(&self, metered: bool) {
+        // In memory, no network call. Always the real engine, even while the demo is on screen:
+        // the demo's has no transfer to hold, and the real one would not hear of a change made
+        // meanwhile (it is told only at a change).
+        if let Some(hub) = &self.hub {
+            hub.real().set_network_metered(metered);
+        }
+    }
+
+    async fn defer_transfers_on_metered(&self) -> Result<bool, CoreError> {
+        self.departure_call(|e| e.defer_transfers_on_metered())
+            .await
+    }
+
+    async fn set_defer_transfers_on_metered(&self, defer: bool) -> Result<(), CoreError> {
+        self.departure_call(move |e| e.set_defer_transfers_on_metered(defer))
+            .await
+    }
+
+    async fn allow_transfer_on_metered(&self, transfer_id: &str) -> Result<(), CoreError> {
+        let id = transfer_id.to_string();
+        self.call(move |e| e.allow_transfer_on_metered(&id)).await
     }
 
     // The pairing runs in `PairingHost`, which maps the errors of the core itself. The calls
@@ -2729,6 +2755,34 @@ mod tests {
         assert_eq!(t("import", "declined").phase, TransferPhase::Declined);
         assert_eq!(t("export", "cancelled").phase, TransferPhase::Cancelled);
         assert_eq!(t("import", "received").items_done, 4);
+    }
+
+    #[test]
+    fn a_transfer_waiting_for_a_metered_connection_says_so() {
+        let view = |state: &str, finished: bool, paused: bool| {
+            to_transfer(runtime::TransferView {
+                transfer_id: "t".into(),
+                role: "import".into(),
+                peer_device_id: "d".into(),
+                peer_name: "Pixel".into(),
+                state: state.into(),
+                items_total: 10,
+                items_done: 4,
+                files_total: 0,
+                files_done: 0,
+                outcome: None,
+                error: None,
+                finished,
+                paused_metered: paused,
+            })
+        };
+        let waiting = view("downloading", false, true);
+        assert!(waiting.paused_metered);
+        // Still a transfer in progress: it is not failed and keeps its place in the list.
+        assert_eq!(waiting.phase, TransferPhase::Running);
+        assert!(!view("downloading", false, false).paused_metered);
+        // An ended transfer never offers "Continue".
+        assert!(!view("done", true, true).paused_metered);
     }
 
     // ------------------------------------------------------------ files on disk
@@ -4829,8 +4883,11 @@ mod tests {
             core.pairing_invite().await.unwrap_err(),
             CoreError::Rejected("demo".into())
         );
+        // A metered connection is told once, at the change: the real engine hears it even now.
+        core.set_network_metered(true);
 
         assert!(core.leave_demo().await);
+        assert!(core.engine.as_ref().unwrap().is_network_metered());
         assert!(!core.is_demo());
         assert!(!core.status().paired);
         assert_eq!(core.list_items().await.unwrap_err(), CoreError::NotPaired);

@@ -901,4 +901,9 @@
     <string name="update_optin_text">O Tomi pode procurar uma versão nova cerca de uma vez por dia. Isso contata o GitHub, que vê seu endereço IP e nada sobre você ou seu espaço. Nada é instalado sem a sua confirmação.</string>
     <string name="update_optin_action">Ativar</string>
     <string name="update_optin_dismiss">Agora não</string>
+    <string name="metered_title">Redes limitadas</string>
+    <string name="metered_defer_switch">Esperar uma rede sem limite</string>
+    <string name="metered_defer_desc">Em dados móveis ou outra conexão limitada, a transferência do histórico para um novo dispositivo espera em vez de gastar o plano de dados. Ela continua sozinha em uma rede sem limite.</string>
+    <string name="metered_waiting">A transferência do histórico está esperando uma rede sem limite.</string>
+    <string name="metered_continue">Continuar nesta conexão</string>
 </resources>

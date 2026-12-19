@@ -920,4 +920,9 @@
     <string name="update_optin_text">Tomi может искать новую версию примерно раз в сутки. Для этого он обращается к GitHub, который видит ваш IP-адрес и ничего о вас или вашем пространстве. Без вашего подтверждения ничего не устанавливается.</string>
     <string name="update_optin_action">Включить</string>
     <string name="update_optin_dismiss">Не сейчас</string>
+    <string name="metered_title">Лимитные сети</string>
+    <string name="metered_defer_switch">Ждать сеть без лимита</string>
+    <string name="metered_defer_desc">В мобильной сети или другом лимитном подключении передача истории на новое устройство ждёт, а не расходует трафик. В сети без лимита она продолжится сама.</string>
+    <string name="metered_waiting">Передача истории ждёт сеть без лимита.</string>
+    <string name="metered_continue">Продолжить в этом подключении</string>
 </resources>

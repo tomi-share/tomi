@@ -307,6 +307,8 @@ class AppContainer(private val app: Application, val scope: CoroutineScope, val 
         keepSharingShortcutWithPairing()
         cleanUpAfterLeaving()
         departureRetrier.start()
+        // Before the first sync: a transfer must not start on a metered network the person asked it to avoid.
+        MeteredReporter(core, networkMonitor.isMetered, scope).start()
         incomingNotifier.start()
         requestNotifier.start()
         NewDeviceNotifier(
