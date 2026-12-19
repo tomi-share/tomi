@@ -741,12 +741,7 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
     }
 
     public func leaveDemo() async {
-        let metered = networkMetered
-        _ = try? await call(on: pairing) { (core: RustTomiCore) -> Void in
-            _ = core.leaveDemo()
-            // What was told during the demo went to the demo's engine: the real one hears the current answer again.
-            core.setNetworkMetered(metered: metered)
-        }
+        _ = try? await call(on: pairing) { $0.leaveDemo() }
         await refresh()
     }
 

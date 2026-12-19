@@ -111,6 +111,22 @@ impl UnifiedCore {
         listeners.push(listener);
     }
 
+    /// Tells the core whether the current network is metered: always the real engine, and the
+    /// demo's too while one is entered. The core is told only at a change, so a change made
+    /// while the demo is on screen must still reach the real space.
+    pub fn set_network_metered(&self, metered: bool) {
+        // Under `listeners`, like the entry, so a demo entered meanwhile starts with this value.
+        let _listeners = self
+            .listeners
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        self.real.set_network_metered(metered);
+        #[cfg(feature = "demo")]
+        if let Some(world) = self.demo_world() {
+            world.engine().set_network_metered(metered);
+        }
+    }
+
     /// Enters the demo: builds a fresh demo space, already joined, and makes its engine the
     /// active one. Blocks while the demo history is written (well under a second): call it off
     /// the main thread. Already in the demo: nothing happens. `start_paired` of `config` is
@@ -142,6 +158,7 @@ impl UnifiedCore {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             let engine = world.engine();
+            engine.set_network_metered(self.real.is_network_metered());
             for listener in listeners.iter() {
                 engine.subscribe(listener.clone());
             }
@@ -281,6 +298,34 @@ mod tests {
         // And again: a fresh demo each time.
         core.enter_demo(demo_config(dir.path())).unwrap();
         assert_eq!(core.engine().list_items().unwrap().len(), demo_items());
+    }
+
+    #[test]
+    fn the_metered_network_reaches_the_real_engine_while_the_demo_is_on_screen() {
+        let dir = tempfile::tempdir().unwrap();
+        let (real, _relay) = real_engine(dir.path());
+        let core = UnifiedCore::new(real.clone());
+        core.set_network_metered(true);
+        assert!(real.is_network_metered());
+
+        core.enter_demo(demo_config(dir.path())).unwrap();
+        assert!(
+            core.engine().is_network_metered(),
+            "the demo starts with it"
+        );
+        core.set_network_metered(false);
+        assert!(
+            !real.is_network_metered(),
+            "told while the demo is on screen"
+        );
+        assert!(!core.engine().is_network_metered());
+        core.set_network_metered(true);
+
+        assert!(core.leave_demo());
+        assert!(
+            real.is_network_metered(),
+            "nothing to tell again on leaving"
+        );
     }
 
     #[test]
