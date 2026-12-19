@@ -90,19 +90,6 @@ class RealTomiCoreMeteredTest {
     }
 
     @Test
-    fun leavingTheDemoTellsTheRealEngineAgain() = runBlocking {
-        val native = NativeFake()
-        val core = core(native)
-        core.setNetworkMetered(true)
-        // Told while the demo was on screen: the demo's engine heard it, the real one did not.
-        native.networkMeteredNow = false
-
-        core.leaveDemo()
-
-        assertTrue(native.networkMeteredNow)
-    }
-
-    @Test
     fun noSyncOutsideASpace() {
         val native = NativeFake()
         val core = core(native)

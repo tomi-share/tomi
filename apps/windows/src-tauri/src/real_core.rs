@@ -1718,11 +1718,10 @@ impl TomiCore for RealCore {
     }
 
     fn set_network_metered(&self, metered: bool) {
-        // In memory, no network call. Always the real engine, even while the demo is on screen:
-        // the demo's has no transfer to hold, and the real one would not hear of a change made
-        // meanwhile (it is told only at a change).
+        // In memory, no network call. The hub tells the real engine even while the demo is on
+        // screen: it is told only at a change, so it must not miss one made meanwhile.
         if let Some(hub) = &self.hub {
-            hub.real().set_network_metered(metered);
+            hub.set_network_metered(metered);
         }
     }
 

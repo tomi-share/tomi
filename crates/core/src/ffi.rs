@@ -2380,8 +2380,10 @@ impl RustTomiCore {
 
     /// Tells the core whether the current network is metered. Not stored: call it at start and
     /// at every network change, with a `sync` after it goes back to `false`. No network call.
+    /// It reaches the real engine even while the demo is on screen: nothing to tell again on
+    /// leaving it.
     pub fn set_network_metered(&self, metered: bool) {
-        self.engine().set_network_metered(metered);
+        self.hub.set_network_metered(metered);
     }
 
     pub fn is_network_metered(&self) -> bool {

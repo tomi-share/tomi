@@ -785,11 +785,7 @@ class RealTomiCore(
 
     /** Back to the real core, unpaired: the state is re-read and the demo feed forgotten ([afterErasure]). */
     override suspend fun leaveDemo() {
-        bridge.quick {
-            native.leaveDemo()
-            // What was told during the demo went to the demo's engine: the real one hears the current answer again.
-            native.setNetworkMetered(networkMetered.get())
-        }
+        bridge.quick { native.leaveDemo() }
         afterErasure()
     }
 
