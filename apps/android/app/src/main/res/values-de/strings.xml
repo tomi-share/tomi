@@ -891,4 +891,8 @@
     <string name="pair_check_second_word">Das zweite Wort steht nicht in der Liste. Prüfe die Schreibweise.</string>
     <string name="pair_check_format">Das hat nicht die Form eines Codes: eine Zahl und zwei Wörter oder ein Kopplungslink.</string>
     <string name="pair_suggestions_label">Passende Wörter</string>
+    <string name="diagnostic_title">Diagnosebericht</string>
+    <string name="diagnostic_intro">Eine Zusammenfassung, wie es Tomi auf diesem Gerät geht, zum Weitergeben an die Person, die dir hilft. Sie enthält keine Inhalte, Titel, Datei- oder Gerätenamen, Schlüssel oder Kennungen: nur Versionen, Anzahlen, Größen und jüngste Ereignisse als kurze Codes.</string>
+    <string name="diagnostic_failed">Der Bericht konnte nicht erstellt werden.</string>
+    <string name="diagnostic_copied">Bericht kopiert</string>
 </resources>

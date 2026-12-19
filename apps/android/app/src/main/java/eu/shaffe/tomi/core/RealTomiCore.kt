@@ -830,6 +830,8 @@ class RealTomiCore(
     /** Blocks on the network: the core advances the transfer now. */
     override suspend fun allowTransferOnMetered(transferId: String) = coreCall { native.allowTransferOnMetered(transferId) }
 
+    override suspend fun diagnosticReport(): String = coreCall { native.diagnosticReport() }
+
     companion object {
         /** Between two tries of [resumePairing] while the relay cannot be reached: about two minutes in all. */
         val DEFAULT_RESUME_BACKOFF_MS: List<Long> = listOf(2_000L, 5_000L, 15_000L, 30_000L, 60_000L)

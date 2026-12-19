@@ -314,6 +314,15 @@ export const it: Dictionary = {
     meteredDefer: "Attendi una rete non a consumo",
     meteredHelp: "Con i dati mobili o un’altra connessione a consumo, il trasferimento della cronologia a un nuovo dispositivo resta in attesa invece di usare il piano dati. Riprende da solo su una rete non a consumo.",
   },
+  diagnostic: {
+    title: "Rapporto diagnostico",
+    intro: "Un riepilogo dello stato di Tomi su questo dispositivo, da dare a chi ti aiuta. Non contiene contenuti, titoli, nomi di file o di dispositivi, chiavi o identificatori: solo versioni, conteggi, dimensioni ed eventi recenti sotto forma di codici brevi.",
+    generate: "Genera il rapporto",
+    save: "Salva con nome…",
+    saved: "Rapporto salvato",
+    copied: "Rapporto copiato",
+    failed: "Non è stato possibile generare il rapporto.",
+  },
   update: {
     title: "Aggiornamenti",
     bannerTitle: "Tomi {version} è pronto",

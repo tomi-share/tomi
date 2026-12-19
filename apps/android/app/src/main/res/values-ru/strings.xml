@@ -931,4 +931,8 @@
     <string name="pair_check_second_word">Второго слова нет в списке. Проверьте написание.</string>
     <string name="pair_check_format">Это не похоже на код: число и два слова либо ссылка для связывания.</string>
     <string name="pair_suggestions_label">Подходящие слова</string>
+    <string name="diagnostic_title">Диагностический отчёт</string>
+    <string name="diagnostic_intro">Сводка о работе Tomi на этом устройстве, чтобы передать тому, кто помогает. В ней нет содержимого, заголовков, имён файлов и устройств, ключей и идентификаторов: только версии, количества, размеры и последние события в виде коротких кодов.</string>
+    <string name="diagnostic_failed">Не удалось создать отчёт.</string>
+    <string name="diagnostic_copied">Отчёт скопирован</string>
 </resources>

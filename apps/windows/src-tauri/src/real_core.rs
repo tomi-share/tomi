@@ -1741,6 +1741,11 @@ impl TomiCore for RealCore {
         self.call(move |e| e.allow_transfer_on_metered(&id)).await
     }
 
+    async fn diagnostic_report(&self) -> Result<String, CoreError> {
+        self.departure_call(|e| e.diagnostic_report().map(|r| r.render()))
+            .await
+    }
+
     // The pairing runs in `PairingHost`, which maps the errors of the core itself. The calls
     // that reach the relay block, so they run off the async threads.
 
@@ -4855,6 +4860,21 @@ mod tests {
             changed |= matches!(event, CoreEvent::Changed);
         }
         changed
+    }
+
+    #[tokio::test]
+    async fn the_diagnostic_report_is_built_on_a_pc_in_no_space() {
+        let dir = tempfile::tempdir().unwrap();
+        let core =
+            RealCore::with_engine(Arc::new(engine_in(dir.path(), Relay::Offline)), dir.path());
+        assert!(!core.status().paired);
+
+        let report = core.diagnostic_report().await.unwrap();
+        assert!(report.starts_with("Tomi diagnostic report"), "{report}");
+        // Nothing of this PC's identity: not its name, not the folder of its data.
+        let folder = dir.path().to_string_lossy().into_owned();
+        assert!(!report.contains(&folder), "{report}");
+        assert!(!report.contains(&default_device_name()), "{report}");
     }
 
     #[tokio::test]

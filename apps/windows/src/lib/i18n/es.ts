@@ -314,6 +314,15 @@ export const es: Dictionary = {
     meteredDefer: "Esperar una red sin uso medido",
     meteredHelp: "Con datos móviles u otra conexión de uso medido, el traspaso del historial a un dispositivo nuevo espera en lugar de gastar el plan de datos. Continúa solo en una red sin uso medido.",
   },
+  diagnostic: {
+    title: "Informe de diagnóstico",
+    intro: "Un resumen de cómo está Tomi en este dispositivo, para dárselo a quien te ayude. No contiene contenido, títulos, nombres de archivo o de dispositivo, claves ni identificadores: solo versiones, cantidades, tamaños y eventos recientes como códigos cortos.",
+    generate: "Generar el informe",
+    save: "Guardar como…",
+    saved: "Informe guardado",
+    copied: "Informe copiado",
+    failed: "No se pudo generar el informe.",
+  },
   update: {
     title: "Actualizaciones",
     bannerTitle: "Tomi {version} está listo",

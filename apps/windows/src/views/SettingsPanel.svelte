@@ -18,7 +18,39 @@
   /** The setting of this PC: history transfers wait while the connection is metered (kept by the core). */
   let deferOnMetered = $state(false);
 
+  /** The diagnostic report once generated, shown as it is copied and saved: no content, no name (the core builds it so). */
+  let report = $state<string | null>(null);
+  let generating = $state(false);
+
   const THEMES: ThemeChoice[] = ["system", "light", "dark"];
+
+  async function generateReport() {
+    generating = true;
+    try {
+      report = await api.diagnosticReport();
+    } catch {
+      report = null;
+      feed.say(msg.diagnostic.failed, "error");
+    } finally {
+      generating = false;
+    }
+  }
+
+  async function copyReport() {
+    if (report === null) return;
+    try {
+      await navigator.clipboard.writeText(report);
+      feed.say(msg.diagnostic.copied);
+    } catch {
+      feed.say(errorMessage("error.clipboard"), "error");
+    }
+  }
+
+  async function saveReport() {
+    // Built again on the Rust side and written where the user chooses: false when the dialog was closed.
+    const saved = await feed.run(() => api.saveDiagnosticReport());
+    if (saved) feed.say(msg.diagnostic.saved);
+  }
 
   async function load() {
     try {
@@ -226,6 +258,27 @@
       </div>
     {/if}
 
+    <!-- Not in the demo: its numbers would mean nothing (the report would be the demo's). -->
+    {#if !feed.demo}
+      <div class="group">
+        <div class="field">
+          <span class="label">{msg.diagnostic.title}</span>
+          <span class="muted small">{msg.diagnostic.intro}</span>
+        </div>
+        {#if report !== null}
+          <textarea class="report mono" readonly rows="8" aria-label={msg.diagnostic.title} value={report}></textarea>
+          <div class="row">
+            <button onclick={() => void copyReport()}>{msg.card.copy}</button>
+            <button onclick={() => void saveReport()}>{msg.diagnostic.save}</button>
+          </div>
+        {:else}
+          <div class="row">
+            <button disabled={generating} onclick={() => void generateReport()}>{msg.diagnostic.generate}</button>
+          </div>
+        {/if}
+      </div>
+    {/if}
+
     <div class="group">
       <div class="field">
         <span class="label">{msg.cli.title}</span>
@@ -330,6 +383,11 @@
   }
   .dir {
     font-size: 13px;
+  }
+  .report {
+    width: 100%;
+    resize: vertical;
+    font-size: 12px;
   }
   /* "Par défaut" is a status, not part of the path: not selectable, never shrunk by the ellipsis. */
   .tag {

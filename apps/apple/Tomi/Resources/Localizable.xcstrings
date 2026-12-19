@@ -34649,6 +34649,386 @@
         }
       }
     },
+    "diagnostic_copied" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bericht kopiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report copied"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Informe copiado"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapport copié"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रिपोर्ट कॉपी हो गई"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laporan disalin"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapporto copiato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レポートをコピーしました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보고서를 복사했어요"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapport gekopieerd"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skopiowano raport"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relatório copiado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отчёт скопирован"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapor kopyalandı"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已复制报告"
+          }
+        }
+      }
+    },
+    "diagnostic_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Bericht konnte nicht erstellt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The report could not be generated."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo generar el informe."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le rapport n’a pas pu être généré."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "रिपोर्ट नहीं बन सकी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laporan tidak dapat dibuat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile generare il rapporto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "レポートを作成できませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "보고서를 만들지 못했어요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Het rapport kon niet worden gemaakt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nie udało się utworzyć raportu."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível gerar o relatório."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось создать отчёт."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapor oluşturulamadı."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法生成报告。"
+          }
+        }
+      }
+    },
+    "diagnostic_intro" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eine Zusammenfassung, wie es Tomi auf diesem Gerät geht, zum Weitergeben an die Person, die dir hilft. Sie enthält keine Inhalte, Titel, Datei- oder Gerätenamen, Schlüssel oder Kennungen: nur Versionen, Anzahlen, Größen und jüngste Ereignisse als kurze Codes."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A summary of how Tomi is doing on this device, to give to whoever is helping. It holds no content, title, file or device name, key or identifier: only versions, counts, sizes and recent events as short codes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un resumen de cómo está Tomi en este dispositivo, para dárselo a quien te ayude. No contiene contenido, títulos, nombres de archivo o de dispositivo, claves ni identificadores: solo versiones, cantidades, tamaños y eventos recientes como códigos cortos."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un résumé de l’état de Tomi sur cet appareil, à donner à la personne qui t’aide. Il ne contient aucun contenu, titre, nom de fichier ou d’appareil, clé ni identifiant : seulement des versions, des nombres, des tailles et les événements récents sous forme de codes courts."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "इस डिवाइस पर Tomi की स्थिति का सार, मदद करने वाले को देने के लिए। इसमें कोई सामग्री, शीर्षक, फ़ाइल या डिवाइस का नाम, कुंजी या पहचान-चिह्न नहीं होता: केवल संस्करण, गिनतियाँ, आकार और हाल की घटनाएँ छोटे कोड के रूप में।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ringkasan kondisi Tomi di perangkat ini, untuk diberikan kepada orang yang membantu Anda. Isinya tidak memuat konten, judul, nama berkas atau perangkat, kunci, maupun pengenal: hanya versi, jumlah, ukuran, dan kejadian terbaru dalam bentuk kode singkat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un riepilogo dello stato di Tomi su questo dispositivo, da dare a chi ti aiuta. Non contiene contenuti, titoli, nomi di file o di dispositivi, chiavi o identificatori: solo versioni, conteggi, dimensioni ed eventi recenti sotto forma di codici brevi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このデバイスでのTomiの状態をまとめたものです。手助けしてくれる人に渡せます。内容、タイトル、ファイル名やデバイス名、鍵、識別子は含まれません。バージョン、件数、サイズ、最近の出来事を短いコードで記したものだけです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 기기에서 Tomi가 어떻게 동작하는지 요약한 거예요. 도와주는 사람에게 건네줄 수 있어요. 내용, 제목, 파일·기기 이름, 키, 식별자는 들어 있지 않고, 버전, 개수, 크기, 최근 이벤트의 짧은 코드만 있어요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een samenvatting van hoe het met Tomi gaat op dit apparaat, om door te geven aan wie je helpt. Er staan geen inhoud, titels, bestands- of apparaatnamen, sleutels of id’s in: alleen versies, aantallen, groottes en recente gebeurtenissen als korte codes."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Podsumowanie stanu Tomi na tym urządzeniu, do przekazania osobie, która pomaga. Nie zawiera treści, tytułów, nazw plików ani urządzeń, kluczy ani identyfikatorów: tylko wersje, liczby, rozmiary i ostatnie zdarzenia w postaci krótkich kodów."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um resumo de como o Tomi está neste dispositivo, para entregar a quem estiver ajudando. Ele não contém conteúdo, título, nome de arquivo ou de dispositivo, chave nem identificador: apenas versões, contagens, tamanhos e eventos recentes como códigos curtos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сводка о работе Tomi на этом устройстве, чтобы передать тому, кто помогает. В ней нет содержимого, заголовков, имён файлов и устройств, ключей и идентификаторов: только версии, количества, размеры и последние события в виде коротких кодов."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomi’nin bu cihazdaki durumunun özeti; size yardım eden kişiye verebilirsiniz. İçerik, başlık, dosya veya cihaz adı, anahtar ya da tanımlayıcı içermez: yalnızca sürümler, sayılar, boyutlar ve son olaylar kısa kodlar olarak yer alır."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tomi 在这台设备上运行情况的摘要，可交给帮助你的人。其中不含任何内容、标题、文件名或设备名、密钥和标识符：只有版本、数量、大小，以及用简短代码表示的近期事件。"
+          }
+        }
+      }
+    },
+    "diagnostic_title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnosebericht"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnostic report"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Informe de diagnóstico"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapport de diagnostic"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "डायग्नोस्टिक रिपोर्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laporan diagnostik"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapporto diagnostico"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "診断レポート"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "진단 보고서"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diagnoserapport"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raport diagnostyczny"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relatório de diagnóstico"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Диагностический отчёт"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tanılama raporu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "诊断报告"
+          }
+        }
+      }
+    },
     "dialog_delete_everywhere_title" : {
       "extractionState" : "manual",
       "localizations" : {

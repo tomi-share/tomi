@@ -871,4 +871,8 @@
     <string name="pair_check_second_word">第二个词不在词表中。请检查拼写。</string>
     <string name="pair_check_format">这不是代码的格式：应为一个数字加两个词，或一个配对链接。</string>
     <string name="pair_suggestions_label">匹配的词</string>
+    <string name="diagnostic_title">诊断报告</string>
+    <string name="diagnostic_intro">Tomi 在这台设备上运行情况的摘要，可交给帮助你的人。其中不含任何内容、标题、文件名或设备名、密钥和标识符：只有版本、数量、大小，以及用简短代码表示的近期事件。</string>
+    <string name="diagnostic_failed">无法生成报告。</string>
+    <string name="diagnostic_copied">已复制报告</string>
 </resources>

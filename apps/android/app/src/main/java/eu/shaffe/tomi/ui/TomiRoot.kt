@@ -49,6 +49,8 @@ import eu.shaffe.tomi.ui.pairing.InviteViewModel
 import eu.shaffe.tomi.ui.pairing.PairingScreen
 import eu.shaffe.tomi.ui.pairing.PairingViewModel
 import eu.shaffe.tomi.ui.network.MeteredSettingsScreen
+import eu.shaffe.tomi.ui.diagnostic.DiagnosticReportScreen
+import eu.shaffe.tomi.ui.diagnostic.DiagnosticReportViewModel
 import eu.shaffe.tomi.ui.network.MeteredSettingsViewModel
 import eu.shaffe.tomi.ui.pairing.WelcomeScreen
 import eu.shaffe.tomi.ui.send.SendScreen
@@ -93,6 +95,9 @@ internal object Routes {
 
     /** Metered networks: do the history transfers wait for a network that is not metered. */
     const val METERED = "metered"
+
+    /** The diagnostic report: a text to give to whoever helps, with no content and no name. */
+    const val DIAGNOSTIC = "diagnostic"
 
     /** Updates: the daily look for a newer version. */
     const val UPDATES = "updates"
@@ -241,6 +246,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onShareHelp = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } },
                 onPushSettings = { nav.navigate(Routes.PUSH) { launchSingleTop = true } },
                 onMeteredSettings = { nav.navigate(Routes.METERED) { launchSingleTop = true } },
+                onDiagnostic = { nav.navigate(Routes.DIAGNOSTIC) { launchSingleTop = true } },
                 updates = container.updates,
                 onUpdateSettings = { nav.navigate(Routes.UPDATES) { launchSingleTop = true } },
                 onOpenItem = { nav.navigate(Routes.item(it)) { launchSingleTop = true } },
@@ -351,6 +357,15 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
             // Scoped to this destination: the switch is read again from the core each time the screen opens.
             val meteredViewModel = containerViewModel { MeteredSettingsViewModel(it.core) }
             MeteredSettingsScreen(meteredViewModel, onBack = back(entry))
+        }
+        composable(Routes.DIAGNOSTIC) { entry ->
+            // Scoped to this destination: a new report is built each time the screen opens.
+            val diagnosticViewModel = containerViewModel { DiagnosticReportViewModel(it.core) }
+            DiagnosticReportScreen(
+                diagnosticViewModel,
+                onCopy = { container.clipboard.copy(it, sensitive = false) },
+                onBack = back(entry),
+            )
         }
         composable(Routes.UPDATES) {
             container.updates?.let { UpdateSettingsScreen(it, onBack = { nav.popBackStack() }) }

@@ -931,4 +931,8 @@
     <string name="pair_check_second_word">Drugiego słowa nie ma na liście. Sprawdź pisownię.</string>
     <string name="pair_check_format">To nie wygląda na kod: liczba i dwa słowa albo link do parowania.</string>
     <string name="pair_suggestions_label">Pasujące słowa</string>
+    <string name="diagnostic_title">Raport diagnostyczny</string>
+    <string name="diagnostic_intro">Podsumowanie stanu Tomi na tym urządzeniu, do przekazania osobie, która pomaga. Nie zawiera treści, tytułów, nazw plików ani urządzeń, kluczy ani identyfikatorów: tylko wersje, liczby, rozmiary i ostatnie zdarzenia w postaci krótkich kodów.</string>
+    <string name="diagnostic_failed">Nie udało się utworzyć raportu.</string>
+    <string name="diagnostic_copied">Skopiowano raport</string>
 </resources>

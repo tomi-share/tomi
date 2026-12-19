@@ -321,6 +321,15 @@ export const fr: Dictionary = {
     meteredDefer: "Attendre un réseau non limité",
     meteredHelp: "Sur les données mobiles ou une autre connexion limitée, le transfert de l’historique vers un nouvel appareil attend au lieu d’entamer le forfait. Il reprend tout seul sur un réseau non limité.",
   },
+  diagnostic: {
+    title: "Rapport de diagnostic",
+    intro: "Un résumé de l’état de Tomi sur cet appareil, à donner à la personne qui t’aide. Il ne contient aucun contenu, titre, nom de fichier ou d’appareil, clé ni identifiant : seulement des versions, des nombres, des tailles et les événements récents sous forme de codes courts.",
+    generate: "Générer le rapport",
+    save: "Enregistrer sous…",
+    saved: "Rapport enregistré",
+    copied: "Rapport copié",
+    failed: "Le rapport n’a pas pu être généré.",
+  },
   update: {
     title: "Mises à jour",
     bannerTitle: "Tomi {version} est prêt",

@@ -321,6 +321,15 @@ export const en = {
     meteredDefer: "Wait for an unmetered network",
     meteredHelp: "On mobile data or another metered connection, moving the history to a new device waits instead of using the data plan. It resumes by itself on a network that is not metered.",
   },
+  diagnostic: {
+    title: "Diagnostic report",
+    intro: "A summary of how Tomi is doing on this device, to give to whoever is helping. It holds no content, title, file or device name, key or identifier: only versions, counts, sizes and recent events as short codes.",
+    generate: "Generate the report",
+    save: "Save as…",
+    saved: "Report saved",
+    copied: "Report copied",
+    failed: "The report could not be generated.",
+  },
   update: {
     title: "Updates",
     bannerTitle: "Tomi {version} is ready",

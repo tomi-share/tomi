@@ -222,6 +222,14 @@ final class PreviewCore: TomiCore {
 
     func allowTransferOnMetered(id: String) async throws { calls.append("allowOnMetered:\(id)") }
 
+    /// What `diagnosticReport` returns; nil makes it throw.
+    var diagnosticText: String? = "Tomi diagnostic report\nitems: 3\n"
+    func diagnosticReport() async throws -> String {
+        calls.append("diagnosticReport")
+        guard let diagnosticText else { throw TomiCoreError(.invalidInput, reason: "diagnostic report failed") }
+        return diagnosticText
+    }
+
     func deleteLocal(id: String) async throws {
         calls.append("deleteLocal:\(id)")
         state.items.removeAll { $0.id == id }

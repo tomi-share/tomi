@@ -312,6 +312,15 @@ export const tr: Dictionary = {
     meteredDefer: "Ölçülü olmayan bir ağı bekle",
     meteredHelp: "Mobil veride veya başka bir ölçülü bağlantıda, geçmişin yeni bir cihaza aktarılması veri paketini harcamak yerine bekler. Ölçülü olmayan bir ağda kendiliğinden devam eder.",
   },
+  diagnostic: {
+    title: "Tanılama raporu",
+    intro: "Tomi’nin bu cihazdaki durumunun özeti; size yardım eden kişiye verebilirsiniz. İçerik, başlık, dosya veya cihaz adı, anahtar ya da tanımlayıcı içermez: yalnızca sürümler, sayılar, boyutlar ve son olaylar kısa kodlar olarak yer alır.",
+    generate: "Raporu oluştur",
+    save: "Farklı kaydet…",
+    saved: "Rapor kaydedildi",
+    copied: "Rapor kopyalandı",
+    failed: "Rapor oluşturulamadı.",
+  },
   update: {
     title: "Güncellemeler",
     bannerTitle: "Tomi {version} hazır",
