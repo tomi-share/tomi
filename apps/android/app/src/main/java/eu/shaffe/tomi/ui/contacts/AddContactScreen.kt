@@ -72,6 +72,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.shaffe.tomi.R
 import eu.shaffe.tomi.core.ContactFailure
+import eu.shaffe.tomi.core.CoreLinkReader
 import eu.shaffe.tomi.core.SafetyCode
 import eu.shaffe.tomi.core.SensitiveText
 import eu.shaffe.tomi.core.VerificationLevel
@@ -79,6 +80,7 @@ import eu.shaffe.tomi.ui.common.FlagSecureEffect
 import eu.shaffe.tomi.ui.common.screenContentPadding
 import eu.shaffe.tomi.ui.common.tomiContentInsets
 import eu.shaffe.tomi.ui.pairing.BottomActions
+import eu.shaffe.tomi.ui.pairing.PairingCodeFeedback
 import eu.shaffe.tomi.ui.pairing.QrCodeView
 import eu.shaffe.tomi.ui.pairing.QrScanner
 import eu.shaffe.tomi.ui.pairing.ValidityCountdown
@@ -473,6 +475,8 @@ private fun EnterCodeContent(state: AddContactState.EnterCode, onSubmit: (Sensit
             keyboardActions = KeyboardActions(onDone = { if (canConnect) onSubmit(SensitiveText(code.trim())) }),
             modifier = Modifier.fillMaxWidth(),
         )
+        // The core's reading of the code and the words that fit. A contact link is read elsewhere: not judged here.
+        PairingCodeFeedback(code = code, onCodeChange = { code = it }, links = CoreLinkReader, skipLinks = true, enabled = !state.joining)
         if (state.invalid) ErrorText(stringResource(ContactMessages.of(ContactFailure.InvalidCode)))
     }
 }

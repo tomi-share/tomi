@@ -22,4 +22,21 @@ public struct CoreLinkReader: LinkReading {
     public func hasTokenShape(_ text: String) -> Bool {
         isInstallTokenShape(text: text)
     }
+
+    /// The reading the join itself uses (`check_pairing_code_input`): pure, and the answer does not echo the text.
+    public func checkCode(_ text: String) -> PairingCodeCheck {
+        switch checkPairingCodeInput(text: text) {
+        case .valid: .valid
+        case .empty: .empty
+        case .incomplete: .incomplete
+        case .invalidChannel: .invalidChannel
+        case .unknownFirstWord: .unknownFirstWord
+        case .unknownSecondWord: .unknownSecondWord
+        case .invalidFormat: .invalidFormat
+        }
+    }
+
+    public func wordsFitting(_ prefix: String, limit: Int) -> [String] {
+        suggestPairingWords(prefix: prefix, limit: UInt32(clamping: max(limit, 0)))
+    }
 }

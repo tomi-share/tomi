@@ -740,6 +740,12 @@ export const zh: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "配对码不正确。请在另一台设备上生成新的配对码。",
     failedInvite: "配对未完成。",
+    checkOk: "代码看起来没有问题。",
+    checkChannel: "代码以 1 到 9999 之间的数字开头。",
+    checkFirstWord: "第一个词不在词表中。请检查拼写。",
+    checkSecondWord: "第二个词不在词表中。请检查拼写。",
+    checkFormat: "这不是代码的格式：应为一个数字加两个词，或一个配对链接。",
+    suggestionsLabel: "匹配的词",
   },
   transfer: {
     title: "历史记录",

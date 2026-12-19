@@ -4,6 +4,7 @@
   import { contacts } from "./contacts.svelte";
   import Icon from "./Icon.svelte";
   import { errorMessage, format, formatRemaining, msg } from "./i18n";
+  import CodeFeedback from "./pairing/CodeFeedback.svelte";
   import QrCode from "./pairing/QrCode.svelte";
 
   /**
@@ -256,6 +257,8 @@
           aria-describedby="add-code-hint"
         />
         <p id="add-code-hint" class="small muted">{msg.contacts.addCodeHint}</p>
+        <!-- The same help as the pairing form. A contact link is read elsewhere: not checked here. -->
+        <CodeFeedback bind:code disabled={s.joining} />
         {#if s.invalid}<p class="error" role="alert">{errorMessage("error.contact_invalid_code")}</p>{/if}
         {#if s.joining}<progress aria-label={msg.common.loading}></progress>{/if}
         <div class="row">

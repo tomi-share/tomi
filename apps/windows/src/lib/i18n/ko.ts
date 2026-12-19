@@ -739,6 +739,12 @@ export const ko: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "코드가 틀렸어요. 다른 기기에서 새 코드를 생성하세요.",
     failedInvite: "페어링이 완료되지 않았어요.",
+    checkOk: "코드 형식이 맞아요.",
+    checkChannel: "코드는 1에서 9999 사이의 숫자로 시작해요.",
+    checkFirstWord: "첫 번째 단어가 목록에 없어요. 철자를 확인해 주세요.",
+    checkSecondWord: "두 번째 단어가 목록에 없어요. 철자를 확인해 주세요.",
+    checkFormat: "코드 형식이 아니에요. 숫자 하나와 단어 두 개, 또는 페어링 링크여야 해요.",
+    suggestionsLabel: "맞는 단어",
   },
   transfer: {
     title: "기록",

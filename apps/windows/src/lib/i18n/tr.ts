@@ -754,6 +754,12 @@ export const tr: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "Kod yanlış. Diğer cihazda yeni bir kod oluşturun.",
     failedInvite: "Eşleme tamamlanmadı.",
+    checkOk: "Kod doğru görünüyor.",
+    checkChannel: "Kod, 1 ile 9999 arasında bir sayıyla başlar.",
+    checkFirstWord: "İlk sözcük listede yok. Yazımını denetleyin.",
+    checkSecondWord: "İkinci sözcük listede yok. Yazımını denetleyin.",
+    checkFormat: "Bu bir kod biçiminde değil: bir sayı ve iki sözcük ya da bir eşleştirme bağlantısı.",
+    suggestionsLabel: "Uygun sözcükler",
   },
   transfer: {
     title: "Geçmiş",

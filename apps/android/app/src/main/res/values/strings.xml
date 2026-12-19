@@ -889,4 +889,10 @@
     <string name="metered_defer_desc">On mobile data or another metered connection, moving the history to a new device waits instead of using the data plan. It resumes by itself on a network that is not metered.</string>
     <string name="metered_waiting">The history transfer is waiting for a network that is not metered.</string>
     <string name="metered_continue">Continue on this connection</string>
+    <string name="pair_check_ok">The code looks right.</string>
+    <string name="pair_check_channel">A code starts with a number from 1 to 9999.</string>
+    <string name="pair_check_first_word">The first word is not in the list. Check its spelling.</string>
+    <string name="pair_check_second_word">The second word is not in the list. Check its spelling.</string>
+    <string name="pair_check_format">This is not the shape of a code: a number and two words, or a pairing link.</string>
+    <string name="pair_suggestions_label">Words that fit</string>
 </resources>

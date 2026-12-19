@@ -885,4 +885,10 @@
     <string name="metered_defer_desc">मोबाइल डेटा या किसी और मीटर्ड कनेक्शन पर, नए डिवाइस को इतिहास भेजना डेटा प्लान खर्च करने के बजाय रुका रहता है। बिना मीटर वाले नेटवर्क पर वह अपने-आप फिर शुरू हो जाता है।</string>
     <string name="metered_waiting">इतिहास का ट्रांसफ़र बिना मीटर वाले नेटवर्क का इंतज़ार कर रहा है।</string>
     <string name="metered_continue">इसी कनेक्शन पर जारी रखें</string>
+    <string name="pair_check_ok">कोड सही लग रहा है।</string>
+    <string name="pair_check_channel">कोड 1 से 9999 के बीच की संख्या से शुरू होता है।</string>
+    <string name="pair_check_first_word">पहला शब्द सूची में नहीं है। उसकी वर्तनी जाँचें।</string>
+    <string name="pair_check_second_word">दूसरा शब्द सूची में नहीं है। उसकी वर्तनी जाँचें।</string>
+    <string name="pair_check_format">यह कोड का रूप नहीं है: एक संख्या और दो शब्द, या पेयरिंग लिंक।</string>
+    <string name="pair_suggestions_label">मिलते-जुलते शब्द</string>
 </resources>

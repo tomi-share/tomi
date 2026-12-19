@@ -759,6 +759,12 @@ export const id: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "Kode salah. Buat kode baru di perangkat lain.",
     failedInvite: "Penyambungan tidak selesai.",
+    checkOk: "Kodenya tampak benar.",
+    checkChannel: "Kode diawali angka 1 sampai 9999.",
+    checkFirstWord: "Kata pertama tidak ada dalam daftar. Periksa ejaannya.",
+    checkSecondWord: "Kata kedua tidak ada dalam daftar. Periksa ejaannya.",
+    checkFormat: "Ini bukan bentuk kode: satu angka dan dua kata, atau tautan pemasangan.",
+    suggestionsLabel: "Kata yang cocok",
   },
   transfer: {
     title: "Riwayat",

@@ -885,4 +885,10 @@
     <string name="metered_defer_desc">Op mobiele data of een andere verbinding met datalimiet wacht het overzetten van de geschiedenis naar een nieuw apparaat, in plaats van het databundel te gebruiken. Het gaat vanzelf verder op een netwerk zonder datalimiet.</string>
     <string name="metered_waiting">Het overzetten van de geschiedenis wacht op een netwerk zonder datalimiet.</string>
     <string name="metered_continue">Doorgaan met deze verbinding</string>
+    <string name="pair_check_ok">De code ziet er goed uit.</string>
+    <string name="pair_check_channel">Een code begint met een getal van 1 tot 9999.</string>
+    <string name="pair_check_first_word">Het eerste woord staat niet in de lijst. Controleer de spelling.</string>
+    <string name="pair_check_second_word">Het tweede woord staat niet in de lijst. Controleer de spelling.</string>
+    <string name="pair_check_format">Dit heeft niet de vorm van een code: een getal en twee woorden, of een koppelingslink.</string>
+    <string name="pair_suggestions_label">Passende woorden</string>
 </resources>

@@ -906,4 +906,10 @@
     <string name="metered_defer_desc">Con datos móviles u otra conexión de uso medido, el traspaso del historial a un dispositivo nuevo espera en lugar de gastar el plan de datos. Continúa solo en una red sin uso medido.</string>
     <string name="metered_waiting">El traspaso del historial espera una red sin uso medido.</string>
     <string name="metered_continue">Continuar con esta conexión</string>
+    <string name="pair_check_ok">El código parece correcto.</string>
+    <string name="pair_check_channel">Un código empieza con un número del 1 al 9999.</string>
+    <string name="pair_check_first_word">La primera palabra no está en la lista. Revisa cómo está escrita.</string>
+    <string name="pair_check_second_word">La segunda palabra no está en la lista. Revisa cómo está escrita.</string>
+    <string name="pair_check_format">Esto no tiene la forma de un código: un número y dos palabras, o un enlace de emparejamiento.</string>
+    <string name="pair_suggestions_label">Palabras posibles</string>
 </resources>

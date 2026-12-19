@@ -787,6 +787,12 @@ export const ru: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "Неверный код. Создайте новый код на другом устройстве.",
     failedInvite: "Сопряжение не завершилось.",
+    checkOk: "Код выглядит правильно.",
+    checkChannel: "Код начинается с числа от 1 до 9999.",
+    checkFirstWord: "Первого слова нет в списке. Проверьте написание.",
+    checkSecondWord: "Второго слова нет в списке. Проверьте написание.",
+    checkFormat: "Это не похоже на код: число и два слова либо ссылка для связывания.",
+    suggestionsLabel: "Подходящие слова",
   },
   transfer: {
     title: "История",

@@ -201,6 +201,8 @@ private struct CodeEntryContent: View {
                             .tomiFieldBox(focused: focused)
                             .accessibilityLabel(Text("pair_code_label"))
                         Text("pair_code_hint").tomiText(.caption).foregroundStyle(TomiColor.textMuted)
+                        // What the core says about the code, and the words that fit: help only, "Rejoindre" keeps its own rule.
+                        PairingCodeFeedback(code: Binding(get: { model.code }, set: { model.onCodeChange($0) }), disabled: working)
                     }
                     // Required when the device has no relay; otherwise folded under "Autre relais".
                     RelayField(

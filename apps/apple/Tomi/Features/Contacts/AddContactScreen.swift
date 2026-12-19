@@ -444,6 +444,8 @@ private struct EnterCodeContent: View {
                     .onSubmit { if canConnect { onSubmit(SensitiveText(code.trimmingCharacters(in: .whitespacesAndNewlines))) } }
                     .accessibilityLabel(Text("contact_add_code_label"))
                 Text("pair_code_hint").tomiText(.caption).foregroundStyle(TomiColor.textMuted)
+                // The core's reading of the code and the words that fit. A contact link is read elsewhere: not judged here.
+                PairingCodeFeedback(code: $code, skipLinks: true, disabled: joining)
             }
             if invalid { ErrorText(key: ContactMessages.key(of: ContactFailure.invalidCode)) }
         } actions: {

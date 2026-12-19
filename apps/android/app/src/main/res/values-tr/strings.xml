@@ -885,4 +885,10 @@
     <string name="metered_defer_desc">Mobil veride veya başka bir ölçülü bağlantıda, geçmişin yeni bir cihaza aktarılması veri paketini harcamak yerine bekler. Ölçülü olmayan bir ağda kendiliğinden devam eder.</string>
     <string name="metered_waiting">Geçmiş aktarımı, ölçülü olmayan bir ağı bekliyor.</string>
     <string name="metered_continue">Bu bağlantıda devam et</string>
+    <string name="pair_check_ok">Kod doğru görünüyor.</string>
+    <string name="pair_check_channel">Kod, 1 ile 9999 arasında bir sayıyla başlar.</string>
+    <string name="pair_check_first_word">İlk sözcük listede yok. Yazımını denetleyin.</string>
+    <string name="pair_check_second_word">İkinci sözcük listede yok. Yazımını denetleyin.</string>
+    <string name="pair_check_format">Bu bir kod biçiminde değil: bir sayı ve iki sözcük ya da bir eşleştirme bağlantısı.</string>
+    <string name="pair_suggestions_label">Uygun sözcükler</string>
 </resources>

@@ -3,6 +3,7 @@
   import { api, type AppError, type InputRead } from "../api";
   import { errorMessage, msg } from "../i18n";
   import { relayUrlOf } from "./relay";
+  import CodeFeedback from "./CodeFeedback.svelte";
   import RelayField from "./RelayField.svelte";
 
   /**
@@ -197,6 +198,13 @@
       {/if}
     </div>
     <span class="muted small">{msg.pairing.codeHint}</span>
+    <!-- What the core says about the code, and the words that fit: help only, the button stays as it is. -->
+    <CodeFeedback
+      bind:code
+      suppressed={read !== null &&
+        (read.kind === "pairLink" || read.kind === "setupLink" || read.kind === "token")}
+      disabled={busy}
+    />
   </div>
 
   {#if oncreate && read && (read.kind === "setupLink" || read.kind === "token")}

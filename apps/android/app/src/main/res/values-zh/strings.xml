@@ -865,4 +865,10 @@
     <string name="metered_defer_desc">使用移动数据或其他按流量计费的连接时，向新设备传输历史记录会先等待，而不是消耗流量套餐。连接到不按流量计费的网络后会自动继续。</string>
     <string name="metered_waiting">历史记录的传输正在等待不按流量计费的网络。</string>
     <string name="metered_continue">使用此连接继续</string>
+    <string name="pair_check_ok">代码看起来没有问题。</string>
+    <string name="pair_check_channel">代码以 1 到 9999 之间的数字开头。</string>
+    <string name="pair_check_first_word">第一个词不在词表中。请检查拼写。</string>
+    <string name="pair_check_second_word">第二个词不在词表中。请检查拼写。</string>
+    <string name="pair_check_format">这不是代码的格式：应为一个数字加两个词，或一个配对链接。</string>
+    <string name="pair_suggestions_label">匹配的词</string>
 </resources>

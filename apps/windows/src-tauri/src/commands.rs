@@ -1132,6 +1132,19 @@ pub async fn pairing_complete_word(prefix: String) -> AppResult<Option<String>> 
     Ok(crate::pairing::complete_word(&prefix))
 }
 
+/// What the core says about a pairing code being typed, to say so under the field. Pure and
+/// local; the answer does not echo the text.
+#[tauri::command]
+pub async fn pairing_check_code(text: String) -> AppResult<crate::pairing::CodeCheck> {
+    Ok(crate::pairing::check_code(&text))
+}
+
+/// The words of the code list that start with the letters typed so far (at least two).
+#[tauri::command]
+pub async fn pairing_suggest_words(prefix: String) -> AppResult<Vec<String>> {
+    Ok(crate::pairing::suggest_words(&prefix))
+}
+
 /// The code of a `tomi-share://pair#` link that opened the app, once. It only fills the pairing
 /// screen: joining is the user's click.
 #[tauri::command]

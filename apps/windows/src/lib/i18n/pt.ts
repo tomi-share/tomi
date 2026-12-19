@@ -773,6 +773,12 @@ export const pt: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "Código incorreto. Gere um novo código no outro dispositivo.",
     failedInvite: "O pareamento não foi concluído.",
+    checkOk: "O código parece correto.",
+    checkChannel: "Um código começa com um número de 1 a 9999.",
+    checkFirstWord: "A primeira palavra não está na lista. Confira a grafia.",
+    checkSecondWord: "A segunda palavra não está na lista. Confira a grafia.",
+    checkFormat: "Isso não tem o formato de um código: um número e duas palavras, ou um link de pareamento.",
+    suggestionsLabel: "Palavras possíveis",
   },
   transfer: {
     title: "Histórico",

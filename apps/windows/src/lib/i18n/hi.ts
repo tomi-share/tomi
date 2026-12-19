@@ -760,6 +760,12 @@ export const hi: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "गलत कोड। दूसरे डिवाइस पर नया कोड बनाएँ।",
     failedInvite: "पेयरिंग पूरी नहीं हुई।",
+    checkOk: "कोड सही लग रहा है।",
+    checkChannel: "कोड 1 से 9999 के बीच की संख्या से शुरू होता है।",
+    checkFirstWord: "पहला शब्द सूची में नहीं है। उसकी वर्तनी जाँचें।",
+    checkSecondWord: "दूसरा शब्द सूची में नहीं है। उसकी वर्तनी जाँचें।",
+    checkFormat: "यह कोड का रूप नहीं है: एक संख्या और दो शब्द, या पेयरिंग लिंक।",
+    suggestionsLabel: "मिलते-जुलते शब्द",
   },
   transfer: {
     title: "इतिहास",

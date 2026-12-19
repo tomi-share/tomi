@@ -925,4 +925,10 @@
     <string name="metered_defer_desc">В мобильной сети или другом лимитном подключении передача истории на новое устройство ждёт, а не расходует трафик. В сети без лимита она продолжится сама.</string>
     <string name="metered_waiting">Передача истории ждёт сеть без лимита.</string>
     <string name="metered_continue">Продолжить в этом подключении</string>
+    <string name="pair_check_ok">Код выглядит правильно.</string>
+    <string name="pair_check_channel">Код начинается с числа от 1 до 9999.</string>
+    <string name="pair_check_first_word">Первого слова нет в списке. Проверьте написание.</string>
+    <string name="pair_check_second_word">Второго слова нет в списке. Проверьте написание.</string>
+    <string name="pair_check_format">Это не похоже на код: число и два слова либо ссылка для связывания.</string>
+    <string name="pair_suggestions_label">Подходящие слова</string>
 </resources>

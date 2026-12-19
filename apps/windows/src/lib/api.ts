@@ -316,6 +316,16 @@ export interface PairingSession {
   offline: boolean;
   error: AppError | null;
 }
+/** What the core says about a pairing code being typed (`pairingCheckCode`). */
+export type CodeCheck =
+  | "valid"
+  | "empty"
+  | "incomplete"
+  | "invalidChannel"
+  | "unknownFirstWord"
+  | "unknownSecondWord"
+  | "invalidFormat";
+
 /** What a pasted or typed text is (`pairingReadInput`). */
 export interface InputRead {
   kind: "pairLink" | "setupLink" | "code" | "token" | "unknown";
@@ -950,6 +960,10 @@ export const api = {
   /** The word of the code list that the first letters typed so far name (four are enough). */
   pairingCompleteWord: (prefix: string) =>
     invoke<string | null>("pairing_complete_word", { prefix }),
+  /** What the core says about a code being typed (never blocks anything). */
+  pairingCheckCode: (text: string) => invoke<CodeCheck>("pairing_check_code", { text }),
+  /** The words of the list that start with the letters typed (at least two). */
+  pairingSuggestWords: (prefix: string) => invoke<string[]>("pairing_suggest_words", { prefix }),
   /** The code (and relay) of a pairing link that opened the app, once. */
   takePairLink: () => invoke<PairLinkIn | null>("take_pair_link"),
   /** The token and relay of a creation link that opened the app, once. */

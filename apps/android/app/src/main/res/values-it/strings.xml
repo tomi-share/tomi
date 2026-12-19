@@ -905,4 +905,10 @@
     <string name="metered_defer_desc">Con i dati mobili o un’altra connessione a consumo, il trasferimento della cronologia a un nuovo dispositivo resta in attesa invece di usare il piano dati. Riprende da solo su una rete non a consumo.</string>
     <string name="metered_waiting">Il trasferimento della cronologia attende una rete non a consumo.</string>
     <string name="metered_continue">Continua con questa connessione</string>
+    <string name="pair_check_ok">Il codice sembra corretto.</string>
+    <string name="pair_check_channel">Un codice inizia con un numero da 1 a 9999.</string>
+    <string name="pair_check_first_word">La prima parola non è nell’elenco. Controlla come è scritta.</string>
+    <string name="pair_check_second_word">La seconda parola non è nell’elenco. Controlla come è scritta.</string>
+    <string name="pair_check_format">Questa non ha la forma di un codice: un numero e due parole, o un link di abbinamento.</string>
+    <string name="pair_suggestions_label">Parole possibili</string>
 </resources>
