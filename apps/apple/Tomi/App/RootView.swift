@@ -19,6 +19,8 @@ enum Route: Hashable {
     case onboarding
     /// "Metered networks": the setting of the history transfer on a metered connection.
     case metered
+    /// "Diagnostic report": a text to give to whoever helps, with no content and no name.
+    case diagnostic
     /// The code file reader.
     case code(ViewerRequest)
 }
@@ -189,6 +191,7 @@ private struct ReadyRoot: View {
                 onOpenRequests: { path.append(.requests) },
                 onShareHelp: { path.append(.onboarding) },
                 onMeteredSettings: { path.append(.metered) },
+                onDiagnostic: { path.append(.diagnostic) },
                 leave: container.leave,
                 gate: container.gate,
                 send: container.send,
@@ -314,6 +317,8 @@ private struct ReadyRoot: View {
             }, onDetails: { path.append(.item($0)) })
         case .metered:
             MeteredSettingsScreen(core: core)
+        case .diagnostic:
+            DiagnosticReportScreen(core: core, feedback: container.feedback)
         case .onboarding:
             OnboardingScreen(fromHelp: true) {
                 container.prefs.onboardingDone = true

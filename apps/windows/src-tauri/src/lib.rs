@@ -219,6 +219,8 @@ pub fn run() {
             commands::defer_transfers_on_metered,
             commands::set_defer_transfers_on_metered,
             commands::allow_transfer_on_metered,
+            commands::diagnostic_report,
+            commands::save_diagnostic_report,
             commands::pairing_options,
             commands::pairing_state,
             commands::pairing_create_space,

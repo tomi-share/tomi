@@ -169,6 +169,8 @@ fun FeedScreen(
     onPushSettings: () -> Unit = {},
     /** The Metered networks screen (do the history transfers wait for an unmetered network). Not offered in the demo, which has no transfer. */
     onMeteredSettings: () -> Unit = {},
+    /** The diagnostic report screen. Not offered in the demo, whose numbers would mean nothing. */
+    onDiagnostic: () -> Unit = {},
     /** The self-update (null where there is none) and its Updates screen. Not offered in the demo. */
     updates: UpdateController? = null,
     onUpdateSettings: () -> Unit = {},
@@ -270,6 +272,7 @@ fun FeedScreen(
                         onShareHelp = onShareHelp,
                         onPushSettings = onPushSettings.takeIf { !inDemo && pushPanelOffered },
                         onMeteredSettings = onMeteredSettings.takeIf { !inDemo },
+                        onDiagnostic = onDiagnostic.takeIf { !inDemo },
                         onUpdateSettings = onUpdateSettings.takeIf { updates != null && !inDemo },
                         onLeave = leaveViewModel::open.takeIf { canOfferLeave },
                         modifier = modifier,
@@ -691,6 +694,8 @@ private fun FeedHeader(
     onPushSettings: (() -> Unit)?,
     /** Null in the demo. */
     onMeteredSettings: (() -> Unit)?,
+    /** Null in the demo. */
+    onDiagnostic: (() -> Unit)?,
     /** Null in the demo and in a build without self-update. */
     onUpdateSettings: (() -> Unit)?,
     /** Null while a departure is pending or running: the banner of the feed handles it. */
@@ -755,6 +760,15 @@ private fun FeedHeader(
                         onClick = {
                             menuOpen = false
                             onMeteredSettings()
+                        },
+                    )
+                }
+                if (onDiagnostic != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.diagnostic_title)) },
+                        onClick = {
+                            menuOpen = false
+                            onDiagnostic()
                         },
                     )
                 }

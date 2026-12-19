@@ -287,6 +287,15 @@ interface TomiCore {
     /** "Continue on this connection": lets this transfer run on the metered network until it ends. Blocks on the network. */
     suspend fun allowTransferOnMetered(transferId: String) {}
 
+    // --- Diagnostic report ---------------------------------------------------------------------------------------------------
+
+    /**
+     * A text report of how Tomi is doing on this device, to give to whoever helps. The core builds it from versions, counts, sizes, fixed
+     * codes of recent events and times to the minute: no content, title, file or device name, key, token or identifier, so it can be copied
+     * and shared as is. Throws [TomiCoreException] when it cannot be built. The default is an empty report (test doubles).
+     */
+    suspend fun diagnosticReport(): String = ""
+
     // --- Pairing (spec/pairing-v1.md) ---------------------------------------------------------------------------------------
 
     /**

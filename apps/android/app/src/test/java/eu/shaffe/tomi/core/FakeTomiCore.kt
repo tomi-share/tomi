@@ -436,6 +436,19 @@ class FakeTomiCore(
         waitingTransfers.update { it - transferId }
     }
 
+    /** What [diagnosticReport] returns, and the failure it throws while set. */
+    var diagnosticText = "tomi diagnostic report\ncore: 0.0.0"
+
+    @Volatile
+    var diagnosticFailure: Exception? = null
+    var diagnosticCalls = 0
+
+    override suspend fun diagnosticReport(): String {
+        diagnosticCalls++
+        diagnosticFailure?.let { throw it }
+        return diagnosticText
+    }
+
     /** The rule of the real core: blanks at either end are trimmed first, then 1 to 64 characters and no control character. */
     override fun isValidDeviceName(name: String): Boolean {
         val trimmed = name.trim()

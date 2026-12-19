@@ -872,4 +872,8 @@
     <string name="pair_check_second_word">두 번째 단어가 목록에 없어요. 철자를 확인해 주세요.</string>
     <string name="pair_check_format">코드 형식이 아니에요. 숫자 하나와 단어 두 개, 또는 페어링 링크여야 해요.</string>
     <string name="pair_suggestions_label">맞는 단어</string>
+    <string name="diagnostic_title">진단 보고서</string>
+    <string name="diagnostic_intro">이 기기에서 Tomi가 어떻게 동작하는지 요약한 거예요. 도와주는 사람에게 건네줄 수 있어요. 내용, 제목, 파일·기기 이름, 키, 식별자는 들어 있지 않고, 버전, 개수, 크기, 최근 이벤트의 짧은 코드만 있어요.</string>
+    <string name="diagnostic_failed">보고서를 만들지 못했어요.</string>
+    <string name="diagnostic_copied">보고서를 복사했어요</string>
 </resources>

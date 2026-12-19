@@ -891,4 +891,8 @@
     <string name="pair_check_second_word">İkinci sözcük listede yok. Yazımını denetleyin.</string>
     <string name="pair_check_format">Bu bir kod biçiminde değil: bir sayı ve iki sözcük ya da bir eşleştirme bağlantısı.</string>
     <string name="pair_suggestions_label">Uygun sözcükler</string>
+    <string name="diagnostic_title">Tanılama raporu</string>
+    <string name="diagnostic_intro">Tomi’nin bu cihazdaki durumunun özeti; size yardım eden kişiye verebilirsiniz. İçerik, başlık, dosya veya cihaz adı, anahtar ya da tanımlayıcı içermez: yalnızca sürümler, sayılar, boyutlar ve son olaylar kısa kodlar olarak yer alır.</string>
+    <string name="diagnostic_failed">Rapor oluşturulamadı.</string>
+    <string name="diagnostic_copied">Rapor kopyalandı</string>
 </resources>

@@ -314,6 +314,15 @@ export const pt: Dictionary = {
     meteredDefer: "Esperar uma rede sem limite",
     meteredHelp: "Em dados móveis ou outra conexão limitada, a transferência do histórico para um novo dispositivo espera em vez de gastar o plano de dados. Ela continua sozinha em uma rede sem limite.",
   },
+  diagnostic: {
+    title: "Relatório de diagnóstico",
+    intro: "Um resumo de como o Tomi está neste dispositivo, para entregar a quem estiver ajudando. Ele não contém conteúdo, título, nome de arquivo ou de dispositivo, chave nem identificador: apenas versões, contagens, tamanhos e eventos recentes como códigos curtos.",
+    generate: "Gerar o relatório",
+    save: "Salvar como…",
+    saved: "Relatório salvo",
+    copied: "Relatório copiado",
+    failed: "Não foi possível gerar o relatório.",
+  },
   update: {
     title: "Atualizações",
     bannerTitle: "O Tomi {version} está pronto",

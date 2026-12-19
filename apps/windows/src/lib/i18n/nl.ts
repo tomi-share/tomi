@@ -313,6 +313,15 @@ export const nl: Dictionary = {
     meteredDefer: "Wachten op een netwerk zonder datalimiet",
     meteredHelp: "Op mobiele data of een andere verbinding met datalimiet wacht het overzetten van de geschiedenis naar een nieuw apparaat, in plaats van het databundel te gebruiken. Het gaat vanzelf verder op een netwerk zonder datalimiet.",
   },
+  diagnostic: {
+    title: "Diagnoserapport",
+    intro: "Een samenvatting van hoe het met Tomi gaat op dit apparaat, om door te geven aan wie je helpt. Er staan geen inhoud, titels, bestands- of apparaatnamen, sleutels of id’s in: alleen versies, aantallen, groottes en recente gebeurtenissen als korte codes.",
+    generate: "Rapport maken",
+    save: "Opslaan als…",
+    saved: "Rapport opgeslagen",
+    copied: "Rapport gekopieerd",
+    failed: "Het rapport kon niet worden gemaakt.",
+  },
   update: {
     title: "Updates",
     bannerTitle: "Tomi {version} staat klaar",

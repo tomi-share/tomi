@@ -23,6 +23,8 @@ struct FeedScreen: View {
     /// "Metered networks": the setting that makes a history transfer wait on a metered connection. Not offered in the demo, which
     /// has no transfer.
     var onMeteredSettings: () -> Void = {}
+    /// "Diagnostic report": a text to give to whoever helps. Not offered in the demo, whose numbers would mean nothing.
+    var onDiagnostic: () -> Void = {}
     /// The departure of this device: banner, "Se déconnecter" and its dialogs.
     var leave: LeaveSpaceModel?
     var gate: BiometricGate?
@@ -299,6 +301,7 @@ struct FeedScreen: View {
             Button(L10n.text("menu_share_help"), action: onShareHelp)
             if !model.core.isDemo {
                 Button(L10n.text("metered_title"), action: onMeteredSettings)
+                Button(L10n.text("diagnostic_title"), action: onDiagnostic)
             }
             #if os(macOS)
             if let macSurface {

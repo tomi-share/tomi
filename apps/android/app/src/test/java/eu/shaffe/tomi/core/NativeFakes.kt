@@ -313,7 +313,11 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun takeResyncNotice(): Boolean = unexpected()
 
-    override fun diagnosticReport(): String = unexpected()
+    /** What [diagnosticReport] returns. */
+    @Volatile
+    var diagnosticText = "tomi diagnostic report\ncore: 0.0.0"
+
+    override fun diagnosticReport(): String = diagnosticText
 
     // The notices about the removal of a device: harmless defaults (RealTomiCore reads them after every change), settable by a test.
     @Volatile

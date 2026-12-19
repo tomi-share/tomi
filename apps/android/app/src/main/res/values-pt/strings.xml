@@ -912,4 +912,8 @@
     <string name="pair_check_second_word">A segunda palavra não está na lista. Confira a grafia.</string>
     <string name="pair_check_format">Isso não tem o formato de um código: um número e duas palavras, ou um link de pareamento.</string>
     <string name="pair_suggestions_label">Palavras possíveis</string>
+    <string name="diagnostic_title">Relatório de diagnóstico</string>
+    <string name="diagnostic_intro">Um resumo de como o Tomi está neste dispositivo, para entregar a quem estiver ajudando. Ele não contém conteúdo, título, nome de arquivo ou de dispositivo, chave nem identificador: apenas versões, contagens, tamanhos e eventos recentes como códigos curtos.</string>
+    <string name="diagnostic_failed">Não foi possível gerar o relatório.</string>
+    <string name="diagnostic_copied">Relatório copiado</string>
 </resources>

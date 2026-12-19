@@ -313,6 +313,15 @@ export const id: Dictionary = {
     meteredDefer: "Tunggu jaringan tanpa kuota",
     meteredHelp: "Pada data seluler atau koneksi berkuota lainnya, pemindahan riwayat ke perangkat baru menunggu, tidak memakai paket data. Pemindahan berlanjut sendiri di jaringan tanpa kuota.",
   },
+  diagnostic: {
+    title: "Laporan diagnostik",
+    intro: "Ringkasan kondisi Tomi di perangkat ini, untuk diberikan kepada orang yang membantu Anda. Isinya tidak memuat konten, judul, nama berkas atau perangkat, kunci, maupun pengenal: hanya versi, jumlah, ukuran, dan kejadian terbaru dalam bentuk kode singkat.",
+    generate: "Buat laporan",
+    save: "Simpan sebagai…",
+    saved: "Laporan disimpan",
+    copied: "Laporan disalin",
+    failed: "Laporan tidak dapat dibuat.",
+  },
   update: {
     title: "Pembaruan",
     bannerTitle: "Tomi {version} siap",

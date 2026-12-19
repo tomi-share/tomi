@@ -585,6 +585,14 @@ pub trait TomiCore: Send + Sync {
         Ok(())
     }
 
+    /// A text report of how Tomi is doing on this PC, for whoever helps: versions, counts, sizes,
+    /// fixed codes of recent events and times to the minute. It holds no content, title, file or
+    /// device name, key, token or identifier (the core builds it so), and works on a PC that is in
+    /// no space. An empty text is no report.
+    async fn diagnostic_report(&self) -> Result<String, CoreError> {
+        Ok(String::new())
+    }
+
     // ---- pairing (`spec/pairing-v1.md`) ----
 
     /// What this PC can do about pairing: invite a device (paired), create the space or join

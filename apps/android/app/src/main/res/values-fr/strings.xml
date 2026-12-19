@@ -894,4 +894,8 @@
     <string name="pair_check_second_word">Le deuxième mot n’est pas dans la liste. Vérifie son orthographe.</string>
     <string name="pair_check_format">Ce n’est pas la forme d’un code : un nombre et deux mots, ou un lien d’appairage.</string>
     <string name="pair_suggestions_label">Mots possibles</string>
+    <string name="diagnostic_title">Rapport de diagnostic</string>
+    <string name="diagnostic_intro">Un résumé de l’état de Tomi sur cet appareil, à donner à la personne qui t’aide. Il ne contient aucun contenu, titre, nom de fichier ou d’appareil, clé ni identifiant : seulement des versions, des nombres, des tailles et les événements récents sous forme de codes courts.</string>
+    <string name="diagnostic_failed">Le rapport n’a pas pu être généré.</string>
+    <string name="diagnostic_copied">Rapport copié</string>
 </resources>

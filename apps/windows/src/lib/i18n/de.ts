@@ -314,6 +314,15 @@ export const de: Dictionary = {
     meteredDefer: "Auf ein nicht getaktetes Netzwerk warten",
     meteredHelp: "Im Mobilfunknetz oder in einer anderen getakteten Verbindung wartet die Übertragung des Verlaufs auf ein neues Gerät, statt Datenvolumen zu verbrauchen. In einem nicht getakteten Netzwerk geht sie von selbst weiter.",
   },
+  diagnostic: {
+    title: "Diagnosebericht",
+    intro: "Eine Zusammenfassung, wie es Tomi auf diesem Gerät geht, zum Weitergeben an die Person, die dir hilft. Sie enthält keine Inhalte, Titel, Datei- oder Gerätenamen, Schlüssel oder Kennungen: nur Versionen, Anzahlen, Größen und jüngste Ereignisse als kurze Codes.",
+    generate: "Bericht erstellen",
+    save: "Speichern unter …",
+    saved: "Bericht gespeichert",
+    copied: "Bericht kopiert",
+    failed: "Der Bericht konnte nicht erstellt werden.",
+  },
   update: {
     title: "Updates",
     bannerTitle: "Tomi {version} ist bereit",

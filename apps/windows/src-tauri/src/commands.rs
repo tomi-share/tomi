@@ -1023,6 +1023,37 @@ pub async fn allow_transfer_on_metered(
     Ok(state.core.allow_transfer_on_metered(&transfer_id).await?)
 }
 
+// ---------------------------------------------------------------- diagnostic report
+
+/// The diagnostic report: a text for whoever helps, with no content, title, file or device name,
+/// key, token or identifier. The screen shows it and copies it.
+#[tauri::command]
+pub async fn diagnostic_report(state: State<'_, AppState>) -> AppResult<String> {
+    Ok(state.core.diagnostic_report().await?)
+}
+
+/// "Save as…": the report is built again here (the webview never hands text to write) and written
+/// where the user chooses. `false` when the dialog was closed without a file.
+#[tauri::command]
+pub async fn save_diagnostic_report(app: AppHandle, state: State<'_, AppState>) -> AppResult<bool> {
+    use tauri_plugin_dialog::DialogExt;
+    let report = state.core.diagnostic_report().await?;
+    let app2 = app.clone();
+    let picked = blocking(move || {
+        app2.dialog()
+            .file()
+            .set_file_name("tomi-diagnostic-report.txt")
+            .add_filter("Text", &["txt"])
+            .blocking_save_file()
+    })
+    .await?;
+    let Some(path) = picked.and_then(|p| p.into_path().ok()) else {
+        return Ok(false);
+    };
+    blocking(move || std::fs::write(path, report)).await??;
+    Ok(true)
+}
+
 // ---------------------------------------------------------------- pairing
 
 // The pairing runs in the core (`spec/pairing-v1.md`); these commands start it, read the

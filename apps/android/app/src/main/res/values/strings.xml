@@ -895,4 +895,8 @@
     <string name="pair_check_second_word">The second word is not in the list. Check its spelling.</string>
     <string name="pair_check_format">This is not the shape of a code: a number and two words, or a pairing link.</string>
     <string name="pair_suggestions_label">Words that fit</string>
+    <string name="diagnostic_title">Diagnostic report</string>
+    <string name="diagnostic_intro">A summary of how Tomi is doing on this device, to give to whoever is helping. It holds no content, title, file or device name, key or identifier: only versions, counts, sizes and recent events as short codes.</string>
+    <string name="diagnostic_failed">The report could not be generated.</string>
+    <string name="diagnostic_copied">Report copied</string>
 </resources>

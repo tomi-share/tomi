@@ -314,6 +314,15 @@ export const pl: Dictionary = {
     meteredDefer: "Czekaj na sieć bez taryfy",
     meteredHelp: "W sieci komórkowej lub innym połączeniu taryfowym przenoszenie historii na nowe urządzenie czeka, zamiast zużywać pakiet danych. Wznawia się samo w sieci bez taryfy.",
   },
+  diagnostic: {
+    title: "Raport diagnostyczny",
+    intro: "Podsumowanie stanu Tomi na tym urządzeniu, do przekazania osobie, która pomaga. Nie zawiera treści, tytułów, nazw plików ani urządzeń, kluczy ani identyfikatorów: tylko wersje, liczby, rozmiary i ostatnie zdarzenia w postaci krótkich kodów.",
+    generate: "Utwórz raport",
+    save: "Zapisz jako…",
+    saved: "Zapisano raport",
+    copied: "Skopiowano raport",
+    failed: "Nie udało się utworzyć raportu.",
+  },
   update: {
     title: "Aktualizacje",
     bannerTitle: "Tomi {version} jest gotowe",

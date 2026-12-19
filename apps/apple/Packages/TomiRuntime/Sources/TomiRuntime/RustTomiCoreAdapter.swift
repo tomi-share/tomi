@@ -338,6 +338,11 @@ public final class RustTomiCoreAdapter: TomiKit.TomiCore {
         try await call(on: network) { try $0.allowTransferOnMetered(transferId: id) }
     }
 
+    /// Built from counts and fixed codes only (the core never puts a content or a name in it); works on a device in no space.
+    public func diagnosticReport() async throws -> String {
+        try await call(on: local) { try $0.diagnosticReport() }
+    }
+
     public func registerPush(provider: String, token: String) async throws {
         guard !isDemo else { return }
         try await call(on: network) { try $0.registerPush(provider: provider, token: token) }

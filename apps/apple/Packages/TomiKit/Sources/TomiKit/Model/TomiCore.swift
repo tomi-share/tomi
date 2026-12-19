@@ -222,6 +222,11 @@ public protocol TomiCore: AnyObject {
     func setDeferTransfersOnMetered(_ deferred: Bool) async throws
     /// "Continue on this connection": lets the transfer run on the metered connection now. Throws `TomiCoreError`.
     func allowTransferOnMetered(id: String) async throws
+
+    /// A text report of how Tomi is doing on this device, to give to whoever helps. The core builds it from versions, counts, sizes,
+    /// fixed codes of recent events and times to the minute: no content, title, file or device name, key, token or identifier, so it can be
+    /// copied and shared as is. Throws `TomiCoreError`.
+    func diagnosticReport() async throws -> String
 }
 
 public extension TomiCore {
@@ -230,6 +235,7 @@ public extension TomiCore {
     func deferTransfersOnMetered() async -> Bool { false }
     func setDeferTransfersOnMetered(_ deferred: Bool) async throws {}
     func allowTransferOnMetered(id: String) async throws {}
+    func diagnosticReport() async throws -> String { throw TomiCoreError(.invalidInput, reason: "diagnostic report not supported") }
     var canEnterDemo: Bool { false }
     var canLeaveDemo: Bool { false }
     func enterDemo() async throws { throw TomiCoreError(.invalidInput, reason: "demo entry not supported") }

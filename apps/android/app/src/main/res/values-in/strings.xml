@@ -872,4 +872,8 @@
     <string name="pair_check_second_word">Kata kedua tidak ada dalam daftar. Periksa ejaannya.</string>
     <string name="pair_check_format">Ini bukan bentuk kode: satu angka dan dua kata, atau tautan pemasangan.</string>
     <string name="pair_suggestions_label">Kata yang cocok</string>
+    <string name="diagnostic_title">Laporan diagnostik</string>
+    <string name="diagnostic_intro">Ringkasan kondisi Tomi di perangkat ini, untuk diberikan kepada orang yang membantu Anda. Isinya tidak memuat konten, judul, nama berkas atau perangkat, kunci, maupun pengenal: hanya versi, jumlah, ukuran, dan kejadian terbaru dalam bentuk kode singkat.</string>
+    <string name="diagnostic_failed">Laporan tidak dapat dibuat.</string>
+    <string name="diagnostic_copied">Laporan disalin</string>
 </resources>

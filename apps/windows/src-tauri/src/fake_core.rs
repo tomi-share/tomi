@@ -695,6 +695,10 @@ impl TomiCore for FakeCore {
             .store(defer, std::sync::atomic::Ordering::SeqCst);
         Ok(())
     }
+
+    async fn diagnostic_report(&self) -> Result<String, CoreError> {
+        Ok("Tomi diagnostic report (demo)\nitems: 0\n".to_owned())
+    }
     // The demo PC is always "paired": it can only invite. The invitation is a short script
     // (a code, then a "Pixel 9" that shows the verification code, then done) so that the
     // screens can be tried; nothing is encrypted, sent or kept.

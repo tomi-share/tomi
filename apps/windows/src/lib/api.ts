@@ -915,6 +915,10 @@ export const api = {
   /** "Continue on this connection": the transfer runs on the metered connection until it ends. */
   allowTransferOnMetered: (transferId: string) =>
     invoke<void>("allow_transfer_on_metered", { transferId }),
+  /** The diagnostic report: versions, counts and fixed codes, no content and no name. */
+  diagnosticReport: () => invoke<string>("diagnostic_report"),
+  /** "Save as…": false when the dialog was closed without a file. */
+  saveDiagnosticReport: () => invoke<boolean>("save_diagnostic_report"),
 
   departureState: () => invoke<DepartureSnapshot>("departure_state"),
   /** Menu entry "Se déconnecter": opens its confirmation. */

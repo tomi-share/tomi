@@ -313,6 +313,15 @@ export const zh: Dictionary = {
     meteredDefer: "等待不按流量计费的网络",
     meteredHelp: "使用移动数据或其他按流量计费的连接时，向新设备传输历史记录会先等待，而不是消耗流量套餐。连接到不按流量计费的网络后会自动继续。",
   },
+  diagnostic: {
+    title: "诊断报告",
+    intro: "Tomi 在这台设备上运行情况的摘要，可交给帮助你的人。其中不含任何内容、标题、文件名或设备名、密钥和标识符：只有版本、数量、大小，以及用简短代码表示的近期事件。",
+    generate: "生成报告",
+    save: "另存为…",
+    saved: "已保存报告",
+    copied: "已复制报告",
+    failed: "无法生成报告。",
+  },
   update: {
     title: "更新",
     bannerTitle: "Tomi {version} 已就绪",
