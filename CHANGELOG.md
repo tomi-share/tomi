@@ -9,6 +9,22 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-19
+
+Android and Windows apps (`v0.4.0`); the iOS and macOS apps carry the same changes. The core changes below need no update of the
+relay.
+
+### Added
+- All apps: history transfers can wait for a network that is not metered (mobile data, a hotspot, a capped or roaming connection).
+  Off by default: turn on "Metered networks" (Android, iOS, macOS: the ⋮ menu of the feed; Windows: Settings). A transfer that waits
+  says so, with "Continue on this connection" (a banner of the feed on the phones and the Mac, the transfer card of the Devices tab on
+  Windows). Each app tells the core about the connection at start and at every change, also while the demo is on screen.
+- All apps: while a pairing code is typed (joining a space, exchanging codes with a contact), a line says whether it looks right or what
+  is wrong, and the words that fit the one being typed are offered. Nothing is blocked.
+- All apps: a "Diagnostic report" to copy or share (Windows: save as a file), to give to whoever is helping. It holds only versions,
+  counts, sizes and recent events as short codes: no content, title, file or device name, key or identifier. Android, iOS and macOS:
+  the ⋮ menu of the feed; Windows: Settings. Not offered in the demo.
+
 ## [0.3.2] - 2026-12-18
 
 Android and Windows apps (`v0.3.2`). The core changes below need no update of the relay.
