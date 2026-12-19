@@ -25,6 +25,17 @@ relay.
   counts, sizes and recent events as short codes: no content, title, file or device name, key or identifier. Android, iOS and macOS:
   the ⋮ menu of the feed; Windows: Settings. Not offered in the demo.
 
+## [relay 0.8.0] - 2026-12-19
+
+Relay (`relay-v0.8.0`). Nothing to change for the apps: both additions stay unused until they are asked for.
+
+### Added
+- Relay: optional Prometheus metrics, served on a listener of their own (`metrics_bind`, `TOMI_RELAY_METRICS_BIND`, absent by
+  default). The API listener never has the `/metrics` route. Totals of the whole relay only: no label names a space, a device, an
+  address or a URL. `apps/relay/README.md`.
+- Relay: `POST /v1/space/adopt`, with an installation token of this relay, so that a space can move here from another relay without
+  pairing its devices again. No app offers the move yet. `docs/relay-migration.md`.
+
 ## [0.3.2] - 2026-12-18
 
 Android and Windows apps (`v0.3.2`). The core changes below need no update of the relay.
