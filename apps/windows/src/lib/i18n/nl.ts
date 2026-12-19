@@ -309,6 +309,9 @@ export const nl: Dictionary = {
     reset: "Standaard",
     about: "Tomi {version}",
     quit: "Tomi afsluiten",
+    meteredTitle: "Netwerken met datalimiet",
+    meteredDefer: "Wachten op een netwerk zonder datalimiet",
+    meteredHelp: "Op mobiele data of een andere verbinding met datalimiet wacht het overzetten van de geschiedenis naar een nieuw apparaat, in plaats van het databundel te gebruiken. Het gaat vanzelf verder op een netwerk zonder datalimiet.",
   },
   update: {
     title: "Updates",
@@ -779,6 +782,8 @@ export const nl: Dictionary = {
       cancelled: "Geannuleerd",
       declined: "Geweigerd",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "Het overzetten van de geschiedenis wacht op een netwerk zonder datalimiet.",
+    continueMetered: "Doorgaan met deze verbinding",
   },
   onboarding: {
     title: "Welkom bij Tomi",

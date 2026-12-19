@@ -309,6 +309,9 @@ export const id: Dictionary = {
     reset: "Default",
     about: "Tomi {version}",
     quit: "Keluar dari Tomi",
+    meteredTitle: "Jaringan berkuota",
+    meteredDefer: "Tunggu jaringan tanpa kuota",
+    meteredHelp: "Pada data seluler atau koneksi berkuota lainnya, pemindahan riwayat ke perangkat baru menunggu, tidak memakai paket data. Pemindahan berlanjut sendiri di jaringan tanpa kuota.",
   },
   update: {
     title: "Pembaruan",
@@ -782,6 +785,8 @@ export const id: Dictionary = {
       cancelled: "Dibatalkan",
       declined: "Ditolak",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "Pemindahan riwayat sedang menunggu jaringan tanpa kuota.",
+    continueMetered: "Lanjutkan dengan koneksi ini",
   },
   onboarding: {
     title: "Selamat datang di Tomi",

@@ -309,6 +309,9 @@ export const zh: Dictionary = {
     reset: "默认",
     about: "Tomi {version}",
     quit: "退出 Tomi",
+    meteredTitle: "按流量计费的网络",
+    meteredDefer: "等待不按流量计费的网络",
+    meteredHelp: "使用移动数据或其他按流量计费的连接时，向新设备传输历史记录会先等待，而不是消耗流量套餐。连接到不按流量计费的网络后会自动继续。",
   },
   update: {
     title: "更新",
@@ -763,6 +766,8 @@ export const zh: Dictionary = {
       cancelled: "已取消",
       declined: "已拒绝",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "历史记录的传输正在等待不按流量计费的网络。",
+    continueMetered: "使用此连接继续",
   },
   onboarding: {
     title: "欢迎使用 Tomi",

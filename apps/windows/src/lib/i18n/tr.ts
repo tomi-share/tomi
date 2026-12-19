@@ -308,6 +308,9 @@ export const tr: Dictionary = {
     reset: "Varsayılan",
     about: "Tomi {version}",
     quit: "Tomi’den çık",
+    meteredTitle: "Ölçülü ağlar",
+    meteredDefer: "Ölçülü olmayan bir ağı bekle",
+    meteredHelp: "Mobil veride veya başka bir ölçülü bağlantıda, geçmişin yeni bir cihaza aktarılması veri paketini harcamak yerine bekler. Ölçülü olmayan bir ağda kendiliğinden devam eder.",
   },
   update: {
     title: "Güncellemeler",
@@ -777,6 +780,8 @@ export const tr: Dictionary = {
       cancelled: "İptal edildi",
       declined: "Reddedildi",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "Geçmiş aktarımı, ölçülü olmayan bir ağı bekliyor.",
+    continueMetered: "Bu bağlantıda devam et",
   },
   onboarding: {
     title: "Tomi’ye hoş geldiniz",

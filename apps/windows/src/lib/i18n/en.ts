@@ -317,6 +317,9 @@ export const en = {
     reset: "Default",
     about: "Tomi {version}",
     quit: "Quit Tomi",
+    meteredTitle: "Metered networks",
+    meteredDefer: "Wait for an unmetered network",
+    meteredHelp: "On mobile data or another metered connection, moving the history to a new device waits instead of using the data plan. It resumes by itself on a network that is not metered.",
   },
   update: {
     title: "Updates",
@@ -786,6 +789,8 @@ export const en = {
       cancelled: "Canceled",
       declined: "Declined",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "The history transfer is waiting for a network that is not metered.",
+    continueMetered: "Continue on this connection",
   },
   onboarding: {
     title: "Welcome to Tomi",

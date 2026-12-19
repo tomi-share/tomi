@@ -316,6 +316,9 @@ export const ru: Dictionary = {
     reset: "По умолчанию",
     about: "Tomi {version}",
     quit: "Выйти из Tomi",
+    meteredTitle: "Лимитные сети",
+    meteredDefer: "Ждать сеть без лимита",
+    meteredHelp: "В мобильной сети или другом лимитном подключении передача истории на новое устройство ждёт, а не расходует трафик. В сети без лимита она продолжится сама.",
   },
   update: {
     title: "Обновления",
@@ -810,6 +813,8 @@ export const ru: Dictionary = {
       cancelled: "Отменено",
       declined: "Отклонено",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "Передача истории ждёт сеть без лимита.",
+    continueMetered: "Продолжить в этом подключении",
   },
   onboarding: {
     title: "Добро пожаловать в Tomi",

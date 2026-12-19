@@ -920,4 +920,9 @@
     <string name="update_optin_text">Tomi może szukać nowej wersji mniej więcej raz dziennie. Łączy się wtedy z GitHubem, który widzi adres IP, ale nic o Tobie ani o Twojej przestrzeni. Bez Twojego potwierdzenia nic nie jest instalowane.</string>
     <string name="update_optin_action">Włącz</string>
     <string name="update_optin_dismiss">Nie teraz</string>
+    <string name="metered_title">Sieci taryfowe</string>
+    <string name="metered_defer_switch">Czekaj na sieć bez taryfy</string>
+    <string name="metered_defer_desc">W sieci komórkowej lub innym połączeniu taryfowym przenoszenie historii na nowe urządzenie czeka, zamiast zużywać pakiet danych. Wznawia się samo w sieci bez taryfy.</string>
+    <string name="metered_waiting">Przenoszenie historii czeka na sieć bez taryfy.</string>
+    <string name="metered_continue">Kontynuuj na tym połączeniu</string>
 </resources>

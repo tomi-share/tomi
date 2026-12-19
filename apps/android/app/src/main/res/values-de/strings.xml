@@ -880,4 +880,9 @@
     <string name="update_optin_text">Tomi kann etwa einmal am Tag nach einer neuen Version suchen. Dabei wird GitHub kontaktiert, das deine IP-Adresse sieht, aber nichts über dich oder deinen Space. Ohne deine Bestätigung wird nichts installiert.</string>
     <string name="update_optin_action">Einschalten</string>
     <string name="update_optin_dismiss">Nicht jetzt</string>
+    <string name="metered_title">Getaktete Netzwerke</string>
+    <string name="metered_defer_switch">Auf ein nicht getaktetes Netzwerk warten</string>
+    <string name="metered_defer_desc">Im Mobilfunknetz oder in einer anderen getakteten Verbindung wartet die Übertragung des Verlaufs auf ein neues Gerät, statt Datenvolumen zu verbrauchen. In einem nicht getakteten Netzwerk geht sie von selbst weiter.</string>
+    <string name="metered_waiting">Die Übertragung des Verlaufs wartet auf ein nicht getaktetes Netzwerk.</string>
+    <string name="metered_continue">Mit dieser Verbindung fortfahren</string>
 </resources>

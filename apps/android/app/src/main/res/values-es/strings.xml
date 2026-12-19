@@ -901,4 +901,9 @@
     <string name="update_optin_text">Tomi puede buscar una versión nueva una vez al día, más o menos. Esto contacta con GitHub, que ve tu dirección IP y nada sobre ti ni sobre tu espacio. No se instala nada sin tu confirmación.</string>
     <string name="update_optin_action">Activar</string>
     <string name="update_optin_dismiss">Ahora no</string>
+    <string name="metered_title">Redes de uso medido</string>
+    <string name="metered_defer_switch">Esperar una red sin uso medido</string>
+    <string name="metered_defer_desc">Con datos móviles u otra conexión de uso medido, el traspaso del historial a un dispositivo nuevo espera en lugar de gastar el plan de datos. Continúa solo en una red sin uso medido.</string>
+    <string name="metered_waiting">El traspaso del historial espera una red sin uso medido.</string>
+    <string name="metered_continue">Continuar con esta conexión</string>
 </resources>

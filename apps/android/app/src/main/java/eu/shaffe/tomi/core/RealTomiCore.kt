@@ -785,11 +785,50 @@ class RealTomiCore(
 
     /** Back to the real core, unpaired: the state is re-read and the demo feed forgotten ([afterErasure]). */
     override suspend fun leaveDemo() {
-        bridge.quick { native.leaveDemo() }
+        bridge.quick {
+            native.leaveDemo()
+            // What was told during the demo went to the demo's engine: the real one hears the current answer again.
+            native.setNetworkMetered(networkMetered.get())
+        }
         afterErasure()
     }
 
     override fun isValidDeviceName(name: String): Boolean = validDeviceName(name)
+
+    // --- Metered network ---------------------------------------------------------------------------------------------------------
+
+    private val networkMetered = AtomicBoolean(false)
+
+    /**
+     * In memory in the core, no network call: safe on any thread. From "metered" back to "not metered" a sync moves the transfers that waited
+     * on (the first report of a start is not a change: the start-up syncs anyway).
+     */
+    override fun setNetworkMetered(metered: Boolean) {
+        try {
+            native.setNetworkMetered(metered)
+        } catch (_: Exception) {
+            // The core refuses nothing here; a closed object (the app is going away) has nothing left to tell.
+            return
+        }
+        val wasMetered = networkMetered.getAndSet(metered)
+        if (wasMetered && !metered && pairedState.value && !demoState.value) flushOutbox()
+    }
+
+    override suspend fun deferTransfersOnMetered(): Boolean = coreCall { native.deferTransfersOnMetered() }
+
+    override suspend fun setDeferTransfersOnMetered(defer: Boolean) = coreCall { native.setDeferTransfersOnMetered(defer) }
+
+    override val transfersWaitingForUnmetered: Flow<List<String>> = bridge.sharedReads(changes, changeSeq::get) { readWaitingTransfers() }
+
+    /** Only the transfers that wait for an unmetered network; a failed read, or no space, shows none. */
+    private fun readWaitingTransfers(): List<String> = try {
+        if (native.isPaired()) native.transfers().filter { it.pausedMetered }.map { it.transferId } else emptyList()
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /** Blocks on the network: the core advances the transfer now. */
+    override suspend fun allowTransferOnMetered(transferId: String) = coreCall { native.allowTransferOnMetered(transferId) }
 
     companion object {
         /** Between two tries of [resumePairing] while the relay cannot be reached: about two minutes in all. */

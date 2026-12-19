@@ -880,4 +880,9 @@
     <string name="update_optin_text">Tomi günde yaklaşık bir kez yeni sürüm arayabilir. Bunun için GitHub’a bağlanılır; GitHub IP adresinizi görür, sizinle veya alanınızla ilgili hiçbir şey görmez. Onayınız olmadan hiçbir şey kurulmaz.</string>
     <string name="update_optin_action">Aç</string>
     <string name="update_optin_dismiss">Şimdi değil</string>
+    <string name="metered_title">Ölçülü ağlar</string>
+    <string name="metered_defer_switch">Ölçülü olmayan bir ağı bekle</string>
+    <string name="metered_defer_desc">Mobil veride veya başka bir ölçülü bağlantıda, geçmişin yeni bir cihaza aktarılması veri paketini harcamak yerine bekler. Ölçülü olmayan bir ağda kendiliğinden devam eder.</string>
+    <string name="metered_waiting">Geçmiş aktarımı, ölçülü olmayan bir ağı bekliyor.</string>
+    <string name="metered_continue">Bu bağlantıda devam et</string>
 </resources>

@@ -860,4 +860,9 @@
     <string name="update_optin_text">Tomi 可以大约每天查找一次新版本。这会联系 GitHub，它能看到你的 IP 地址，但看不到任何与你或你的空间有关的信息。未经你确认，不会安装任何内容。</string>
     <string name="update_optin_action">开启</string>
     <string name="update_optin_dismiss">暂不</string>
+    <string name="metered_title">按流量计费的网络</string>
+    <string name="metered_defer_switch">等待不按流量计费的网络</string>
+    <string name="metered_defer_desc">使用移动数据或其他按流量计费的连接时，向新设备传输历史记录会先等待，而不是消耗流量套餐。连接到不按流量计费的网络后会自动继续。</string>
+    <string name="metered_waiting">历史记录的传输正在等待不按流量计费的网络。</string>
+    <string name="metered_continue">使用此连接继续</string>
 </resources>

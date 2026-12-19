@@ -48,6 +48,8 @@ import eu.shaffe.tomi.ui.pairing.InviteScreen
 import eu.shaffe.tomi.ui.pairing.InviteViewModel
 import eu.shaffe.tomi.ui.pairing.PairingScreen
 import eu.shaffe.tomi.ui.pairing.PairingViewModel
+import eu.shaffe.tomi.ui.network.MeteredSettingsScreen
+import eu.shaffe.tomi.ui.network.MeteredSettingsViewModel
 import eu.shaffe.tomi.ui.pairing.WelcomeScreen
 import eu.shaffe.tomi.ui.send.SendScreen
 import eu.shaffe.tomi.ui.send.SendViewModel
@@ -88,6 +90,9 @@ internal object Routes {
 
     /** Notifications: the wake-up by push. */
     const val PUSH = "push"
+
+    /** Metered networks: do the history transfers wait for a network that is not metered. */
+    const val METERED = "metered"
 
     /** Updates: the daily look for a newer version. */
     const val UPDATES = "updates"
@@ -235,6 +240,7 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
                 onOpenRequests = { nav.navigate(Routes.REQUESTS) { launchSingleTop = true } },
                 onShareHelp = { nav.navigate(Routes.ONBOARDING) { launchSingleTop = true } },
                 onPushSettings = { nav.navigate(Routes.PUSH) { launchSingleTop = true } },
+                onMeteredSettings = { nav.navigate(Routes.METERED) { launchSingleTop = true } },
                 updates = container.updates,
                 onUpdateSettings = { nav.navigate(Routes.UPDATES) { launchSingleTop = true } },
                 onOpenItem = { nav.navigate(Routes.item(it)) { launchSingleTop = true } },
@@ -340,6 +346,11 @@ fun TomiRoot(mainViewModel: MainViewModel, onLeftSpace: () -> Unit) {
         }
         composable(Routes.PUSH) { entry ->
             PushSettingsScreen(container.push, onBack = back(entry))
+        }
+        composable(Routes.METERED) { entry ->
+            // Scoped to this destination: the switch is read again from the core each time the screen opens.
+            val meteredViewModel = containerViewModel { MeteredSettingsViewModel(it.core) }
+            MeteredSettingsScreen(meteredViewModel, onBack = back(entry))
         }
         composable(Routes.UPDATES) {
             container.updates?.let { UpdateSettingsScreen(it, onBack = { nav.popBackStack() }) }

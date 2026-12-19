@@ -246,6 +246,8 @@ export interface Transfer {
   filesTotal: number;
   filesDone: number;
   error: string | null;
+  /** Running, but waiting for a connection that is not metered: offer "Continue on this connection". */
+  pausedMetered: boolean;
 }
 
 // ---- pairing (spec/pairing-v1.md) ----
@@ -896,6 +898,13 @@ export const api = {
   answerHistory: (transferId: string, accept: boolean) =>
     invoke<void>("answer_history", { transferId, accept }),
   cancelTransfer: (transferId: string) => invoke<void>("cancel_transfer", { transferId }),
+  /** The setting of this PC: history transfers wait while the connection is metered (off by default). */
+  deferTransfersOnMetered: () => invoke<boolean>("defer_transfers_on_metered"),
+  setDeferTransfersOnMetered: (defer: boolean) =>
+    invoke<void>("set_defer_transfers_on_metered", { defer }),
+  /** "Continue on this connection": the transfer runs on the metered connection until it ends. */
+  allowTransferOnMetered: (transferId: string) =>
+    invoke<void>("allow_transfer_on_metered", { transferId }),
 
   departureState: () => invoke<DepartureSnapshot>("departure_state"),
   /** Menu entry "Se déconnecter": opens its confirmation. */

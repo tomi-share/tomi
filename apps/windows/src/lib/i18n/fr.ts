@@ -317,6 +317,9 @@ export const fr: Dictionary = {
     reset: "Par défaut",
     about: "Tomi {version}",
     quit: "Quitter Tomi",
+    meteredTitle: "Réseaux limités",
+    meteredDefer: "Attendre un réseau non limité",
+    meteredHelp: "Sur les données mobiles ou une autre connexion limitée, le transfert de l’historique vers un nouvel appareil attend au lieu d’entamer le forfait. Il reprend tout seul sur un réseau non limité.",
   },
   update: {
     title: "Mises à jour",
@@ -789,6 +792,8 @@ export const fr: Dictionary = {
       cancelled: "Annulé",
       declined: "Refusé",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "Le transfert de l’historique attend un réseau non limité.",
+    continueMetered: "Continuer sur cette connexion",
   },
   onboarding: {
     title: "Bienvenue dans Tomi",

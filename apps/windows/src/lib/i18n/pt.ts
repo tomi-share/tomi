@@ -310,6 +310,9 @@ export const pt: Dictionary = {
     reset: "Padrão",
     about: "Tomi {version}",
     quit: "Sair do Tomi",
+    meteredTitle: "Redes limitadas",
+    meteredDefer: "Esperar uma rede sem limite",
+    meteredHelp: "Em dados móveis ou outra conexão limitada, a transferência do histórico para um novo dispositivo espera em vez de gastar o plano de dados. Ela continua sozinha em uma rede sem limite.",
   },
   update: {
     title: "Atualizações",
@@ -796,6 +799,8 @@ export const pt: Dictionary = {
       cancelled: "Cancelado",
       declined: "Recusado",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "A transferência do histórico está esperando uma rede sem limite.",
+    continueMetered: "Continuar nesta conexão",
   },
   onboarding: {
     title: "Boas-vindas ao Tomi",

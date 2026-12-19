@@ -20,6 +20,9 @@ struct FeedScreen: View {
     var onOpenRequests: (() -> Void)?
     /// "Aide au partage": the first-launch explanation, reachable again.
     var onShareHelp: () -> Void = {}
+    /// "Metered networks": the setting that makes a history transfer wait on a metered connection. Not offered in the demo, which
+    /// has no transfer.
+    var onMeteredSettings: () -> Void = {}
     /// The departure of this device: banner, "Se déconnecter" and its dialogs.
     var leave: LeaveSpaceModel?
     var gate: BiometricGate?
@@ -294,6 +297,9 @@ struct FeedScreen: View {
             #endif
             Button(L10n.text("filter_archives")) { model.filter = .archives }
             Button(L10n.text("menu_share_help"), action: onShareHelp)
+            if !model.core.isDemo {
+                Button(L10n.text("metered_title"), action: onMeteredSettings)
+            }
             #if os(macOS)
             if let macSurface {
                 Divider()
@@ -418,6 +424,14 @@ struct FeedScreen: View {
                     // A removal whose key rotation keeps failing: calm and persistent, gone as soon as the core clears it.
                     if model.showsRotationStalled {
                         RotationStalledBanner()
+                            .padding(.horizontal, TomiSpace.screen)
+                            .padding(.top, TomiSpace.s2)
+                            .frame(maxWidth: TomiLayout.readableWidth)
+                            .frame(maxWidth: .infinity)
+                    }
+                    // A history transfer waits for a network that is not metered: say so, with the way to go on now (Android `MeteredTransferBanner`).
+                    if model.showsMeteredTransfer, !model.core.isDemo {
+                        MeteredTransferBanner(onContinue: { model.continueMeteredTransfers() })
                             .padding(.horizontal, TomiSpace.screen)
                             .padding(.top, TomiSpace.s2)
                             .frame(maxWidth: TomiLayout.readableWidth)

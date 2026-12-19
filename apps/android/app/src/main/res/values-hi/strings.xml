@@ -880,4 +880,9 @@
     <string name="update_optin_text">Tomi दिन में लगभग एक बार नया संस्करण खोज सकता है। इसके लिए GitHub से संपर्क होता है, जो आपका IP पता देखता है, आपके या आपके स्पेस के बारे में कुछ नहीं। आपकी पुष्टि के बिना कुछ भी इंस्टॉल नहीं होता।</string>
     <string name="update_optin_action">चालू करें</string>
     <string name="update_optin_dismiss">अभी नहीं</string>
+    <string name="metered_title">मीटर्ड नेटवर्क</string>
+    <string name="metered_defer_switch">बिना मीटर वाले नेटवर्क का इंतज़ार करें</string>
+    <string name="metered_defer_desc">मोबाइल डेटा या किसी और मीटर्ड कनेक्शन पर, नए डिवाइस को इतिहास भेजना डेटा प्लान खर्च करने के बजाय रुका रहता है। बिना मीटर वाले नेटवर्क पर वह अपने-आप फिर शुरू हो जाता है।</string>
+    <string name="metered_waiting">इतिहास का ट्रांसफ़र बिना मीटर वाले नेटवर्क का इंतज़ार कर रहा है।</string>
+    <string name="metered_continue">इसी कनेक्शन पर जारी रखें</string>
 </resources>

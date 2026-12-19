@@ -310,6 +310,9 @@ export const it: Dictionary = {
     reset: "Predefinita",
     about: "Tomi {version}",
     quit: "Esci da Tomi",
+    meteredTitle: "Reti a consumo",
+    meteredDefer: "Attendi una rete non a consumo",
+    meteredHelp: "Con i dati mobili o un’altra connessione a consumo, il trasferimento della cronologia a un nuovo dispositivo resta in attesa invece di usare il piano dati. Riprende da solo su una rete non a consumo.",
   },
   update: {
     title: "Aggiornamenti",
@@ -799,6 +802,8 @@ export const it: Dictionary = {
       cancelled: "Annullato",
       declined: "Rifiutato",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "Il trasferimento della cronologia attende una rete non a consumo.",
+    continueMetered: "Continua con questa connessione",
   },
   onboarding: {
     title: "Benvenuto in Tomi",

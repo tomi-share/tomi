@@ -651,6 +651,9 @@ final class AppContainer {
             feed = FeedViewModel(core: core, prefs: prefs, gate: gate, network: network, feedback: feedback)
             if Self.startsInDemo() { await enterDemoAtLaunch(core) }
             phase = .ready(core)
+            // The core must know whether the connection is metered (history transfers wait on one): now, and on every change.
+            core.setNetworkMetered(network.isMetered)
+            network.onMeteredChange = { [weak self] metered in self?.core?.setNetworkMetered(metered) }
             AppGroup.defaults?.set(false, forKey: AppGroup.isUnreadableKey)
             apply(scenePhase, to: core)
         } catch WrapKeyError.keychain(errSecMissingEntitlement) {

@@ -62,6 +62,19 @@
 
   /** Transfers whose cancellation was asked and has not come back yet. */
   let cancelling = $state<string[]>([]);
+  /** Transfers allowed to run on a metered connection, the call not back yet (it advances the transfer now). */
+  let continuing = $state<string[]>([]);
+
+  /** "Continue on this connection": the transfer runs on the metered connection until it ends. */
+  async function continueMetered(t: Transfer) {
+    if (continuing.includes(t.id)) return;
+    continuing = [...continuing, t.id];
+    try {
+      if (await feed.run(() => api.allowTransferOnMetered(t.id))) await load();
+    } finally {
+      continuing = continuing.filter((id) => id !== t.id);
+    }
+  }
 
   /**
    * The core finishes the step it is in (a file being sent or fetched) before it stops, which can take a while: the button
@@ -312,6 +325,13 @@
               </div>
               {#if t.phase === "running" && t.itemsTotal > 0}
                 <progress value={t.itemsDone} max={t.itemsTotal} aria-label={peerLabel(t)}></progress>
+              {/if}
+              {#if t.phase === "running" && t.pausedMetered}
+                <!-- Not failed: it goes on by itself on another connection, or now if the person says so. -->
+                <p class="small muted" role="status">{msg.transfer.waitingMetered}</p>
+                <button disabled={continuing.includes(t.id)} aria-busy={continuing.includes(t.id)} onclick={() => continueMetered(t)}>
+                  {msg.transfer.continueMetered}
+                </button>
               {/if}
             </div>
             {#if t.phase === "running"}

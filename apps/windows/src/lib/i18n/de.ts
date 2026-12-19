@@ -310,6 +310,9 @@ export const de: Dictionary = {
     reset: "Standard",
     about: "Tomi {version}",
     quit: "Tomi beenden",
+    meteredTitle: "Getaktete Netzwerke",
+    meteredDefer: "Auf ein nicht getaktetes Netzwerk warten",
+    meteredHelp: "Im Mobilfunknetz oder in einer anderen getakteten Verbindung wartet die Übertragung des Verlaufs auf ein neues Gerät, statt Datenvolumen zu verbrauchen. In einem nicht getakteten Netzwerk geht sie von selbst weiter.",
   },
   update: {
     title: "Updates",
@@ -781,6 +784,8 @@ export const de: Dictionary = {
       cancelled: "Abgebrochen",
       declined: "Abgelehnt",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "Die Übertragung des Verlaufs wartet auf ein nicht getaktetes Netzwerk.",
+    continueMetered: "Mit dieser Verbindung fortfahren",
   },
   onboarding: {
     title: "Willkommen bei Tomi",

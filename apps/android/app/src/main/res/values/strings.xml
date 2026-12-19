@@ -884,4 +884,9 @@
     <string name="update_optin_text">Tomi can look for a new version about once a day. This contacts GitHub, which sees your IP address and nothing about you or your space. Nothing is installed without your confirmation.</string>
     <string name="update_optin_action">Turn on</string>
     <string name="update_optin_dismiss">Not now</string>
+    <string name="metered_title">Metered networks</string>
+    <string name="metered_defer_switch">Wait for an unmetered network</string>
+    <string name="metered_defer_desc">On mobile data or another metered connection, moving the history to a new device waits instead of using the data plan. It resumes by itself on a network that is not metered.</string>
+    <string name="metered_waiting">The history transfer is waiting for a network that is not metered.</string>
+    <string name="metered_continue">Continue on this connection</string>
 </resources>

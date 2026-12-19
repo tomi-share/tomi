@@ -197,6 +197,19 @@ final class FeedViewModel {
     /// devices screen, until the core clears it.
     var showsRotationStalled: Bool { core.state.rotationStalled }
 
+    /// A history transfer waits for a network that is not metered (`FeedScreen` offers to continue on this connection).
+    var showsMeteredTransfer: Bool { !core.state.transfersWaitingForUnmetered.isEmpty }
+
+    /// "Continue on this connection": every transfer that waits goes on now. A failure is not shown: the banner stays, and the
+    /// person can try again.
+    func continueMeteredTransfers() {
+        let ids = core.state.transfersWaitingForUnmetered
+        let core = self.core
+        Task {
+            for id in ids { try? await core.allowTransferOnMetered(id: id) }
+        }
+    }
+
     /// Tells the user, once and without blocking, about the devices the relay alone removed (the core reported them).
     /// A notice taken is gone from the state, so a second call shows nothing.
     func showRelayRevocations() {

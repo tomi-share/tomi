@@ -27,6 +27,7 @@ mod inactivity;
 mod ingest;
 mod limits;
 mod model;
+mod network_cost;
 mod notify;
 mod pairing;
 mod paths;
@@ -215,6 +216,9 @@ pub fn run() {
             commands::send_history,
             commands::answer_history,
             commands::cancel_transfer,
+            commands::defer_transfers_on_metered,
+            commands::set_defer_transfers_on_metered,
+            commands::allow_transfer_on_metered,
             commands::pairing_options,
             commands::pairing_state,
             commands::pairing_create_space,
@@ -386,6 +390,24 @@ fn setup(app: &mut tauri::App) -> SetupResult {
     #[cfg(not(debug_assertions))]
     let core: Arc<dyn TomiCore> = open_real_core(app, &data_dir);
     let rx = core.subscribe();
+
+    // The core cannot know whether the connection is metered: tell it now (before the first sync)
+    // and at every change, so that a history transfer can wait for another one when the setting
+    // asks for it. Back to "not metered", the transfers that waited are advanced at once; the first
+    // answer is not a change (the start-up syncs anyway).
+    {
+        let core = core.clone();
+        let was_metered = std::sync::atomic::AtomicBool::new(false);
+        network_cost::start(move |metered| {
+            core.set_network_metered(metered);
+            if was_metered.swap(metered, std::sync::atomic::Ordering::SeqCst) && !metered {
+                let core = core.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = core.sync().await;
+                });
+            }
+        });
+    }
 
     // The departure screens: the rules that protect an irreversible action (Windows Hello,
     // the 2 s anti-tap, the back-off) live in Rust, the webview only draws them.

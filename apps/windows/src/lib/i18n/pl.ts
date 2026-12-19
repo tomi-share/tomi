@@ -310,6 +310,9 @@ export const pl: Dictionary = {
     reset: "Domyślny",
     about: "Tomi {version}",
     quit: "Zakończ Tomi",
+    meteredTitle: "Sieci taryfowe",
+    meteredDefer: "Czekaj na sieć bez taryfy",
+    meteredHelp: "W sieci komórkowej lub innym połączeniu taryfowym przenoszenie historii na nowe urządzenie czeka, zamiast zużywać pakiet danych. Wznawia się samo w sieci bez taryfy.",
   },
   update: {
     title: "Aktualizacje",
@@ -807,6 +810,8 @@ export const pl: Dictionary = {
       cancelled: "Anulowano",
       declined: "Odrzucono",
     } satisfies Record<TransferPhase, string>,
+    waitingMetered: "Przenoszenie historii czeka na sieć bez taryfy.",
+    continueMetered: "Kontynuuj na tym połączeniu",
   },
   onboarding: {
     title: "Witaj w Tomi",

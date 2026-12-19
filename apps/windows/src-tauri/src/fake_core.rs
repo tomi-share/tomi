@@ -78,6 +78,8 @@ pub struct FakeCore {
     skew_ms: AtomicI64,
     /// The key rotation after a revocation is stalled (`rotation_stalled`).
     rotation_stalled: AtomicBool,
+    /// The setting "history transfers wait on a metered connection" (nothing to hold back here).
+    defer_on_metered: AtomicBool,
     /// Relay revocations not told yet (`take_relay_revocations` empties it).
     relay_revocations: Mutex<Vec<RelayRevocation>>,
     /// The address book of the demo (`contacts.rs`).
@@ -105,6 +107,7 @@ impl FakeCore {
             dep: Mutex::new(departure::Sim::default()),
             skew_ms: AtomicI64::new(0),
             rotation_stalled: AtomicBool::new(false),
+            defer_on_metered: AtomicBool::new(false),
             relay_revocations: Mutex::new(Vec::new()),
             contacts,
             #[cfg(test)]
@@ -681,6 +684,17 @@ impl TomiCore for FakeCore {
         Ok(())
     }
 
+    async fn defer_transfers_on_metered(&self) -> Result<bool, CoreError> {
+        Ok(self
+            .defer_on_metered
+            .load(std::sync::atomic::Ordering::SeqCst))
+    }
+
+    async fn set_defer_transfers_on_metered(&self, defer: bool) -> Result<(), CoreError> {
+        self.defer_on_metered
+            .store(defer, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
+    }
     // The demo PC is always "paired": it can only invite. The invitation is a short script
     // (a code, then a "Pixel 9" that shows the verification code, then done) so that the
     // screens can be tried; nothing is encrypted, sent or kept.

@@ -15,6 +15,8 @@
   }
   let shortcut = $state("");
   let shortcutError = $state<string | null>(null);
+  /** The setting of this PC: history transfers wait while the connection is metered (kept by the core). */
+  let deferOnMetered = $state(false);
 
   const THEMES: ThemeChoice[] = ["system", "light", "dark"];
 
@@ -27,7 +29,27 @@
     }
   }
 
-  onMount(() => void load());
+  async function loadMetered() {
+    try {
+      deferOnMetered = await api.deferTransfersOnMetered();
+    } catch {
+      // Not readable (storage error): the box stays off, and a click says why it failed.
+    }
+  }
+
+  async function setDeferOnMetered(defer: boolean) {
+    deferOnMetered = defer;
+    if (!(await feed.run(() => api.setDeferTransfersOnMetered(defer)))) await loadMetered();
+  }
+
+  onMount(() => {
+    void load();
+  });
+
+  // Read again on the way out of the demo: the value is the one of the real space's store.
+  $effect(() => {
+    if (!feed.demo) void loadMetered();
+  });
 
   // The sentence under the update setting: where the self-update is. (`Overlays` keeps `update` fresh.)
   const updateLine = $derived.by(() => {
@@ -185,6 +207,24 @@
         </div>
       {/if}
     </div>
+
+    <!-- Not in the demo: its space has no transfer, and the setting would land in the demo's store. -->
+    {#if !feed.demo}
+      <div class="group">
+        <div class="field">
+          <span class="label">{msg.settings.meteredTitle}</span>
+          <span class="muted small">{msg.settings.meteredHelp}</span>
+        </div>
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={deferOnMetered}
+            onchange={(e) => void setDeferOnMetered(e.currentTarget.checked)}
+          />
+          {msg.settings.meteredDefer}
+        </label>
+      </div>
+    {/if}
 
     <div class="group">
       <div class="field">

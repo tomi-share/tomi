@@ -860,4 +860,9 @@
     <string name="update_optin_text">Tomiは1日に1回ほど新しいバージョンを確認できます。GitHubに接続するため、IPアドレスは見えますが、あなたやスペースに関する情報は一切送られません。確認なしにインストールされることはありません。</string>
     <string name="update_optin_action">オンにする</string>
     <string name="update_optin_dismiss">今はしない</string>
+    <string name="metered_title">従量制課金ネットワーク</string>
+    <string name="metered_defer_switch">従量制でないネットワークを待つ</string>
+    <string name="metered_defer_desc">モバイルデータなどの従量制接続では、新しいデバイスへの履歴の転送はデータ量を使わずに待機します。従量制でないネットワークに接続すると、自動的に再開します。</string>
+    <string name="metered_waiting">履歴の転送は、従量制でないネットワークを待っています。</string>
+    <string name="metered_continue">この接続で続ける</string>
 </resources>

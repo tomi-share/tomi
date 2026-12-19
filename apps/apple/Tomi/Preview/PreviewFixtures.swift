@@ -211,6 +211,17 @@ final class PreviewCore: TomiCore {
         calls.append("registerPush:\(provider)")
     }
 
+    /// The setting "wait for a network that is not metered" of this device.
+    var deferOnMetered = false
+    func setNetworkMetered(_ metered: Bool) { calls.append("metered:\(metered)") }
+    func deferTransfersOnMetered() async -> Bool { deferOnMetered }
+    func setDeferTransfersOnMetered(_ deferred: Bool) async throws {
+        calls.append("defer:\(deferred)")
+        deferOnMetered = deferred
+    }
+
+    func allowTransferOnMetered(id: String) async throws { calls.append("allowOnMetered:\(id)") }
+
     func deleteLocal(id: String) async throws {
         calls.append("deleteLocal:\(id)")
         state.items.removeAll { $0.id == id }
