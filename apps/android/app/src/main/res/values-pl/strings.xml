@@ -925,4 +925,10 @@
     <string name="metered_defer_desc">W sieci komórkowej lub innym połączeniu taryfowym przenoszenie historii na nowe urządzenie czeka, zamiast zużywać pakiet danych. Wznawia się samo w sieci bez taryfy.</string>
     <string name="metered_waiting">Przenoszenie historii czeka na sieć bez taryfy.</string>
     <string name="metered_continue">Kontynuuj na tym połączeniu</string>
+    <string name="pair_check_ok">Kod wygląda poprawnie.</string>
+    <string name="pair_check_channel">Kod zaczyna się od liczby od 1 do 9999.</string>
+    <string name="pair_check_first_word">Pierwszego słowa nie ma na liście. Sprawdź pisownię.</string>
+    <string name="pair_check_second_word">Drugiego słowa nie ma na liście. Sprawdź pisownię.</string>
+    <string name="pair_check_format">To nie wygląda na kod: liczba i dwa słowa albo link do parowania.</string>
+    <string name="pair_suggestions_label">Pasujące słowa</string>
 </resources>

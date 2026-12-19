@@ -438,6 +438,46 @@ pub fn complete_word(prefix: &str) -> Option<String> {
     found.next().is_none().then(|| first.to_owned())
 }
 
+/// What the core says about a pairing code being typed (`check_pairing_code_input`): the same
+/// reading as `PairingCode::parse`, so a `Valid` code is one the join will read. It says nothing
+/// about whether the code is the right one, and the screen never blocks on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CodeCheck {
+    Valid,
+    Empty,
+    /// Still being typed: a part is missing, or the last word is only started.
+    Incomplete,
+    InvalidChannel,
+    UnknownFirstWord,
+    UnknownSecondWord,
+    InvalidFormat,
+}
+
+/// Checks a typed or pasted code with the core. Pure: no network, nothing stored, and the answer
+/// does not echo the text.
+pub fn check_code(text: &str) -> CodeCheck {
+    use tomi_core::pairing::PairingCodeCheck as C;
+    match tomi_core::pairing::check_pairing_code_input(text) {
+        C::Valid => CodeCheck::Valid,
+        C::Empty => CodeCheck::Empty,
+        C::Incomplete => CodeCheck::Incomplete,
+        C::InvalidChannel => CodeCheck::InvalidChannel,
+        C::UnknownFirstWord => CodeCheck::UnknownFirstWord,
+        C::UnknownSecondWord => CodeCheck::UnknownSecondWord,
+        C::InvalidFormat => CodeCheck::InvalidFormat,
+    }
+}
+
+/// Most words offered under the field at once.
+const SUGGESTED_WORDS: usize = 6;
+
+/// The words of the list that start with the letters typed so far (two are enough), for the
+/// chips under the field. The list is public, so nothing here is secret.
+pub fn suggest_words(prefix: &str) -> Vec<String> {
+    tomi_core::pairing::suggest_pairing_words(prefix, SUGGESTED_WORDS)
+}
+
 /// The name of this PC for the space: the computer name.
 pub fn default_device_name() -> String {
     let name = std::env::var("COMPUTERNAME").unwrap_or_default();
@@ -3080,6 +3120,37 @@ mod tests {
             let w = word(rank).unwrap();
             assert_eq!(complete_word(&w[..4]).as_deref(), Some(w), "{w}");
         }
+    }
+
+    #[test]
+    fn a_typed_code_is_checked_by_the_core() {
+        assert_eq!(check_code("4821-crayon-renard"), CodeCheck::Valid);
+        assert_eq!(check_code(""), CodeCheck::Empty);
+        assert_eq!(check_code("4821-crayon"), CodeCheck::Incomplete);
+        assert_eq!(check_code("4821-crayon-ren"), CodeCheck::Incomplete);
+        assert_eq!(check_code("0-crayon-renard"), CodeCheck::InvalidChannel);
+        assert_eq!(check_code("4821-zzzz-renard"), CodeCheck::UnknownFirstWord);
+        assert_eq!(check_code("4821-crayon-zzzz"), CodeCheck::UnknownSecondWord);
+        assert_eq!(
+            check_code("4821-crayon-renard-lune"),
+            CodeCheck::InvalidFormat
+        );
+        // The camelCase names the screen reads.
+        assert_eq!(
+            serde_json::to_string(&CodeCheck::UnknownSecondWord).unwrap(),
+            "\"unknownSecondWord\""
+        );
+    }
+
+    #[test]
+    fn words_are_suggested_from_two_letters() {
+        assert!(suggest_words("").is_empty());
+        assert!(suggest_words("c").is_empty());
+        let words = suggest_words("cr");
+        assert!(!words.is_empty() && words.len() <= SUGGESTED_WORDS);
+        assert!(words.iter().all(|w| w.starts_with("cr")));
+        assert!(suggest_words("crayo").contains(&"crayon".to_owned()));
+        assert!(suggest_words("zzzz").is_empty());
     }
 
     #[test]

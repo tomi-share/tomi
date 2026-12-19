@@ -865,4 +865,10 @@
     <string name="metered_defer_desc">モバイルデータなどの従量制接続では、新しいデバイスへの履歴の転送はデータ量を使わずに待機します。従量制でないネットワークに接続すると、自動的に再開します。</string>
     <string name="metered_waiting">履歴の転送は、従量制でないネットワークを待っています。</string>
     <string name="metered_continue">この接続で続ける</string>
+    <string name="pair_check_ok">コードは正しい形式です。</string>
+    <string name="pair_check_channel">コードは1〜9999の数字で始まります。</string>
+    <string name="pair_check_first_word">1つ目の単語がリストにありません。つづりを確認してください。</string>
+    <string name="pair_check_second_word">2つ目の単語がリストにありません。つづりを確認してください。</string>
+    <string name="pair_check_format">コードの形式ではありません。数字と2つの単語、またはペアリングリンクを入力してください。</string>
+    <string name="pair_suggestions_label">候補の単語</string>
 </resources>

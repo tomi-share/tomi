@@ -766,6 +766,12 @@ export const fr: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "Code incorrect. Génère un nouveau code sur l'autre appareil.",
     failedInvite: "L'appairage n'a pas abouti.",
+    checkOk: "Le code a l’air correct.",
+    checkChannel: "Un code commence par un nombre de 1 à 9999.",
+    checkFirstWord: "Le premier mot n’est pas dans la liste. Vérifie son orthographe.",
+    checkSecondWord: "Le deuxième mot n’est pas dans la liste. Vérifie son orthographe.",
+    checkFormat: "Ce n’est pas la forme d’un code : un nombre et deux mots, ou un lien d’appairage.",
+    suggestionsLabel: "Mots possibles",
   },
   transfer: {
     title: "Historique",

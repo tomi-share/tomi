@@ -756,6 +756,12 @@ export const nl: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "Onjuiste code. Maak een nieuwe code aan op het andere apparaat.",
     failedInvite: "De koppeling is niet voltooid.",
+    checkOk: "De code ziet er goed uit.",
+    checkChannel: "Een code begint met een getal van 1 tot 9999.",
+    checkFirstWord: "Het eerste woord staat niet in de lijst. Controleer de spelling.",
+    checkSecondWord: "Het tweede woord staat niet in de lijst. Controleer de spelling.",
+    checkFormat: "Dit heeft niet de vorm van een code: een getal en twee woorden, of een koppelingslink.",
+    suggestionsLabel: "Passende woorden",
   },
   transfer: {
     title: "Geschiedenis",

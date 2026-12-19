@@ -866,4 +866,10 @@
     <string name="metered_defer_desc">Pada data seluler atau koneksi berkuota lainnya, pemindahan riwayat ke perangkat baru menunggu, tidak memakai paket data. Pemindahan berlanjut sendiri di jaringan tanpa kuota.</string>
     <string name="metered_waiting">Pemindahan riwayat sedang menunggu jaringan tanpa kuota.</string>
     <string name="metered_continue">Lanjutkan dengan koneksi ini</string>
+    <string name="pair_check_ok">Kodenya tampak benar.</string>
+    <string name="pair_check_channel">Kode diawali angka 1 sampai 9999.</string>
+    <string name="pair_check_first_word">Kata pertama tidak ada dalam daftar. Periksa ejaannya.</string>
+    <string name="pair_check_second_word">Kata kedua tidak ada dalam daftar. Periksa ejaannya.</string>
+    <string name="pair_check_format">Ini bukan bentuk kode: satu angka dan dua kata, atau tautan pemasangan.</string>
+    <string name="pair_suggestions_label">Kata yang cocok</string>
 </resources>

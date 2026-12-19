@@ -906,4 +906,10 @@
     <string name="metered_defer_desc">Em dados móveis ou outra conexão limitada, a transferência do histórico para um novo dispositivo espera em vez de gastar o plano de dados. Ela continua sozinha em uma rede sem limite.</string>
     <string name="metered_waiting">A transferência do histórico está esperando uma rede sem limite.</string>
     <string name="metered_continue">Continuar nesta conexão</string>
+    <string name="pair_check_ok">O código parece correto.</string>
+    <string name="pair_check_channel">Um código começa com um número de 1 a 9999.</string>
+    <string name="pair_check_first_word">A primeira palavra não está na lista. Confira a grafia.</string>
+    <string name="pair_check_second_word">A segunda palavra não está na lista. Confira a grafia.</string>
+    <string name="pair_check_format">Isso não tem o formato de um código: um número e duas palavras, ou um link de pareamento.</string>
+    <string name="pair_suggestions_label">Palavras possíveis</string>
 </resources>

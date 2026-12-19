@@ -776,6 +776,12 @@ export const it: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "Codice errato. Genera un nuovo codice sull’altro dispositivo.",
     failedInvite: "L’abbinamento non è stato completato.",
+    checkOk: "Il codice sembra corretto.",
+    checkChannel: "Un codice inizia con un numero da 1 a 9999.",
+    checkFirstWord: "La prima parola non è nell’elenco. Controlla come è scritta.",
+    checkSecondWord: "La seconda parola non è nell’elenco. Controlla come è scritta.",
+    checkFormat: "Questa non ha la forma di un codice: un numero e due parole, o un link di abbinamento.",
+    suggestionsLabel: "Parole possibili",
   },
   transfer: {
     title: "Cronologia",

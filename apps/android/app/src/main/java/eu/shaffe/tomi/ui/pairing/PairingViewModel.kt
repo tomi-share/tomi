@@ -70,6 +70,9 @@ class PairingViewModel(private val container: AppContainer) : ViewModel() {
     var code by mutableStateOf("")
         private set
 
+    /** The reading of the core that judges the code being typed (help under the field, see [PairingCodeHelp]). */
+    val links: LinkReader get() = container.links
+
     /** The name this device takes in the space: the one of the phone, which the user can change before joining. */
     var deviceName by mutableStateOf(container.defaultDeviceName())
         private set

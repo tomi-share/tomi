@@ -1,8 +1,11 @@
 package eu.shaffe.tomi.core
 
+import uniffi.tomi_core.FfiPairingCodeCheck
+import uniffi.tomi_core.checkPairingCodeInput
 import uniffi.tomi_core.isInstallTokenShape as coreIsInstallTokenShape
 import uniffi.tomi_core.parsePairLink
 import uniffi.tomi_core.parseSetupLink
+import uniffi.tomi_core.suggestPairingWords as coreSuggestPairingWords
 
 /*
  * The links and addresses that carry a relay, as the app reads them (spec/pairing-v1.md 4.3, 4.4 and 10).
@@ -20,6 +23,24 @@ data class PairLink(val relayUrl: String?, val code: SensitiveText)
 /** A space creation link. [token] is the installation token, a secret: it is used for one call and never logged. */
 data class SetupLink(val relayUrl: String, val token: SensitiveText)
 
+/**
+ * What the core says about a pairing code being typed: the same reading as the join, so [Valid] is a code it will read. It says nothing
+ * about whether the code is the right one. Help only: no screen blocks on it.
+ */
+enum class PairingCodeCheck {
+    Valid,
+    Empty,
+
+    /** Still being typed: a part is missing, or the last word is only started. */
+    Incomplete,
+    InvalidChannel,
+    UnknownFirstWord,
+    UnknownSecondWord,
+
+    /** Not the shape of a code: too many parts, a character that cannot be read, or a link that is not a pairing link. */
+    InvalidFormat,
+}
+
 /** Reads the texts that carry a relay. Pure: no network, nothing stored, and a link never starts anything by itself. */
 interface LinkReader {
     /** `https://<relay>/l/pair#<code>` or `tomi-share://pair#<code>`; null for anything else. */
@@ -30,6 +51,12 @@ interface LinkReader {
 
     /** Whether [text] has the shape of a bare installation token (the QR code of the relay administration). */
     fun isInstallTokenShape(text: String): Boolean
+
+    /** What is wrong with a typed pairing code, if anything. A reader that knows nothing says nothing ([PairingCodeCheck.Empty]). */
+    fun checkPairingCode(text: String): PairingCodeCheck = PairingCodeCheck.Empty
+
+    /** Up to [limit] words of the pairing list that start with [prefix] (two letters at least), in the order of the list. */
+    fun suggestPairingWords(prefix: String, limit: Int): List<String> = emptyList()
 }
 
 /** [LinkReader] over the functions exported by the Rust core. */
@@ -39,6 +66,19 @@ object CoreLinkReader : LinkReader {
     override fun parseSetup(text: String): SetupLink? = parseSetupLink(text)?.let { SetupLink(it.relayUrl, SensitiveText(it.token)) }
 
     override fun isInstallTokenShape(text: String): Boolean = coreIsInstallTokenShape(text)
+
+    override fun checkPairingCode(text: String): PairingCodeCheck = when (checkPairingCodeInput(text)) {
+        FfiPairingCodeCheck.VALID -> PairingCodeCheck.Valid
+        FfiPairingCodeCheck.EMPTY -> PairingCodeCheck.Empty
+        FfiPairingCodeCheck.INCOMPLETE -> PairingCodeCheck.Incomplete
+        FfiPairingCodeCheck.INVALID_CHANNEL -> PairingCodeCheck.InvalidChannel
+        FfiPairingCodeCheck.UNKNOWN_FIRST_WORD -> PairingCodeCheck.UnknownFirstWord
+        FfiPairingCodeCheck.UNKNOWN_SECOND_WORD -> PairingCodeCheck.UnknownSecondWord
+        FfiPairingCodeCheck.INVALID_FORMAT -> PairingCodeCheck.InvalidFormat
+    }
+
+    override fun suggestPairingWords(prefix: String, limit: Int): List<String> =
+        coreSuggestPairingWords(prefix, limit.coerceAtLeast(0).toUInt())
 }
 
 /** What the user typed in a "Relais" field, and how a relay is shown. */

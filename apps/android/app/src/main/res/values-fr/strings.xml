@@ -888,4 +888,10 @@
     <string name="metered_defer_desc">Sur les données mobiles ou une autre connexion limitée, le transfert de l’historique vers un nouvel appareil attend au lieu d’entamer le forfait. Il reprend tout seul sur un réseau non limité.</string>
     <string name="metered_waiting">Le transfert de l’historique attend un réseau non limité.</string>
     <string name="metered_continue">Continuer sur cette connexion</string>
+    <string name="pair_check_ok">Le code a l’air correct.</string>
+    <string name="pair_check_channel">Un code commence par un nombre de 1 à 9999.</string>
+    <string name="pair_check_first_word">Le premier mot n’est pas dans la liste. Vérifie son orthographe.</string>
+    <string name="pair_check_second_word">Le deuxième mot n’est pas dans la liste. Vérifie son orthographe.</string>
+    <string name="pair_check_format">Ce n’est pas la forme d’un code : un nombre et deux mots, ou un lien d’appairage.</string>
+    <string name="pair_suggestions_label">Mots possibles</string>
 </resources>

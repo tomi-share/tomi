@@ -763,6 +763,12 @@ export const en = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "Incorrect code. Generate a new code on the other device.",
     failedInvite: "The pairing did not complete.",
+    checkOk: "The code looks right.",
+    checkChannel: "A code starts with a number from 1 to 9999.",
+    checkFirstWord: "The first word is not in the list. Check its spelling.",
+    checkSecondWord: "The second word is not in the list. Check its spelling.",
+    checkFormat: "This is not the shape of a code: a number and two words, or a pairing link.",
+    suggestionsLabel: "Words that fit",
   },
   transfer: {
     title: "History",

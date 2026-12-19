@@ -758,6 +758,12 @@ export const de: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "Falscher Code. Erzeuge auf dem anderen Gerät einen neuen Code.",
     failedInvite: "Die Kopplung wurde nicht abgeschlossen.",
+    checkOk: "Der Code sieht richtig aus.",
+    checkChannel: "Ein Code beginnt mit einer Zahl von 1 bis 9999.",
+    checkFirstWord: "Das erste Wort steht nicht in der Liste. Prüfe die Schreibweise.",
+    checkSecondWord: "Das zweite Wort steht nicht in der Liste. Prüfe die Schreibweise.",
+    checkFormat: "Das hat nicht die Form eines Codes: eine Zahl und zwei Wörter oder ein Kopplungslink.",
+    suggestionsLabel: "Passende Wörter",
   },
   transfer: {
     title: "Verlauf",

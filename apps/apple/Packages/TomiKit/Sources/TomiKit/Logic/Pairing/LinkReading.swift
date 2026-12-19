@@ -52,6 +52,17 @@ public protocol LinkReading: Sendable {
     func readSetupLink(_ text: String) -> ParsedSetupLink?
     /// The text has the shape of an installation token (the relay decides whether it is valid).
     func hasTokenShape(_ text: String) -> Bool
+    /// What is wrong with a typed pairing code, if anything (`check_pairing_code_input` of the core). A reader that knows nothing says
+    /// nothing (`.empty`).
+    func checkCode(_ text: String) -> PairingCodeCheck
+    /// Up to `limit` words of the pairing list that start with `prefix` (two letters at least), in the order of the list
+    /// (`suggest_pairing_words` of the core).
+    func wordsFitting(_ prefix: String, limit: Int) -> [String]
+}
+
+public extension LinkReading {
+    func checkCode(_ text: String) -> PairingCodeCheck { .empty }
+    func wordsFitting(_ prefix: String, limit: Int) -> [String] { [] }
 }
 
 /// The reader of a process in which none was installed: reads nothing (links are refused, never guessed).

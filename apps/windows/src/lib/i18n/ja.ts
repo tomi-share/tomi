@@ -740,6 +740,12 @@ export const ja: Dictionary = {
     // showed it (spec/pairing-v1.md §11.5). The one that showed it offers a new code itself.
     failedJoin: "コードが正しくありません。ほかのデバイスで新しいコードを生成してください。",
     failedInvite: "ペアリングは完了しませんでした。",
+    checkOk: "コードは正しい形式です。",
+    checkChannel: "コードは1〜9999の数字で始まります。",
+    checkFirstWord: "1つ目の単語がリストにありません。つづりを確認してください。",
+    checkSecondWord: "2つ目の単語がリストにありません。つづりを確認してください。",
+    checkFormat: "コードの形式ではありません。数字と2つの単語、またはペアリングリンクを入力してください。",
+    suggestionsLabel: "候補の単語",
   },
   transfer: {
     title: "履歴",

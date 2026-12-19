@@ -391,6 +391,13 @@ private fun CodeEntryContent(viewModel: PairingViewModel, working: Boolean, onSc
                 keyboardActions = KeyboardActions(onDone = { viewModel.joinWithCode() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
             )
+            // What the core says about the code, and the words that fit: help only, the button below keeps its own rule.
+            PairingCodeFeedback(
+                code = viewModel.code,
+                onCodeChange = viewModel::onCodeChange,
+                links = viewModel.links,
+                enabled = !working,
+            )
             RelayField(
                 value = viewModel.relayText,
                 onValueChange = viewModel::onRelayChange,

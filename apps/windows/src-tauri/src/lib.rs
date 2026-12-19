@@ -229,6 +229,8 @@ pub fn run() {
             commands::pairing_leave,
             commands::pairing_dismiss,
             commands::pairing_complete_word,
+            commands::pairing_check_code,
+            commands::pairing_suggest_words,
             commands::pairing_read_input,
             commands::contacts_available,
             commands::contacts_add_open,

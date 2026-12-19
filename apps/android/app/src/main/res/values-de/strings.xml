@@ -885,4 +885,10 @@
     <string name="metered_defer_desc">Im Mobilfunknetz oder in einer anderen getakteten Verbindung wartet die Übertragung des Verlaufs auf ein neues Gerät, statt Datenvolumen zu verbrauchen. In einem nicht getakteten Netzwerk geht sie von selbst weiter.</string>
     <string name="metered_waiting">Die Übertragung des Verlaufs wartet auf ein nicht getaktetes Netzwerk.</string>
     <string name="metered_continue">Mit dieser Verbindung fortfahren</string>
+    <string name="pair_check_ok">Der Code sieht richtig aus.</string>
+    <string name="pair_check_channel">Ein Code beginnt mit einer Zahl von 1 bis 9999.</string>
+    <string name="pair_check_first_word">Das erste Wort steht nicht in der Liste. Prüfe die Schreibweise.</string>
+    <string name="pair_check_second_word">Das zweite Wort steht nicht in der Liste. Prüfe die Schreibweise.</string>
+    <string name="pair_check_format">Das hat nicht die Form eines Codes: eine Zahl und zwei Wörter oder ein Kopplungslink.</string>
+    <string name="pair_suggestions_label">Passende Wörter</string>
 </resources>
