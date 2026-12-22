@@ -61,8 +61,8 @@ android {
         applicationId = appId
         minSdk = 33
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.4.0"
+        versionCode = 16
+        versionName = "0.4.1"
 
         // Corner radii: false = Tomi charter (cards/buttons 8, sheet/FAB 12), true = Material 3 Expressive (rounder).
         // Switch with `-PtomiExpressiveRadii=true` (or in gradle.properties). Default: charter radii.
