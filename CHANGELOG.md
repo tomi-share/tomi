@@ -9,6 +9,21 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-22
+
+Android and Windows apps (`v0.4.1`); the iOS and macOS apps carry the same version number. The core changes below need no update of
+the relay.
+
+### Changed
+- Windows: the buttons of the confirmation dialogs take the brand colour, like Android's. In "Delete this item?", "Cancel" and
+  "Delete from this device" are no longer black and red: only "Delete everywhere", the irreversible choice, stays red.
+
+### Fixed
+- All apps (core): the automatic cleanup of old items (off by default) is stricter about when it may delete. It waits until the app
+  has shown its notice and for 7 days after, keeps an item whenever it is in doubt (a pin may have arrived, a history is being
+  resynchronised, a device clock moved), and a week dated with a clock that is ahead starts again once the clock is corrected.
+  The new tables come with database schema 9.
+
 ## [0.4.0] - 2026-12-19
 
 Android and Windows apps (`v0.4.0`); the iOS and macOS apps carry the same changes. The core changes below need no update of the
