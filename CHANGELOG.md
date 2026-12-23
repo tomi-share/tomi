@@ -9,6 +9,17 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
+Android and Windows apps (`v0.5.0`); the iOS and macOS apps carry the same version number. No change to the core: the relay needs
+no update.
+
+### Changed
+- Windows: in the item detail, "Delete…" moves from under the information to the toolbar at the top, in red, next to Pin and
+  Archive (as in the other screens, where it is at the top). It still asks first.
+- Windows: in the delete confirmations (item, file, image), "Cancel" and "Delete from this device" are black (the text colour)
+  instead of the brand blue. "Delete everywhere" stays red.
+
 ## [0.4.1] - 2026-12-22
 
 Android and Windows apps (`v0.4.1`); the iOS and macOS apps carry the same version number. The core changes below need no update of
