@@ -17,6 +17,7 @@
 </script>
 
 <Dialog
+  plain
   title={msg.detail.deleteTitle}
   message={secret ? msg.detail.deleteSecretMessage : msg.detail.deleteMessage}
   secondaryLabel={msg.card.deleteLocal}

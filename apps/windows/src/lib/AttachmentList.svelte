@@ -330,6 +330,7 @@
 
 {#if confirmLocalFileSlot !== null}
   <Dialog
+    plain
     title={msg.card.deleteLocalTitle}
     message={msg.card.deleteLocalMessage}
     confirmLabel={msg.card.fileDeleteLocal}
@@ -340,6 +341,7 @@
 
 {#if confirmFileSlot !== null}
   <Dialog
+    plain
     title={msg.card.fileDeleteTitle}
     message={item.secret
       ? msg.card.fileDeleteSecretMessage

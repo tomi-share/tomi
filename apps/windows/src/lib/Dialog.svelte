@@ -21,6 +21,7 @@
     message,
     confirmLabel,
     neutral = false,
+    plain = false,
     onconfirm,
     secondaryLabel,
     onsecondary,
@@ -41,6 +42,8 @@
     confirmLabel: string;
     /** The confirm button is a plain action (a confirmation), not a destructive one drawn in red. */
     neutral?: boolean;
+    /** "Annuler" and the second choice use the text colour (black in the light theme), not the brand colour. */
+    plain?: boolean;
     onconfirm: () => void;
     /** A second choice, before the confirm button (the lesser one): drawn in the brand colour, not in red (as on Android). */
     secondaryLabel?: string;
@@ -117,6 +120,7 @@
     <button
       bind:this={cancelButton}
       class="ghost accent"
+      class:plain
       type="button"
       disabled={busy && !cancellable}
       onclick={cancelButtonClick}
@@ -124,7 +128,7 @@
       {msg.common.cancel}
     </button>
     {#if secondaryLabel && onsecondary}
-      <button class="ghost accent" type="button" disabled={busy} onclick={onsecondary}>
+      <button class="ghost accent" class:plain type="button" disabled={busy} onclick={onsecondary}>
         {secondaryLabel}
       </button>
     {/if}
@@ -154,6 +158,9 @@
      not red (red is for what cannot be undone). */
   .actions .accent {
     color: var(--brand);
+  }
+  .actions .accent.plain {
+    color: var(--text);
   }
   .actions {
     display: flex;

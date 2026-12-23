@@ -365,6 +365,7 @@
 
 {#if confirmLocalSlot !== null && item}
   <Dialog
+    plain
     title={msg.card.deleteLocalTitle}
     message={msg.card.deleteLocalMessage}
     confirmLabel={msg.viewer.deleteLocal}
@@ -375,6 +376,7 @@
 
 {#if confirmSlot !== null && item}
   <Dialog
+    plain
     title={msg.viewer.deleteTitle}
     message={item.secret ? msg.viewer.deleteSecretMessage : msg.viewer.deleteMessage}
     confirmLabel={msg.viewer.deleteEverywhere}
