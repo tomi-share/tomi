@@ -14,8 +14,8 @@
    * cut ("Lire la suite"), or from a notification. Nothing more is shown of a hidden item than on its card.
    *
    * The actions are a visible toolbar in the header, not a
-   * "⋮" menu: pin, archive | open, save, copy. Archiving or unarchiving goes back to the list.
-   * "Supprimer…" is kept apart, under the information. Wide window: labelled buttons and the
+   * "⋮" menu: pin, archive, delete (red) | open, save, copy. Archiving or unarchiving goes back to the list.
+   * "Supprimer…" always asks first, so it sits with the other actions. Wide window: labelled buttons and the
    * information in a column on the right; narrow window (the popover): icons only, information below.
    */
   const item = $derived(feed.detail);
@@ -264,6 +264,16 @@
             <span class="lbl">{archiveLabel}</span>
           </button>
         {/if}
+        <button
+          class="ghost tool danger"
+          type="button"
+          title="{msg.detail.deleteMenu} ({msg.detail.keys.delete})"
+          aria-label={msg.detail.deleteMenu}
+          onclick={() => (confirmDelete = true)}
+        >
+          <Icon name="delete" size={20} />
+          <span class="lbl">{msg.detail.deleteMenu}</span>
+        </button>
         {#if flags.canOpen || flags.canSave}<span class="sep" aria-hidden="true"></span>{/if}
         {#if flags.canOpen}
           <button
@@ -339,17 +349,6 @@
               </div>
             {/each}
           </dl>
-          {#if !gone}
-            <button
-              class="ghost danger delete"
-              type="button"
-              title="{msg.detail.deleteMenu} ({msg.detail.keys.delete})"
-              onclick={() => (confirmDelete = true)}
-            >
-              <Icon name="delete" size={20} />
-              {msg.detail.deleteMenu}
-            </button>
-          {/if}
         </aside>
       </div>
     {:else if feed.detailId !== null}
@@ -424,7 +423,7 @@
     padding: 0 var(--space-3);
     color: var(--on-brand);
   }
-  .tool:hover:not(:disabled):not(.copy) {
+  .tool:hover:not(:disabled):not(.copy):not(.danger) {
     color: var(--text);
   }
   .lbl {
@@ -459,9 +458,6 @@
   .side h3 {
     margin: 0;
     font-weight: 500;
-  }
-  .delete {
-    align-self: flex-start;
   }
   .hint,
   .not-found {
