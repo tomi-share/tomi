@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "2.6.2",
-    "markdown-it": "15.0.3",
+    "markdown-it": "15.2.2",
     "pdf-to-img": "7.0.2"
   }
 }
