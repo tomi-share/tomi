@@ -69,6 +69,15 @@ enum AdminCommand {
         /// Bytes, `none` or `default`.
         value: String,
     },
+    /// Sets the largest file of a space: a number of bytes (1 MiB to 100 MiB) or `default`
+    /// (the relay's `max_blob_bytes`). The apps of the space learn it at their next session.
+    FileLimit {
+        /// The space (its id or the first 8 characters); optional if the relay has only one.
+        #[arg(long, value_name = "ID")]
+        space: Option<String>,
+        /// Bytes or `default`.
+        value: String,
+    },
     /// Lists the pending invitations (permissions to create a space).
     Invite {
         /// Creates an invitation and prints its installation token (shown only now).
@@ -281,6 +290,7 @@ async fn administer(config: Option<PathBuf>, cmd: AdminCommand) -> u8 {
         AdminCommand::Devices { json, space } => Cmd::Devices { json, space },
         AdminCommand::Spaces { json } => Cmd::Spaces { json },
         AdminCommand::Quota { space, value } => Cmd::Quota { space, value },
+        AdminCommand::FileLimit { space, value } => Cmd::FileLimit { space, value },
         AdminCommand::Invite {
             new,
             rotate,
@@ -397,4 +407,30 @@ fn print(out: &admin::Output) -> u8 {
         eprintln!("{}", out.stderr);
     }
     u8::try_from(out.exit).unwrap_or(1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn file_limit_is_on_the_command_line() {
+        let cli = Cli::try_parse_from([
+            "tomi-relay",
+            "admin",
+            "file-limit",
+            "62914560",
+            "--space",
+            "65e87c73",
+        ])
+        .expect("`admin file-limit` is a command");
+        let Some(Command::Admin {
+            cmd: AdminCommand::FileLimit { space, value },
+        }) = cli.command
+        else {
+            panic!("another command was parsed");
+        };
+        assert_eq!(space.as_deref(), Some("65e87c73"));
+        assert_eq!(value, "62914560");
+    }
 }
