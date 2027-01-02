@@ -181,7 +181,8 @@ final class SharePayloadParserTests: XCTestCase {
         XCTAssertTrue(ShareLimits.exceeds([file("a", size: ShareLimits.maxFileBytes + 1)]))
         let fiveBig = (0..<5).map { file("\($0)", size: ShareLimits.maxFileBytes) }
         XCTAssertTrue(ShareLimits.exceeds(fiveBig), "5 x 30 MB is over 100 MB")
-        XCTAssertFalse(ShareLimits.exceeds(Array(fiveBig.prefix(4))))
+        XCTAssertTrue(ShareLimits.exceeds(Array(fiveBig.prefix(4))), "4 x 30 MB is over 100 MB")
+        XCTAssertFalse(ShareLimits.exceeds(Array(fiveBig.prefix(3))))
     }
 
     func testTextAndHtmlAreCapped() {
