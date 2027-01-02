@@ -572,6 +572,13 @@ pub fn offer_files(
             _ => ContactFailure::FileInvalid,
         }
     })?;
+    // An offer keeps its own limit, whatever the space takes (`spec/contacts-v1.md`).
+    if described
+        .iter()
+        .any(|a| a.size > crate::limits::MAX_OFFER_FILE_BYTES)
+    {
+        return Err(ContactFailure::TooLarge.into());
+    }
     described
         .into_iter()
         .map(|a| {

@@ -1,5 +1,6 @@
 package eu.shaffe.tomi.ui.send
 
+import eu.shaffe.tomi.share.StreamPolicy
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
@@ -120,7 +121,7 @@ fun SendScreen(viewModel: SendViewModel, onBack: () -> Unit, onSent: () -> Unit 
     }
     // Every file was over the limit and there was nothing else to send: the limit is said, not "sending failed, try again".
     viewModel.skippedNotice?.let { count ->
-        val message = pluralStringResource(R.plurals.banner_files_skipped, count, count)
+        val message = pluralStringResource(R.plurals.banner_files_skipped, count, count, StreamPolicy.maxFileBytes / (1024 * 1024))
         LaunchedEffect(count) {
             snackbar.showFeedback(message)
             viewModel.consumeSkippedNotice()

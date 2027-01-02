@@ -865,6 +865,8 @@ export const api = {
     invoke<FilesResult>("describe_files", { paths, existingBytes, existingCount }),
   pickFiles: (existingBytes: number, existingCount: number) =>
     invoke<FilesResult>("pick_files", { existingBytes, existingCount }),
+  /** The largest file of this space, in bytes (the relay may set it per space). */
+  maxFileBytes: () => invoke<number>("max_file_bytes"),
   stageBlob: (name: string, bytes: Uint8Array) =>
     invoke<Attachment>("stage_blob", bytes, { headers: { "x-name": encodeURIComponent(name) } }),
   discardStaged: (path: string) => invoke<void>("discard_staged", { path }),

@@ -102,7 +102,7 @@ public final class ContactOfferCoordinator {
         if files.count > maxFiles { return .tooLarge }
         var total: Int64 = 0
         for file in files where file.size >= 0 {
-            if file.size > ShareLimits.maxFileBytes { return .tooLarge }
+            if file.size > ShareLimits.maxOfferFileBytes { return .tooLarge }
             total += file.size
             if total > ShareLimits.maxItemBytes { return .tooLarge }
         }

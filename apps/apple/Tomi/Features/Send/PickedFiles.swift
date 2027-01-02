@@ -24,7 +24,7 @@ final class PickedFiles: Sendable {
         try? FileManager.default.removeItem(at: parent)
     }
 
-    /// A file from Files (`fileImporter`). Nil when it is unreadable or over 25 MB.
+    /// A file from Files (`fileImporter`). Nil when it is unreadable or over 30 MB.
     func importFile(_ url: URL) async -> SharedFile? {
         let root = self.root
         return await Task.detached(priority: .userInitiated) {
@@ -49,7 +49,7 @@ final class PickedFiles: Sendable {
         }.value
     }
 
-    /// Bytes pasted without a file behind them (an image copied to the clipboard), kept under `name`. Nil over 25 MB.
+    /// Bytes pasted without a file behind them (an image copied to the clipboard), kept under `name`. Nil over 30 MB.
     func importData(_ data: Data, name: String) async -> SharedFile? {
         let root = self.root
         return await Task.detached(priority: .userInitiated) {

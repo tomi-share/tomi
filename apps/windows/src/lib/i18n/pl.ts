@@ -849,7 +849,7 @@ export const pl: Dictionary = {
     inDays: "za {n} d.",
   },
   rejected: {
-    tooLarge: "{name}: ponad 25 MB, odrzucono.",
+    tooLarge: "{name}: ponad {max} MB, odrzucono.",
     itemTotalExceeded: "{name}: wysyłka przekroczyłaby 100 MB.",
     notAFile: "{name}: to nie jest plik.",
     tooMany: "{name}: za dużo plików w jednej wysyłce (maksymalnie 32).",
@@ -924,7 +924,7 @@ export const pl: Dictionary = {
       "Twój serwer Tomi jest za stary, aby usunąć przestrzeń. Zaktualizuj go, a potem spróbuj ponownie. Nic nie zostało wymazane.",
     "error.departure_refused_unexpected": "Twój serwer Tomi odrzucił żądanie. Nic nie zostało wymazane.",
     "error.empty_draft": "Nie ma nic do wysłania.",
-    "error.file_too_large": "{name} ma ponad 25 MB.",
+    "error.file_too_large": "{name} ma ponad {max} MB.",
     "error.image": "Nieczytelny obraz.",
     "error.image_too_large": "Ten obraz jest za duży, aby go tu pokazać. Otwórz go przyciskiem „Otwórz”.",
     "error.code_too_large": "Ten plik jest za duży, aby go pokazać (maksymalnie 2 MB).",

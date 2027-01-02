@@ -1762,6 +1762,11 @@ impl RustTomiCore {
         self.engine().is_provisioned()
     }
 
+    /// `maxItemFileBytes`: the largest file to offer for this space (the relay may set it per space).
+    pub fn max_item_file_bytes(&self) -> u64 {
+        self.engine().max_file_bytes()
+    }
+
     /// Stores the identity and keys obtained by pairing or space creation, once.
     pub fn provision(&self, data: ProvisionData) -> FfiResult<()> {
         // The secret Vecs copied from the foreign side are wiped once the typed keys are built.

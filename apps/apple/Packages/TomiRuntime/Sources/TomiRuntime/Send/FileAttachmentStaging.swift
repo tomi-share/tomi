@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 
 // Port of apps/android/app/src/main/java/eu/shaffe/tomi/send/FileAttachmentStaging.kt.
 
-/// Copies the files of a draft to `files/outgoing/<draftId>/` within the limits (25 MB per file, 100 MB per item,
+/// Copies the files of a draft to `files/outgoing/<draftId>/` within the limits (30 MB per file, 100 MB per item,
 /// 20 files): a file over a limit or unreadable is skipped, the others are kept. Names are cleaned (no path, no control
 /// character). Then makes the preview each file carries inside the item (`DraftThumbnails`: images, and the PDF, videos
 /// and documents Quick Look can draw): the only place where the app makes thumbnails, as the core expects

@@ -831,7 +831,7 @@ export const fr: Dictionary = {
     inDays: "dans {n} j",
   },
   rejected: {
-    tooLarge: "{name} : plus de 25 Mo, refusé.",
+    tooLarge: "{name} : plus de {max} Mo, refusé.",
     itemTotalExceeded: "{name} : l'envoi dépasserait 100 Mo.",
     notAFile: "{name} : ce n'est pas un fichier.",
     tooMany: "{name} : trop de fichiers dans un seul envoi (32 au maximum).",
@@ -905,7 +905,7 @@ export const fr: Dictionary = {
       "Ton serveur Tomi est trop ancien pour supprimer l'espace. Mets-le à jour, puis réessaie. Rien n'a été effacé.",
     "error.departure_refused_unexpected": "Ton serveur Tomi a refusé la demande. Rien n'a été effacé.",
     "error.empty_draft": "Il n'y a rien à envoyer.",
-    "error.file_too_large": "{name} dépasse 25 Mo.",
+    "error.file_too_large": "{name} dépasse {max} Mo.",
     "error.image": "Image illisible.",
     "error.image_too_large": "Cette image est trop volumineuse pour être affichée ici. Ouvre-la avec « Ouvrir ».",
     "error.code_too_large": "Ce fichier est trop volumineux pour être affiché (2 Mo maximum).",

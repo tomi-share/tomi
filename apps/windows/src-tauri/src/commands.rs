@@ -542,6 +542,14 @@ pub async fn pick_files(
 /// what Tomi copied from a hidden item, or what its program marked as not to be kept, the staged file is
 /// marked hidden: it goes to a contact in a hidden offer only. The mark of the clipboard is read here,
 /// not by the window.
+/// The largest file of this space, in bytes: what the window refuses before staging it.
+#[tauri::command]
+pub fn max_file_bytes(state: tauri::State<'_, crate::state::AppState>) -> u64 {
+    // The status brings the limit up to date.
+    let _ = state.core.status();
+    crate::limits::max_file_bytes()
+}
+
 #[tauri::command]
 pub async fn stage_blob(
     state: State<'_, AppState>,

@@ -482,6 +482,9 @@ pub struct Spaces {
     /// Quota overrides of `admin quota` (`Some(None)`: explicitly no limit), mirrored in
     /// `routing.db`.
     overrides: Mutex<HashMap<SpaceId, Option<u64>>>,
+    /// The largest file of the spaces that have one of their own, mirrored in `routing.db`
+    /// (`space_file_limits`). Read at every upload and session, so a change applies at once.
+    file_limits: Mutex<HashMap<SpaceId, u64>>,
     /// The default quota set from the web panel, mirrored in `routing.db` (`default_space_quota`):
     /// `None` if the panel never set one, `Some(None)` for "no limit per space", `Some(Some(n))`
     /// for `n` bytes. Read at every reservation, so a change applies at once, without a restart.
@@ -666,6 +669,7 @@ impl Spaces {
             routing,
             state: RwLock::new(RoutingState::default()),
             overrides: Mutex::new(HashMap::new()),
+            file_limits: Mutex::new(HashMap::new()),
             default_quota: Mutex::new(None),
             unifiedpush_panel: Mutex::new(None),
             contacts_panel: Mutex::new(None),
@@ -920,7 +924,36 @@ impl Spaces {
             );
         }
         *plain(self.overrides.lock()) = keep;
+        let limits = self
+            .read_file_limits()
+            .map_err(|e| anyhow::anyhow!("cannot read the file limits: {e}"))?
+            .into_iter()
+            .filter(|(id, _)| self.get(id).is_some())
+            .collect();
+        *plain(self.file_limits.lock()) = limits;
         Ok(())
+    }
+
+    /// The rows of `space_file_limits`; none if a database opened read-only lacks the table.
+    fn read_file_limits(&self) -> Result<Vec<(SpaceId, u64)>, ApiError> {
+        self.routing.read_sync(|tx| {
+            let exists: i64 = tx.query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'space_file_limits'",
+                [],
+                |r| r.get(0),
+            )?;
+            if exists == 0 {
+                return Ok(Vec::new());
+            }
+            let mut st = tx.prepare("SELECT space_id, max_bytes FROM space_file_limits")?;
+            let rows = st
+                .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(rows
+                .into_iter()
+                .filter_map(|(id, max)| Some((uuid_parse(&id)?, u64::try_from(max).ok()?)))
+                .collect())
+        })
     }
 
     /// Reads the panel settings (`default_space_quota`, `push_settings`, `contacts_settings`)
@@ -1492,6 +1525,13 @@ impl Spaces {
                     "DELETE FROM space_quotas WHERE space_id = ?1",
                     params![text],
                 )?;
+                // A space kept in the trash keeps its file limit, for a restore.
+                if trash.is_none() {
+                    tx.execute(
+                        "DELETE FROM space_file_limits WHERE space_id = ?1",
+                        params![text],
+                    )?;
+                }
                 crate::install::forget_space(tx, &text)?;
                 if let Some(h) = hash {
                     tx.execute(
@@ -1791,6 +1831,15 @@ impl Spaces {
             back(Some(&db));
             return Err(RestoreError::Conflict(why));
         }
+        // The row of its file limit stayed in routing.db while the space was in the trash.
+        match self.read_file_limits() {
+            Ok(rows) => plain(self.file_limits.lock())
+                .extend(rows.into_iter().filter(|(space, _)| *space == id)),
+            Err(e) => tracing::warn!(
+                "restore: the file limit of the space could not be read ({})",
+                e.code.as_str()
+            ),
+        }
         if let Some(q) = row.quota {
             if let Err(e) = self.set_quota_override(&id, Some(q)) {
                 tracing::warn!(
@@ -1948,6 +1997,57 @@ impl Spaces {
             }
             Some(v) => {
                 o.insert(*id, v);
+            }
+        }
+        Ok(())
+    }
+
+    /// The file limit of a space that has one of its own (`admin file-limit`, web panel).
+    pub fn file_limit_override(&self, id: &SpaceId) -> Option<u64> {
+        plain(self.file_limits.lock()).get(id).copied()
+    }
+
+    /// The largest blob a space may reserve: its own file limit plus the encryption overhead,
+    /// else the relay's `max_blob_bytes`.
+    pub fn max_blob_bytes(&self, id: &SpaceId, cfg: &Config) -> u64 {
+        self.file_limit_override(id)
+            .map_or(cfg.max_blob_bytes, |f| {
+                f.saturating_add(tomi_core::BLOB_OVERHEAD_BYTES)
+            })
+    }
+
+    /// Sets (`Some`, the size of the largest file) or removes (`None`: back to the relay's
+    /// `max_blob_bytes`) the file limit of a space. The caller validated the number
+    /// (`admin::parse_file_limit`).
+    pub fn set_file_limit(&self, id: &SpaceId, value: Option<u64>) -> Result<(), ApiError> {
+        let text = uuid_format(id);
+        // Held across the write so that two changes cannot land in the database in one order and
+        // in memory in the other.
+        let mut current = plain(self.file_limits.lock());
+        self.routing.write_sync(|tx| {
+            match value {
+                None => {
+                    tx.execute(
+                        "DELETE FROM space_file_limits WHERE space_id = ?1",
+                        params![text],
+                    )?;
+                }
+                Some(max) => {
+                    tx.execute(
+                        "INSERT INTO space_file_limits (space_id, max_bytes) VALUES (?1, ?2)
+                         ON CONFLICT(space_id) DO UPDATE SET max_bytes = ?2",
+                        params![text, i64::try_from(max).unwrap_or(i64::MAX)],
+                    )?;
+                }
+            }
+            Ok(Tx::Commit(()))
+        })?;
+        match value {
+            None => {
+                current.remove(id);
+            }
+            Some(v) => {
+                current.insert(*id, v);
             }
         }
         Ok(())

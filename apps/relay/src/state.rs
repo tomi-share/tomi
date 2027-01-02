@@ -192,6 +192,7 @@ impl Inner {
             relay_max: self.cfg.max_relay_bytes,
             min_free_disk: self.cfg.min_free_disk_bytes,
             disk_free: self.disk_free(),
+            max_blob_bytes: self.spaces.max_blob_bytes(&space.id, &self.cfg),
         })
     }
 

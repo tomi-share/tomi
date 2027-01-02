@@ -180,6 +180,7 @@ pub fn run() {
             commands::describe_files,
             commands::pick_files,
             commands::stage_blob,
+            commands::max_file_bytes,
             commands::discard_staged,
             commands::send_draft,
             commands::recipient_state,

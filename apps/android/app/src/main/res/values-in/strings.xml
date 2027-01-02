@@ -258,7 +258,7 @@
     <string name="notice_send_too_large_for_relay">File terlalu banyak atau terlalu besar untuk relai Anda, yang menerima lebih sedikit daripada Tomi. Kirim lebih sedikit file atau file yang lebih kecil.</string>
     <string name="banner_sent">Terkirim</string>
     <plurals name="banner_files_skipped">
-        <item quantity="other">%1$d file dilewati: maksimum 25 MB per file, total 100 MB, paling banyak 32 file</item>
+        <item quantity="other">%1$d file dilewati: maksimum %2$d MB per file, total 100 MB, paling banyak 32 file</item>
     </plurals>
     <string name="sheet_title">Opsi pengiriman</string>
 

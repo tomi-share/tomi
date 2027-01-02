@@ -47,6 +47,13 @@ pub enum Cmd {
         space: Option<String>,
         value: String,
     },
+    /// Sets the largest file of ONE space: a number of bytes (1 MiB to 100 MiB) or `default` (the
+    /// relay's `max_blob_bytes`). The apps of the space learn it at their next session.
+    FileLimit {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        space: Option<String>,
+        value: String,
+    },
     /// Lists the pending invitations; `new` adds one and shows its token; `rotate` replaces
     /// all of them by one.
     Invite {
@@ -151,7 +158,7 @@ pub fn needs_exclusive_access(cmd: &Cmd) -> bool {
             _ => true,
         },
         Cmd::Trash { action, .. } => !matches!(action, crate::trash::TrashAction::List),
-        Cmd::Quota { .. } | Cmd::Revoke { .. } | Cmd::Reset { .. } => true,
+        Cmd::Quota { .. } | Cmd::FileLimit { .. } | Cmd::Revoke { .. } | Cmd::Reset { .. } => true,
     }
 }
 
@@ -168,6 +175,7 @@ pub async fn run(st: &AppState, cmd: Cmd) -> Output {
         Cmd::Devices { json, space } => devices(st, space.as_deref(), json).await,
         Cmd::Spaces { json } => spaces(st, json).await,
         Cmd::Quota { space, value } => quota(st, space.as_deref(), &value),
+        Cmd::FileLimit { space, value } => file_limit(st, space.as_deref(), &value),
         Cmd::Invite {
             rotate,
             new,
@@ -691,6 +699,8 @@ async fn status_space(st: &AppState, space: &Arc<Space>, as_json: bool) -> Outpu
             "max_bytes": budget.effective_max(used),
             "space_max_bytes": budget.space_max,
         },
+        "max_file_bytes": file_limit_of(st, &space.id).0,
+        "file_limit_source": file_limit_of(st, &space.id).1,
         "disk_free_bytes": free,
         "fcm": fcm,
     });
@@ -701,7 +711,7 @@ async fn status_space(st: &AppState, space: &Arc<Space>, as_json: bool) -> Outpu
         .space_max
         .map_or_else(|| "none".to_owned(), |m| m.to_string());
     Output::ok(format!(
-        "tomi-relay {}\nspace: {} (created {})\nmembers: {} ({} active, {} present)\nlog: head_seq {}, retention_floor_seq {}\nkeys: key_epoch {}, rotation_required {}\nquota: {} / {} bytes (quota of the space: {}; effective ceiling {})\ndisk free: {} bytes\npush: {}\n",
+        "tomi-relay {}\nspace: {} (created {})\nmembers: {} ({} active, {} present)\nlog: head_seq {}, retention_floor_seq {}\nkeys: key_epoch {}, rotation_required {}\nquota: {} / {} bytes (quota of the space: {}; effective ceiling {})\nlargest file: {} bytes\ndisk free: {} bytes\npush: {}\n",
         env!("CARGO_PKG_VERSION"),
         id,
         ts_format(sp.created_at),
@@ -716,6 +726,7 @@ async fn status_space(st: &AppState, space: &Arc<Space>, as_json: bool) -> Outpu
         budget.effective_max(used),
         quota,
         budget.effective_max(used),
+        file_limit_of(st, &space.id).0,
         free,
         push_line(&v["fcm"]),
     ))
@@ -776,6 +787,8 @@ pub(crate) async fn space_rows(st: &AppState) -> Result<Vec<Value>, ApiError> {
             // `space`: an override of `admin quota`; `default`: the default quota of the relay
             // (see `default_space_quota` of `status --json`; `max_bytes: null` = no limit).
             "quota_source": st.spaces.quota_source(&s.id),
+            "max_file_bytes": file_limit_of(st, &s.id).0,
+            "file_limit_source": file_limit_of(st, &s.id).1,
             "items": f.items,
             "blobs": f.blobs,
             "events": f.events,
@@ -802,7 +815,7 @@ async fn spaces(st: &AppState, as_json: bool) -> Output {
     let mut out = String::new();
     for r in &rows {
         out.push_str(&format!(
-            "{}  created {}  members {} ({} active)  used {}  quota {}\n",
+            "{}  created {}  members {} ({} active)  used {}  quota {}  largest file {}\n",
             r["space_id"].as_str().unwrap_or(""),
             r["created_at"].as_str().unwrap_or(""),
             r["members"],
@@ -811,6 +824,7 @@ async fn spaces(st: &AppState, as_json: bool) -> Output {
             r["max_bytes"]
                 .as_u64()
                 .map_or_else(|| "none".to_owned(), |m| m.to_string()),
+            r["max_file_bytes"],
         ));
     }
     Output::ok(out)
@@ -916,6 +930,56 @@ fn quota(st: &AppState, requested: Option<&str>, value: &str) -> Output {
         None => "no limit".to_owned(),
     };
     Output::ok(format!("quota of space {}: {shown}\n", space.short_id()))
+}
+
+/// The bounds of the file limit of a space: a floor against a typo, and what one item holds.
+pub(crate) const MIN_FILE_LIMIT_BYTES: u64 = 1024 * 1024;
+pub(crate) const MAX_FILE_LIMIT_BYTES: u64 = tomi_core::MAX_ITEM_FILES_BYTES;
+
+/// A file limit in bytes, checked against its bounds.
+pub(crate) fn checked_file_limit(bytes: u64) -> Option<u64> {
+    (MIN_FILE_LIMIT_BYTES..=MAX_FILE_LIMIT_BYTES)
+        .contains(&bytes)
+        .then_some(bytes)
+}
+
+/// The largest file a space takes now, and whether it is its own (`space`) or the relay's
+/// (`default`).
+pub(crate) fn file_limit_of(st: &AppState, id: &crate::spaces::SpaceId) -> (u64, &'static str) {
+    let source = match st.spaces.file_limit_override(id) {
+        Some(_) => "space",
+        None => "default",
+    };
+    let blob = st.spaces.max_blob_bytes(id, &st.cfg);
+    (tomi_core::max_file_len(blob), source)
+}
+
+/// `file-limit`: `<bytes>` or `default` (the relay's `max_blob_bytes`).
+fn file_limit(st: &AppState, requested: Option<&str>, value: &str) -> Output {
+    let parsed = match value.trim().to_ascii_lowercase().as_str() {
+        "default" => None,
+        n => match n.parse::<u64>().ok().and_then(checked_file_limit) {
+            Some(b) => Some(b),
+            None => {
+                return Output::fail(
+                    2,
+                    "the file limit is a number of bytes (1048576 to 104857600) or `default`",
+                )
+            }
+        },
+    };
+    let space = match pick_space(st, requested) {
+        Ok(s) => s,
+        Err(out) => return out,
+    };
+    if let Err(e) = st.spaces.set_file_limit(&space.id, parsed) {
+        return Output::from_error(&e);
+    }
+    Output::ok(format!(
+        "largest file of space {}: {} bytes\n",
+        space.short_id(),
+        file_limit_of(st, &space.id).0
+    ))
 }
 
 /// Creates an invitation and returns its token, the only time it exists in clear. With `rotate`,

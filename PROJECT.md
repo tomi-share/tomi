@@ -124,7 +124,7 @@ tomi/
   device can no longer decrypt new items.
 - Secrets (passwords) are never logged nor cached in plaintext on the server side.
 - **Files/images**: encrypted locally, then uploaded as encrypted blobs; the relay only sees
-  ciphertext. v1 limit: **25 MB per file**.
+  ciphertext. v1 limit: **30 MB per file** (a space may set its own on the relay).
 - **Received HTML** is rendered in a **sandboxed webview** (no JS, no network, strict CSP) to prevent
   script execution and exfiltration; `plain` serves as the fallback.
 - **Optional expiry**, chosen at capture time; **none by default**, secrets included (the "Never"

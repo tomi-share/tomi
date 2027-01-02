@@ -825,7 +825,7 @@ export const hi: Dictionary = {
     inDays: "{n} दिन में",
   },
   rejected: {
-    tooLarge: "{name}: 25 MB से ज़्यादा, अस्वीकार किया गया।",
+    tooLarge: "{name}: {max} MB से ज़्यादा, अस्वीकार किया गया।",
     itemTotalExceeded: "{name}: इससे भेजा जाने वाला डेटा 100 MB से ज़्यादा हो जाएगा।",
     notAFile: "{name}: यह फ़ाइल नहीं है।",
     tooMany: "{name}: एक बार में बहुत ज़्यादा फ़ाइलें (ज़्यादा से ज़्यादा 32)।",
@@ -899,7 +899,7 @@ export const hi: Dictionary = {
       "आपका Tomi सर्वर स्पेस डिलीट करने के लिए बहुत पुराना है। उसे अपडेट करें, फिर से कोशिश करें। कुछ भी मिटाया नहीं गया है।",
     "error.departure_refused_unexpected": "आपके Tomi सर्वर ने अनुरोध अस्वीकार कर दिया। कुछ भी मिटाया नहीं गया है।",
     "error.empty_draft": "भेजने के लिए कुछ नहीं है।",
-    "error.file_too_large": "{name} 25 MB से बड़ी है।",
+    "error.file_too_large": "{name} {max} MB से बड़ी है।",
     "error.image": "इमेज पढ़ी नहीं जा सकती।",
     "error.image_too_large": "यह इमेज यहाँ दिखाने के लिए बहुत बड़ी है। इसे “खोलें” से खोलें।",
     "error.code_too_large": "यह फ़ाइल दिखाने के लिए बहुत बड़ी है (ज़्यादा से ज़्यादा 2 MB)।",

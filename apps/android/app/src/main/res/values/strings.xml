@@ -267,8 +267,8 @@
     <string name="notice_send_too_large_for_relay">Too many or too large files for your relay, which takes less than Tomi. Send fewer or smaller files.</string>
     <string name="banner_sent">Sent</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d file skipped: 25 MB maximum per file, 100 MB in total, 32 files at most</item>
-        <item quantity="other">%1$d files skipped: 25 MB maximum per file, 100 MB in total, 32 files at most</item>
+        <item quantity="one">%1$d file skipped: %2$d MB maximum per file, 100 MB in total, 32 files at most</item>
+        <item quantity="other">%1$d files skipped: %2$d MB maximum per file, 100 MB in total, 32 files at most</item>
     </plurals>
     <string name="sheet_title">Send options</string>
 

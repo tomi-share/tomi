@@ -169,7 +169,7 @@ final class OfferStagingTests: XCTestCase {
     func testAFileOverTheLimitIsSkippedAndNotCountedAsUnreadable() async throws {
         let staging = staging()
         var big = try pickedFile("big.iso")
-        big.size = ShareLimits.maxFileBytes + 1
+        big.size = ShareLimits.maxOfferFileBytes + 1
         let staged = await staging.stage(draftId: "draft-1", files: [big])
         XCTAssertEqual(staged.skipped, 1)
         XCTAssertEqual(staged.unreadable, 0)

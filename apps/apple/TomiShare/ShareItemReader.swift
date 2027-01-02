@@ -9,7 +9,7 @@ import UniformTypeIdentifiers
 
 /// What the extension received, read from the system types (Android `ShareIntentReader`): the text, link, HTML and title
 /// of the share, and its files copied into the inbox (the system lends them only for the moment of the reading), within
-/// the limits of an item (25 MB a file, 100 MB in all, 20 files).
+/// the limits of an item (30 MB a file, 100 MB in all, 20 files).
 struct ShareItemReader {
     struct Result {
         var input: ShareInput

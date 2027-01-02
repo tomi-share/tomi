@@ -993,6 +993,12 @@ impl Engine {
             .unwrap_or_default()
     }
 
+    /// The largest file the apps offer in this space, plaintext bytes: what the blob limit the
+    /// relay announced leaves ([`crate::max_file_len`]). The default before it announced any.
+    pub fn max_file_bytes(&self) -> u64 {
+        crate::max_file_len(self.limits().max_blob_bytes)
+    }
+
     /// Estimated relay clock (`api-v1.md` §4.8, "estimated server time").
     pub fn server_now_ms(&self) -> i64 {
         let offset = lock(&self.inner).map(|i| i.server_offset_ms).unwrap_or(0);

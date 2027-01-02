@@ -208,7 +208,7 @@ pub fn app_error_info(e: &AppError) -> ErrorInfo {
         ),
         "error.file_too_large" => (
             ErrorCode::TooLarge,
-            "A file is larger than 25 MB, the limit of one file.",
+            "A file is larger than the limit of one file.",
         ),
         "error.too_large_for_relay" => (
             ErrorCode::TooLarge,
@@ -245,7 +245,11 @@ pub fn refusal_info(r: &Rejection) -> ErrorInfo {
     match r.reason {
         RejectReason::TooLarge => ErrorInfo::new(
             ErrorCode::TooLarge,
-            format!("`{}` is larger than 25 MB, the limit of one file.", r.name),
+            format!(
+                "`{}` is larger than {} MB, the limit of one file.",
+                r.name,
+                crate::limits::max_file_mb()
+            ),
         ),
         RejectReason::ItemTotalExceeded => ErrorInfo::new(
             ErrorCode::TooLarge,
@@ -292,7 +296,7 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    use crate::limits::MAX_FILE_BYTES;
+    use crate::limits::DEFAULT_MAX_FILE_BYTES;
     use crate::queue::JobState;
 
     struct Host {
@@ -604,7 +608,7 @@ mod tests {
         let host = Host::new();
         let p = host._dir.path().join("big.bin");
         let f = std::fs::File::create(&p).unwrap();
-        f.set_len(MAX_FILE_BYTES + 1).unwrap();
+        f.set_len(DEFAULT_MAX_FILE_BYTES + 1).unwrap();
         let r = ask(
             &host,
             Request::send(false, None, vec![p.to_string_lossy().into_owned()]),

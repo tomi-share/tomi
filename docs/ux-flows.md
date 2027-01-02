@@ -131,7 +131,7 @@ Rich text is captured **as is**, with no selector. Only a detected format hint i
 - No one-click clipboard sending: the user opens the popover and **pastes**.
 
 ### v1 limit
-- **25 MB per file** (keeps the relay light). Chunking to be considered later.
+- **30 MB per file** (keeps the relay light; a space may set its own on the relay). Chunking to be considered later.
 
 ---
 

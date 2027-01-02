@@ -805,7 +805,7 @@ export const ja: Dictionary = {
     inDays: "{n}日後",
   },
   rejected: {
-    tooLarge: "{name}：25 MBを超えるため、受け付けられません。",
+    tooLarge: "{name}：{max} MBを超えるため、受け付けられません。",
     itemTotalExceeded: "{name}：送信全体が100 MBを超えてしまいます。",
     notAFile: "{name}：ファイルではありません。",
     tooMany: "{name}：1回の送信のファイル数が多すぎます（最大32個）。",
@@ -877,7 +877,7 @@ export const ja: Dictionary = {
       "Tomiサーバーが古すぎるため、スペースを削除できません。サーバーをアップデートしてから、もう一度お試しください。何も消去されていません。",
     "error.departure_refused_unexpected": "Tomiサーバーがリクエストを拒否しました。何も消去されていません。",
     "error.empty_draft": "送信するものがありません。",
-    "error.file_too_large": "{name}は25 MBを超えています。",
+    "error.file_too_large": "{name}は{max} MBを超えています。",
     "error.image": "画像を読み取れません。",
     "error.image_too_large": "この画像は大きすぎてここでは表示できません。「開く」で開いてください。",
     "error.code_too_large": "このファイルは大きすぎて表示できません（最大2 MB）。",

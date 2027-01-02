@@ -197,7 +197,7 @@ class ContactOfferCoordinator(
             var total = 0L
             for (stream in streams) {
                 val size = stream.size ?: continue
-                if (size > StreamPolicy.MAX_FILE_BYTES) return ContactFailure.TooLarge
+                if (size > StreamPolicy.MAX_OFFER_FILE_BYTES) return ContactFailure.TooLarge
                 total += size
                 if (total > StreamPolicy.MAX_ITEM_BYTES) return ContactFailure.TooLarge
             }

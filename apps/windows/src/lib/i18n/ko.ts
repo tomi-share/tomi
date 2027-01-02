@@ -804,7 +804,7 @@ export const ko: Dictionary = {
     inDays: "{n}일 후",
   },
   rejected: {
-    tooLarge: "{name}: 25MB를 넘어 거부되었어요.",
+    tooLarge: "{name}: {max}MB를 넘어 거부되었어요.",
     itemTotalExceeded: "{name}: 보내기 용량이 100MB를 넘게 돼요.",
     notAFile: "{name}: 파일이 아니에요.",
     tooMany: "{name}: 한 번에 보내는 파일이 너무 많아요(최대 32개).",
@@ -876,7 +876,7 @@ export const ko: Dictionary = {
       "Tomi 서버가 너무 오래되어 공간을 삭제할 수 없어요. 서버를 업데이트한 후 다시 시도하세요. 아무것도 지워지지 않았어요.",
     "error.departure_refused_unexpected": "Tomi 서버가 요청을 거부했어요. 아무것도 지워지지 않았어요.",
     "error.empty_draft": "보낼 내용이 없어요.",
-    "error.file_too_large": "{name}이(가) 25MB를 넘어요.",
+    "error.file_too_large": "{name}이(가) {max}MB를 넘어요.",
     "error.image": "읽을 수 없는 이미지예요.",
     "error.image_too_large": "이미지가 너무 커서 여기에 표시할 수 없어요. ‘열기’로 여세요.",
     "error.code_too_large": "파일이 너무 커서 표시할 수 없어요(최대 2MB).",

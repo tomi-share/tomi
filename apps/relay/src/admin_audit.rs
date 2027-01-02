@@ -37,6 +37,7 @@ pub mod kind {
     pub const INVITATIONS_REPLACED: &str = "invitations_replaced";
     pub const INVITATIONS_CANCELLED: &str = "invitations_cancelled";
     pub const QUOTA_SET: &str = "quota_set";
+    pub const FILE_LIMIT_SET: &str = "file_limit_set";
     pub const DEFAULT_QUOTA_SET: &str = "default_quota_set";
     pub const UNIFIEDPUSH_ON: &str = "unifiedpush_on";
     pub const UNIFIEDPUSH_OFF: &str = "unifiedpush_off";

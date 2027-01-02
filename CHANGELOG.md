@@ -9,6 +9,15 @@ version and the frozen vectors in `spec/vectors/`, not by application versions.
 
 ## [Unreleased]
 
+Relay and apps. A new relay alone changes nothing for older apps (they keep 25 MB).
+
+### Added
+- Relay: the largest file can be set for one space, from 1 to 100 MiB, in the web panel or with `tomi-relay admin file-limit`.
+
+### Changed
+- The largest file of an item is 30 MB instead of 25 MB. Windows and Android follow the limit of the space; iOS and macOS
+  offer 30 MB. Files offered to a contact keep 25 MB.
+
 ## [0.5.0] - 2026-12-23
 
 Android and Windows apps (`v0.5.0`); the iOS and macOS apps carry the same version number. No change to the core: the relay needs

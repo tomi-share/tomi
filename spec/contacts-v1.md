@@ -410,7 +410,7 @@ answered offer to another of the person's devices.
 | Message | the room of an item: its JSON padded as an item's payload (`format-v1.md` §5.3), 256 to **1 048 576** bytes (`MAX_PAYLOAD_LEN`), in a blob of its own (§6.6). A sender also leaves room for what the recipient's item adds to it (`item_overhead_max`: 2 048 bytes, and 384 plus the escaped name per file) and refuses beyond as it refuses an item: `invalid_input` "payload exceeds 1 MiB" |
 | File name in the manifest | 1 to 255 UTF-8 bytes |
 | Manifest | ≤ **12 288** bytes padded (a sender that cannot fit its names refuses: `offer_too_large`); the message is not in it |
-| One file | ≤ 25 MiB plaintext; the offer ≤ 100 MiB (`api-v1.md` §2.8, same as an item) |
+| One file | ≤ 25 MiB plaintext, whatever the limit of the spaces (an item may take more, `api-v1.md` §2.8); the offer ≤ 100 MiB |
 | Recipient devices | 1 to **20** (`max_devices`'s default; a sender with more contact-capable recipient devices refuses: `too_many_recipient_devices`) |
 | Lifetime | 7 days from the relay's `created_at` (`contact_offer_ttl_secs`) |
 | `created_at` window (recipient) | not more than 1 hour in the future, not older than lifetime + 1 day |

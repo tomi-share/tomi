@@ -348,8 +348,8 @@ accepts an empty item.
 | `removed` | boolean | no | **local copy only**: `true` = attachment removed, entry emptied but kept in place (§8.10.4); never written into an envelope |
 
 The format bounds neither the number of attachments nor their sizes. An emitter keeps to the limits of
-sending (`api-v1.md` §2.8: 32 files, 25 MiB each and 100 MiB in all in the apps, and the limits the relay
-announced); a reader accepts any number and size.
+sending (`api-v1.md` §2.8: 32 files, 30 MiB each by default and 100 MiB in all in the apps, and the limits the
+relay announced); a reader accepts any number and size.
 
 The base64 MUST be canonical (zero padding bits); otherwise `malformed_payload`.
 
@@ -649,7 +649,7 @@ size of the file.
 
 ### 6.6 Limits
 
-The format admits up to `2^32` chunks. The product limit (25 MB per file,
+The format admits up to `2^32` chunks. The product limit (30 MB per file by default,
 PROJECT.md §5) is a client setting, not a format setting.
 
 ### 6.7 Padding

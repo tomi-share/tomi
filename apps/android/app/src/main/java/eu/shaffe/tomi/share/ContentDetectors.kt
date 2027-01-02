@@ -159,7 +159,12 @@ object StreamPolicy {
         return isAcceptable(parsed.scheme, parsed.authority, own)
     }
 
-    const val MAX_FILE_BYTES: Long = 25L * 1024 * 1024
+    const val DEFAULT_MAX_FILE_BYTES: Long = 30L * 1024 * 1024
+    /** The largest file of this space, as the core last said (the relay may set another one). */
+    @Volatile
+    var maxFileBytes: Long = DEFAULT_MAX_FILE_BYTES
+    /** An offer to a contact keeps its own limit (`spec/contacts-v1.md`). */
+    const val MAX_OFFER_FILE_BYTES: Long = 25L * 1024 * 1024
     const val MAX_ITEM_BYTES: Long = 100L * 1024 * 1024
     /** Files in one item: what every app offers (`spec/api-v1.md` 2.8, `MAX_ITEM_FILES` of the core). */
     const val MAX_STREAMS: Int = 32

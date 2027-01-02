@@ -350,7 +350,7 @@ given only to that space (`quota` of `GET /v1/space`).
 | Key | Default | Scope |
 |-----|--------|--------|
 | `max_envelope_bytes` | 1 114 112 (1 MiB + 64 KiB; format v1 produces at most 1 048 712 bytes) | size of an item's envelope, decoded bytes |
-| `max_blob_bytes` | 26 279 936 (25 MiB + 64 KiB margin for the encryption overhead) | one blob |
+| `max_blob_bytes` | 31 522 816 (30 MiB + 64 KiB margin for the encryption overhead) | one blob. The relay may set another one for a space (`admin file-limit`, web panel): the `limits` of `GET /v1/space` and of the session carry the value of the space, those of `GET /v1/hello` the configured one |
 | `max_item_blob_bytes` | 105 119 744 (100 MiB + 256 KiB) | sum of an item's blobs |
 | `max_blobs_per_item` | 32 | |
 | `max_upload_part_bytes` | 1 048 576 (1 MiB) | body of a blob `PATCH` |
@@ -378,10 +378,13 @@ given only to that space (`quota` of `GET /v1/space`).
 
 The `contact_*` limits are published in `GET /v1/hello` `limits` only when the feature is on (additive; a client tolerates their absence).
 
-The limits "25 MiB per file, 100 MiB per item, **32 files per item**" are limits on the **plaintext**,
+The limits "30 MiB per file, 100 MiB per item, **32 files per item**" are limits on the **plaintext**,
 applied first by the client (immediate refusal at upload, D18): they are what every app offers, and with
 them the blobs fit the defaults above (`tomi-core`: `MAX_ITEM_FILE_BYTES`, `MAX_ITEM_FILES_BYTES`,
-`MAX_ITEM_FILES`). The relay applies the limits above to the ciphertext.
+`MAX_ITEM_FILES`). The relay applies the limits above to the ciphertext. The limit per file follows the
+space: a client takes `max_blob_bytes − 65 536` of the `limits` its space announces, at most 100 MiB
+(`tomi-core`: `max_file_len`), so a relay that still announces 26 279 936 keeps 25 MiB. A space may take
+from 1 to 100 MiB per file.
 
 Before it queues an item (§7.7), a client checks its files against the limits the relay **announced**
 (the defaults until it has): the number of files against `max_blobs_per_item`, each blob against
@@ -3605,6 +3608,7 @@ cannot remove, delete, empty the trash or invite.
 | Empty the trash | `POST api/actions` `empty_trash` `{space_ids, confirm: "vider"}` | step-up tied to the exact entries + the word typed; 2 emptyings / 24 h; optional device-bound key; deletes for good |
 | Create or replace the invitations | `POST api/actions` `create_invitation` (`new` \| `rotate`) | step-up; 5 invitations / hour |
 | Quota of one space | `POST api/spaces/quota` `{space_id, value, confirm?}` | session; `409` `confirmation_required` (with `blocked`) if the space would be blocked |
+| Largest file of one space | `POST api/spaces/file-limit` `{space_id, value}` (bytes, 1 048 576 to 104 857 600; `null` = the configuration) | session; removes nothing |
 | Default quota | `POST api/quota` `{default_bytes, confirm?}` | session; same confirmation, listing the blocked spaces; `400` if it would leave no default quota while contacts are asked for |
 | UnifiedPush switch | `POST api/push` `{unifiedpush: true \| false \| null}` | session; `null` = back to the configuration |
 | Contacts switch (§4.15) | `POST api/contacts` `{contacts: true \| false \| null}` | session; `null` = back to the configuration; `400` if contacts would be asked for without a default quota of a space |
@@ -3669,7 +3673,7 @@ Restoring stays CLI only.
 device) and the number of the key; 90 days at most, and 500 lines for the ordinary kinds. The lines of what
 destroys data or changes who can get in (devices removed, spaces deleted, invitations, keys, policy, path, trash) are
 only purged by age, so that a session alone, which can write quota and sign-in lines, never pushes them out. The
-session-only routes (`api/spaces/quota`, `api/quota`, `api/push`, `api/contacts`, `api/invitations/cancel`, `api/sessions/close-all`) share the
+session-only routes (`api/spaces/quota`, `api/spaces/file-limit`, `api/quota`, `api/push`, `api/contacts`, `api/invitations/cancel`, `api/sessions/close-all`) share the
 rate limit of the other sensitive routes. The number of the key is the one that signed the step-up (for a
 session-only action: the key that opened the session). Never a device name, an address, a token, a code or a
 value of a request. It records sign-ins, refused step-ups, the actions above, the keys added or removed, the path

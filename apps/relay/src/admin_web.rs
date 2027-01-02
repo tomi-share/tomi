@@ -621,6 +621,10 @@ pub enum JournalKind {
     SpaceQuotaUnlimited,
     /// The quota of one space went back to the default.
     SpaceQuotaDefault,
+    /// The largest file of one space was set to a number of bytes.
+    SpaceFileLimitSet,
+    /// The largest file of one space went back to the default.
+    SpaceFileLimitDefault,
     /// `tomi-relay admin web --rotate-path`: every session was closed.
     PathRotated,
     /// `tomi-relay admin web reset`: the passkeys were removed, every session closed.
@@ -664,6 +668,8 @@ impl JournalKind {
             Self::SpaceQuotaSet => "space_quota_set",
             Self::SpaceQuotaUnlimited => "space_quota_unlimited",
             Self::SpaceQuotaDefault => "space_quota_default",
+            Self::SpaceFileLimitSet => "space_file_limit_set",
+            Self::SpaceFileLimitDefault => "space_file_limit_default",
             Self::PathRotated => "path_rotated",
             Self::PasskeyReset => "passkey_reset",
             Self::PasskeyRemoved => "passkey_removed",
@@ -1224,6 +1230,9 @@ async fn handle(
         ("POST", "api/stepup/options") => crate::admin_actions::stepup_options(st, web, req).await,
         ("POST", "api/actions") => crate::admin_actions::run_action(st, web, req).await,
         ("POST", "api/spaces/quota") => crate::admin_actions::set_space_quota(st, web, req).await,
+        ("POST", "api/spaces/file-limit") => {
+            crate::admin_actions::set_space_file_limit(st, web, req).await
+        }
         ("POST", "api/invitations/cancel") => {
             crate::admin_actions::cancel_invitations(st, web, req).await
         }
@@ -1693,6 +1702,8 @@ async fn spaces(st: &AppState) -> Result<Response, ApiError> {
                 "used_bytes": r["used_bytes"],
                 "max_bytes": r["max_bytes"],
                 "quota_source": r["quota_source"],
+                "max_file_bytes": r["max_file_bytes"],
+                "file_limit_source": r["file_limit_source"],
                 // Added later (additive): counts, dates and a flag, as `admin spaces --json`.
                 "present": r["present"],
                 "last_activity_at": r["last_activity_at"],

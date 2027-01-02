@@ -66,8 +66,9 @@ pub async fn create(State(st): State<AppState>, req: Request) -> ApiResult<Respo
     let blob_id = o.uuid("blob_id", true);
     let size = o.uint("size", true, 0, u64::MAX);
     if let Some(s) = size {
-        if s > st.cfg.max_blob_bytes {
-            return Err(ApiError::payload_too_large(st.cfg.max_blob_bytes));
+        let max = st.spaces.max_blob_bytes(&ctx.space()?.id, &st.cfg);
+        if s > max {
+            return Err(ApiError::payload_too_large(max));
         }
         if s == 0 {
             o.error("size", "must be at least 1");

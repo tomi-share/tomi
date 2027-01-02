@@ -376,6 +376,17 @@ CREATE TABLE IF NOT EXISTS default_space_quota (
 );
 ";
 
+/// The largest file of a space that has one of its own, set from the web panel or with
+/// `admin file-limit`, in `routing.db`. An **additive** migration like [`DEFAULT_QUOTA_SCHEMA`]: a
+/// relay of the previous version ignores the table. **No row** means the relay's `max_blob_bytes`.
+/// `max_bytes` is the size of the file; the blob limit adds the encryption overhead.
+pub const FILE_LIMITS_SCHEMA: &str = r"
+CREATE TABLE IF NOT EXISTS space_file_limits (
+  space_id   TEXT PRIMARY KEY,
+  max_bytes  INTEGER NOT NULL CHECK (max_bytes > 0)
+);
+";
+
 /// Whether the UnifiedPush sender is on, as set from the web panel (`admin_web.rs`), in
 /// `routing.db`. An **additive** migration like [`DEFAULT_QUOTA_SCHEMA`]: `CREATE TABLE IF NOT
 /// EXISTS`, `user_version` stays at 1, a relay of the previous version ignores the table, and a
@@ -573,6 +584,7 @@ impl Db {
                 PUSH_PROVIDER_HEALTH_SCHEMA,
                 PUSH_SETTINGS_SCHEMA,
                 CONTACTS_SETTINGS_SCHEMA,
+                FILE_LIMITS_SCHEMA,
             ],
             true,
         )?;
@@ -639,6 +651,7 @@ impl Db {
             r.execute_batch(PUSH_PROVIDER_HEALTH_SCHEMA)?;
             r.execute_batch(PUSH_SETTINGS_SCHEMA)?;
             r.execute_batch(CONTACTS_SETTINGS_SCHEMA)?;
+            r.execute_batch(FILE_LIMITS_SCHEMA)?;
             readers.push(Mutex::new(Some(r)));
         }
         Ok(Arc::new(Db {

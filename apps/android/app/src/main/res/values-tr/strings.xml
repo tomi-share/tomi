@@ -267,8 +267,8 @@
     <string name="notice_send_too_large_for_relay">Aktarıcınız için çok fazla ya da çok büyük dosya var: aktarıcınız Tomi’den daha azını kabul ediyor. Daha az ya da daha küçük dosya gönderin.</string>
     <string name="banner_sent">Gönderildi</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d dosya atlandı: dosya başına en fazla 25 MB, toplam 100 MB, en fazla 32 dosya</item>
-        <item quantity="other">%1$d dosya atlandı: dosya başına en fazla 25 MB, toplam 100 MB, en fazla 32 dosya</item>
+        <item quantity="one">%1$d dosya atlandı: dosya başına en fazla %2$d MB, toplam 100 MB, en fazla 32 dosya</item>
+        <item quantity="other">%1$d dosya atlandı: dosya başına en fazla %2$d MB, toplam 100 MB, en fazla 32 dosya</item>
     </plurals>
     <string name="sheet_title">Gönderim seçenekleri</string>
 

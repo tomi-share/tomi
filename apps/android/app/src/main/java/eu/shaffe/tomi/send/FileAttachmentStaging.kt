@@ -14,7 +14,7 @@ import java.io.IOException
 
 /**
  * Copies shared content to `cache/<root>/<draftId>/` with the attachment size limits
- * (25 MB per file, 100 MB per item). Files over the limit are skipped, the others are kept. [root] is [ROOT] (`outgoing`, the items sent to
+ * (the largest file of the space, 25 MB for an offer; 100 MB per item). Files over the limit are skipped, the others are kept. [root] is [ROOT] (`outgoing`, the items sent to
  * the person's own devices) or [OFFER_ROOT] (`offer-staging`, the files offered to a contact).
  */
 class FileAttachmentStaging(private val context: Context, private val root: String = ROOT) : AttachmentStaging {
@@ -27,9 +27,10 @@ class FileAttachmentStaging(private val context: Context, private val root: Stri
             var skipped = 0
             var unreadable = 0
             var total = 0L
+            val maxFile = if (root == OFFER_ROOT) StreamPolicy.MAX_OFFER_FILE_BYTES else StreamPolicy.maxFileBytes
             streams.forEachIndexed { index, stream ->
                 val declared = stream.size
-                if (declared != null && (declared > StreamPolicy.MAX_FILE_BYTES || total + declared > StreamPolicy.MAX_ITEM_BYTES)) {
+                if (declared != null && (declared > maxFile || total + declared > StreamPolicy.MAX_ITEM_BYTES)) {
                     skipped++
                     return@forEachIndexed
                 }
@@ -41,7 +42,7 @@ class FileAttachmentStaging(private val context: Context, private val root: Stri
                 val shownName = AttachmentUris.cleanName(raw.substringAfterLast('/').substringAfterLast('\\')) ?: name
                 val target = File(dir, "$index-$name")
                 val copied = try {
-                    copyBounded(stream.uri, target, StreamPolicy.MAX_FILE_BYTES.coerceAtMost(StreamPolicy.MAX_ITEM_BYTES - total))
+                    copyBounded(stream.uri, target, maxFile.coerceAtMost(StreamPolicy.MAX_ITEM_BYTES - total))
                 } catch (_: IOException) {
                     UNREADABLE
                 } catch (_: SecurityException) {

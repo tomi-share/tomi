@@ -821,7 +821,7 @@ export const nl: Dictionary = {
     inDays: "over {n} d",
   },
   rejected: {
-    tooLarge: "{name}: groter dan 25 MB, geweigerd.",
+    tooLarge: "{name}: groter dan {max} MB, geweigerd.",
     itemTotalExceeded: "{name}: de verzending zou groter worden dan 100 MB.",
     notAFile: "{name}: dit is geen bestand.",
     tooMany: "{name}: te veel bestanden in één verzending (maximaal 32).",
@@ -896,7 +896,7 @@ export const nl: Dictionary = {
       "Je Tomi-server is te oud om de ruimte te verwijderen. Werk hem bij en probeer het opnieuw. Er is niets gewist.",
     "error.departure_refused_unexpected": "Je Tomi-server heeft het verzoek geweigerd. Er is niets gewist.",
     "error.empty_draft": "Er is niets om te versturen.",
-    "error.file_too_large": "{name} is groter dan 25 MB.",
+    "error.file_too_large": "{name} is groter dan {max} MB.",
     "error.image": "Onleesbare afbeelding.",
     "error.image_too_large": "Deze afbeelding is te groot om hier te tonen. Open haar met “Openen”.",
     "error.code_too_large": "Dit bestand is te groot om te tonen (maximaal 2 MB).",

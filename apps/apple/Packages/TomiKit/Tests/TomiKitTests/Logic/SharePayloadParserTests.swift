@@ -175,12 +175,12 @@ final class SharePayloadParserTests: XCTestCase {
     }
 
     func testFileAndItemSizeLimits() {
-        XCTAssertEqual(ShareLimits.maxFileBytes, 25 * 1024 * 1024)
+        XCTAssertEqual(ShareLimits.maxFileBytes, 30 * 1024 * 1024)
         XCTAssertEqual(ShareLimits.maxItemBytes, 100 * 1024 * 1024)
         XCTAssertFalse(ShareLimits.exceeds([file("a", size: ShareLimits.maxFileBytes)]))
         XCTAssertTrue(ShareLimits.exceeds([file("a", size: ShareLimits.maxFileBytes + 1)]))
         let fiveBig = (0..<5).map { file("\($0)", size: ShareLimits.maxFileBytes) }
-        XCTAssertTrue(ShareLimits.exceeds(fiveBig), "5 x 25 MB is over 100 MB")
+        XCTAssertTrue(ShareLimits.exceeds(fiveBig), "5 x 30 MB is over 100 MB")
         XCTAssertFalse(ShareLimits.exceeds(Array(fiveBig.prefix(4))))
     }
 

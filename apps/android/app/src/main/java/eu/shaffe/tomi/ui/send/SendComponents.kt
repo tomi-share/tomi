@@ -1,5 +1,6 @@
 package eu.shaffe.tomi.ui.send
 
+import eu.shaffe.tomi.share.StreamPolicy
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -199,7 +200,7 @@ fun SentBanner(
                     Text(stringResource(R.string.banner_sent), style = MaterialTheme.typography.bodyLarge)
                     if (skippedFiles > 0) {
                         Text(
-                            pluralStringResource(R.plurals.banner_files_skipped, skippedFiles, skippedFiles),
+                            pluralStringResource(R.plurals.banner_files_skipped, skippedFiles, skippedFiles, StreamPolicy.maxFileBytes / (1024 * 1024)),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }

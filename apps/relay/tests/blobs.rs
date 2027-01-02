@@ -247,9 +247,9 @@ async fn a84_sizes_and_quota() {
     let (devs, _) = env.space_of(1).await;
     let d = &devs[0];
     // Over the size limit of a blob.
-    let r = env.create_blob(d, &new_uuid(), 26_279_937).await;
+    let r = env.create_blob(d, &new_uuid(), 31_522_817).await;
     r.err(413, "payload_too_large");
-    assert_eq!(r.json()["limit"], 26_279_936);
+    assert_eq!(r.json()["limit"], 31_522_816);
     env.create_blob(d, &new_uuid(), 0)
         .await
         .err(422, "validation_failed");
@@ -413,4 +413,58 @@ async fn the_headers_of_a_part_are_checked_in_order() {
         .err(404, "not_found");
     env.delete(d, &format!("/v1/blobs/{small}")).await.ok(204);
     assert!(!blob_path(&env, &small).exists());
+}
+
+#[tokio::test]
+async fn the_largest_file_of_a_space_is_its_own() {
+    use tomi_relay::admin::{run, Cmd};
+
+    let a = Env::new().await;
+    let (da, _) = a.space_of(1).await;
+    let b = a.another_space().await;
+    let (db, _) = b.space_of(1).await;
+    let limit = |value: &str| Cmd::FileLimit {
+        space: Some(a.space_id[..8].to_owned()),
+        value: value.into(),
+    };
+    let announced = |v: serde_json::Value| v["limits"]["max_blob_bytes"].as_u64().unwrap();
+    let default = 31_522_816;
+    let margin = 65_536;
+
+    // Bigger than the default for A: announced to A and accepted from A only.
+    let set = run(&a.state, limit("41943040")).await;
+    assert_eq!(set.exit, 0, "{}", set.stderr);
+    let space = a.get(&da[0], "/v1/space").await.ok(200);
+    assert_eq!(announced(space), 41_943_040 + margin);
+    a.create_blob(&da[0], &new_uuid(), default + 1)
+        .await
+        .ok(201);
+    let r = a
+        .create_blob(&da[0], &new_uuid(), 41_943_041 + margin)
+        .await;
+    r.err(413, "payload_too_large");
+    assert_eq!(r.json()["limit"], 41_943_040 + margin);
+    b.create_blob(&db[0], &new_uuid(), default + 1)
+        .await
+        .err(413, "payload_too_large");
+    assert_eq!(announced(b.get(&db[0], "/v1/space").await.ok(200)), default);
+
+    // Smaller.
+    assert_eq!(run(&a.state, limit("1048576")).await.exit, 0);
+    a.create_blob(&da[0], &new_uuid(), 2 * 1_048_576)
+        .await
+        .err(413, "payload_too_large");
+
+    // Out of bounds: refused, nothing changes.
+    for value in ["1048575", "104857601", "none", ""] {
+        assert_eq!(run(&a.state, limit(value)).await.exit, 2, "{value:?}");
+    }
+    assert_eq!(
+        a.state.spaces.file_limit_override(&a.space().id),
+        Some(1_048_576)
+    );
+
+    // Back to the default of the relay.
+    assert_eq!(run(&a.state, limit("default")).await.exit, 0);
+    assert_eq!(announced(a.get(&da[0], "/v1/space").await.ok(200)), default);
 }

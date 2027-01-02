@@ -89,7 +89,7 @@ content" switch, expiry choice, "Send" button.
 After "Send": "Sent · Undo" banner for 3 s (the item has not left yet), then the send queue of the core with retries; a
 failed send stays visible with "Try again". Offline: "Offline · waiting" banner (as on the mobiles).
 
-Send limits: those of the mobiles, through the shared code (25 MB per file, 100 MB per send, **20 files**).
+Send limits: those of the mobiles, through the shared code (30 MB per file, 100 MB per send, **20 files**).
 Thumbnails: as on iOS, including those of PDFs, videos and documents (Quick Look).
 
 ### 2.3 Receiving and viewing

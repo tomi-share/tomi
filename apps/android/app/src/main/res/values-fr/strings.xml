@@ -267,8 +267,8 @@
     <string name="notice_send_too_large_for_relay">Trop de fichiers ou des fichiers trop volumineux pour ton relais, qui accepte moins que Tomi. Envoie moins de fichiers ou des fichiers plus légers.</string>
     <string name="banner_sent">Envoyé</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d fichier ignoré : 25 Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus</item>
-        <item quantity="other">%1$d fichiers ignorés : 25 Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus</item>
+        <item quantity="one">%1$d fichier ignoré : %2$d Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus</item>
+        <item quantity="other">%1$d fichiers ignorés : %2$d Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus</item>
     </plurals>
     <string name="sheet_title">Options d’envoi</string>
 

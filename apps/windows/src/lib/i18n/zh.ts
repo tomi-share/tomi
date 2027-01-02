@@ -805,7 +805,7 @@ export const zh: Dictionary = {
     inDays: "{n} 天后",
   },
   rejected: {
-    tooLarge: "{name}：超过 25 MB，已拒绝。",
+    tooLarge: "{name}：超过 {max} MB，已拒绝。",
     itemTotalExceeded: "{name}：此次发送将超过 100 MB。",
     notAFile: "{name}：这不是文件。",
     tooMany: "{name}：单次发送的文件过多（最多 32 个）。",
@@ -877,7 +877,7 @@ export const zh: Dictionary = {
       "你的 Tomi 服务器版本过旧，无法删除空间。请更新后重试。未抹掉任何内容。",
     "error.departure_refused_unexpected": "你的 Tomi 服务器拒绝了请求。未抹掉任何内容。",
     "error.empty_draft": "没有要发送的内容。",
-    "error.file_too_large": "{name} 超过 25 MB。",
+    "error.file_too_large": "{name} 超过 {max} MB。",
     "error.image": "图片无法读取。",
     "error.image_too_large": "此图片太大，无法在这里显示。请用“打开”来打开它。",
     "error.code_too_large": "此文件太大，无法显示（最大 2 MB）。",

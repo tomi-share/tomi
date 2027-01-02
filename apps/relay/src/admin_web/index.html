@@ -281,6 +281,23 @@
                 <button type="button" class="btn ghost" id="sq-none">Sans limite</button>
               </div>
             </form>
+            <!-- Taille maximale d'un fichier de cet espace : session seule, rien n'est supprimé. -->
+            <div class="quota-line">
+              <p class="caption" id="d-file"></p>
+              <button type="button" class="btn ghost sm" id="sf-edit" aria-expanded="false" aria-controls="sf-form">Modifier la taille des fichiers</button>
+            </div>
+            <form class="quota-form sq-form" id="sf-form" autocomplete="off" novalidate hidden>
+              <label for="sf-mib">Taille maximale d’un fichier</label>
+              <span class="field-unit">
+                <input id="sf-mib" type="text" inputmode="numeric" autocomplete="off" maxlength="5" aria-describedby="sf-preview">
+                <span class="unit" aria-hidden="true">Mio</span>
+              </span>
+              <button type="submit" class="btn">Enregistrer</button>
+              <span class="caption preview" id="sf-preview" aria-live="polite"></span>
+              <div class="actions quiet">
+                <button type="button" class="btn ghost" id="sf-default">Revenir au réglage du relais</button>
+              </div>
+            </form>
           </div>
           <p class="note-line" id="d-rotation"></p>
         </div>

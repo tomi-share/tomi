@@ -1215,6 +1215,7 @@ async fn a_post_needs_the_origin_of_the_relay_and_the_custom_header() {
         "api/login/finish",
         "api/logout",
         "api/spaces/quota",
+        "api/spaces/file-limit",
         "api/invitations/cancel",
         "api/sessions/close-all",
     ] {
@@ -3152,6 +3153,54 @@ async fn deleting_a_space_asks_its_eight_characters_and_goes_to_the_trash() {
     .await;
     assert_eq!(out.exit, 0, "{}", out.stderr);
     assert_eq!(env.state.spaces.list().len(), 1);
+}
+
+#[tokio::test]
+async fn the_largest_file_of_a_space_is_set_from_the_panel() {
+    let env = panel().await;
+    let seg = segment(&env);
+    let (_devs, _) = env.space_of(1).await;
+    let mut auth = Authenticator::for_test_relay();
+    let cookie = signed_in(&env, &mut auth).await;
+    let space = env.space_id[..8].to_owned();
+
+    env.clock.advance_secs(11);
+    let set = post(
+        &env,
+        &seg,
+        "api/spaces/file-limit",
+        json!({ "space_id": space, "value": 41_943_040 }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    assert_eq!(set["max_file_bytes"], 41_943_040);
+    assert_eq!(set["file_limit_source"], "space");
+    assert_eq!(audit_count(&env, "file_limit_set"), 1);
+    for value in [json!(12), json!(104_857_601), json!("default")] {
+        env.clock.advance_secs(11);
+        post(
+            &env,
+            &seg,
+            "api/spaces/file-limit",
+            json!({ "space_id": space, "value": value }),
+            Some(&cookie),
+        )
+        .await
+        .err(400, "bad_request");
+    }
+    env.clock.advance_secs(11);
+    let unset = post(
+        &env,
+        &seg,
+        "api/spaces/file-limit",
+        json!({ "space_id": space, "value": null }),
+        Some(&cookie),
+    )
+    .await
+    .ok(200);
+    assert_eq!(unset["max_file_bytes"], 31_457_280);
+    assert_eq!(unset["file_limit_source"], "default");
 }
 
 #[tokio::test]

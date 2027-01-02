@@ -1384,7 +1384,11 @@ impl TomiCore for RealCore {
     fn status(&self) -> CoreStatus {
         match &self.current() {
             Some(e) => CoreStatus {
-                paired: e.is_provisioned(),
+                paired: {
+                    // Everything that sends asks for the status first: the limit follows here.
+                    crate::limits::set_max_file_bytes(e.max_file_bytes());
+                    e.is_provisioned()
+                },
                 space: map_space(e.space_status()),
                 unavailable: None,
             },

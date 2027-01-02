@@ -6,7 +6,7 @@ use crate::deeplink::MAX_URL_LEN;
 use crate::detect;
 use crate::error::{AppError, AppResult};
 use crate::expiry::{self, ExpiryChoice};
-use crate::limits::{self, json_len, MAX_FILE_BYTES, MAX_ITEM_BYTES};
+use crate::limits::{self, json_len, MAX_ITEM_BYTES};
 use crate::model::{Attachment, ItemDraft, SourceFormat, TextBody, REDACTED};
 
 pub const MAX_TITLE_CHARS: usize = 300;
@@ -198,10 +198,10 @@ pub fn build_draft(input: DraftInput, now_ms: i64) -> AppResult<ItemDraft> {
     // Attachments: per-file and per-item limits, checked again on real sizes.
     let mut total = 0u64;
     for a in &input.attachments {
-        if a.size > MAX_FILE_BYTES {
+        if a.size > limits::max_file_bytes() {
             return Err(AppError::with(
                 "error.file_too_large",
-                serde_json::json!({ "name": a.name }),
+                serde_json::json!({ "name": a.name, "max": limits::max_file_mb() }),
             ));
         }
         total += a.size;
@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn file_and_item_limits_are_enforced() {
         let mut i = input();
-        i.attachments = vec![file(25 * MB + 1)];
+        i.attachments = vec![file(30 * MB + 1)];
         assert_eq!(
             build_draft(i, NOW).unwrap_err().code,
             "error.file_too_large"

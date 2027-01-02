@@ -79,7 +79,7 @@ pub const MAX_OFFER_FILES: usize = crate::MAX_ITEM_FILES;
 /// Most blobs one offer lists (§6.1): its files, and the blob of its message (§6.6).
 pub const MAX_OFFER_BLOBS: usize = MAX_OFFER_FILES + 1;
 /// Largest file of an offer, plaintext bytes (§6.1).
-pub const MAX_OFFER_FILE_BYTES: u64 = crate::MAX_ITEM_FILE_BYTES;
+pub const MAX_OFFER_FILE_BYTES: u64 = 26_214_400;
 /// Largest offer, plaintext bytes (§6.1).
 pub const MAX_OFFER_BYTES: u64 = crate::MAX_ITEM_FILES_BYTES;
 /// Lifetime of an offer at the relay, in seconds (§6.1).

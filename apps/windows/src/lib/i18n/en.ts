@@ -828,7 +828,7 @@ export const en = {
     inDays: "in {n} d",
   },
   rejected: {
-    tooLarge: "{name}: over 25 MB, refused.",
+    tooLarge: "{name}: over {max} MB, refused.",
     itemTotalExceeded: "{name}: the send would exceed 100 MB.",
     notAFile: "{name}: this is not a file.",
     tooMany: "{name}: too many files in a single send (32 at most).",
@@ -901,7 +901,7 @@ export const en = {
       "Your Tomi server is too old to delete the space. Update it, then try again. Nothing has been erased.",
     "error.departure_refused_unexpected": "Your Tomi server refused the request. Nothing has been erased.",
     "error.empty_draft": "There is nothing to send.",
-    "error.file_too_large": "{name} is over 25 MB.",
+    "error.file_too_large": "{name} is over {max} MB.",
     "error.image": "Unreadable image.",
     "error.image_too_large": "This image is too large to be shown here. Open it with “Open”.",
     "error.code_too_large": "This file is too large to be shown (2 MB maximum).",

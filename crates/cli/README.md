@@ -68,7 +68,7 @@ A Tomi app older than this option refuses a send with a title and asks for an up
   "Local interfaces"). A secret given with `-t` stays in the shell history and in the process list: read it from the
   standard input (`--secret -`).
 - Files are given by path and opened by the app, which refuses a folder, a missing file, a relative path and anything over
-  the limits (25 MB per file, 100 MB and 32 files per item).
+  the limits (30 MB per file by default, 100 MB and 32 files per item).
 
 ## Building
 

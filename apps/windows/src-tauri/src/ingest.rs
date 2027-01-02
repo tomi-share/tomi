@@ -145,7 +145,7 @@ pub fn validate_attachments_with(
             limits::RejectReason::NotAFile => AppError::new("error.attachment_missing"),
             limits::RejectReason::TooLarge => AppError::with(
                 "error.file_too_large",
-                serde_json::json!({ "name": r.name }),
+                serde_json::json!({ "name": r.name, "max": limits::max_file_mb() }),
             ),
             limits::RejectReason::ItemTotalExceeded | limits::RejectReason::TooMany => {
                 AppError::new("error.item_too_large")
@@ -280,10 +280,10 @@ pub fn stage_bytes(
     bytes: &[u8],
     hidden: bool,
 ) -> AppResult<Attachment> {
-    if bytes.len() as u64 > limits::MAX_FILE_BYTES {
+    if bytes.len() as u64 > limits::max_file_bytes() {
         return Err(AppError::with(
             "error.file_too_large",
-            serde_json::json!({ "name": name }),
+            serde_json::json!({ "name": name, "max": limits::max_file_mb() }),
         ));
     }
     let dir = registry
@@ -311,7 +311,7 @@ mod tests {
         std::fs::write(&ok, b"hello").unwrap();
         let big = dir.path().join("big.bin");
         let f = std::fs::File::create(&big).unwrap();
-        f.set_len(limits::MAX_FILE_BYTES + 1).unwrap();
+        f.set_len(limits::max_file_bytes() + 1).unwrap();
         let folder = dir.path().join("folder");
         std::fs::create_dir(&folder).unwrap();
 
@@ -357,7 +357,7 @@ mod tests {
         let hidden = stage_bytes(&reg, "code.png", b"png", true).unwrap();
         assert!(reg.is_hidden(Path::new(&hidden.path.unwrap())));
 
-        let too_big = vec![0u8; limits::MAX_FILE_BYTES as usize + 1];
+        let too_big = vec![0u8; limits::max_file_bytes() as usize + 1];
         assert_eq!(
             stage_bytes(&reg, "x.bin", &too_big, false)
                 .unwrap_err()
@@ -441,7 +441,7 @@ mod tests {
         let big = dir.path().join("big.bin");
         std::fs::File::create(&big)
             .unwrap()
-            .set_len(limits::MAX_FILE_BYTES + 1)
+            .set_len(limits::max_file_bytes() + 1)
             .unwrap();
         reg.register_user_file(&big);
         let declared = Attachment {

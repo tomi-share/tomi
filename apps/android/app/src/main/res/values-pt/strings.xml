@@ -278,9 +278,9 @@
     <string name="notice_send_too_large_for_relay">Arquivos demais ou grandes demais para o seu retransmissor, que aceita menos que o Tomi. Envie menos arquivos ou arquivos menores.</string>
     <string name="banner_sent">Enviado</string>
     <plurals name="banner_files_skipped">
-        <item quantity="one">%1$d arquivo ignorado: máximo de 25 MB por arquivo, de 100 MB no total e de 32 arquivos</item>
-        <item quantity="many">%1$d arquivos ignorados: máximo de 25 MB por arquivo, de 100 MB no total e de 32 arquivos</item>
-        <item quantity="other">%1$d arquivos ignorados: máximo de 25 MB por arquivo, de 100 MB no total e de 32 arquivos</item>
+        <item quantity="one">%1$d arquivo ignorado: máximo de %2$d MB por arquivo, de 100 MB no total e de 32 arquivos</item>
+        <item quantity="many">%1$d arquivos ignorados: máximo de %2$d MB por arquivo, de 100 MB no total e de 32 arquivos</item>
+        <item quantity="other">%1$d arquivos ignorados: máximo de %2$d MB por arquivo, de 100 MB no total e de 32 arquivos</item>
     </plurals>
     <string name="sheet_title">Opções de envio</string>
 

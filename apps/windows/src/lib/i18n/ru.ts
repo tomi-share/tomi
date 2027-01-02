@@ -852,7 +852,7 @@ export const ru: Dictionary = {
     inDays: "через {n} дн.",
   },
   rejected: {
-    tooLarge: "{name}: больше 25 МБ, отклонено.",
+    tooLarge: "{name}: больше {max} МБ, отклонено.",
     itemTotalExceeded: "{name}: отправка превысила бы 100 МБ.",
     notAFile: "{name}: это не файл.",
     tooMany: "{name}: слишком много файлов в одной отправке (не более 32).",
@@ -926,7 +926,7 @@ export const ru: Dictionary = {
       "Ваш сервер Tomi слишком старый, чтобы удалить пространство. Обновите его и повторите попытку. Ничего не стёрто.",
     "error.departure_refused_unexpected": "Ваш сервер Tomi отклонил запрос. Ничего не стёрто.",
     "error.empty_draft": "Нечего отправлять.",
-    "error.file_too_large": "{name} больше 25 МБ.",
+    "error.file_too_large": "{name} больше {max} МБ.",
     "error.image": "Изображение не читается.",
     "error.image_too_large": "Изображение слишком большое для показа здесь. Откройте его кнопкой «Открыть».",
     "error.code_too_large": "Файл слишком большой для показа (не более 2 МБ).",

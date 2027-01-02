@@ -819,7 +819,7 @@ export const tr: Dictionary = {
     inDays: "{n} g içinde",
   },
   rejected: {
-    tooLarge: "{name}: 25 MB’tan büyük, reddedildi.",
+    tooLarge: "{name}: {max} MB’tan büyük, reddedildi.",
     itemTotalExceeded: "{name}: gönderim 100 MB’ı aşacaktı.",
     notAFile: "{name}: bu bir dosya değil.",
     tooMany: "{name}: tek gönderimde çok fazla dosya (en fazla 32).",
@@ -893,7 +893,7 @@ export const tr: Dictionary = {
       "Tomi sunucunuz alanı silmek için çok eski. Sunucuyu güncelleyin, ardından tekrar deneyin. Hiçbir şey silinmedi.",
     "error.departure_refused_unexpected": "Tomi sunucunuz isteği reddetti. Hiçbir şey silinmedi.",
     "error.empty_draft": "Gönderilecek bir şey yok.",
-    "error.file_too_large": "{name} 25 MB’tan büyük.",
+    "error.file_too_large": "{name} {max} MB’tan büyük.",
     "error.image": "Okunamayan görsel.",
     "error.image_too_large": "Bu görsel burada gösterilemeyecek kadar büyük. “Aç” ile açın.",
     "error.code_too_large": "Bu dosya gösterilemeyecek kadar büyük (en fazla 2 MB).",

@@ -82,7 +82,7 @@ pub use attachment_tombstone::{
     AttachmentTombstone, ATTACHMENT_TOMBSTONE_AT_MS_MAX, ATTACHMENT_TOMBSTONE_LEN,
 };
 pub use backup::{extract_backup, verify_backup, BackupSummary};
-pub use contacts::{DeviceSet, DeviceSetEntry, FLAG_CONTACT_CAPABLE};
+pub use contacts::{DeviceSet, DeviceSetEntry, FLAG_CONTACT_CAPABLE, MAX_OFFER_FILE_BYTES};
 pub use crypto::{
     labels, new_blob_id, new_item_id, new_space_id, SpaceKey, KEY_LEN, NONCE_LEN, NONCE_PREFIX_LEN,
 };
@@ -96,10 +96,11 @@ pub use envelope::{
 };
 pub use error::{ContactError, CoreError, Result};
 pub use format::{
-    effective_format, encrypted_attachment_len, is_format_supported, padded_file_len, API_VERSION,
-    CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE, DEFAULT_MAX_BLOB_BYTES, DEFAULT_MAX_ITEM_BLOB_BYTES,
-    FORMAT_MAX, FORMAT_MIN, MAX_ITEM_FILES, MAX_ITEM_FILES_BYTES, MAX_ITEM_FILE_BYTES,
-    MAX_PAYLOAD_LEN, PADDED_FILE_MIN, PAYLOAD_PAD_BLOCK, SPACE_KEY_EPOCH_MAX, TAG_LEN,
+    effective_format, encrypted_attachment_len, is_format_supported, max_file_len, padded_file_len,
+    API_VERSION, BLOB_OVERHEAD_BYTES, CHUNK_CIPHERTEXT_SIZE, CHUNK_SIZE, DEFAULT_MAX_BLOB_BYTES,
+    DEFAULT_MAX_ITEM_BLOB_BYTES, FORMAT_MAX, FORMAT_MIN, MAX_ITEM_FILES, MAX_ITEM_FILES_BYTES,
+    MAX_ITEM_FILE_BYTES, MAX_PAYLOAD_LEN, PADDED_FILE_MIN, PAYLOAD_PAD_BLOCK, SPACE_KEY_EPOCH_MAX,
+    TAG_LEN,
 };
 pub use history::{
     history_part_capacity, history_part_count, history_transfer_len, HistoryDevice, HistoryEntry,

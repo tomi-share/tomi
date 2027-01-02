@@ -89,7 +89,7 @@ public struct FileOfferStaging: OfferStaging {
         var unreadable = 0
         var total: Int64 = 0
         for (index, file) in files.prefix(ShareLimits.maxFiles).enumerated() {
-            if file.size > ShareLimits.maxFileBytes || total + max(file.size, 0) > ShareLimits.maxItemBytes {
+            if file.size > ShareLimits.maxOfferFileBytes || total + max(file.size, 0) > ShareLimits.maxItemBytes {
                 skipped += 1
                 continue
             }
@@ -105,7 +105,7 @@ public struct FileOfferStaging: OfferStaging {
             }
             // The real size: a declared one is only a hint.
             let copied = (try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? file.size
-            if copied > ShareLimits.maxFileBytes || total + copied > ShareLimits.maxItemBytes {
+            if copied > ShareLimits.maxOfferFileBytes || total + copied > ShareLimits.maxItemBytes {
                 try? FileManager.default.removeItem(at: target)
                 skipped += 1
                 continue

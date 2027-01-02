@@ -22,8 +22,6 @@
   import RecipientPicker from "./RecipientPicker.svelte";
   import { errorMessage, format, formatBytes, msg } from "./i18n";
 
-  const MAX_FILE_BYTES = 25 * 1024 * 1024;
-
   /** Files are being dropped on the window: a composer that is folded away shows itself. */
   let { onfiles = undefined }: { onfiles?: () => void } = $props();
 
@@ -313,10 +311,12 @@
   async function stageFiles(files: File[]): Promise<void> {
     // Asked before anything is awaited, while the clipboard still holds what is being pasted.
     const sensitive = await api.clipboardSensitive().catch(() => false);
+    const maxFileBytes = await api.maxFileBytes();
     const rejected: string[] = [];
     for (const f of files) {
-      if (f.size > MAX_FILE_BYTES) {
-        rejected.push(format(msg.rejected.tooLarge, { name: f.name || "image" }));
+      if (f.size > maxFileBytes) {
+        const max = Math.floor(maxFileBytes / 1048576);
+        rejected.push(format(msg.rejected.tooLarge, { name: f.name || "image", max }));
         continue;
       }
       try {

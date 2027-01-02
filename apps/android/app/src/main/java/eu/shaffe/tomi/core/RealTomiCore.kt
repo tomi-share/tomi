@@ -1,5 +1,6 @@
 package eu.shaffe.tomi.core
 
+import eu.shaffe.tomi.share.StreamPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -196,6 +197,7 @@ class RealTomiCore(
         // Before isPaired: a collector that sees the device paired must already know whether it is the demo.
         demoState.value = native.isDemo()
         pairedState.value = paired
+        StreamPolicy.maxFileBytes = native.maxItemFileBytes().toLong()
         // No network, answers at once: a relay that stopped offering contacts hides them with the next change the core announces.
         realContacts.refreshAvailable()
         spaceStateFlow.value = native.spaceState().toDomain()

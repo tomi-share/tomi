@@ -16,7 +16,7 @@ use crate::backup::{
 };
 use crate::crypto::{new_blob_id, new_uuid, random_key};
 use crate::error::{CoreError, Result};
-use crate::format::{PaddingLevel, CHUNK_CIPHERTEXT_SIZE, DEFAULT_MAX_BLOB_BYTES};
+use crate::format::{PaddingLevel, CHUNK_CIPHERTEXT_SIZE};
 use crate::history::{
     HistoryDevice, HistoryIndexWriter, HistoryItem, HistoryKey, HistoryPartEncryptor,
     TransferredFile,
@@ -28,6 +28,10 @@ use crate::runtime::padding::pad_copy;
 use crate::runtime::store::{DeviceState, ItemRow, ItemStatus};
 use crate::runtime::transfer::reencrypt_file;
 use crate::stream::{ChunkDecryptor, ChunkEncryptor, FinalizedAttachment};
+
+/// Largest part of the index of a backup file. Its own constant: a backup goes through no relay,
+/// and its split does not follow the relay's blob limit.
+const BACKUP_PART_BYTES: u64 = 26_279_936;
 
 /// The plaintext index, held on disk under a throw-away key until its length (hence the number
 /// of parts, bound in each of them) is known.
@@ -296,8 +300,8 @@ fn write_parts(
     hk: &HistoryKey,
     backup_id: &str,
 ) -> Result<Vec<ManifestPart>> {
-    let n = crate::history_part_count(fin.size, DEFAULT_MAX_BLOB_BYTES)?;
-    let cap = crate::history_part_capacity(DEFAULT_MAX_BLOB_BYTES)?;
+    let n = crate::history_part_count(fin.size, BACKUP_PART_BYTES)?;
+    let cap = crate::history_part_capacity(BACKUP_PART_BYTES)?;
     let reader = Attachment {
         blob_id: backup_id.to_owned(),
         name: String::new(),

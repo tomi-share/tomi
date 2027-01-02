@@ -39,8 +39,8 @@ fn photo(width: u32, height: u32, seed: u64) -> Generated {
     }
 }
 
-/// Size of the file closest to the per-file limit of the apps (25 MiB, `ShareLimits` on iOS,
-/// the bundled-file limit of the demo): just under it, so that it is accepted everywhere.
+/// Size of a large file of the demo: just under 25 MiB, the limit of an offer and of a relay that
+/// announces the former default, so that it is accepted everywhere.
 pub(crate) const NEAR_LIMIT_BYTES: u32 = 25 * 1024 * 1024 - 64 * 1024;
 
 const RICH_HTML: &str = "<h1>Lettre d'information (démo)</h1>\

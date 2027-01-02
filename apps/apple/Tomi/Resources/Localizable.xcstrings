@@ -4586,13 +4586,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld Datei übersprungen: maximal 25 MB pro Datei, 100 MB insgesamt, höchstens 32 Dateien"
+                  "value" : "%1$lld Datei übersprungen: maximal %2$lld MB pro Datei, 100 MB insgesamt, höchstens 32 Dateien"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld Dateien übersprungen: maximal 25 MB pro Datei, 100 MB insgesamt, höchstens 32 Dateien"
+                  "value" : "%1$lld Dateien übersprungen: maximal %2$lld MB pro Datei, 100 MB insgesamt, höchstens 32 Dateien"
                 }
               }
             }
@@ -4604,13 +4604,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld file skipped: 25 MB maximum per file, 100 MB in total, 32 files at most"
+                  "value" : "%1$lld file skipped: %2$lld MB maximum per file, 100 MB in total, 32 files at most"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld files skipped: 25 MB maximum per file, 100 MB in total, 32 files at most"
+                  "value" : "%1$lld files skipped: %2$lld MB maximum per file, 100 MB in total, 32 files at most"
                 }
               }
             }
@@ -4622,19 +4622,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld archivos omitidos: 25 MB como máximo por archivo, 100 MB en total y 32 archivos como máximo"
+                  "value" : "%1$lld archivos omitidos: %2$lld MB como máximo por archivo, 100 MB en total y 32 archivos como máximo"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld archivo omitido: 25 MB como máximo por archivo, 100 MB en total y 32 archivos como máximo"
+                  "value" : "%1$lld archivo omitido: %2$lld MB como máximo por archivo, 100 MB en total y 32 archivos como máximo"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld archivos omitidos: 25 MB como máximo por archivo, 100 MB en total y 32 archivos como máximo"
+                  "value" : "%1$lld archivos omitidos: %2$lld MB como máximo por archivo, 100 MB en total y 32 archivos como máximo"
                 }
               }
             }
@@ -4646,13 +4646,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld fichier ignoré : 25 Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus"
+                  "value" : "%1$lld fichier ignoré : %2$lld Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld fichiers ignorés : 25 Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus"
+                  "value" : "%1$lld fichiers ignorés : %2$lld Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus"
                 }
               }
             }
@@ -4664,13 +4664,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld फ़ाइल छोड़ी गई: हर फ़ाइल के लिए ज़्यादा से ज़्यादा 25 MB, कुल 100 MB, कुल ज़्यादा से ज़्यादा 32 फ़ाइलें"
+                  "value" : "%1$lld फ़ाइल छोड़ी गई: हर फ़ाइल के लिए ज़्यादा से ज़्यादा %2$lld MB, कुल 100 MB, कुल ज़्यादा से ज़्यादा 32 फ़ाइलें"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld फ़ाइलें छोड़ी गईं: हर फ़ाइल के लिए ज़्यादा से ज़्यादा 25 MB, कुल 100 MB, कुल ज़्यादा से ज़्यादा 32 फ़ाइलें"
+                  "value" : "%1$lld फ़ाइलें छोड़ी गईं: हर फ़ाइल के लिए ज़्यादा से ज़्यादा %2$lld MB, कुल 100 MB, कुल ज़्यादा से ज़्यादा 32 फ़ाइलें"
                 }
               }
             }
@@ -4682,7 +4682,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld file dilewati: maksimum 25 MB per file, total 100 MB, paling banyak 32 file"
+                  "value" : "%1$lld file dilewati: maksimum %2$lld MB per file, total 100 MB, paling banyak 32 file"
                 }
               }
             }
@@ -4694,19 +4694,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld di file esclusi: massimo 25 MB per file, 100 MB in totale, al massimo 32 file"
+                  "value" : "%1$lld di file esclusi: massimo %2$lld MB per file, 100 MB in totale, al massimo 32 file"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld file escluso: massimo 25 MB per file, 100 MB in totale, al massimo 32 file"
+                  "value" : "%1$lld file escluso: massimo %2$lld MB per file, 100 MB in totale, al massimo 32 file"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld file esclusi: massimo 25 MB per file, 100 MB in totale, al massimo 32 file"
+                  "value" : "%1$lld file esclusi: massimo %2$lld MB per file, 100 MB in totale, al massimo 32 file"
                 }
               }
             }
@@ -4718,7 +4718,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld個のファイルをスキップしました（1ファイルあたり最大25 MB、合計100 MBまで、最大32ファイル）"
+                  "value" : "%1$lld個のファイルをスキップしました（1ファイルあたり最大%2$lld MB、合計100 MBまで、最大32ファイル）"
                 }
               }
             }
@@ -4730,7 +4730,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "파일 %1$lld개를 건너뛰었어요. 파일당 최대 25MB, 합계 100MB, 최대 32개까지예요"
+                  "value" : "파일 %1$lld개를 건너뛰었어요. 파일당 최대 %2$lldMB, 합계 100MB, 최대 32개까지예요"
                 }
               }
             }
@@ -4742,13 +4742,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld bestand overgeslagen: maximaal 25 MB per bestand, 100 MB in totaal en maximaal 32 bestanden"
+                  "value" : "%1$lld bestand overgeslagen: maximaal %2$lld MB per bestand, 100 MB in totaal en maximaal 32 bestanden"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld bestanden overgeslagen: maximaal 25 MB per bestand, 100 MB in totaal en maximaal 32 bestanden"
+                  "value" : "%1$lld bestanden overgeslagen: maximaal %2$lld MB per bestand, 100 MB in totaal en maximaal 32 bestanden"
                 }
               }
             }
@@ -4760,25 +4760,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Pominięto %1$lld pliki: maksymalnie 25 MB na plik, 100 MB łącznie i 32 pliki"
+                  "value" : "Pominięto %1$lld pliki: maksymalnie %2$lld MB na plik, 100 MB łącznie i 32 pliki"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Pominięto %1$lld plików: maksymalnie 25 MB na plik, 100 MB łącznie i 32 pliki"
+                  "value" : "Pominięto %1$lld plików: maksymalnie %2$lld MB na plik, 100 MB łącznie i 32 pliki"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Pominięto %1$lld plik: maksymalnie 25 MB na plik, 100 MB łącznie i 32 pliki"
+                  "value" : "Pominięto %1$lld plik: maksymalnie %2$lld MB na plik, 100 MB łącznie i 32 pliki"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "Pominięto %1$lld plików: maksymalnie 25 MB na plik, 100 MB łącznie i 32 pliki"
+                  "value" : "Pominięto %1$lld plików: maksymalnie %2$lld MB na plik, 100 MB łącznie i 32 pliki"
                 }
               }
             }
@@ -4790,19 +4790,19 @@
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld arquivos ignorados: máximo de 25 MB por arquivo, de 100 MB no total e de 32 arquivos"
+                  "value" : "%1$lld arquivos ignorados: máximo de %2$lld MB por arquivo, de 100 MB no total e de 32 arquivos"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld arquivo ignorado: máximo de 25 MB por arquivo, de 100 MB no total e de 32 arquivos"
+                  "value" : "%1$lld arquivo ignorado: máximo de %2$lld MB por arquivo, de 100 MB no total e de 32 arquivos"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld arquivos ignorados: máximo de 25 MB por arquivo, de 100 MB no total e de 32 arquivos"
+                  "value" : "%1$lld arquivos ignorados: máximo de %2$lld MB por arquivo, de 100 MB no total e de 32 arquivos"
                 }
               }
             }
@@ -4814,25 +4814,25 @@
               "few" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld файла пропущено: не более 25 МБ на файл, 100 МБ всего и не более 32 файлов"
+                  "value" : "%1$lld файла пропущено: не более %2$lld МБ на файл, 100 МБ всего и не более 32 файлов"
                 }
               },
               "many" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld файлов пропущено: не более 25 МБ на файл, 100 МБ всего и не более 32 файлов"
+                  "value" : "%1$lld файлов пропущено: не более %2$lld МБ на файл, 100 МБ всего и не более 32 файлов"
                 }
               },
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld файл пропущен: не более 25 МБ на файл, 100 МБ всего и не более 32 файлов"
+                  "value" : "%1$lld файл пропущен: не более %2$lld МБ на файл, 100 МБ всего и не более 32 файлов"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld файла пропущено: не более 25 МБ на файл, 100 МБ всего и не более 32 файлов"
+                  "value" : "%1$lld файла пропущено: не более %2$lld МБ на файл, 100 МБ всего и не более 32 файлов"
                 }
               }
             }
@@ -4844,13 +4844,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld dosya atlandı: dosya başına en fazla 25 MB, toplam 100 MB, en fazla 32 dosya"
+                  "value" : "%1$lld dosya atlandı: dosya başına en fazla %2$lld MB, toplam 100 MB, en fazla 32 dosya"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "%1$lld dosya atlandı: dosya başına en fazla 25 MB, toplam 100 MB, en fazla 32 dosya"
+                  "value" : "%1$lld dosya atlandı: dosya başına en fazla %2$lld MB, toplam 100 MB, en fazla 32 dosya"
                 }
               }
             }
@@ -4862,7 +4862,7 @@
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "已跳过 %1$lld 个文件：每个文件最大 25 MB，总计最大 100 MB，最多 32 个文件"
+                  "value" : "已跳过 %1$lld 个文件：每个文件最大 %2$lld MB，总计最大 100 MB，最多 32 个文件"
                 }
               }
             }
@@ -49733,91 +49733,91 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Einige Dateien wurden nicht angehängt: maximal 25 MB pro Datei, 100 MB insgesamt, höchstens 32 Dateien."
+            "value" : "Einige Dateien wurden nicht angehängt: maximal 30 MB pro Datei, 100 MB insgesamt, höchstens 32 Dateien."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some files were not attached: 25 MB maximum per file, 100 MB in total, 32 files at most."
+            "value" : "Some files were not attached: 30 MB maximum per file, 100 MB in total, 32 files at most."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Algunos archivos no se adjuntaron: 25 MB como máximo por archivo, 100 MB en total y 32 archivos como máximo."
+            "value" : "Algunos archivos no se adjuntaron: 30 MB como máximo por archivo, 100 MB en total y 32 archivos como máximo."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Certains fichiers n’ont pas été joints : 25 Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus."
+            "value" : "Certains fichiers n’ont pas été joints : 30 Mo maximum par fichier, 100 Mo au total, 32 fichiers au plus."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "कुछ फ़ाइलें अटैच नहीं की गईं: हर फ़ाइल के लिए ज़्यादा से ज़्यादा 25 MB, कुल 100 MB, कुल ज़्यादा से ज़्यादा 32 फ़ाइलें।"
+            "value" : "कुछ फ़ाइलें अटैच नहीं की गईं: हर फ़ाइल के लिए ज़्यादा से ज़्यादा 30 MB, कुल 100 MB, कुल ज़्यादा से ज़्यादा 32 फ़ाइलें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beberapa file tidak dilampirkan: maksimum 25 MB per file, total 100 MB, paling banyak 32 file."
+            "value" : "Beberapa file tidak dilampirkan: maksimum 30 MB per file, total 100 MB, paling banyak 32 file."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alcuni file non sono stati allegati: massimo 25 MB per file, 100 MB in totale, al massimo 32 file."
+            "value" : "Alcuni file non sono stati allegati: massimo 30 MB per file, 100 MB in totale, al massimo 32 file."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "一部のファイルは添付されませんでした。1ファイルあたり最大25 MB、合計100 MBまで、最大32ファイルです。"
+            "value" : "一部のファイルは添付されませんでした。1ファイルあたり最大30 MB、合計100 MBまで、最大32ファイルです。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "일부 파일을 첨부하지 못했어요. 파일당 최대 25MB, 합계 100MB, 최대 32개까지예요."
+            "value" : "일부 파일을 첨부하지 못했어요. 파일당 최대 30MB, 합계 100MB, 최대 32개까지예요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sommige bestanden zijn niet bijgevoegd: maximaal 25 MB per bestand, 100 MB in totaal en maximaal 32 bestanden."
+            "value" : "Sommige bestanden zijn niet bijgevoegd: maximaal 30 MB per bestand, 100 MB in totaal en maximaal 32 bestanden."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Niektóre pliki nie zostały załączone: maksymalnie 25 MB na plik, 100 MB łącznie i 32 pliki."
+            "value" : "Niektóre pliki nie zostały załączone: maksymalnie 30 MB na plik, 100 MB łącznie i 32 pliki."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Alguns arquivos não foram anexados: máximo de 25 MB por arquivo, de 100 MB no total e de 32 arquivos."
+            "value" : "Alguns arquivos não foram anexados: máximo de 30 MB por arquivo, de 100 MB no total e de 32 arquivos."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Некоторые файлы не прикреплены: не более 25 МБ на файл, 100 МБ всего и не более 32 файлов."
+            "value" : "Некоторые файлы не прикреплены: не более 30 МБ на файл, 100 МБ всего и не более 32 файлов."
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bazı dosyalar eklenmedi: dosya başına en fazla 25 MB, toplam 100 MB, en fazla 32 dosya."
+            "value" : "Bazı dosyalar eklenmedi: dosya başına en fazla 30 MB, toplam 100 MB, en fazla 32 dosya."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "部分文件未添加：每个文件最大 25 MB，总计最大 100 MB，最多 32 个文件。"
+            "value" : "部分文件未添加：每个文件最大 30 MB，总计最大 100 MB，最多 32 个文件。"
           }
         }
       }

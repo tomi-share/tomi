@@ -130,6 +130,7 @@ tomi-relay admin status --space <id> [--json]     # one space: members, usage, q
 tomi-relay admin spaces [--json]                  # the spaces: id, date, members, usage, quota
 tomi-relay admin devices [--space <id>] [--json]  # the member devices of a space
 tomi-relay admin quota [--space <id>] <bytes|none|default>   # quota override of ONE space (the default for all is set from the web panel)
+tomi-relay admin file-limit [--space <id>] <bytes|default>    # largest file of ONE space, 1 to 100 MiB (also in the web panel)
 tomi-relay admin invite [--new | --rotate | --cancel]  # lists pending invitations; --new: creates one and shows its token; --rotate: replaces the pending invitations with a new one; --cancel: invalidates them without making another
 tomi-relay admin revoke [--space <id>] <id|prefix>  # revokes a device (prefix ≥ 8 characters)
 tomi-relay admin reset [--space <id>] [--confirm <8 chars of the space_id>]  # deletes ONE space, nothing else
@@ -142,6 +143,13 @@ active member remains. Unlike `admin reset`, the relay **does not create an invi
 occasion (it keeps no plaintext token and logs none outside the first start). To recreate a space,
 run `tomi-relay admin invite --new` (or restart a relay left without space or invitation, which
 announces one as at installation).
+
+## Largest file of a space
+
+A space takes files up to `max_blob_bytes` (30 MiB and the encryption overhead by default). One space can be given another
+size, from 1 to 100 MiB (lowering it below files the space already holds makes a history transfer to a new device fail): `tomi-relay admin file-limit --space <id> <bytes>`, or "Modifier la taille des fichiers" in its
+page of the web panel. The apps learn it at their next session (one hour at most); lowering it removes nothing. A bigger
+file weighs more on the quota until every device has downloaded it.
 
 ## Per-space quota (default that can be managed)
 

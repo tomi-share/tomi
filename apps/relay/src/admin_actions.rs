@@ -922,6 +922,51 @@ pub async fn set_space_quota(
     ))
 }
 
+/// `POST api/spaces/file-limit` `{space_id, value}`: the largest file of one space (a number of
+/// bytes from 1 MiB to 100 MiB, `null` for the default). Session only, like the quota: it can be
+/// undone at once, and lowering it removes nothing.
+pub async fn set_space_file_limit(
+    st: &AppState,
+    web: &AdminWeb,
+    req: Request,
+) -> Result<Response, ApiError> {
+    let (_, session_key) = require_post_session(st, web, &req)?;
+    let body = read_json(req).await?;
+    let space = pick(st, body.get("space_id").and_then(Value::as_str))?;
+    let parsed = match body.get("value") {
+        Some(Value::Null) => None,
+        v => Some(
+            v.and_then(Value::as_u64)
+                .and_then(admin::checked_file_limit)
+                .ok_or_else(|| bad("value"))?,
+        ),
+    };
+    let space_id = space.id;
+    blocking(st, move |st| st.spaces.set_file_limit(&space_id, parsed)).await?;
+    let now = st.now();
+    let jk = match parsed {
+        None => JournalKind::SpaceFileLimitDefault,
+        Some(_) => JournalKind::SpaceFileLimitSet,
+    };
+    let kept = admin_audit::record(
+        st,
+        audit::FILE_LIMIT_SET,
+        Some(space.short_id()),
+        Some(session_key),
+    )
+    .await;
+    web.record_audited(jk, parsed, now, kept);
+    let (max_file_bytes, source) = admin::file_limit_of(st, &space.id);
+    Ok(json_response(
+        StatusCode::OK,
+        &json!({
+            "space": space.short_id(),
+            "max_file_bytes": max_file_bytes,
+            "file_limit_source": source,
+        }),
+    ))
+}
+
 /// The confirmation of a new default quota (`api/quota`).
 pub(crate) async fn check_default_quota(
     st: &AppState,

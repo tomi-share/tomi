@@ -328,6 +328,8 @@ internal open class NativeFake : RustTomiCoreInterface {
 
     override fun rotationStalled(): Boolean = rotationStalledNow
 
+    override fun maxItemFileBytes(): ULong = 31_457_280uL
+
     /** Handed over once, like the core: what was returned is gone. */
     override fun takeRelayRevocations(): List<FfiRelayRevocation> =
         synchronized(pendingRelayRevocations) { pendingRelayRevocations.toList().also { pendingRelayRevocations.clear() } }

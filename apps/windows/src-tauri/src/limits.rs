@@ -1,11 +1,32 @@
-//! Size limits: 25 Mo per file, 100 Mo per item.
+//! Size limits: 30 Mo per file (the relay may set another one for a space), 100 Mo per item.
 //! "Mo" is computed in MiB (1 Mo = 1 048 576 octets).
+
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde::Serialize;
 
 // What every app offers (spec/api-v1.md section 2.8), from the core. The core checks the files
 // again against the limits the relay announced, which may be lower.
-pub const MAX_FILE_BYTES: u64 = tomi_core::MAX_ITEM_FILE_BYTES;
+pub const DEFAULT_MAX_FILE_BYTES: u64 = tomi_core::MAX_ITEM_FILE_BYTES;
+
+/// The largest file of this space, as the core last said ([`set_max_file_bytes`]).
+static MAX_FILE_BYTES: AtomicU64 = AtomicU64::new(DEFAULT_MAX_FILE_BYTES);
+
+pub fn max_file_bytes() -> u64 {
+    MAX_FILE_BYTES.load(Ordering::Relaxed)
+}
+
+/// [`max_file_bytes`] in Mo, rounded down, for the messages.
+pub fn max_file_mb() -> u64 {
+    max_file_bytes() / (1024 * 1024)
+}
+
+/// Follows what the relay announced for the space.
+pub fn set_max_file_bytes(bytes: u64) {
+    MAX_FILE_BYTES.store(bytes, Ordering::Relaxed);
+}
+/// The largest file of an offer to a contact, whatever the space accepts for its own items.
+pub const MAX_OFFER_FILE_BYTES: u64 = tomi_core::MAX_OFFER_FILE_BYTES;
 pub const MAX_ITEM_BYTES: u64 = tomi_core::MAX_ITEM_FILES_BYTES;
 pub const MAX_FILES_PER_ITEM: usize = tomi_core::MAX_ITEM_FILES;
 
@@ -50,7 +71,7 @@ pub struct FileCandidate {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum RejectReason {
-    /// Larger than 25 Mo.
+    /// Larger than the largest file of the space.
     TooLarge,
     /// Accepting it would push the item above 100 Mo.
     ItemTotalExceeded,
@@ -88,7 +109,7 @@ pub fn check_files(
     for (i, c) in candidates.iter().enumerate() {
         let reason = if !c.is_file {
             Some(RejectReason::NotAFile)
-        } else if c.size > MAX_FILE_BYTES {
+        } else if c.size > max_file_bytes() {
             Some(RejectReason::TooLarge)
         } else if count >= MAX_FILES_PER_ITEM {
             Some(RejectReason::TooMany)
@@ -128,8 +149,8 @@ mod tests {
     }
 
     #[test]
-    fn exactly_25_mo_is_accepted_and_one_byte_more_is_refused() {
-        let r = check_files(0, 0, &[file("a", 25 * MB), file("b", 25 * MB + 1)]);
+    fn exactly_30_mo_is_accepted_and_one_byte_more_is_refused() {
+        let r = check_files(0, 0, &[file("a", 30 * MB), file("b", 30 * MB + 1)]);
         assert_eq!(r.accepted, vec![0]);
         assert_eq!(r.rejected.len(), 1);
         assert_eq!(r.rejected[0].name, "b");
@@ -194,7 +215,7 @@ mod tests {
     #[test]
     fn file_count_is_bounded() {
         assert_eq!(MAX_FILES_PER_ITEM, 32);
-        assert_eq!((MAX_FILE_BYTES, MAX_ITEM_BYTES), (25 * MB, 100 * MB));
+        assert_eq!((max_file_bytes(), MAX_ITEM_BYTES), (30 * MB, 100 * MB));
         let r = check_files(0, MAX_FILES_PER_ITEM, &[file("a", 1)]);
         assert_eq!(r.rejected[0].reason, RejectReason::TooMany);
     }

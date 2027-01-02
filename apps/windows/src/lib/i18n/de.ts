@@ -823,7 +823,7 @@ export const de: Dictionary = {
     inDays: "in {n} T.",
   },
   rejected: {
-    tooLarge: "{name}: über 25 MB, abgelehnt.",
+    tooLarge: "{name}: über {max} MB, abgelehnt.",
     itemTotalExceeded: "{name}: Die Sendung würde 100 MB überschreiten.",
     notAFile: "{name}: Das ist keine Datei.",
     tooMany: "{name}: zu viele Dateien in einer Sendung (höchstens 32).",
@@ -898,7 +898,7 @@ export const de: Dictionary = {
       "Dein Tomi-Server ist zu alt, um den Raum zu löschen. Aktualisiere ihn und versuche es dann erneut. Es wurde nichts gelöscht.",
     "error.departure_refused_unexpected": "Dein Tomi-Server hat die Anfrage abgelehnt. Es wurde nichts gelöscht.",
     "error.empty_draft": "Es gibt nichts zu senden.",
-    "error.file_too_large": "{name} ist größer als 25 MB.",
+    "error.file_too_large": "{name} ist größer als {max} MB.",
     "error.image": "Bild nicht lesbar.",
     "error.image_too_large": "Dieses Bild ist zu groß, um hier angezeigt zu werden. Öffne es mit „Öffnen“.",
     "error.code_too_large": "Diese Datei ist zu groß zum Anzeigen (maximal 2 MB).",

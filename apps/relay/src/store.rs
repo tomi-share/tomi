@@ -481,6 +481,8 @@ pub struct Budget {
     pub min_free_disk: u64,
     /// Free bytes on the filesystem of `data_dir`.
     pub disk_free: u64,
+    /// The largest blob of this space (its own file limit, else the configuration).
+    pub max_blob_bytes: u64,
 }
 
 impl Budget {
@@ -507,6 +509,8 @@ pub fn space_state(
     let members = members(conn)?;
     let (effective, limited_by) = effective_format(&members, now_ms, cfg);
     let used = used_bytes(conn)?;
+    let mut limits = limits_json(cfg, features.iter().any(|f| f == "contacts"));
+    limits["max_blob_bytes"] = json!(budget.max_blob_bytes);
     Ok(json!({
         "space_id": crate::wire::uuid_format(&sp.space_id),
         "created_at": ts_format(sp.created_at),
@@ -518,7 +522,7 @@ pub fn space_state(
         "server_time": ts_format(now_ms),
         "quota": { "used_bytes": used, "max_bytes": budget.effective_max(used) },
         // The features come from the same state as the limits: `contacts` listed, limits given.
-        "limits": limits_json(cfg, features.iter().any(|f| f == "contacts")),
+        "limits": limits,
         "features": features,
     }))
 }
@@ -607,6 +611,7 @@ mod tests {
             relay_max: 1_000,
             min_free_disk: 0,
             disk_free: u64::MAX,
+            max_blob_bytes: tomi_core::DEFAULT_MAX_BLOB_BYTES,
         }
     }
 
@@ -652,6 +657,7 @@ mod tests {
         // The disk.
         let low = Budget {
             disk_free: 10,
+            max_blob_bytes: tomi_core::DEFAULT_MAX_BLOB_BYTES,
             min_free_disk: 5,
             ..budget(0, None)
         };

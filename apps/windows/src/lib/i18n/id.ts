@@ -824,7 +824,7 @@ export const id: Dictionary = {
     inDays: "dalam {n} hr",
   },
   rejected: {
-    tooLarge: "{name}: lebih dari 25 MB, ditolak.",
+    tooLarge: "{name}: lebih dari {max} MB, ditolak.",
     itemTotalExceeded: "{name}: kiriman akan melebihi 100 MB.",
     notAFile: "{name}: ini bukan file.",
     tooMany: "{name}: terlalu banyak file dalam satu kiriman (maksimum 32).",
@@ -899,7 +899,7 @@ export const id: Dictionary = {
       "Server Tomi Anda terlalu usang untuk menghapus ruang. Perbarui server, lalu coba lagi. Tidak ada yang dihapus.",
     "error.departure_refused_unexpected": "Server Tomi Anda menolak permintaan ini. Tidak ada yang dihapus.",
     "error.empty_draft": "Tidak ada yang dapat dikirim.",
-    "error.file_too_large": "{name} lebih dari 25 MB.",
+    "error.file_too_large": "{name} lebih dari {max} MB.",
     "error.image": "Gambar tidak terbaca.",
     "error.image_too_large": "Gambar ini terlalu besar untuk ditampilkan di sini. Buka dengan “Buka”.",
     "error.code_too_large": "File ini terlalu besar untuk ditampilkan (maksimum 2 MB).",

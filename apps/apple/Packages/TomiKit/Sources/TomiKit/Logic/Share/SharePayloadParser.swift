@@ -25,7 +25,9 @@ public struct SharedFile: Hashable, Sendable, CustomStringConvertible, CustomDeb
 
 /// Limits on shared files (Android `StreamPolicy`): what every app offers (`spec/api-v1.md` 2.8, `MAX_ITEM_FILES` of the core).
 public enum ShareLimits {
-    public static let maxFileBytes: Int64 = 25 * 1024 * 1024
+    public static let maxFileBytes: Int64 = 30 * 1024 * 1024
+    /// An offer to a contact keeps its own limit (`spec/contacts-v1.md`).
+    public static let maxOfferFileBytes: Int64 = 25 * 1024 * 1024
     public static let maxItemBytes: Int64 = 100 * 1024 * 1024
     public static let maxFiles = 32
 

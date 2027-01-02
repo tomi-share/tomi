@@ -2264,6 +2264,8 @@
     textOf('d-pct', p === null ? 'aucune limite' : fmtPercent(p));
     textOf('d-quota', quotaOriginLine(s) + (p === null ? '' : p >= 100 ? ' · ses envois sont refusés' : p >= 90 ? ' · au-delà, les envois sont refusés' : ''));
     $('sq-default').hidden = s.quota_source === 'default';
+    textOf('d-file', 'Taille maximale d’un fichier : ' + fmtBytes(s.max_file_bytes) + (s.file_limit_source === 'space' ? ', propre à cet espace' : ' (réglage du relais)'));
+    $('sf-default').hidden = s.file_limit_source !== 'space';
 
     // The key of the space: the relay does not have it, so there is no button, only the reason.
     var rot = $('d-rotation');
@@ -2289,6 +2291,7 @@
       ['État détaillé de l’espace', 'tomi-relay admin status --space ' + s.id],
       ['Appareils, avec leur identifiant complet', 'tomi-relay admin devices --space ' + s.id],
       ['Quota propre à l’espace (OCTETS, none ou default)', 'tomi-relay admin quota --space ' + s.id + ' OCTETS'],
+      ['Taille maximale d’un fichier (OCTETS ou default)', 'tomi-relay admin file-limit --space ' + s.id + ' OCTETS'],
       ['Retirer un appareil', 'tomi-relay admin revoke --space ' + s.id + ' ' + first],
       ['Supprimer l’espace (immédiat, sans corbeille)', 'tomi-relay admin reset --space ' + s.id + ' --confirm ' + s.id]
     ].forEach(function (c) {
@@ -2486,6 +2489,48 @@
     return writeOnce('space-quota', function () { return send(false); });
   }
 
+  // ----- the largest file of one space (session only; removes nothing) ------------------------------
+
+  function closeFileForm() {
+    $('sf-form').hidden = true;
+    $('sf-edit').hidden = false;
+    $('sf-edit').setAttribute('aria-expanded', 'false');
+  }
+
+  function previewFileLimit() {
+    var out = $('sf-preview');
+    var bytes = mibToBytes($('sf-mib').value);
+    out.className = 'caption preview';
+    if (bytes === null || bytes < 1048576 || bytes > 104857600) {
+      out.textContent = $('sf-mib').value ? 'Entre 1 et 100 Mio.' : '';
+      if ($('sf-mib').value) {
+        out.classList.add('bad');
+      }
+      return null;
+    }
+    out.textContent = 'Les appareils le verront à leur prochaine session. En dessous de fichiers déjà envoyés, le transfert d’historique échoue.';
+    return bytes;
+  }
+
+  function saveFileLimit(value, okText) {
+    var id = selectedSpace;
+    return writeOnce('space-file-limit', function () {
+      return api('POST', 'api/spaces/file-limit', { space_id: id, value: value }).then(function (r) {
+        if (r.status === 401) {
+          lostSession();
+          return;
+        }
+        if (r.status !== 200) {
+          say('La taille des fichiers n’a pas été enregistrée.', 'error');
+          return;
+        }
+        closeFileForm();
+        say(okText);
+        return refreshAll();
+      });
+    });
+  }
+
   // ===== invitations ================================================================================
 
   function renderInvitations() {
@@ -2643,6 +2688,9 @@
     space_quota_set: 'Quota d’un espace réglé',
     space_quota_unlimited: 'Quota d’un espace : sans limite',
     space_quota_default: 'Quota d’un espace : retour au défaut',
+    space_file_limit_set: 'Taille des fichiers d’un espace réglée',
+    space_file_limit_default: 'Taille des fichiers d’un espace : réglage du relais',
+    file_limit_set: 'Taille des fichiers d’un espace modifiée',
     quota_set: 'Quota d’un espace modifié',
     path_rotated: 'Adresse du panneau changée : sessions fermées',
     policy_changed: 'Politique de clé modifiée',
@@ -2662,7 +2710,8 @@
   var WARN_KINDS = ['sign_in_refused', 'enrollment_refused', 'stepup_refused', 'session_closed_by_refusals'];
 
   var QUOTA_KINDS = ['default_quota_set', 'default_quota_unlimited', 'default_quota_config',
-    'space_quota_set', 'space_quota_unlimited', 'space_quota_default'];
+    'space_quota_set', 'space_quota_unlimited', 'space_quota_default',
+    'space_file_limit_set', 'space_file_limit_default'];
 
   function journalRow(e, kept) {
     var li = el('li', (WARN_KINDS.indexOf(e.kind) !== -1 ? 'warn' : '') + (kept ? ' kept' : ''));
@@ -3307,6 +3356,7 @@
       // The quota form belongs to the space it was opened on: left open, it would write that
       // space's value to the one selected next.
       closeQuotaForm();
+      closeFileForm();
     }
     if (space && changed) {
       data.devices = [];
@@ -3532,6 +3582,28 @@
     });
     $('sq-none').addEventListener('click', function () {
       saveSpaceQuota(0, 'Quota de l’espace : aucune limite.');
+    });
+    $('sf-edit').addEventListener('click', function () {
+      var s = spaceById(selectedSpace);
+      $('sf-form').hidden = false;
+      $('sf-edit').hidden = true;
+      $('sf-edit').setAttribute('aria-expanded', 'true');
+      $('sf-mib').value = s && s.max_file_bytes ? String(Math.round(s.max_file_bytes / 1048576 * 10) / 10).replace('.', ',') : '';
+      previewFileLimit();
+      $('sf-mib').focus();
+    });
+    $('sf-mib').addEventListener('input', previewFileLimit);
+    $('sf-form').addEventListener('submit', function (event) {
+      event.preventDefault();
+      var bytes = previewFileLimit();
+      if (bytes === null) {
+        $('sf-mib').focus();
+        return;
+      }
+      saveFileLimit(bytes, 'Taille maximale d’un fichier : ' + fmtBytes(bytes) + '.');
+    });
+    $('sf-default').addEventListener('click', function () {
+      saveFileLimit(null, 'Taille des fichiers : retour au réglage du relais.');
     });
     $('d-devices').addEventListener('change', function (event) {
       if (event.target.classList.contains('dev-sel')) {

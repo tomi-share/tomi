@@ -624,7 +624,7 @@ mod tests {
         let c = Config::default();
         assert_eq!(c.listen, "127.0.0.1:8080");
         assert_eq!(c.max_envelope_bytes, 1_114_112);
-        assert_eq!(c.max_blob_bytes, 26_279_936);
+        assert_eq!(c.max_blob_bytes, 31_522_816);
         assert_eq!(c.max_item_blob_bytes, 105_119_744);
         assert_eq!(c.max_relay_bytes, 1_073_741_824);
         assert_eq!(c.max_space_bytes, None, "nothing configured by default");

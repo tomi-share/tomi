@@ -31,17 +31,28 @@ pub const MAX_PAYLOAD_LEN: usize = 1_048_576;
 
 /// Most files the apps let one item carry, and the relay's default `max_blobs_per_item`.
 pub const MAX_ITEM_FILES: usize = 32;
-/// Largest file the apps let one item carry, plaintext bytes (25 MiB). Its blob fits
-/// [`DEFAULT_MAX_BLOB_BYTES`].
-pub const MAX_ITEM_FILE_BYTES: u64 = 26_214_400;
+/// Largest file the apps let one item carry when their relay says nothing else, plaintext bytes
+/// (30 MiB). A relay may take less or more for a space: see [`max_file_len`].
+pub const MAX_ITEM_FILE_BYTES: u64 = 31_457_280;
 /// Largest sum of the files of one item, plaintext bytes (100 MiB). Their blobs fit
 /// [`DEFAULT_MAX_ITEM_BLOB_BYTES`], however many files there are (up to [`MAX_ITEM_FILES`]).
 pub const MAX_ITEM_FILES_BYTES: u64 = 104_857_600;
-/// The relay's default `max_blob_bytes`: 25 MiB and 64 KiB for the encryption overhead.
-pub const DEFAULT_MAX_BLOB_BYTES: u64 = 26_279_936;
+/// What a blob limit leaves for the encryption overhead of one file: a relay that takes files of
+/// `n` bytes announces `n` plus this as `max_blob_bytes`.
+pub const BLOB_OVERHEAD_BYTES: u64 = 65_536;
+/// The relay's default `max_blob_bytes`: [`MAX_ITEM_FILE_BYTES`] and [`BLOB_OVERHEAD_BYTES`].
+pub const DEFAULT_MAX_BLOB_BYTES: u64 = MAX_ITEM_FILE_BYTES + BLOB_OVERHEAD_BYTES;
 /// The relay's default `max_item_blob_bytes`, the sum of the blobs of one item: 100 MiB and
 /// 256 KiB.
 pub const DEFAULT_MAX_ITEM_BLOB_BYTES: u64 = 105_119_744;
+
+/// Largest file an app offers to a relay that announces `max_blob_bytes`, plaintext bytes: never
+/// above what one item holds in all ([`MAX_ITEM_FILES_BYTES`]).
+pub fn max_file_len(max_blob_bytes: u64) -> u64 {
+    max_blob_bytes
+        .saturating_sub(BLOB_OVERHEAD_BYTES)
+        .min(MAX_ITEM_FILES_BYTES)
+}
 
 /// `true` if this build can open an envelope of the given `format`.
 pub fn is_format_supported(format: u32) -> bool {
@@ -217,9 +228,19 @@ mod tests {
 
     #[test]
     fn what_the_apps_offer_fits_the_default_limits_of_the_relay() {
-        assert_eq!(MAX_ITEM_FILE_BYTES, 25 * 1024 * 1024);
+        assert_eq!(MAX_ITEM_FILE_BYTES, 30 * 1024 * 1024);
         assert_eq!(MAX_ITEM_FILES_BYTES, 100 * 1024 * 1024);
         assert!(encrypted_attachment_len(MAX_ITEM_FILE_BYTES) <= DEFAULT_MAX_BLOB_BYTES);
+        assert_eq!(max_file_len(DEFAULT_MAX_BLOB_BYTES), MAX_ITEM_FILE_BYTES);
+        // A relay that still announces the former default keeps its 25 MiB.
+        assert_eq!(max_file_len(26_279_936), 25 * 1024 * 1024);
+        assert_eq!(max_file_len(u64::MAX), MAX_ITEM_FILES_BYTES);
+        assert_eq!(max_file_len(0), 0);
+        // The largest file of a relay fits the blob it announces, up to the item total.
+        assert!(
+            encrypted_attachment_len(MAX_ITEM_FILES_BYTES)
+                <= MAX_ITEM_FILES_BYTES + BLOB_OVERHEAD_BYTES
+        );
         // Each file costs one tag per chunk, and its last chunk may be a partial one: whatever the
         // split, the blobs of an item weigh at most this.
         let n = MAX_ITEM_FILES as u64;
